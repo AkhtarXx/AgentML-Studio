@@ -1,0 +1,159 @@
+version: "3.9"
+
+services:
+  banking-harness:
+    build:
+      context: .
+      dockerfile: services/banking_harness/Dockerfile
+    container_name: banking-harness
+    ports:
+      - "8001:8001"
+    environment:
+      - PORT=8001
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  accounting-harness:
+    build:
+      context: .
+      dockerfile: services/accounting_harness/Dockerfile
+    container_name: accounting-harness
+    ports:
+      - "8002:8002"
+    environment:
+      - PORT=8002
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  timeseries-harness:
+    build:
+      context: .
+      dockerfile: services/timeseries_harness/Dockerfile
+    container_name: timeseries-harness
+    ports:
+      - "8003:8003"
+    environment:
+      - PORT=8003
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8003/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  ecommerce-harness:
+    build:
+      context: .
+      dockerfile: services/ecommerce_harness/Dockerfile
+    container_name: ecommerce-harness
+    ports:
+      - "8004:8004"
+    environment:
+      - PORT=8004
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8004/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  healthcare-harness:
+    build:
+      context: .
+      dockerfile: services/healthcare_harness/Dockerfile
+    container_name: healthcare-harness
+    ports:
+      - "8005:8005"
+    environment:
+      - PORT=8005
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8005/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  supply-chain-harness:
+    build:
+      context: .
+      dockerfile: services/supply_chain_harness/Dockerfile
+    container_name: supply-chain-harness
+    ports:
+      - "8006:8006"
+    environment:
+      - PORT=8006
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8006/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  hr-harness:
+    build:
+      context: .
+      dockerfile: services/hr_harness/Dockerfile
+    container_name: hr-harness
+    ports:
+      - "8007:8007"
+    environment:
+      - PORT=8007
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8007/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  router-service:
+    build:
+      context: .
+      dockerfile: services/router_service/Dockerfile
+    container_name: router-service
+    ports:
+      - "8008:8000"
+    environment:
+      - PORT=8000
+      - BANKING_HARNESS_URL=http://banking-harness:8001
+      - ACCOUNTING_HARNESS_URL=http://accounting-harness:8002
+      - TIMESERIES_HARNESS_URL=http://timeseries-harness:8003
+      - ECOMMERCE_HARNESS_URL=http://ecommerce-harness:8004
+      - HEALTHCARE_HARNESS_URL=http://healthcare-harness:8005
+      - SUPPLY_CHAIN_HARNESS_URL=http://supply-chain-harness:8006
+      - HR_HARNESS_URL=http://hr-harness:8007
+    depends_on:
+      - banking-harness
+      - accounting-harness
+      - timeseries-harness
+      - ecommerce-harness
+      - healthcare-harness
+      - supply-chain-harness
+      - hr-harness
+
+  orchestrator-service:
+    build:
+      context: .
+      dockerfile: services/orchestrator_service/Dockerfile
+    container_name: orchestrator-service
+    ports:
+      - "8009:8080"
+    environment:
+      - PORT=8080
+      - ROUTER_SERVICE_URL=http://router-service:8000
+      - BANKING_HARNESS_URL=http://banking-harness:8001
+      - ACCOUNTING_HARNESS_URL=http://accounting-harness:8002
+      - TIMESERIES_HARNESS_URL=http://timeseries-harness:8003
+      - ECOMMERCE_HARNESS_URL=http://ecommerce-harness:8004
+      - HEALTHCARE_HARNESS_URL=http://healthcare-harness:8005
+      - SUPPLY_CHAIN_HARNESS_URL=http://supply-chain-harness:8006
+      - HR_HARNESS_URL=http://hr-harness:8007
+    depends_on:
+      - router-service
+      - banking-harness
+      - accounting-harness
+      - timeseries-harness
+      - ecommerce-harness
+      - healthcare-harness
+      - supply-chain-harness
+      - hr-harness

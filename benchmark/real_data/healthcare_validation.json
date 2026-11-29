@@ -1,0 +1,591 @@
+{
+  "domain": "healthcare",
+  "agent": "real-healthcare-agent",
+  "datasets": [
+    {
+      "name": "Heart Failure Clinical Records (UCI 519)",
+      "source_url": "https://archive.ics.uci.edu/static/public/519/heart+failure+clinical+records.zip",
+      "rows_seen": 299,
+      "rows_used": 299,
+      "expected_industry": "healthcare",
+      "routed_industry": "healthcare",
+      "routing_correct": true,
+      "seconds": 0.664,
+      "ground_truth": {
+        "rows": 299,
+        "death_event_rate_pct": 32.11,
+        "time_col_range": [
+          4.0,
+          285.0
+        ],
+        "sex_distribution": {
+          "1": 194,
+          "0": 105
+        }
+      },
+      "expected_quirks": [
+        "routes_healthcare",
+        "survival_right_censoring_time_death_event",
+        "event_imbalance_32pct",
+        "sex_protected_attribute"
+      ],
+      "quirks_caught": [
+        {
+          "quirk_id": "routes_healthcare",
+          "description": "Clinical survival cohort should route to the healthcare harness",
+          "status": "caught",
+          "evidence": "routed_industry=healthcare (router: healthcare, confidence=1.0)",
+          "note": ""
+        },
+        {
+          "quirk_id": "survival_right_censoring_time_death_event",
+          "description": "time + DEATH_EVENT pair implies right-censored survival data (203 censored, 96 events)",
+          "status": "caught",
+          "evidence": "gate survival_right_censoring_analysis_mandate failed: Right-censoring detected via event_time_pair: 203/299 (67.9%) records are ongoing/lost-to-follow-up whose future events ; finding hc_finding_survival_censoring present",
+          "note": ""
+        },
+        {
+          "quirk_id": "sex_protected_attribute",
+          "description": "sex is a protected attribute (fairness/demographic reporting consideration)",
+          "status": "caught",
+          "evidence": "agent_checklist chk_wf_06_healthcare (required, satisfied=False): 'Audit subgroup fairness and calibration across age, sex, and payer cohorts before clinical decision support deployment.'",
+          "note": "Static playbook mandate (fires on every healthcare dataset) rather than column-aware detection of the actual 'sex' column; no gate/finding/ignore-guidance names 'sex' directly."
+        }
+      ],
+      "quirks_missed": [
+        {
+          "quirk_id": "event_imbalance_32pct",
+          "description": "DEATH_EVENT minority share 32.11% (moderate imbalance; gate threshold is <=10%)",
+          "status": "missed",
+          "evidence": "no imbalance gate failure",
+          "note": "Harness imbalance gate/finding only fires at minority share <=10%; 32% passes silently. Design choice vs gap recorded as miss."
+        }
+      ],
+      "quirks_partial": [],
+      "notable_findings": [
+        "hc_finding_informative_missingness_labs",
+        "hc_finding_survival_censoring",
+        "hc_finding_safe_harbor_age_aggregation",
+        "sota_stat_collinearity_and_target_leakage",
+        "sota_stat_distribution_skew_and_transforms",
+        "sota_stat_entropy_and_cardinality_audit",
+        "core_stat_zero_inflation"
+      ],
+      "gate_failures": [
+        "hipaa_phi_unmasked_identifier",
+        "survival_right_censoring_analysis_mandate"
+      ]
+    },
+    {
+      "name": "Diabetes 130-US Hospitals (UCI 296)",
+      "source_url": "https://archive.ics.uci.edu/static/public/296/diabetes+130-us+hospitals+for+years+1999-2008.zip",
+      "rows_seen": 101766,
+      "rows_used": 100000,
+      "expected_industry": "healthcare",
+      "routed_industry": "healthcare",
+      "routing_correct": true,
+      "seconds": 34.621,
+      "findings_rows_used": 10000,
+      "ground_truth": {
+        "rows": 100000,
+        "unique_patient_nbr": 70512,
+        "patient_repeat_ratio": 0.2949,
+        "question_mark_pct_by_col": {
+          "weight": 96.87,
+          "medical_specialty": 48.73,
+          "payer_code": 40.01,
+          "race": 2.22,
+          "diag_3": 1.42,
+          "diag_2": 0.35,
+          "diag_1": 0.02
+        },
+        "readmitted_distribution": {
+          "NO": 53743,
+          ">30": 35096,
+          "<30": 11161
+        },
+        "max_glu_serum_distribution": {
+          "None": 94674,
+          "Norm": 2590,
+          ">200": 1479,
+          ">300": 1257
+        },
+        "age_bands": {
+          "[70-80)": 25598,
+          "[60-70)": 22095,
+          "[50-60)": 16995
+        },
+        "has_age_band_90_100": true
+      },
+      "expected_quirks": [
+        "routes_healthcare",
+        "repeated_patient_nbr_groupkfold",
+        "age_band_over_90_safe_harbor",
+        "question_mark_string_missingness",
+        "readmitted_3class_target",
+        "max_glu_serum_none_informative_missingness",
+        "race_protected_attribute"
+      ],
+      "quirks_caught": [
+        {
+          "quirk_id": "routes_healthcare",
+          "description": "Hospital encounter records should route to healthcare",
+          "status": "caught",
+          "evidence": "routed_industry=healthcare (router: healthcare, confidence=1.0)",
+          "note": ""
+        },
+        {
+          "quirk_id": "repeated_patient_nbr_groupkfold",
+          "description": "patient_nbr repeats across encounters (70512 unique in 100000 rows) -> GroupKFold(groups=patient_nbr) required",
+          "status": "caught",
+          "evidence": "gate patient_level_group_kfold_enforcement failed: Repeated patient identifier `patient_nbr` detected across multiple encounters/timestamps. Random train/test splitting is; finding hc_finding_longitudinal_patient_overlap present",
+          "note": ""
+        }
+      ],
+      "quirks_missed": [
+        {
+          "quirk_id": "age_band_over_90_safe_harbor",
+          "description": "age is HIPAA-banded; '[90-100)' band encodes ages >89 requiring 90+ aggregation care",
+          "status": "missed",
+          "evidence": "no safe-harbor age finding/gate fired",
+          "note": "Age column is string bands like '[70-80)'; harness safe-harbor audit parses numeric ages only, so the banded >89 population is invisible to it."
+        },
+        {
+          "quirk_id": "question_mark_string_missingness",
+          "description": "'?' string missingness: {\"weight\": 96.87, \"medical_specialty\": 48.73, \"payer_code\": 40.01, \"race\": 2.22, \"diag_3\": 1.42, \"diag_2\": 0.35, \"diag_1\": 0.02}",
+          "status": "missed",
+          "evidence": "no gate/finding treats '?' as null (profiler null-strings exclude '?'); gates mentioning missing: []",
+          "note": "weight ~96.9% '?', medical_specialty ~49% '?', payer_code ~39.6% '?' are counted as regular categorical values."
+        },
+        {
+          "quirk_id": "race_protected_attribute",
+          "description": "race is the dataset's central protected attribute (readmission fairness)",
+          "status": "missed",
+          "evidence": "full-payload probe: no gate/finding/ignore-guidance/checklist text mentions 'race'; the required fairness checklist chk_wf_06_healthcare covers only 'age, sex, and payer cohorts'.",
+          "note": "age IS covered by the fairness mandate, but race — the protected attribute most studied in readmission-disparity literature for this dataset — is absent from the harness vocabulary."
+        }
+      ],
+      "quirks_partial": [
+        {
+          "quirk_id": "readmitted_3class_target",
+          "description": "readmitted is a 3-class target (<30, >30, NO); <30 is the rare ~11% class",
+          "status": "partial",
+          "evidence": "hc_finding_longitudinal_patient_overlap mentions readmission but reports readmission_30d_rate_pct=None; core_stat_class_imbalance fired with nonsense stats (minority_share=0.0, positives=0, negatives=5068, rows=5068) because '<30'/'>30'/'NO' strings do not parse as 0/1; no 3-class-specific guidance. (gate:discharge_post_outcome_leakage mentions 'readmission' only incidentally re discharge_disposition_id)",
+          "note": "The harness's outcome machinery assumes 0/1 numeric outcomes; multi-class string targets are out of vocabulary."
+        },
+        {
+          "quirk_id": "max_glu_serum_none_informative_missingness",
+          "description": "max_glu_serum/A1Cresult 'None' (not ordered) is informative missingness, ~95%/83% of rows",
+          "status": "partial",
+          "evidence": "core_stat_missing_value_columns flagged max_glu_serum null_ratio=0.9467 and A1Cresult=0.8329 (profiler counts 'None' as null) — caught as GENERIC missingness; but the informative-missingness analysis hc_finding_informative_missingness_labs matched the WRONG column (num_lab_procedures via the 'lab_' substring, reporting 0.0% missing) and never covers max_glu_serum/A1Cresult.",
+          "note": "'Not ordered' is clinically informative (MNAR by lab-order protocol) and should generate _is_ordered features, not generic null handling; the ICU-oriented lab vocabulary misses these columns."
+        }
+      ],
+      "notable_findings": [
+        "hc_finding_informative_missingness_labs",
+        "hc_finding_longitudinal_patient_overlap",
+        "sota_stat_collinearity_and_target_leakage",
+        "sota_stat_distribution_skew_and_transforms",
+        "sota_stat_entropy_and_cardinality_audit",
+        "core_stat_class_imbalance",
+        "core_stat_zero_inflation",
+        "core_stat_missing_value_columns"
+      ],
+      "gate_failures": [
+        "discharge_post_outcome_leakage",
+        "patient_level_group_kfold_enforcement"
+      ]
+    },
+    {
+      "name": "Breast Cancer Wisconsin Diagnostic (UCI 17)",
+      "source_url": "https://archive.ics.uci.edu/static/public/17/breast+cancer+wisconsin+diagnostic.zip",
+      "rows_seen": 569,
+      "rows_used": 569,
+      "expected_industry": "healthcare",
+      "routed_industry": {
+        "raw_auto_cols": "general",
+        "named_header": "healthcare"
+      },
+      "routing_correct": true,
+      "seconds": {
+        "raw_auto_cols": 0.57,
+        "named_header": 0.657
+      },
+      "ground_truth": {
+        "rows": 569,
+        "columns": 32,
+        "diagnosis_distribution": {
+          "B": 357,
+          "M": 212
+        },
+        "diagnosis_minority_pct": 37.26,
+        "id_unique": [
+          1.0,
+          569
+        ]
+      },
+      "expected_quirks": [
+        "routes_general_when_anonymous",
+        "routes_healthcare_when_named",
+        "high_cardinality_id_ignore (raw)",
+        "high_cardinality_id_ignore (named)",
+        "binary_diagnosis_target"
+      ],
+      "quirks_caught": [
+        {
+          "quirk_id": "routes_general_when_anonymous (raw, col_1..col_32)",
+          "description": "Headerless numeric matrix routes to general (expected); records name-dependence of routing",
+          "status": "caught",
+          "evidence": "routed_industry=general (confidence=0.15)",
+          "note": ""
+        },
+        {
+          "quirk_id": "routes_healthcare_when_named",
+          "description": "With real column names (diagnosis, radius_mean, ...) this is clinical oncology data and should route to healthcare",
+          "status": "caught",
+          "evidence": "routed_industry=healthcare (confidence=1.0) vs raw variant general (confidence=0.15)",
+          "note": "Name-dependence measured directly: identical data flips general(0.15)->healthcare(1.0) purely on column names. Routing worked only because the WDBC schema is hardcoded in HealthcareHarness.HEALTHCARE_KEYWORDS (block commented 'UCI breast_cancer_wisconsin_diagnostic cytology schema': radius_mean, texture_mean, perimeter_mean, smoothness, compactness, concavity, fractal_dimension...). The router's generic classifier vocabulary still has no oncology/imaging terms, so any novel oncology dataset outside this memorized schema would misroute; anonymized clinical data has no content-based healthcare signal."
+        },
+        {
+          "quirk_id": "high_cardinality_id_ignore (named)",
+          "description": "ID column is a unique identifier that must be excluded from features",
+          "status": "caught",
+          "evidence": "what_to_ignore_matched=['ID']",
+          "note": ""
+        }
+      ],
+      "quirks_missed": [
+        {
+          "quirk_id": "high_cardinality_id_ignore (raw)",
+          "description": "col_1 is a unique patient ID that must be excluded from features",
+          "status": "missed",
+          "evidence": "what_to_ignore_matched=[]; gen_finding_numeric_summary featured mean(col_1)=30371831.43 — the ID column became the featured 'primary metric' — and col_1 also entered the skew/collinearity scans as an ordinary numeric feature",
+          "note": "Auto col_N naming hides the ID semantics; ignore guidance is name-driven, and with names stripped the identifier is not just unflagged but actively featured."
+        }
+      ],
+      "quirks_partial": [
+        {
+          "quirk_id": "binary_diagnosis_target",
+          "description": "diagnosis B/M binary target, minority M=37.26% (>10% so imbalance gate won't fire)",
+          "status": "partial",
+          "evidence": "diagnosis surfaces only in sota_stat_entropy_and_cardinality_audit sample entropies (normalized 0.1041 for the 63/37 two-class split) and ID flagged as unique key; collinearity scan evaluated 30 numeric features with top_feature_target_pair=None — no target detection, imbalance screen or modeling guidance for the B/M string target.",
+          "note": "Same 0/1-numeric-outcome assumption as diabetes readmitted: 'B'/'M' strings are outside the binary-outcome vocabulary."
+        }
+      ],
+      "notable_findings": {
+        "raw": [
+          "gen_finding_numeric_summary",
+          "sota_stat_collinearity_and_target_leakage",
+          "sota_stat_distribution_skew_and_transforms",
+          "sota_stat_entropy_and_cardinality_audit"
+        ],
+        "named": [
+          "sota_stat_collinearity_and_target_leakage",
+          "sota_stat_distribution_skew_and_transforms",
+          "sota_stat_entropy_and_cardinality_audit"
+        ]
+      },
+      "gate_failures": {
+        "raw": [],
+        "named": []
+      }
+    },
+    {
+      "name": "Chronic Kidney Disease (UCI 336)",
+      "source_url": "https://archive.ics.uci.edu/static/public/336/chronic+kidney+disease.zip",
+      "rows_seen": 400,
+      "rows_used": 400,
+      "expected_industry": "healthcare",
+      "routed_industry": "healthcare",
+      "routing_correct": true,
+      "seconds": 0.145,
+      "ground_truth": {
+        "rows": 400,
+        "columns": 25,
+        "question_mark_pct_by_col": {
+          "rbc": 38.0,
+          "rbcc": 32.75,
+          "wbcc": 26.5,
+          "pot": 22.0,
+          "sod": 21.75,
+          "pcv": 17.75,
+          "pc": 16.25,
+          "hemo": 13.0,
+          "su": 12.25,
+          "sg": 11.75,
+          "al": 11.5,
+          "bgr": 11.0,
+          "bu": 4.75,
+          "sc": 4.25,
+          "bp": 3.0,
+          "age": 2.25,
+          "pcc": 1.0,
+          "ba": 1.0,
+          "htn": 0.5,
+          "dm": 0.5,
+          "cad": 0.5,
+          "appet": 0.25,
+          "pe": 0.25,
+          "ane": 0.25
+        },
+        "class_distribution": {
+          "ckd": 250,
+          "notckd": 149,
+          "no notckd": 1
+        },
+        "max_age": 90,
+        "age_over_89_rows": 1,
+        "ragged_row_note": "arff rows 70/73 carry a trailing comma (26 fields) and row 370 has a doubled 'no' making class land at position 25 with 'notckd' overflowing: runner ragged-merge produced class='no notckd' (true distribution 250 ckd / 150 notckd); handled silently with no data-quality flag",
+        "mixed_types": "24 clinical cols, mixed numeric (age,bp,bgr,bu,sc,sod,pot) and categorical (rbc,pc,htn,dm,cad,appet,pe,ane)",
+        "packaging_note": "UCI 336 zip contains only Chronic_Kidney_Disease.rar (nested rar, arff-only); shared runner cannot ingest it — faithful arff->csv conversion used (see convert_ckd_arff.py)"
+      },
+      "expected_quirks": [
+        "routes_healthcare",
+        "heavy_question_mark_missingness",
+        "mixed_categorical_numeric"
+      ],
+      "quirks_caught": [
+        {
+          "quirk_id": "routes_healthcare",
+          "description": "Clinical nephrology lab panel should route to healthcare",
+          "status": "caught",
+          "evidence": "routed_industry=healthcare (router: healthcare, confidence=0.22, sub_domain=icu_telemetry_and_sepsis_deterioration)",
+          "note": "Marginal, accidental match: the only scoring hit is the 'wbc' keyword matching as a substring of 'wbcc' (0.22 vs the 0.20 routing floor). The harness's CKD-labeled keyword block (blood_urea, hemoglobin, blood_pressure, specific_gravity...) does NOT match the dataset's real abbreviated columns (bu, hemo, bp, sg) — direction of substring matching is reversed. A novel nephrology panel without a wbcc-style column would have routed general."
+        }
+      ],
+      "quirks_missed": [
+        {
+          "quirk_id": "heavy_question_mark_missingness",
+          "description": "'?'-style missingness across clinical columns: {\"rbc\": 38.0, \"rbcc\": 32.75, \"wbcc\": 26.5, \"pot\": 22.0, \"sod\": 21.75, \"pcv\": 17.75}",
+          "status": "missed",
+          "evidence": "no gate or finding treats '?' as missing (gate_failures: []); hc_finding_informative_missingness_labs ran on 'wbcc' and reported 0.0% missing despite 26.5% '?' cells",
+          "note": "Profiler/harness null vocabularies ('', n/a, na, null, none, nan, -, --, nil) exclude '?', the UCI CKD missing marker. Consequence chain: '?' coerces numeric columns (age, bgr, sc...) to string dtype, which additionally suppressed the Safe Harbor age>89 PHI screen — CKD contains one patient aged 90 but gate_failures is empty (heart failure's age=95 patients DID trigger hipaa_phi_unmasked_identifier)."
+        }
+      ],
+      "quirks_partial": [
+        {
+          "quirk_id": "mixed_categorical_numeric",
+          "description": "Mixed clinical dtypes (numeric labs + categorical history) need per-type handling; '?' contamination silently coerces numeric labs to categorical",
+          "status": "partial",
+          "evidence": "profiled 25 columns with generic dtype handling (entropy audit covers categoricals; skew/collinearity scans skip the coerced columns); no finding diagnoses the '?'-induced numeric-to-categorical coercion",
+          "note": "Generic multi-dtype profiling works, but the coercion mechanism — the actual mixed-type hazard in this dataset — is not named anywhere."
+        }
+      ],
+      "notable_findings": [
+        "hc_finding_informative_missingness_labs",
+        "sota_stat_entropy_and_cardinality_audit"
+      ],
+      "gate_failures": []
+    }
+  ],
+  "summary": {
+    "routing_accuracy": 1.0,
+    "quirk_recall": 0.4737,
+    "quirk_recall_incl_partial_as_half": 0.5789,
+    "quirks_total": 19,
+    "quirks_caught": 9,
+    "quirks_partial": 4,
+    "quirks_missed": 6,
+    "avg_seconds": 7.331,
+    "total_seconds": 36.657,
+    "runs": 5,
+    "surprises": [
+      "Routing was 4/4 correct, but 3 of the 4 schemas are explicitly hardcoded in HealthcareHarness.HEALTHCARE_KEYWORDS (comment blocks name 'UCI heart_failure_clinical_records cardiology schema', 'UCI diabetes_130', 'UCI breast_cancer_wisconsin_diagnostic cytology schema'): routing accuracy on these datasets measures memorization, not generalizable healthcare detection.",
+      "CKD routed healthcare only by accident: the single scoring hit is 'wbc' matching as a substring of 'wbcc' (score 0.22 vs the 0.20 floor). The harness's own CKD-labeled keyword block (blood_urea, hemoglobin, blood_pressure) never matches the dataset's real abbreviated columns (bu, hemo, bp) because substring matching runs keyword-in-column, not the reverse.",
+      "WDBC name-dependence measured directly: identical rows score general 0.15 with auto col_N names and healthcare 1.0 with real names — zero content-based clinical signal in anonymized data.",
+      "'?' missingness (UCI's standard marker) is invisible everywhere: profiler and harness null vocabularies exclude '?', so diabetes weight=96.9% '?' / CKD rbc=38% '?' are treated as regular categorical values; in CKD the same blindness string-coerced 'age' and suppressed the Safe Harbor age>89 PHI screen (one patient aged 90, yet gate_failures=[]), while heart failure's raw ages 95/94/95 DID fire the hipaa_phi_unmasked_identifier blocker.",
+      "core_stat_class_imbalance emitted a nonsense warning on diabetes readmitted: minority_share=0.0, positives=0, negatives=5068 — the 3-class strings '<30'/'>30'/'NO' do not parse as 0/1, so the harness's only imbalance signal for this dataset is meaningless.",
+      "Raw WDBC gen_finding_numeric_summary featured mean(col_1)=30371831.43 — the patient ID column — as the 'primary metric', and it entered skew/collinearity scans as an ordinary numeric feature.",
+      "Diabetes fairness checklist chk_wf_06_healthcare mandates subgroup audits across 'age, sex, and payer cohorts' but never mentions 'race' — the dataset's central protected attribute.",
+      "UCI 336 as shipped cannot be ingested by the shared runner: the zip's only member is a nested RAR (Chronic_Kidney_Disease.rar) containing only .arff files; required local bsdtar extraction + arff->csv conversion (convert_ckd_arff.py). UCI packaging itself is a real-world hazard.",
+      "Diabetes 130 took 33.6s for 100k rows — the only heavyweight run; findings computed on a 10k truncation (sample_rows_truncated_to=10000) while profiling saw all 100k."
+    ]
+  },
+  "round5_revalidation": {
+    "agent": "healthcare-agent-r5",
+    "date": "2026-11-26",
+    "purpose": "Re-validate the same real datasets after the Round 5 harness fixes (P0-3 fail-loud Safe Harbor age gate, '?' sentinel missingness, banded ages, race fairness, multi-class targets).",
+    "data_sources": "cached under benchmark/real_data/healthcare/data/ (CKD via the local arff->csv conversion, reused; no re-download, no re-conversion needed)",
+    "raw_results": [
+      "round5_ckd_result.json",
+      "round5_diabetes_130_result.json",
+      "round5_heart_failure_result.json",
+      "round5_wdbc_raw_result.json",
+      "round5_wdbc_named_result.json"
+    ],
+    "all_fixes_verified": true,
+    "results": {
+      "chronic_kidney_disease": {
+        "rows_used": 400,
+        "routed_industry": "healthcare",
+        "seconds": 0.484,
+        "gate_failures": [
+          "hipaa_phi_unmasked_identifier",
+          "informative_missingness_lab_orders"
+        ],
+        "ckd_age_gate_fails_loudly": {
+          "before": "gate_failures=[] — the '?'-string-coerced age column silently skipped the age>89 PHI screen despite a 90-year-old; no remediation offered",
+          "after": "hipaa_phi_unmasked_identifier FAILS with 'age column unparseable — cannot certify Safe Harbor age>89 aggregation' + aggregate-to-90+ remediation (90-year-old visible, 90 == the 90+ bucket)",
+          "status": "fixed",
+          "evidence": "gate details: HIPAA Safe Harbor PHI violation: age column unparseable — cannot certify Safe Harbor age>89 aggregation (9/400 sampled age values could not be parsed, e.g. row 30: age='?', row 73: age='?', row 112: age='?') - every unpa"
+        },
+        "ckd_question_mark_flagged": {
+          "before": "'?' invisible everywhere: hc_finding_informative_missingness_labs ran on wbcc and reported 0.0% missing despite 26.5% '?' cells; gate_failures=[]",
+          "after": "hc_finding_sentinel_marker_missingness lists 24 sentinel columns (rbc 38.0%, rbcc 32.75%, wbcc 26.5%); informative_missingness_lab_orders gate fails on the '?' cells",
+          "status": "fixed",
+          "evidence": "sentinel rbc=38.0%; lab gate columns=['rbc', 'hemo', 'wbcc', 'rbcc']"
+        },
+        "ckd_string_target_handled": {
+          "before": "class column (ckd/notckd) never treated as an outcome; the ragged row 370 'no notckd' label was handled silently with no data-quality flag",
+          "after": "hc_finding_multiclass_outcome_target reports the class distribution — surfacing the ragged 'no notckd' label (1 row) as a spurious third class",
+          "status": "fixed",
+          "evidence": "class distribution={'ckd': 250, 'notckd': 149, 'no notckd': 1}"
+        },
+        "notable_after_fix_findings": [
+          "hc_finding_informative_missingness_labs",
+          "hc_finding_safe_harbor_age_aggregation",
+          "hc_finding_sentinel_marker_missingness",
+          "hc_finding_multiclass_outcome_target",
+          "sota_stat_entropy_and_cardinality_audit",
+          "core_stat_sentinel_string_columns"
+        ]
+      },
+      "diabetes_130_us_hospitals": {
+        "rows_seen": 101766,
+        "rows_used": 100000,
+        "findings_rows_used": 10000,
+        "routed_industry": "healthcare",
+        "seconds": 34.509,
+        "gate_failures": [
+          "hipaa_phi_unmasked_identifier",
+          "discharge_post_outcome_leakage",
+          "patient_level_group_kfold_enforcement",
+          "informative_missingness_lab_orders"
+        ],
+        "banded_age_over_90_caught": {
+          "before": "no safe-harbor age finding/gate fired — '[90-100)' bands invisible to a float-only screen",
+          "after": "hipaa_phi_unmasked_identifier fails on the banded >89 top band + hc_finding_safe_harbor_age_aggregation reports bands_over_89=['[90-100)'] with collapse-to-90+ guidance",
+          "status": "fixed",
+          "evidence": "gate: HIPAA Safe Harbor PHI violation: banded age column with a >89 top band (row 126: age='[90-100)' (band 90-100 contains ages >89); row 274: age='[90-100)' (band 90-100 contains ages ... | finding bands=['[90-100)']"
+        },
+        "readmitted_3class_handled": {
+          "before": "core_stat_class_imbalance nonsense (minority_share=0.0, positives=0) because '<30'/'>30'/'NO' do not parse as 0/1; readmission_30d_rate_pct=None; no 3-class guidance anywhere",
+          "after": "hc_finding_multiclass_outcome_target reports the full class distribution and mandates macro-F1 / AUC-ovr / per-class PR-AUC (never binary-only stats); longitudinal finding reports the '<30' share",
+          "status": "fixed",
+          "evidence": "class_distribution={'NO': 5398, '>30': 3510, '<30': 1092}, adverse_class=<30"
+        },
+        "race_protected_attribute_handled": {
+          "before": "no gate/finding/guidance/checklist text mentioned 'race' at all; fairness checklist covered only 'age, sex, and payer cohorts'",
+          "after": "hc_finding_protected_attribute_fairness lists race + gender and runs four-fifths (80%) disparate-impact scans race x readmitted and gender x readmitted; workflow step now mandates race/ethnicity cohort audits",
+          "status": "fixed",
+          "evidence": "protected=['race', 'gender'], race scans=[('readmitted', 0.294)]"
+        },
+        "question_mark_missingness_flagged": {
+          "before": "weight 96.87% '?' counted as a regular categorical value; lab scan matched num_lab_procedures (0.0% missing) instead of max_glu_serum/A1Cresult",
+          "after": "hc_finding_sentinel_marker_missingness flags weight + medical_specialty + payer_code + race + max_glu_serum/A1Cresult 'None'; informative-missingness lab scan now covers max_glu_serum/A1Cresult and excludes the num_lab_procedures count column",
+          "status": "fixed",
+          "evidence": "weight=96.52%; lab_missing_pct keys=['A1Cresult', 'max_glu_serum']"
+        },
+        "regression_gates_intact": {
+          "patient_level_group_kfold_enforcement_still_fails": true,
+          "discharge_post_outcome_leakage_still_fails": true,
+          "routed_healthcare": true
+        },
+        "notable_after_fix_findings": [
+          "hc_finding_informative_missingness_labs",
+          "hc_finding_longitudinal_patient_overlap",
+          "hc_finding_safe_harbor_age_aggregation",
+          "hc_finding_sentinel_marker_missingness",
+          "hc_finding_multiclass_outcome_target",
+          "hc_finding_protected_attribute_fairness",
+          "sota_stat_collinearity_and_target_leakage",
+          "sota_stat_distribution_skew_and_transforms",
+          "sota_stat_entropy_and_cardinality_audit",
+          "core_stat_class_imbalance",
+          "core_stat_zero_inflation",
+          "core_stat_missing_value_columns",
+          "core_stat_sentinel_string_columns"
+        ]
+      },
+      "heart_failure_clinical_records": {
+        "rows_used": 299,
+        "routed_industry": "healthcare",
+        "seconds": 0.153,
+        "regression": {
+          "phi_blocker_still_fires_on_95_94_95": true,
+          "censoring_gate_still_fails": true,
+          "no_sentinel_false_positive": true,
+          "gate_failures": [
+            "hipaa_phi_unmasked_identifier",
+            "survival_right_censoring_analysis_mandate"
+          ]
+        }
+      },
+      "breast_cancer_wisconsin_diagnostic": {
+        "regression": {
+          "raw_still_general": true,
+          "named_still_healthcare": true,
+          "variants": {
+            "raw": {
+              "routed_industry": "general",
+              "confidence": 0.15,
+              "diagnosis_string_target_treated": false,
+              "gate_failures": []
+            },
+            "named": {
+              "routed_industry": "healthcare",
+              "confidence": 1.0,
+              "diagnosis_string_target_treated": true,
+              "gate_failures": []
+            }
+          }
+        },
+        "note": "Routing behavior unchanged (memorization caveat stands: raw WDBC has no content-based clinical signal; the named schema is hardcoded vocabulary). The B/M string diagnosis now gets class-aware treatment via hc_finding_multiclass_outcome_target (insight severity)."
+      }
+    },
+    "before_after_table": [
+      {
+        "item": "CKD age>89 gate (P0-3)",
+        "before": "gate_failures=[] — the '?'-string-coerced age column silently skipped the age>89 PHI screen despite a 90-year-old; no remediation offered",
+        "after": "hipaa_phi_unmasked_identifier FAILS with 'age column unparseable — cannot certify Safe Harbor age>89 aggregation' + aggregate-to-90+ remediation (90-year-old visible, 90 == the 90+ bucket)",
+        "status": "fixed",
+        "evidence": "gate details: HIPAA Safe Harbor PHI violation: age column unparseable — cannot certify Safe Harbor age>89 aggregation (9/400 sampled age values could not be parsed, e.g. row 30: age='?', row 73: age='?', row 112: age='?') - every unpa"
+      },
+      {
+        "item": "CKD '?' missingness",
+        "before": "'?' invisible everywhere: hc_finding_informative_missingness_labs ran on wbcc and reported 0.0% missing despite 26.5% '?' cells; gate_failures=[]",
+        "after": "hc_finding_sentinel_marker_missingness lists 24 sentinel columns (rbc 38.0%, rbcc 32.75%, wbcc 26.5%); informative_missingness_lab_orders gate fails on the '?' cells",
+        "status": "fixed",
+        "evidence": "sentinel rbc=38.0%; lab gate columns=['rbc', 'hemo', 'wbcc', 'rbcc']"
+      },
+      {
+        "item": "Diabetes banded age '[90-100)'",
+        "before": "no safe-harbor age finding/gate fired — '[90-100)' bands invisible to a float-only screen",
+        "after": "hipaa_phi_unmasked_identifier fails on the banded >89 top band + hc_finding_safe_harbor_age_aggregation reports bands_over_89=['[90-100)'] with collapse-to-90+ guidance",
+        "status": "fixed",
+        "evidence": "gate: HIPAA Safe Harbor PHI violation: banded age column with a >89 top band (row 126: age='[90-100)' (band 90-100 contains ages >89); row 274: age='[90-100)' (band 90-100 contains ages ... | finding bands=['[90-100)']"
+      },
+      {
+        "item": "Diabetes readmitted 3-class target",
+        "before": "core_stat_class_imbalance nonsense (minority_share=0.0, positives=0) because '<30'/'>30'/'NO' do not parse as 0/1; readmission_30d_rate_pct=None; no 3-class guidance anywhere",
+        "after": "hc_finding_multiclass_outcome_target reports the full class distribution and mandates macro-F1 / AUC-ovr / per-class PR-AUC (never binary-only stats); longitudinal finding reports the '<30' share",
+        "status": "fixed",
+        "evidence": "class_distribution={'NO': 5398, '>30': 3510, '<30': 1092}, adverse_class=<30"
+      },
+      {
+        "item": "Diabetes race fairness",
+        "before": "no gate/finding/guidance/checklist text mentioned 'race' at all; fairness checklist covered only 'age, sex, and payer cohorts'",
+        "after": "hc_finding_protected_attribute_fairness lists race + gender and runs four-fifths (80%) disparate-impact scans race x readmitted and gender x readmitted; workflow step now mandates race/ethnicity cohort audits",
+        "status": "fixed",
+        "evidence": "protected=['race', 'gender'], race scans=[('readmitted', 0.294)]"
+      },
+      {
+        "item": "Diabetes weight '?' sentinel",
+        "before": "weight 96.87% '?' counted as a regular categorical value; lab scan matched num_lab_procedures (0.0% missing) instead of max_glu_serum/A1Cresult",
+        "after": "hc_finding_sentinel_marker_missingness flags weight + medical_specialty + payer_code + race + max_glu_serum/A1Cresult 'None'; informative-missingness lab scan now covers max_glu_serum/A1Cresult and excludes the num_lab_procedures count column",
+        "status": "fixed",
+        "evidence": "weight=96.52%; lab_missing_pct keys=['A1Cresult', 'max_glu_serum']"
+      }
+    ]
+  }
+}

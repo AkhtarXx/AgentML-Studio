@@ -1,0 +1,453 @@
+{
+  "dataset_name": "diabetes_130_us_hospitals",
+  "rows_submitted": 100000,
+  "seconds": 34.509,
+  "routed_industry": "healthcare",
+  "sub_domain": "clinical_outcomes_and_readmission",
+  "confidence": 1.0,
+  "findings_rows_used": 10000,
+  "gate_failures": [
+    {
+      "gate_id": "hipaa_phi_unmasked_identifier",
+      "severity": "blocker",
+      "details": "HIPAA Safe Harbor PHI violation: banded age column with a >89 top band (row 126: age='[90-100)' (band 90-100 contains ages >89); row 274: age='[90-100)' (band 90-100 contains ages >89); row 304: age='[90-100)' (band 90-100 contains ages >89)) - Safe Harbor applies to banded ages too: banding evades a numeric screen while still encoding >89 information; collapse every band containing ages over 89 into the single '90+' category. Per 45 CFR 164.514(b)(2), drop/hash direct identifiers, reduce non-year date elements, aggregate ages >89 into 90+, or use a Limited Data Set under a Data Use Agreement / expert determination instead.",
+      "columns": [
+        "age"
+      ]
+    },
+    {
+      "gate_id": "discharge_post_outcome_leakage",
+      "severity": "blocker",
+      "details": "Post-outcome clinical target leakage detected in column(s): discharge_disposition_id. These fields are recorded at/after outcome determination and leak mortality or readmission.",
+      "columns": [
+        "discharge_disposition_id"
+      ]
+    },
+    {
+      "gate_id": "patient_level_group_kfold_enforcement",
+      "severity": "warning",
+      "details": "Repeated patient identifier `patient_nbr` detected across multiple encounters/timestamps. Random train/test splitting is prohibited; enforce GroupKFold(groups='patient_nbr').",
+      "columns": [
+        "patient_nbr"
+      ]
+    },
+    {
+      "gate_id": "informative_missingness_lab_orders",
+      "severity": "info",
+      "details": "Informative missingness detected in clinical lab column(s) (max_glu_serum, A1Cresult), counting null, 'NA'/'None' and '?' sentinel cells as not-ordered. Preserve binary `_is_ordered` flags and `hours_since_last_lab` features before causal imputation.",
+      "columns": [
+        "max_glu_serum",
+        "A1Cresult"
+      ]
+    }
+  ],
+  "findings": {
+    "hc_finding_informative_missingness_labs": {
+      "severity": "warning",
+      "metric_value": {
+        "lab_missing_pct": {
+          "max_glu_serum": 94.52,
+          "A1Cresult": 83.14
+        },
+        "outcome_positive_order_rate_pct": {},
+        "outcome_negative_order_rate_pct": {},
+        "sentinel_markers_treated_as_missing": [
+          "?",
+          "na",
+          "none"
+        ]
+      },
+      "affected_columns": [
+        "max_glu_serum",
+        "A1Cresult"
+      ]
+    },
+    "hc_finding_longitudinal_patient_overlap": {
+      "severity": "warning",
+      "metric_value": {
+        "total_rows": 10000,
+        "unique_patients": 9452,
+        "repeat_encounter_overlap_ratio": 0.0548,
+        "readmission_30d_rate_pct": 10.92,
+        "readmitted_class_distribution": {
+          "<30": 1092,
+          ">30": 3510,
+          "no": 5398
+        }
+      },
+      "affected_columns": [
+        "patient_nbr",
+        "readmitted"
+      ]
+    },
+    "hc_finding_safe_harbor_age_aggregation": {
+      "severity": "warning",
+      "metric_value": {
+        "age_column": "age",
+        "age_column_format": "banded",
+        "rows_age_over_89": 0,
+        "max_age": null,
+        "rows_age_band_over_89": 258,
+        "bands_over_89": [
+          "[90-100)"
+        ],
+        "rows_age_unparseable": 0,
+        "unparseable_age_examples": [],
+        "evaluated_rows": 10000,
+        "example_rows": []
+      },
+      "affected_columns": [
+        "age"
+      ]
+    },
+    "hc_finding_sentinel_marker_missingness": {
+      "severity": "warning",
+      "metric_value": {
+        "sentinel_marker_pct_by_column": {
+          "weight": 96.52,
+          "max_glu_serum": 94.52,
+          "A1Cresult": 83.14,
+          "medical_specialty": 48.38,
+          "payer_code": 39.86,
+          "race": 2.11,
+          "diag_3": 1.56,
+          "diag_2": 0.38
+        },
+        "markers_treated_as_missing": [
+          "?",
+          "na",
+          "none"
+        ],
+        "worst_column": "weight",
+        "worst_column_pct": 96.52,
+        "evaluated_rows": 10000
+      },
+      "affected_columns": [
+        "weight",
+        "max_glu_serum",
+        "A1Cresult",
+        "medical_specialty",
+        "payer_code",
+        "race",
+        "diag_3",
+        "diag_2"
+      ]
+    },
+    "hc_finding_multiclass_outcome_target": {
+      "severity": "warning",
+      "metric_value": {
+        "targets": {
+          "readmitted": {
+            "n_classes": 3,
+            "class_distribution": {
+              "NO": 5398,
+              ">30": 3510,
+              "<30": 1092
+            },
+            "class_share_pct": {
+              "NO": 53.98,
+              ">30": 35.1,
+              "<30": 10.92
+            },
+            "minority_class": "<30",
+            "minority_class_pct": 10.92,
+            "adverse_class": "<30",
+            "evaluated_rows": 10000
+          }
+        }
+      },
+      "affected_columns": [
+        "readmitted"
+      ]
+    },
+    "hc_finding_protected_attribute_fairness": {
+      "severity": "warning",
+      "metric_value": {
+        "protected_columns": [
+          "race",
+          "gender"
+        ],
+        "framework": "EEOC four-fifths (80%) disparate-impact screening + NIST/ONC subgroup calibration",
+        "disparity_scans": [
+          {
+            "protected_column": "race",
+            "outcome_column": "readmitted",
+            "per_group_positive_rate_pct": {
+              "AfricanAmerican": 11.07,
+              "Asian": 20.93,
+              "Caucasian": 11.03,
+              "Hispanic": 8.02,
+              "Other": 6.15
+            },
+            "per_group_n": {
+              "AfricanAmerican": 1933,
+              "Asian": 43,
+              "Caucasian": 7496,
+              "Hispanic": 187,
+              "Other": 130
+            },
+            "disparate_impact_ratio": 0.294,
+            "lowest_rate_group": "Other",
+            "highest_rate_group": "Asian",
+            "four_fifths_breach": true
+          },
+          {
+            "protected_column": "gender",
+            "outcome_column": "readmitted",
+            "per_group_positive_rate_pct": {
+              "Female": 10.73,
+              "Male": 11.14
+            },
+            "per_group_n": {
+              "Female": 5386,
+              "Male": 4614
+            },
+            "disparate_impact_ratio": 0.9633,
+            "lowest_rate_group": "Female",
+            "highest_rate_group": "Male",
+            "four_fifths_breach": false
+          }
+        ],
+        "four_fifths_breaches": 1
+      },
+      "affected_columns": [
+        "race",
+        "gender",
+        "readmitted"
+      ]
+    },
+    "sota_stat_collinearity_and_target_leakage": {
+      "severity": "insight",
+      "metric_value": {
+        "numeric_features_evaluated": 10,
+        "top_feature_target_pair": null,
+        "max_target_pearson_r": 0.0,
+        "max_target_spearman_rho": 0.0,
+        "top_feature_collinear_pair": "time_in_hospital <-> num_medications",
+        "max_inter_feature_pearson_r": 0.4704,
+        "collinear_pairs_gt_095": [],
+        "target_leakage_suspects_gt_092": []
+      },
+      "affected_columns": [
+        "time_in_hospital",
+        "num_medications"
+      ]
+    },
+    "sota_stat_distribution_skew_and_transforms": {
+      "severity": "warning",
+      "metric_value": {
+        "columns_profiled": 9,
+        "transform_recommended_columns": [
+          "num_procedures (log1p / Box-Cox, skew=1.29)",
+          "num_medications (log1p / Box-Cox, skew=1.33)",
+          "number_outpatient (log1p / Box-Cox, skew=7.72)",
+          "number_emergency (log1p / Box-Cox, skew=11.26)",
+          "number_inpatient (log1p / Box-Cox, skew=3.45)"
+        ],
+        "summary_moments": {
+          "patient_nbr": {
+            "mean": 53867428.7276,
+            "std": 38065575.5277,
+            "median": 45092605.5,
+            "iqr": 63609435.0,
+            "skewness": 0.4297,
+            "excess_kurtosis": -0.4554
+          },
+          "time_in_hospital": {
+            "mean": 4.4087,
+            "std": 2.9664,
+            "median": 4.0,
+            "iqr": 4.0,
+            "skewness": 1.1192,
+            "excess_kurtosis": 0.8709
+          },
+          "num_lab_procedures": {
+            "mean": 43.2957,
+            "std": 19.6005,
+            "median": 44.0,
+            "iqr": 25.0,
+            "skewness": -0.2601,
+            "excess_kurtosis": -0.2485
+          },
+          "num_procedures": {
+            "mean": 1.3547,
+            "std": 1.7118,
+            "median": 1.0,
+            "iqr": 2.0,
+            "skewness": 1.2943,
+            "excess_kurtosis": 0.7966
+          },
+          "num_medications": {
+            "mean": 16.0447,
+            "std": 8.1762,
+            "median": 15.0,
+            "iqr": 10.0,
+            "skewness": 1.3283,
+            "excess_kurtosis": 3.4242
+          }
+        }
+      },
+      "affected_columns": [
+        "patient_nbr",
+        "time_in_hospital",
+        "num_lab_procedures",
+        "num_procedures",
+        "num_medications"
+      ]
+    },
+    "sota_stat_entropy_and_cardinality_audit": {
+      "severity": "warning",
+      "metric_value": {
+        "total_columns": 50,
+        "zero_entropy_constant_columns": [
+          "examide",
+          "citoglipton"
+        ],
+        "unique_key_identifier_columns": [
+          "encounter_id"
+        ],
+        "sample_normalized_entropies": {
+          "encounter_id": 1.0,
+          "patient_nbr": 0.9913,
+          "race": 0.0835,
+          "gender": 0.0749,
+          "age": 0.1993,
+          "weight": 0.0217
+        }
+      },
+      "affected_columns": [
+        "examide",
+        "citoglipton",
+        "encounter_id"
+      ]
+    },
+    "core_stat_class_imbalance": {
+      "severity": "warning",
+      "metric_value": {
+        "imbalanced_targets": [
+          {
+            "target": "readmitted",
+            "minority_share": 0.0,
+            "positives": 0,
+            "negatives": 5398,
+            "rows": 5398
+          }
+        ],
+        "threshold": 0.05
+      },
+      "affected_columns": [
+        "readmitted"
+      ]
+    },
+    "core_stat_zero_inflation": {
+      "severity": "warning",
+      "metric_value": {
+        "zero_inflated_columns": [
+          {
+            "column": "number_outpatient",
+            "zero_share": 0.8346,
+            "rows": 10000
+          },
+          {
+            "column": "number_emergency",
+            "zero_share": 0.8881,
+            "rows": 10000
+          },
+          {
+            "column": "number_inpatient",
+            "zero_share": 0.6594,
+            "rows": 10000
+          }
+        ],
+        "threshold": 0.6
+      },
+      "affected_columns": [
+        "number_outpatient",
+        "number_emergency",
+        "number_inpatient"
+      ]
+    },
+    "core_stat_missing_value_columns": {
+      "severity": "warning",
+      "metric_value": {
+        "columns": [
+          {
+            "column": "max_glu_serum",
+            "null_ratio": 0.9467
+          },
+          {
+            "column": "A1Cresult",
+            "null_ratio": 0.8329
+          }
+        ],
+        "threshold": 0.2
+      },
+      "affected_columns": [
+        "max_glu_serum",
+        "A1Cresult"
+      ]
+    },
+    "core_stat_sentinel_string_columns": {
+      "severity": "warning",
+      "metric_value": {
+        "columns": [
+          {
+            "column": "weight",
+            "sentinel_ratio": 0.9652,
+            "dominant_sentinel": "?",
+            "question_mark_count": 9652
+          },
+          {
+            "column": "payer_code",
+            "sentinel_ratio": 0.3986,
+            "dominant_sentinel": "?",
+            "question_mark_count": 3986
+          },
+          {
+            "column": "medical_specialty",
+            "sentinel_ratio": 0.4838,
+            "dominant_sentinel": "?",
+            "question_mark_count": 4838
+          },
+          {
+            "column": "max_glu_serum",
+            "sentinel_ratio": 0.9452,
+            "dominant_sentinel": "none",
+            "question_mark_count": 0
+          },
+          {
+            "column": "A1Cresult",
+            "sentinel_ratio": 0.8314,
+            "dominant_sentinel": "none",
+            "question_mark_count": 0
+          }
+        ],
+        "threshold": 0.2,
+        "sentinel_tokens": [
+          "?",
+          "NA",
+          "N/A",
+          "none",
+          "null",
+          "-"
+        ],
+        "question_mark_counts": {
+          "race": 211,
+          "weight": 9652,
+          "payer_code": 3986,
+          "medical_specialty": 4838,
+          "diag_2": 38,
+          "diag_3": 156
+        },
+        "worst_sentinel_ratio": 0.9652
+      },
+      "affected_columns": [
+        "weight",
+        "payer_code",
+        "medical_specialty",
+        "max_glu_serum",
+        "A1Cresult"
+      ]
+    }
+  }
+}

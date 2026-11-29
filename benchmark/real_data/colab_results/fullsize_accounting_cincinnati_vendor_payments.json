@@ -1,0 +1,75 @@
+{
+ "dataset_name": "fullsize_cincinnati_vendor_payments",
+ "rows_submitted": 100000,
+ "seconds": 4.98,
+ "routed_industry": "accounting",
+ "routing_decision_industry": "accounting",
+ "sub_domain": "accounts_receivable_payable_and_reconciliation",
+ "confidence": 0.5,
+ "row_count_in_profile": 100000,
+ "column_count": 14,
+ "findings_rows_used": 10000,
+ "gate_results_total": 9,
+ "gate_failures": [
+  {
+   "gate_id": "missing_gl_or_voucher_id",
+   "severity": "blocker",
+   "details": "Dataset lacks any recognizable GL Account code, Voucher/JE ID (BELNR), or Invoice identifier column.",
+   "columns": []
+  },
+  {
+   "gate_id": "duplicate_invoice_or_payment",
+   "severity": "warning",
+   "details": "Detected 609 suspected duplicate payment cluster(s) across the layered exact + fuzzy scan (vendor_name, amount): exposure=$2,650,636.48. Clusters: CGI-AMS:$262,500.00 (row_1649, row_5698, row_6321); MONTROSE FORD, LLC:$62,004.30 (row_5274, row_6272, row_7019); KEEP CINCINNATI BEAUTIFUL INC:$274,530.",
+   "columns": [
+    "vendor_name",
+    "amount"
+   ]
+  }
+ ],
+ "findings": [
+  {
+   "finding_id": "acct_finding_benford_and_thresholds",
+   "severity": "warning",
+   "title": "Benford's Law First-Digit & First-Two-Digit MAD, Round-Number & Threshold-Splitting Audit",
+   "metric": "benford_first_digit_mad",
+   "value": "{'sample_size': 9994, 'benford_mad': 0.003357, 'benford_chi_square': 17.6961, 'chi_square_role': 'reported_only_never_trigger', 'first_two_digit_mad': 0.001773,"
+  },
+  {
+   "finding_id": "acct_finding_duplicate_invoices_and_reversals",
+   "severity": "warning",
+   "title": "Layered Duplicate Invoice (Exact + Fuzzy OCR) & Credit-Memo Reversal Forensic Scan",
+   "metric": "duplicate_invoice_exposure",
+   "value": "{'duplicate_cluster_count': 609, 'duplicate_exposure_amount': 2650636.48, 'duplicate_clusters': ['CGI-AMS:$262,500.00 (row_1649, row_5698, row_6321)', 'MONTROSE"
+  },
+  {
+   "finding_id": "sota_stat_collinearity_and_target_leakage",
+   "severity": "insight",
+   "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+   "metric": "max_feature_correlations",
+   "value": "{'numeric_features_evaluated': 8, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'f"
+  },
+  {
+   "finding_id": "sota_stat_distribution_skew_and_transforms",
+   "severity": "warning",
+   "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+   "metric": "feature_distribution_moments",
+   "value": "{'columns_profiled': 8, 'transform_recommended_columns': ['dept_code (log1p / Box-Cox, skew=2.18)', 'exp_acct_cat (log1p / Box-Cox, skew=-4.62)', 'trans_line_no"
+  },
+  {
+   "finding_id": "sota_stat_entropy_and_cardinality_audit",
+   "severity": "insight",
+   "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+   "metric": "normalized_shannon_entropy",
+   "value": "{'total_columns': 14, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'fiscal_year': 0.0694, 'acct_per"
+  }
+ ],
+ "what_to_ignore_matched": [],
+ "agent_checklist_items": 8,
+ "domain": "accounting",
+ "source_url": "https://data.cincinnati-oh.gov/resource/qrj9-83t8.csv?$limit=100000",
+ "rows_seen_full": 100000,
+ "rows_used_full": 100000,
+ "rows_used_local": 30000,
+ "peak_rss_mb": 234.4
+}

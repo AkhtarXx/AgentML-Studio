@@ -1,0 +1,510 @@
+{
+  "lane": "market_white_space_user_complaints_2020_2026",
+  "agent": "research-lane8-gaps",
+  "findings": [
+    {
+      "id": 1,
+      "year": 2018,
+      "type": "hn",
+      "claim": "Databricks' DBU pricing has been called unpredictable since its early days.",
+      "quote": "I truly love what databricks is doing, but their pricing model is unpredictable. Are there any other hosting companies that provide a fixed price?",
+      "source": "muramira, Ask HN: What are the alternatives of hosting Apache Spark?",
+      "url": "https://news.ycombinator.com/item?id=16908933",
+      "pain_points": ["opaque consumption pricing", "no flat-rate option", "billing unpredictability"],
+      "implication_for_platform": "Offer predictable, flat pricing; the demand for 'a fixed price' has been open in this market for 8+ years."
+    },
+    {
+      "id": 2,
+      "year": 2026,
+      "type": "report",
+      "claim": "Databricks is double-billed (DBU + cloud compute), idle dev clusters burn money, enterprise contracts start at $100K+/year, and non-Spark orgs face a 3-6 month onboarding ramp.",
+      "quote": "Databricks charges per DBU on top of cloud provider compute costs for the same cluster. Teams unfamiliar with this model describe first invoices significantly exceeding expectations... Steep learning curve for organizations not already using Apache Spark... a 3-6 month onboarding ramp.",
+      "source": "SaaS Flags documented complaint tracker (sources: Reddit r/dataengineering, G2)",
+      "url": "https://saasflags.com/products/databricks",
+      "pain_points": ["double billing", "idle-cluster cost burn", "3-6 month onboarding", "enterprise-only price floor"],
+      "implication_for_platform": "Target the teams locked out of Databricks economics: instant onboarding, local compute included, no separate cloud bill."
+    },
+    {
+      "id": 3,
+      "year": 2026,
+      "type": "user_review",
+      "claim": "Databricks reviewers cannot measure ROI, and report complex setup, unclear errors, cluster failures, hard model deployment, and missing dashboards.",
+      "quote": "So far, we're not measuring any return on investment, such as saving time, money, or resources with Databricks. ... Databricks could be improved with a more intuitive interface, clearer error messages, and practical guidance... Until recently, everyone used third-party systems such as Power BI to connect to Databricks for dashboards and reports.",
+      "source": "PeerSpot Databricks reviews (SimonRobinson, Governance Lead, Jan 2026; Diego Pablo, Oct 2026; ShubhamSharma7, Jan 2025; Lax Kas, CRAFT Tech, May 2025)",
+      "url": "https://www.peerspot.com/products/databricks-pros-and-cons",
+      "pain_points": ["unmeasurable ROI", "complex setup", "unclear errors", "cluster instability", "no built-in charts/dashboards"],
+      "implication_for_platform": "Chart/export must be first-class in-platform (users refuse a separate BI tool), and ROI must be self-evident (time saved visible per analysis)."
+    },
+    {
+      "id": 4,
+      "year": 2026,
+      "type": "vendor",
+      "claim": "Databricks Genie (NL-to-SQL) is documented as nondeterministic, needs permanent expert curation, has security gaps in Slack, and becomes metered (150 DBUs/user then $0.07/DBU + warehouse compute) from Feb 2027.",
+      "quote": "Answers aren't deterministic: the same prompt can return different outputs. ... Curation never ends... someone proficient in SQL has to own each agent. ... responses are public by default, and visible to members who lack access to the data. ... Databricks says not to treat budgets as an absolute spend cap.",
+      "source": "Upsolve AI analysis citing Databricks official docs (monitor/set-up/best-practices/genie-slack/budgets)",
+      "url": "https://upsolve.ai/blog/databricks-genie",
+      "pain_points": ["nondeterministic answers", "endless curation burden", "metered pricing surprise", "governance gaps in chat surfaces"],
+      "implication_for_platform": "Deterministic, verified answers plus zero-curation domain context is the direct counter-position; also: never hide metering."
+    },
+    {
+      "id": 5,
+      "year": 2026,
+      "type": "blog",
+      "claim": "An independent 14-agent benchmark found Databricks Genie limited on context, with no dbt/semantic-layer link.",
+      "quote": "praised Genie's evaluation and monitoring... but found context options limited, with no link to dbt or a semantic layer.",
+      "source": "Claire Gouze, The New AI Order (Jan 2026), via Upsolve review",
+      "url": "https://thenewaiorder.substack.com/p/i-tested-14-analytics-agents-so-you",
+      "pain_points": ["context curation is manual", "no metric-semantic integration"],
+      "implication_for_platform": "Auto-maintained data dictionary + domain context is the unclaimed 'curation killer'."
+    },
+    {
+      "id": 6,
+      "year": 2025,
+      "type": "user_review",
+      "claim": "Dataiku's dominant complaint across 2023-2026 is license price; it gates collaboration and drives no-ROI verdicts; multi-minute outages block work.",
+      "quote": "The license is very expensive. ... In terms of enhancing collaboration within my team, I would not say Dataiku is the best one because it's so expensive. ... Dataiku is down a lot of times, and we have to wait for sometimes five, ten, or fifteen minutes... ... I have not seen a return on investment with Dataiku in terms of time saved, money saved, or fewer employees needed.",
+      "source": "PeerSpot Dataiku reviews (Ramon Roman Viñas, CTTI, Jan 2025; Ravi-Srivastava, Ericsson, Oct 2025; Data Scientist at tech vendor, Mar 2026; Manager at tech vendor, Jan 2026; PriyankaSharma3, Givaudan, Dec 2025)",
+      "url": "https://www.peerspot.com/products/dataiku-pros-and-cons",
+      "pain_points": ["per-seat price blocks collaboration", "no measurable ROI", "reliability/outages"],
+      "implication_for_platform": "Pricing must encourage adding collaborators, not ration them; reliability is table stakes for the 'single place' pitch."
+    },
+    {
+      "id": 7,
+      "year": 2022,
+      "type": "reddit",
+      "claim": "Dataiku ETL users' loudest complaint is license cost.",
+      "quote": "Our biggest complaint was how expensive dataiku licenses are.",
+      "source": "r/dataengineering, 'Anyone use Dataiku for ETL?'",
+      "url": "https://www.reddit.com/r/dataengineering/comments/yrzc0b/anyone_use_dataiku_for_etl/",
+      "pain_points": ["expensive licenses"],
+      "implication_for_platform": "The Dataiku refugee segment is price-motivated; a free/cheap tier for small teams converts them."
+    },
+    {
+      "id": 8,
+      "year": 2026,
+      "type": "user_review",
+      "claim": "Alteryx costs ~$5,000-$5,995 per user per year, pricing out small setups, freelancers, students, and entire regions; practitioners explicitly wish for a cheaper edition and rate pricing 1-4/10.",
+      "quote": "licensing typically starting around five thousand dollars plus user per year. This often prices out a small setup. ... Alteryx is expensive. It's beyond the budget of freelancers like me... There should be a desktop version available at a lower cost for freelancers. ... The designer version has a list price of $5,995 USD. ... I rate the tool's pricing a two out of ten. ... the license price is too high for most students, especially in India.",
+      "source": "PeerSpot Q&A 'What is your experience regarding pricing and costs for Alteryx?' (41 answers, 2021-2026)",
+      "url": "https://www.peerspot.com/questions/what-is-your-experience-regarding-pricing-and-costs-for-alteryx",
+      "pain_points": ["$5k+/seat/yr", "no freelancer/small-team tier", "student/regional pricing resentment"],
+      "implication_for_platform": "Explicit small-team/freelancer tier at sane price directly harvests the most-quantified resentment in the dataset."
+    },
+    {
+      "id": 9,
+      "year": 2026,
+      "type": "hn",
+      "claim": "Practitioners resent Alteryx lock-in even while crediting its step-level data preview; the 'schema guessing game' in code-first tools is named as the alternative pain.",
+      "quote": "Alteryx solved the visibility problem, but... it never gave me the freedom or thoughtfulness you'd expect from something that costs $5k/year. You build something, you're locked in. Your logic lives in their format, and that never sat right with me.",
+      "source": "edwardeechoud (Flowfile founder, ex-Alteryx user), HN comment",
+      "url": "https://news.ycombinator.com/item?id=46887338",
+      "pain_points": ["vendor format lock-in", "step visibility only in proprietary tool", "code tools lack per-step data preview"],
+      "implication_for_platform": "Per-step data preview (Alteryx's loved feature) + open exportable code (anti-Alteryx) is the exact pairing users describe."
+    },
+    {
+      "id": 10,
+      "year": 2025,
+      "type": "forum",
+      "claim": "KNIME's Modern UI transition alienated long-tenured users: classic nodes watered down, slower node dialogs, confusing forced migration.",
+      "quote": "I feel like Knime has abandoned long term users by only developing Modern Ui... Modern Ui is great for new Knimers and small workflows, but not for large workflows. ... with the new releases, nodes now open as 'Modern Ui' nodes. Not only do they take a long time to open, the Ui / Ux is worst.",
+      "source": "KNIME forum + KNIME community threads; r/knime_users 'New user UI too laggy' (Mar 2024)",
+      "url": "https://forum.knime.com/t/i-strongly-dislike-modern-ui-nodes-in-classic-mode/81168",
+      "pain_points": ["UI churn on mature tooling", "slow node dialogs", "lost functionality for power users"],
+      "implication_for_platform": "Never break power-user workflows for aesthetics; stability of interface is a feature users explicitly beg for."
+    },
+    {
+      "id": 11,
+      "year": 2013,
+      "type": "stackoverflow",
+      "claim": "KNIME performance complaints (slow, unresponsive on moderate data) predate the modern data stack and persist.",
+      "quote": "it's supposed [to] manage a huge amount of data, but isn't, it's slow and often not response.",
+      "source": "StackOverflow, 'Knime too slow - performance'",
+      "url": "https://stackoverflow.com/questions/20241859/knime-too-slow-performance",
+      "pain_points": ["slow execution", "unresponsiveness"],
+      "implication_for_platform": "Speed on everyday datasets is a decade-long unmet expectation in visual tools."
+    },
+    {
+      "id": 12,
+      "year": 2021,
+      "type": "hn",
+      "claim": "Lock-in/off-ramp anxiety blocks adoption of collaborative notebooks (Deepnote-class tools).",
+      "quote": "The big worry is that you guys decide to pivot or radically change your pricing model and there is no offramp... If Google Colab decides to shutdown or 100x their price I can take my .ipynb files and use them on my local littlest JupyterHub instance.",
+      "source": "sireat, HN comment on Deepnote",
+      "url": "https://news.ycombinator.com/item?id=26900520",
+      "pain_points": ["vendor lock-in", "pricing-model-change risk", "no exit path for work artifacts"],
+      "implication_for_platform": "Open formats (.ipynb/.py + data) and a credible off-ramp are adoption prerequisites, not niceties."
+    },
+    {
+      "id": 13,
+      "year": 2021,
+      "type": "hn",
+      "claim": "'Free forever' pricing promises are distrusted; Deepnote later open-sourced (Nov 2025) amid skepticism about a private company controlling a notebook standard.",
+      "quote": "The objections here would be trivially resolved if the pricing page said 'Deepnote Standard is and always will be free'... If I go to 'deepnote.com' I see 'Customers' and 'Pricing'... Why would people want a standard to be controlled by a private company?",
+      "source": "virgilp (2021), orly01 (2025), HN comments",
+      "url": "https://news.ycombinator.com/item?id=45814960",
+      "pain_points": ["pricing-promise ambiguity", "open-standard trust deficit"],
+      "implication_for_platform": "Publish unambiguous pricing guarantees and keep artifacts in open formats."
+    },
+    {
+      "id": 14,
+      "year": 2026,
+      "type": "hn",
+      "claim": "BI seat pricing exhaustion: a $150k/year Looker was replaced by Hex (7x cheaper), then even Hex was replaced by an in-house agent - BI buyers are actively searching for exits.",
+      "quote": "We replaced Looker with Hex, which was 7x cheaper (for our use case). But soon afterwards we built our own in-house data agent platform 'Reef'... if you take care of your ETL and make data modelling a first class citizen, you can build your own BI (or even better - agentic BI) relatively easily.",
+      "source": "armcat, HN comment on 'Can we replace a $150k Looker with a bucket of HTML files?'",
+      "url": "https://news.ycombinator.com/item?id=50215216",
+      "pain_points": ["$150k/yr BI contracts", "seat pricing", "teams building their own tools instead"],
+      "implication_for_platform": "The 'build-it-yourself' escape hatch is our competition; one-place tool must beat a homegrown agent on effort, not just price."
+    },
+    {
+      "id": 15,
+      "year": 2024,
+      "type": "hn",
+      "claim": "Notebook-platform pricing is squeezed between free Colab and free local Jupyter/VS Code.",
+      "quote": "Google Colab is cheap (free, $10 per month) and Hex isn't that expensive (considering the compute cost they need to cover). If you focus on local, you're going against VS Code and Jupyter. Both are free and very good.",
+      "source": "mritchie712, HN comment",
+      "url": "https://news.ycombinator.com/item?id=40635793",
+      "pain_points": ["pricing pressure from free alternatives"],
+      "implication_for_platform": "Value must come from what free tools cannot do (verification, domain guardrails, one-place flow), not from hosting notebooks."
+    },
+    {
+      "id": 16,
+      "year": 2026,
+      "type": "review",
+      "claim": "Julius AI - the leading conversational data-analysis tool - hallucinates plausible summary statistics on sparse/abstract data; free tier is a 'locked demo' (5 msgs/month); files auto-delete; 50MB+ files error out; Pro $45/mo, Business $450/mo.",
+      "quote": "When column labels are too abstract or data is extremely sparse, Julius may 'hallucinate' summary statistics - generating plausible-looking but incorrect numbers... The free plan's 5 messages/month limit is the most frustrating aspect... Files auto-delete after 1 hour on the free plan or 7 days on paid plans... Large Excel files (50MB+) occasionally caused processing errors or timeouts.",
+      "source": "SimilarLabs hands-on Julius AI review (updated Oct 2026)",
+      "url": "https://similarlabs.com/blog/julius-ai-review",
+      "pain_points": ["hallucinated numbers", "unusable free tier", "file size walls", "ephemeral uploads", "per-message metering"],
+      "implication_for_platform": "Verification of every computed number + no metering anxiety is the wedge against the entire 'AI data analyst' category."
+    },
+    {
+      "id": 17,
+      "year": 2026,
+      "type": "user_review",
+      "claim": "Paying Julius users report credit burn as the top frustration.",
+      "quote": "I started off really liking Julius AI for data analysis, but over the last few months it has become incredibly frustrating to use. The credits disappear ridiculously fast, used around 4,500 credit...",
+      "source": "Trustpilot review of julius.ai (snippet)",
+      "url": "https://www.trustpilot.com/review/julius.ai",
+      "pain_points": ["credit burn", "pricing opacity"],
+      "implication_for_platform": "Avoid credit-based metering for core analysis loops; resentment is documented and transferable."
+    },
+    {
+      "id": 18,
+      "year": 2024,
+      "type": "forum",
+      "claim": "ChatGPT Advanced Data Analysis fails on files well below its advertised cap - the canonical community complaint.",
+      "quote": "I'm using 4.o and uploading a 1.5M file for analysis and... the following message has been displayed. 'I can't seem to do more advanced data analysis at the moment. Please try again later.' The maximum file size accepted should be over 2M, correct?",
+      "source": "OpenAI community forum",
+      "url": "https://community.openai.com/t/i-cant-seem-to-do-more-advanced-data-analysis-at-the-moment/849467",
+      "pain_points": ["hard file-size walls", "opaque errors", "analysis reliability"],
+      "implication_for_platform": "Handle the 1MB-100MB 'small data' band natively and flawlessly; that is where most real work lives."
+    },
+    {
+      "id": 19,
+      "year": 2026,
+      "type": "blog",
+      "claim": "Practical ChatGPT upload ceilings for CSV/spreadsheets are ~50MB, and row/column count matters more than file size.",
+      "quote": "CSV files and spreadsheets: capped at roughly 50MB, though the practical ceiling depends on how many rows and columns your file contains.",
+      "source": "techmessy.com troubleshooting guide",
+      "url": "https://www.techmessy.com/2026/07/chatgpt-cant-upload-files-fix-guide.html",
+      "pain_points": ["size caps", "silent truncation risk"],
+      "implication_for_platform": "No hidden ceilings; document and guarantee handling limits honestly."
+    },
+    {
+      "id": 20,
+      "year": 2026,
+      "type": "reddit",
+      "claim": "The feature users love most in conversational analysis is self-debugging generated code - evidence that inspectable code generation is the desired primitive.",
+      "quote": "Julius AI has been a game changer. I hate Python coding but this actually debugs its own code to make the analysis run.",
+      "source": "r/dataanalysis user, quoted in SimilarLabs Julius review",
+      "url": "https://similarlabs.com/blog/julius-ai-review",
+      "pain_points": ["users don't want to write code, but want its benefits"],
+      "implication_for_platform": "Ship no-code UI that emits self-debugging, reviewable code - exactly the pattern users celebrate."
+    },
+    {
+      "id": 21,
+      "year": 2024,
+      "type": "reddit",
+      "claim": "Power BI Copilot disappoints paying teams vs. plain ChatGPT.",
+      "quote": "So my company upgraded my team to have a co-pilot with power BI. I tried a few things, but besides copying the prompt and creating simple visuals I found it quite useless vs chat gpt or other AI.",
+      "source": "r/PowerBI, 'Disappointed with co pilot?' (Apr 2024)",
+      "url": "https://www.reddit.com/r/PowerBI/comments/1crtxtr/disappointed_with_co_pilot/",
+      "pain_points": ["copilot adds little over general AI", "paid premium for weak value"],
+      "implication_for_platform": "Beat ChatGPT at domain-aware, data-grounded analysis or don't ship AI features at all."
+    },
+    {
+      "id": 22,
+      "year": 2026,
+      "type": "vendor",
+      "claim": "Microsoft's own docs concede Copilot for Power BI is nondeterministic and can answer data questions wrongly; consultants measure 3 seconds to generate DAX vs 45 minutes to fix it; the same query can return different answers.",
+      "quote": "can produce inaccurate or low-quality outputs, including incorrect answers to data questions... nondeterministic... you might want to consider advising users not to use Copilot to consume your semantic model. ... Copilot generated the DAX in 3 seconds. It took me 45 minutes to fix what it got wrong. ... This is Copilot's most dangerous behavior: it doesn't tell you when it can't answer your actual question. It answers a different, easier question and presents it as if that's what you asked.",
+      "source": "colrows.com analysis quoting Microsoft Learn docs, field consultants, and Thorogood",
+      "url": "https://colrows.com/blogs/power-bi-copilot-wrong-answers/",
+      "pain_points": ["confidently wrong numbers", "non-repeatability", "hidden refusal/answers a different question", "manual verification tax"],
+      "implication_for_platform": "Per-number provenance + deterministic re-run + explicit 'I cannot answer this as asked' honesty is the anti-Copilot position."
+    },
+    {
+      "id": 23,
+      "year": 2025,
+      "type": "paper",
+      "claim": "LLM text-to-SQL accuracy collapses on realistic enterprise schemas (GPT-4o: 10.1% on Spider 2.0 vs 86.6% on Spider 1.0) - the structural reason copilots guess wrong.",
+      "quote": "GPT-4o's success rate is 'only 10.1%... compared to 86.6% on Spider 1.0', and an o1-preview multi-agent system 'solves only 21.3% of the tasks, compared with 91.2% on Spider 1.0.'",
+      "source": "Spider 2.0 benchmark (Lei et al.), cited in colrows analysis",
+      "url": "https://spider2-sql.github.io/",
+      "pain_points": ["NL-to-SQL fails beyond toy schemas"],
+      "implication_for_platform": "Narrow, curated, domain-scoped NL analysis beats general text-to-SQL; scope our AI to what we can verify."
+    },
+    {
+      "id": 24,
+      "year": 2025,
+      "type": "report",
+      "claim": "Two large government Copilot trials (Australia Treasury 218 users; UK DWP) found expectations fell after real use; Copilot suits 'basic administrative tasks'; users wanted training; attitudes toward AI soured.",
+      "quote": "after the trial participants rated Copilot less useful than they hoped it would be... participants emerged with the belief that 'Copilot was not appropriate for more complex tasks, mostly due to the limitations of the product itself.'... The report describes those as 'basic administrative tasks.'",
+      "source": "The Register coverage of Australian Treasury evaluation; UK DWP M365 Copilot trial evaluation (gov.uk)",
+      "url": "https://www.theregister.com/software/2025/02/12/after_copilot_trial_workers_attitude_to_ai_soured/1418694",
+      "pain_points": ["AI overpromise vs. daily-work reality", "limited applicability to complex tasks"],
+      "implication_for_platform": "Set honest expectations; target the analytical tasks copilots demonstrably cannot do (verified prep/modeling) rather than meeting minutes."
+    },
+    {
+      "id": 25,
+      "year": 2025,
+      "type": "report",
+      "claim": "Sensitive-data organizations conclude cloud Copilots don't fit their security needs - on-prem/private AI is the stated requirement.",
+      "quote": "It is not clear whether products are likely to evolve over time to meet Treasury's strict security needs... This opinion suggests orgs that handle sensitive information will likely do better with on-prem AI infrastructure.",
+      "source": "The Register, on the Australian Treasury Copilot evaluation",
+      "url": "https://www.theregister.com/software/2025/02/12/after_copilot_trial_workers_attitude_to_ai_soured/1418694",
+      "pain_points": ["cloud AI blocks sensitive data", "no private deployment option"],
+      "implication_for_platform": "Local/private LLM mode is a wedge into regulated and privacy-sensitive teams with zero incumbents."
+    },
+    {
+      "id": 26,
+      "year": 2025,
+      "type": "forum",
+      "claim": "Microsoft's own support forums host 'Copilot Disappointment' threads; M365 users who paid specifically for Copilot report it 'falls flat' on specific functions.",
+      "quote": "The idea was simple: integrate AI directly into Word, Excel, PowerPoint, and other Office tools to make our lives easier. But when it comes to actually performing specific functions, Copilot falls flat.",
+      "source": "Microsoft Tech Community 'Microsoft's Copilot: A Frustrating Flop'; Microsoft Q&A 'Copilot Disappointment'",
+      "url": "https://techcommunity.microsoft.com/discussions/microsoft-copilot/microsofts-copilot-a-frustrating-flop-in-ai-powered-productivity/4221190",
+      "pain_points": ["generic assistant fails on domain-specific work (Excel analysis included)"],
+      "implication_for_platform": "Domain-specific depth (healthcare/finance/retail data traps) is what generic copilots structurally cannot deliver."
+    },
+    {
+      "id": 27,
+      "year": 2024,
+      "type": "survey",
+      "claim": "Gartner's M365 Copilot survey (Oct 2024) finds value is narrow and organizations face security/enablement challenges, favoring smaller deployments.",
+      "quote": "employees find value in the tool, but organizations face security and enablement challenges and are favoring smaller, business-driven deployments.",
+      "source": "Gartner, 'The State of Microsoft 365 Copilot: Survey Results' (Oct 2024)",
+      "url": "https://www.gartner.com/en/documents/5818647",
+      "pain_points": ["security concerns", "enablement/training gaps", "deployment scalebacks"],
+      "implication_for_platform": "Security posture (local mode, zero egress) plus zero-training onboarding counters both named blockers."
+    },
+    {
+      "id": 28,
+      "year": 2021,
+      "type": "reddit",
+      "claim": "Tableau Prep is slow, buggy, and 'dangerously broken' per multi-year Reddit threads - the prep-specific tool users love to flee.",
+      "quote": "in comparison to Tableau Desktop, Tableau Prep is sooo slow... after half an hour of waiting, the data is not yet loaded! ... I find Tableau Prep extremely buggy and can get confusing to use once you start doing alot of custom/complex things. ... Warning - Tableau Prep is dangerously broken.",
+      "source": "r/tableau (Oct 2021, Jul 2021), r/datascience (Jul 2020)",
+      "url": "https://www.reddit.com/r/tableau/comments/qv4t3p/tableau_prep_is_the_worst_tool_ever/",
+      "pain_points": ["slow data prep", "bugs", "shallow feature set"],
+      "implication_for_platform": "Fast, dependable interactive prep (with per-step preview) claims the exact workflow Tableau Prep fumbled."
+    },
+    {
+      "id": 29,
+      "year": 2022,
+      "type": "reddit",
+      "claim": "Power Query's M language confuses even programmers; Microsoft's own community has a thread titled 'Power M is so painful'.",
+      "quote": "Am I an idiot or does the DAX and power query language M make no sense at all coming from a programming background? ... 'Power M is so painful' (thread title).",
+      "source": "r/PowerBI (Mar 2022); Microsoft Fabric Community (2021)",
+      "url": "https://community.fabric.microsoft.com/t5/Desktop/Power-M-is-so-painful/td-p/1320992",
+      "pain_points": ["arcane transformation language", "steep learning curve in the world's most-used prep tool"],
+      "implication_for_platform": "Emit plain, readable Python instead of a proprietary DSL; same visual comfort, portable logic."
+    },
+    {
+      "id": 30,
+      "year": 2025,
+      "type": "blog",
+      "claim": "OpenRefine survives because it is free, local, and auto-records an undoable operation history - but its GREL/Java-era UX is the standing complaint; no modern successor has claimed its niche.",
+      "quote": "OpenRefine will automatically track any steps you take in working with your data... its reliance on a local Java application and the GREL expression language can present a steep learning curve.",
+      "source": "Data Carpentry OpenRefine lesson; Flookup blog on OpenRefine alternatives",
+      "url": "https://datacarpentry.github.io/OpenRefine-ecology-lesson/aio.html",
+      "pain_points": ["dated UX", "GREL learning curve", "no modern local alternative"],
+      "implication_for_platform": "Local + free-tier + full operation history is the feature trio that keeps a 10-year-old tool alive; modernize it and inherit its users."
+    },
+    {
+      "id": 31,
+      "year": 2021,
+      "type": "hn",
+      "claim": "Great Expectations is widely considered over-complex: bloated dependencies, weak docs, excessive abstraction for custom checks.",
+      "quote": "As a software engineer new to the data space, I am baffled by why people recommended great_expectations. It has a lot of questionable dependencies that inflate image sizes and lead to conflicts at scale... The complexity in writing your own checks is way too high. There's a lot of very abstract concepts you have to understand before you can write a single line of code.",
+      "source": "jabagonuts, HN comment on 'How Airbnb Built Wall'",
+      "url": "https://news.ycombinator.com/item?id=31426206",
+      "pain_points": ["excessive complexity", "dependency bloat", "weak documentation"],
+      "implication_for_platform": "Quality checks must be zero-config by default; hand-authoring rules is the documented failure mode to avoid."
+    },
+    {
+      "id": 32,
+      "year": 2022,
+      "type": "hn",
+      "claim": "Community sentiment on dbt-tests/Great Expectations for data quality is 'love-hate, mostly hate'.",
+      "quote": "It feels like data engineers (and analytics engineers) have a love-hate relationship with dbt tests (and great expectations) for data quality control. When looking at Reddit and HN threads more of a hate relationship...",
+      "source": "data_dude, HN comment",
+      "url": "https://news.ycombinator.com/item?id=31767476",
+      "pain_points": ["rule-writing burden", "framework fatigue"],
+      "implication_for_platform": "Auto-generated, domain-aware checks flip the model: detect first, ask to codify second."
+    },
+    {
+      "id": 33,
+      "year": 2026,
+      "type": "hn",
+      "claim": "All mainstream data-quality tools require writing failure rules up front - which is precisely the part users cannot do.",
+      "quote": "every existing data quality tool I tried, like Great Expectations, Soda, dbt tests requires to write the rule for the failure first, which is exactly the part that's hard, as we can't imagine all the problems before.",
+      "source": "rbmuller, data engineer (author of Scherlok), HN Show HN comment",
+      "url": "https://news.ycombinator.com/item?id=48122978",
+      "pain_points": ["rules-first paradigm mismatch", "unknown failure modes"],
+      "implication_for_platform": "Profile-first + domain-library of known traps (leakage, PII, fanouts) answers the exact complaint."
+    },
+    {
+      "id": 34,
+      "year": 2025,
+      "type": "hn",
+      "claim": "Soda paywalls its useful checks, GE is 'overly complex and brittle', and Monte Carlo is repeatedly called too expensive - quality tooling is either complex-free or expensive, never both.",
+      "quote": "many of the proper checks (like change over time, anomaly detection, etc.) are hidden behind their cloud product. Great Expectations, while powerful, can feel overly complex and brittle... Monte Carlo is too expensive.",
+      "source": "pacofvf (Jul 2025); niallb (Aug 2025), HN comments",
+      "url": "https://news.ycombinator.com/item?id=44447017",
+      "pain_points": ["paywalled checks", "complexity", "enterprise-only pricing for observability"],
+      "implication_for_platform": "Bake quality checks into the base product at no extra tier; do not gate correctness."
+    },
+    {
+      "id": 35,
+      "year": 2023,
+      "type": "reddit",
+      "claim": "Monte Carlo data observability is judged too expensive and not ready for non-technical users.",
+      "quote": "Monte Carlo was too expensive IMO and, at the time, was not ready for use by non-technical users.",
+      "source": "r/dataengineering, 'Thoughts on Monte Carlo (data observability company)?' (Mar 2023)",
+      "url": "https://www.reddit.com/r/dataengineering/comments/11g7zpp/thoughts_on_monte_carlo_data_observability_company/",
+      "pain_points": ["pricing", "non-technical accessibility"],
+      "implication_for_platform": "Quality/observability features must be usable by the analyst, not just the platform team."
+    },
+    {
+      "id": 36,
+      "year": 2026,
+      "type": "blog",
+      "claim": "Kaggle's free compute is rationed (12h sessions, ~30 GPU-hrs/week, 40-min inactivity timeout) - insufficient for real training runs; anti-timeout tooling exists as community workaround.",
+      "quote": "A data scientist attempting to train a transformer model on a 15 GB text corpus will now hit the 12-hour notebook timeout and the 30-hour GPU cap before finishing a single experiment. ... prevent Kaggle notebooks from timing out due to the 40-minute inactivity limit.",
+      "source": "fastero.com Kaggle limits explainer (2026); Kaggle-AntiTimeout GitHub; r/kaggle (Jan 2024)",
+      "url": "https://fastero.com/blog/kaggle-notebooks",
+      "pain_points": ["session caps", "GPU quotas", "inactivity timeouts"],
+      "implication_for_platform": "Never kill user sessions arbitrarily; checkpoint/resume is a trust feature the free incumbents refuse to build."
+    },
+    {
+      "id": 37,
+      "year": 2024,
+      "type": "reddit",
+      "claim": "Colab Pro/Pro+ disconnects mid-training with no GPU guarantee even for paying users; Google states resources are dynamically adjusted by necessity.",
+      "quote": "My Colab Pro account disconnects after an hour of training and says 'Cannot connect to GPU backend'... In order to be able to offer computational resources at scale, Colab needs to maintain flexibility to adjust usage dynamically.",
+      "source": "r/GoogleColab (Feb 2024); GitHub googlecolab/colabtools issue #1966; StackOverflow 2021/2024",
+      "url": "https://github.com/googlecolab/colabtools/issues/1966",
+      "pain_points": ["random disconnects", "no guarantees for paying users", "wasted training runs"],
+      "implication_for_platform": "Reliable local execution sidesteps the whole class of complaints; if we offer cloud runs, guarantee or refund."
+    },
+    {
+      "id": 38,
+      "year": 2023,
+      "type": "vendor",
+      "claim": "Teams spend up to 50% of engineering time manually propagating data-science changes into production - the reproducibility/maintenance tax.",
+      "quote": "when data scientists make a change, engineers (or data scientists who aren't engineers) have to manually propagate the change in production. We've talked to teams who are spending as much as 50% of their time doing this.",
+      "source": "DAGWorks founders (Hamilton), Launch HN",
+      "url": "https://news.ycombinator.com/item?id=35056903",
+      "pain_points": ["analysis-to-production handoff cost", "non-reproducible notebooks"],
+      "implication_for_platform": "Analysis that emits runnable code + lineage natively closes the DS-to-production gap."
+    },
+    {
+      "id": 39,
+      "year": 2026,
+      "type": "hn",
+      "claim": "Local-first, reproducible AI analysis is emerging as its own counter-trend (MLJAR Studio: local AI data analyst, saves analysis as .ipynb, $199 one-time; Flowfile: WASM local pipelines) - the market is voting for private/reproducible tooling.",
+      "quote": "Most tools I tried either hide too much or don't give reproducible results and are cloud based. ... There's no backend, no signup, and nothing leaves your machine.",
+      "source": "Show HN: MLJAR Studio (May 2026, 73 pts); Show HN: Flowfile (Feb 2026)",
+      "url": "https://news.ycombinator.com/item?id=47985077",
+      "pain_points": ["cloud-only tooling", "non-reproducible AI analysis", "data egress concerns"],
+      "implication_for_platform": "Our local-first + reproducibility positioning has early-market validation; move fast before it mainstreams."
+    },
+    {
+      "id": 40,
+      "year": 2026,
+      "type": "report",
+      "claim": "Analysts project that by 2028 half of organizations will adopt zero-trust posture toward AI-generated data because so much of it is unverified; poor data quality already costs ~$12.9M/year per organization (Gartner 2020), and the 1x10x100 rule makes silent errors the expensive kind.",
+      "quote": "a data error costs roughly one unit to fix at the point of entry, ten units once it propagates through systems, and a hundred units once it reaches a decision-maker. ... Gartner predicts that by 2028, half of organizations will adopt a zero-trust posture toward AI-generated data.",
+      "source": "Gartner predictions/research quoted in colrows analysis (secondary citations - verify against Gartner originals before external use)",
+      "url": "https://colrows.com/blogs/power-bi-copilot-wrong-answers/",
+      "pain_points": ["unverified AI outputs entering decisions", "cost of silent data errors"],
+      "implication_for_platform": "Verification-first product design rides a forecast analyst demand curve, not against it."
+    }
+  ],
+  "top_pain_points": [
+    {
+      "pain": "AI-generated analysis numbers cannot be trusted (nondeterministic, hallucinated, confidently wrong) and no product verifies or proves them",
+      "evidence": "Microsoft docs admit nondeterminism and wrong answers; consultant: '3 seconds to generate DAX, 45 minutes to fix'; Julius 'hallucinate[s] summary statistics'; Genie 'same prompt can return different outputs'",
+      "urls": ["https://colrows.com/blogs/power-bi-copilot-wrong-answers/", "https://similarlabs.com/blog/julius-ai-review", "https://upsolve.ai/blog/databricks-genie"]
+    },
+    {
+      "pain": "Pricing is built for enterprises and actively punishes individuals, small teams, freelancers, and students",
+      "evidence": "Alteryx ~$5k/user/yr ('prices out a small setup'); Dataiku 'so expensive' it blocks collaboration; Monte Carlo 'too expensive'; Looker $150k/yr; Julius 'credits disappear ridiculously fast'; Databricks double-billing",
+      "urls": ["https://www.peerspot.com/questions/what-is-your-experience-regarding-pricing-and-costs-for-alteryx", "https://www.peerspot.com/products/dataiku-pros-and-cons", "https://news.ycombinator.com/item?id=50215216"]
+    },
+    {
+      "pain": "Visual/no-code prep tools are stagnant, slow, buggy, or locked-in",
+      "evidence": "Tableau Prep 'dangerously broken', 30-min loads; KNIME 'abandoned long term users'; 'Power M is so painful'; Alteryx 'you build something, you're locked in'",
+      "urls": ["https://www.reddit.com/r/tableau/comments/qv4t3p/tableau_prep_is_the_worst_tool_ever/", "https://forum.knime.com/t/i-strongly-dislike-modern-ui-nodes-in-classic-mode/81168", "https://news.ycombinator.com/item?id=46887338"]
+    },
+    {
+      "pain": "Copilots disappoint on real analytical work (demo-to-daily-use gap)",
+      "evidence": "Government trials: expectations fall, 'basic administrative tasks' only, attitudes soured; r/PowerBI: 'quite useless vs chat gpt'",
+      "urls": ["https://www.theregister.com/software/2025/02/12/after_copilot_trial_workers_attitude_to_ai_soured/1418694", "https://www.reddit.com/r/PowerBI/comments/1crtxtr/disappointed_with_co_pilot/"]
+    },
+    {
+      "pain": "Workflow fragmentation across 4-6 tools (ingest, prep, BI, quality, observability, export)",
+      "evidence": "Databricks users 'used third-party systems such as Power BI' for dashboards; dbt+GE+Airflow+Monte Carlo = 'a stack rather than a single product'; Julius/ChatGPT cannot reach pipelines/databases",
+      "urls": ["https://www.peerspot.com/products/databricks-pros-and-cons", "https://news.ycombinator.com/item?id=42444775"]
+    },
+    {
+      "pain": "Data-quality tooling demands hand-written rules and/or enterprise budgets",
+      "evidence": "'requires to write the rule for the failure first, which is exactly the part that's hard'; GE 'complexity... way too high'; Soda paywalls checks; Monte Carlo 'too expensive'",
+      "urls": ["https://news.ycombinator.com/item?id=48122978", "https://news.ycombinator.com/item?id=31426206"]
+    },
+    {
+      "pain": "Cloud-only AI blocks sensitive/regulated data work",
+      "evidence": "Treasury evaluation: sensitive orgs 'better with on-prem AI infrastructure'; Julius auto-deletes uploads; ChatGPT upload caps",
+      "urls": ["https://www.theregister.com/software/2025/02/12/after_copilot_trial_workers_attitude_to_ai_soured/1418694", "https://similarlabs.com/blog/julius-ai-review"]
+    },
+    {
+      "pain": "Free/cheap compute is rationed, session-limited, and randomly revoked",
+      "evidence": "Colab Pro disconnects with no GPU guarantee; Kaggle 12h/30h caps and 40-min inactivity timeout",
+      "urls": ["https://github.com/googlecolab/colabtools/issues/1966", "https://fastero.com/blog/kaggle-notebooks"]
+    },
+    {
+      "pain": "Vendor lock-in and off-ramp anxiety",
+      "evidence": "Deepnote: 'no offramp' worry; Alteryx proprietary formats; .ipynb as only escape hatch",
+      "urls": ["https://news.ycombinator.com/item?id=26900520", "https://news.ycombinator.com/item?id=46887338"]
+    },
+    {
+      "pain": "Analysis doesn't survive contact with production (reproducibility/maintenance tax)",
+      "evidence": "Teams spend 'as much as 50% of their time' propagating changes; nondeterministic answers cannot be diffed or re-run",
+      "urls": ["https://news.ycombinator.com/item?id=35056903"]
+    }
+  ],
+  "timeline": [
+    {"year": 2013, "event": "KNIME already 'slow and often not response' (StackOverflow) - visual-tool perf complaints predate the modern data stack."},
+    {"year": 2018, "event": "HN flags Databricks DBU pricing as unpredictable."},
+    {"year": 2020, "event": "Tableau Prep called 'dangerously broken' on r/datascience; Gartner quantifies poor data quality at $12.9M/yr/org."},
+    {"year": 2021, "event": "Great Expectations complexity backlash on HN; Deepnote lock-in/offramp anxiety; 'Power M is so painful' thread; Colab Pro+ disconnects documented."},
+    {"year": 2022, "event": "Dataiku license complaints (r/dataengineering); dbt-tests/GE sentiment described as 'mostly hate'."},
+    {"year": 2023, "event": "Alteryx ~$5k/seat/yr quantified repeatedly; Monte Carlo 'too expensive' on r/dataengineering; ChatGPT Advanced Data Analysis arrives; file-size complaints begin."},
+    {"year": 2024, "event": "Power BI Copilot GA followed by 'Disappointed with co pilot' thread; UK DWP 14-week Copilot trial runs; Australian Treasury trial; KNIME Modern UI revolt; Julius AI mainstreams."},
+    {"year": 2025, "event": "DWP & Treasury reports published (expectations disappointed, attitudes soured, on-prem recommended for sensitive data); '$150k Looker' replaced by Hex then in-house; Monte Carlo 'too expensive' repeats; Databricks reviewers report unmeasurable ROI; Deepnote goes open-source."},
+    {"year": 2026, "event": "Julius hallucination/credit complaints documented; Power BI Copilot wrong-answers becomes a consulting niche; Databricks Genie moves to metered DBU pricing with documented nondeterminism; local-first counter-trend emerges (MLJAR Studio $199 one-time; Flowfile WASM); Gartner's 2028 zero-trust-toward-AI-data prediction circulates."}
+  ],
+  "summary": "Across G2/PeerSpot reviews, Reddit, HN, government trials, and hands-on 2026 reviews, today's data-science/analysis products share the same three walls: (1) AI features produce confidently wrong, nondeterministic numbers with no verification or provenance (admitted in Microsoft's own Copilot docs, Databricks' Genie docs, and Julius hands-on testing) while LLM-to-SQL accuracy collapses to ~10-21% on realistic schemas; (2) pricing is engineered for enterprises (Alteryx ~$5k/seat/yr, Dataiku licenses blocking collaboration, Monte Carlo 'too expensive', Looker $150k/yr, Databricks double-billed DBUs, Julius credit burn), leaving individuals, small teams, freelancers and students explicitly resentful; and (3) the actual prep/analysis workflow remains fragmented across stale visual ETL (Tableau Prep 'dangerously broken', KNIME UI revolt, 'Power M is so painful'), rules-first data-quality tooling (GE complexity, Soda paywalls), and rationed free compute (Colab disconnects, Kaggle caps). The white space no single vendor occupies: a locally-runnable, small-team-priced, one-place tool (ingest->prep->chart->export) that emits reviewable code+lineage for every action, applies automatic domain-aware guardrails instead of hand-written rules, and verifies/proves every number it displays. Each of these five properties is individually demanded by verbatim user complaints; no collected product delivers more than one at a time, and 2026's local-first micro-trend (MLJAR, Flowfile) plus Gartner's 2028 zero-trust-AI-data forecast confirm the window is opening now."
+}

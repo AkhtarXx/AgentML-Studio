@@ -1,0 +1,54 @@
+{
+  "dataset_name": "breast_cancer_wisconsin_diagnostic_raw",
+  "rows_submitted": 569,
+  "seconds": 0.57,
+  "routed_industry": "general",
+  "routing_decision_industry": "general",
+  "sub_domain": "general_tabular_eda",
+  "confidence": 0.15,
+  "row_count_in_profile": 569,
+  "column_count": 32,
+  "findings_rows_used": null,
+  "gate_results_total": 2,
+  "gate_failures": [],
+  "findings": [
+    {
+      "finding_id": "gen_finding_numeric_summary",
+      "severity": "insight",
+      "title": "Quantitative Summary for Primary Metric `col_1`",
+      "metric": "mean(col_1)",
+      "value": "30371831.4323"
+    },
+    {
+      "finding_id": "sota_stat_collinearity_and_target_leakage",
+      "severity": "warning",
+      "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+      "metric": "max_feature_correlations",
+      "value": "{'numeric_features_evaluated': 31, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': '"
+    },
+    {
+      "finding_id": "sota_stat_distribution_skew_and_transforms",
+      "severity": "warning",
+      "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+      "metric": "feature_distribution_moments",
+      "value": "{'columns_profiled': 31, 'transform_recommended_columns': ['col_1 (log1p / Box-Cox, skew=6.46)', 'col_6 (log1p / Box-Cox, skew=1.64)', 'col_9 (log1p / Box-Cox, "
+    },
+    {
+      "finding_id": "sota_stat_entropy_and_cardinality_audit",
+      "severity": "insight",
+      "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+      "metric": "normalized_shannon_entropy",
+      "value": "{'total_columns': 32, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'col_1': 1.0, 'col_2': 0.1041, '"
+    }
+  ],
+  "what_to_ignore_matched": [],
+  "agent_checklist_items": 4,
+  "source_url": "https://archive.ics.uci.edu/static/public/17/breast+cancer+wisconsin+diagnostic.zip",
+  "member_file": "wdbc.data",
+  "rows_seen": 569,
+  "rows_used": 569,
+  "load_seconds": 0.028,
+  "harness_seconds": 0.57,
+  "total_seconds": 0.57,
+  "expected_notes": []
+}

@@ -1,0 +1,750 @@
+[
+  {
+    "spec": {
+      "key": "airline",
+      "natural_name": "airline_passengers",
+      "url": "https://raw.githubusercontent.com/jbrownlee/Datasets/master/airline-passengers.csv"
+    },
+    "natural": {
+      "dataset_name": "airline_passengers",
+      "rows_submitted": 144,
+      "seconds": 0.44,
+      "routed_industry": "general",
+      "routing_decision_industry": "general",
+      "sub_domain": "general_tabular_eda",
+      "confidence": 0.185,
+      "row_count_in_profile": 144,
+      "column_count": 2,
+      "findings_rows_used": null,
+      "gate_results_total": 2,
+      "gate_failures": [],
+      "findings": [
+        {
+          "finding_id": "gen_finding_numeric_summary",
+          "severity": "insight",
+          "title": "Quantitative Summary for Primary Metric `Passengers`",
+          "metric": "mean(Passengers)",
+          "value": "280.2986"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "insight",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "metric": "max_feature_correlations",
+          "value": "{'numeric_features_evaluated': 1, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': No"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "insight",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "metric": "feature_distribution_moments",
+          "value": "{'columns_profiled': 1, 'transform_recommended_columns': [], 'summary_moments': {'Passengers': {'mean': 280.2986, 'std': 119.549, 'median': 265.5, 'iqr': 180.0,"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "metric": "normalized_shannon_entropy",
+          "value": "{'total_columns': 2, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'Month': 1.0, 'Passengers': 0.948"
+        }
+      ],
+      "what_to_ignore_matched": [],
+      "agent_checklist_items": 4,
+      "variant": "natural_name",
+      "source_url": "https://raw.githubusercontent.com/jbrownlee/Datasets/master/airline-passengers.csv",
+      "member_file": "airline-passengers.csv",
+      "rows_seen": 144,
+      "rows_used": 144
+    },
+    "probe": {
+      "dataset_name": "uploaded_dataset",
+      "rows_submitted": 144,
+      "seconds": 0.01,
+      "routed_industry": "general",
+      "routing_decision_industry": "general",
+      "sub_domain": "general_tabular_eda",
+      "confidence": 0.185,
+      "row_count_in_profile": 144,
+      "column_count": 2,
+      "findings_rows_used": null,
+      "gate_results_total": 2,
+      "gate_failures": [],
+      "findings": [
+        {
+          "finding_id": "gen_finding_numeric_summary",
+          "severity": "insight",
+          "title": "Quantitative Summary for Primary Metric `Passengers`",
+          "metric": "mean(Passengers)",
+          "value": "280.2986"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "insight",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "metric": "max_feature_correlations",
+          "value": "{'numeric_features_evaluated': 1, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': No"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "insight",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "metric": "feature_distribution_moments",
+          "value": "{'columns_profiled': 1, 'transform_recommended_columns': [], 'summary_moments': {'Passengers': {'mean': 280.2986, 'std': 119.549, 'median': 265.5, 'iqr': 180.0,"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "metric": "normalized_shannon_entropy",
+          "value": "{'total_columns': 2, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'Month': 1.0, 'Passengers': 0.948"
+        }
+      ],
+      "what_to_ignore_matched": [],
+      "agent_checklist_items": 4,
+      "variant": "neutral_name_probe",
+      "source_url": "https://raw.githubusercontent.com/jbrownlee/Datasets/master/airline-passengers.csv",
+      "member_file": "airline-passengers.csv",
+      "rows_seen": 144,
+      "rows_used": 144
+    },
+    "sample_first_row": {
+      "Month": "1949-01",
+      "Passengers": "112"
+    },
+    "sample_last_row": {
+      "Month": "1960-12",
+      "Passengers": "432"
+    }
+  },
+  {
+    "spec": {
+      "key": "sunspots",
+      "natural_name": "monthly_sunspots",
+      "url": "https://raw.githubusercontent.com/jbrownlee/Datasets/master/monthly-sunspots.csv"
+    },
+    "natural": {
+      "dataset_name": "monthly_sunspots",
+      "rows_submitted": 2820,
+      "seconds": 1.849,
+      "routed_industry": "timeseries",
+      "routing_decision_industry": "timeseries",
+      "sub_domain": "demand_and_hierarchical_forecasting",
+      "confidence": 0.492,
+      "row_count_in_profile": 2820,
+      "column_count": 2,
+      "findings_rows_used": null,
+      "gate_results_total": 8,
+      "gate_failures": [],
+      "findings": [
+        {
+          "finding_id": "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY",
+          "severity": "warning",
+          "title": "Syntetos-Boylan Demand Regime: Erratic (ADI=1.0243, CV²=0.6772)",
+          "metric": "syntetos_boylan_adi_cv2",
+          "value": "{'regime': 'Erratic', 'adi': 1.0243, 'cv2': 0.6772, 'zero_ratio': 0.0238, 'recommended_tweedie_power': 1.25, 'sample_size': 2820}"
+        },
+        {
+          "finding_id": "TS_FINDING_02_TEMPORAL_GRID_AND_GAPS",
+          "severity": "insight",
+          "title": "Temporal Grid Regularity, Missing Gap & Chronological Jitter Audit",
+          "metric": "temporal_grid_audit",
+          "value": "{'median_step_seconds': 0.0, 'irregular_gap_intervals': 0, 'estimated_missing_grid_steps': 0, 'duplicate_key_count': 0, 'out_of_order_step_count': 0}"
+        },
+        {
+          "finding_id": "TS_FINDING_05_TARGET_GAP_MISSINGNESS",
+          "severity": "insight",
+          "title": "Target Series Missingness & Gap Censoring Audit (`Sunspots`)",
+          "metric": "target_missingness_audit",
+          "value": "{'target_column': 'Sunspots', 'sample_rows': 2820, 'missing_target_rows': 0, 'sample_missing_ratio': 0.0, 'profile_null_ratio': 0.0}"
+        },
+        {
+          "finding_id": "TS_FINDING_03_NON_STATIONARITY_AND_AUTOCORRELATION",
+          "severity": "warning",
+          "title": "Empirical Stationarity, Level-Shift & Lag-1 Autocorrelation Scan",
+          "metric": "stationarity_and_rho1_diagnostics",
+          "value": "{'first_half_mean': 47.3983, 'second_half_mean': 55.1336, 'mean_shift_pct': 16.32, 'mean_shift_z': 0.1781, 'split_half_variance_ratio': 1.4761, 'lag1_autocorrel"
+        },
+        {
+          "finding_id": "TS_FINDING_04_CLOSED_STORE_AND_MAD_OUTLIERS",
+          "severity": "warning",
+          "title": "Rossmann Closed-Store Masking & Robust MAD Outlier Spike Audit",
+          "metric": "closed_store_and_mad_outliers",
+          "value": "{'closed_store_positive_sales_anomalies': 0, 'closed_store_structural_zeros': 0, 'mad_outlier_spike_count': 19, 'max_robust_mad_zscore': 5.03}"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "insight",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "metric": "max_feature_correlations",
+          "value": "{'numeric_features_evaluated': 1, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': No"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "insight",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "metric": "feature_distribution_moments",
+          "value": "{'columns_profiled': 1, 'transform_recommended_columns': [], 'summary_moments': {'Sunspots': {'mean': 51.266, 'std': 43.4413, 'median': 42.0, 'iqr': 59.2, 'skew"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "metric": "normalized_shannon_entropy",
+          "value": "{'total_columns': 2, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'Month': 1.0, 'Sunspots': 0.8531}"
+        }
+      ],
+      "what_to_ignore_matched": [],
+      "agent_checklist_items": 6,
+      "variant": "natural_name",
+      "source_url": "https://raw.githubusercontent.com/jbrownlee/Datasets/master/monthly-sunspots.csv",
+      "member_file": "monthly-sunspots.csv",
+      "rows_seen": 2820,
+      "rows_used": 2820
+    },
+    "probe": {
+      "dataset_name": "uploaded_dataset",
+      "rows_submitted": 2820,
+      "seconds": 1.515,
+      "routed_industry": "timeseries",
+      "routing_decision_industry": "timeseries",
+      "sub_domain": "demand_and_hierarchical_forecasting",
+      "confidence": 0.3,
+      "row_count_in_profile": 2820,
+      "column_count": 2,
+      "findings_rows_used": null,
+      "gate_results_total": 8,
+      "gate_failures": [],
+      "findings": [
+        {
+          "finding_id": "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY",
+          "severity": "warning",
+          "title": "Syntetos-Boylan Demand Regime: Erratic (ADI=1.0243, CV²=0.6772)",
+          "metric": "syntetos_boylan_adi_cv2",
+          "value": "{'regime': 'Erratic', 'adi': 1.0243, 'cv2': 0.6772, 'zero_ratio': 0.0238, 'recommended_tweedie_power': 1.25, 'sample_size': 2820}"
+        },
+        {
+          "finding_id": "TS_FINDING_02_TEMPORAL_GRID_AND_GAPS",
+          "severity": "insight",
+          "title": "Temporal Grid Regularity, Missing Gap & Chronological Jitter Audit",
+          "metric": "temporal_grid_audit",
+          "value": "{'median_step_seconds': 0.0, 'irregular_gap_intervals': 0, 'estimated_missing_grid_steps': 0, 'duplicate_key_count': 0, 'out_of_order_step_count': 0}"
+        },
+        {
+          "finding_id": "TS_FINDING_05_TARGET_GAP_MISSINGNESS",
+          "severity": "insight",
+          "title": "Target Series Missingness & Gap Censoring Audit (`Sunspots`)",
+          "metric": "target_missingness_audit",
+          "value": "{'target_column': 'Sunspots', 'sample_rows': 2820, 'missing_target_rows': 0, 'sample_missing_ratio': 0.0, 'profile_null_ratio': 0.0}"
+        },
+        {
+          "finding_id": "TS_FINDING_03_NON_STATIONARITY_AND_AUTOCORRELATION",
+          "severity": "warning",
+          "title": "Empirical Stationarity, Level-Shift & Lag-1 Autocorrelation Scan",
+          "metric": "stationarity_and_rho1_diagnostics",
+          "value": "{'first_half_mean': 47.3983, 'second_half_mean': 55.1336, 'mean_shift_pct': 16.32, 'mean_shift_z': 0.1781, 'split_half_variance_ratio': 1.4761, 'lag1_autocorrel"
+        },
+        {
+          "finding_id": "TS_FINDING_04_CLOSED_STORE_AND_MAD_OUTLIERS",
+          "severity": "warning",
+          "title": "Rossmann Closed-Store Masking & Robust MAD Outlier Spike Audit",
+          "metric": "closed_store_and_mad_outliers",
+          "value": "{'closed_store_positive_sales_anomalies': 0, 'closed_store_structural_zeros': 0, 'mad_outlier_spike_count': 19, 'max_robust_mad_zscore': 5.03}"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "insight",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "metric": "max_feature_correlations",
+          "value": "{'numeric_features_evaluated': 1, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': No"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "insight",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "metric": "feature_distribution_moments",
+          "value": "{'columns_profiled': 1, 'transform_recommended_columns': [], 'summary_moments': {'Sunspots': {'mean': 51.266, 'std': 43.4413, 'median': 42.0, 'iqr': 59.2, 'skew"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "metric": "normalized_shannon_entropy",
+          "value": "{'total_columns': 2, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'Month': 1.0, 'Sunspots': 0.8531}"
+        }
+      ],
+      "what_to_ignore_matched": [],
+      "agent_checklist_items": 6,
+      "variant": "neutral_name_probe",
+      "source_url": "https://raw.githubusercontent.com/jbrownlee/Datasets/master/monthly-sunspots.csv",
+      "member_file": "monthly-sunspots.csv",
+      "rows_seen": 2820,
+      "rows_used": 2820
+    },
+    "sample_first_row": {
+      "Month": "1749-01",
+      "Sunspots": "58.0"
+    },
+    "sample_last_row": {
+      "Month": "1983-12",
+      "Sunspots": "33.4"
+    }
+  },
+  {
+    "spec": {
+      "key": "beijing",
+      "natural_name": "beijing_pm25",
+      "url": "https://archive.ics.uci.edu/static/public/381/beijing+pm2+5+data.zip"
+    },
+    "natural": {
+      "dataset_name": "beijing_pm25",
+      "rows_submitted": 43824,
+      "seconds": 15.014,
+      "routed_industry": "timeseries",
+      "routing_decision_industry": "timeseries",
+      "sub_domain": "telemetry_iot_and_anomaly_detection",
+      "confidence": 0.392,
+      "row_count_in_profile": 43824,
+      "column_count": 13,
+      "findings_rows_used": 10000,
+      "gate_results_total": 8,
+      "gate_failures": [],
+      "findings": [
+        {
+          "finding_id": "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY",
+          "severity": "insight",
+          "title": "Syntetos-Boylan Demand Regime: Smooth (ADI=1.0, CV²=0.3333)",
+          "metric": "syntetos_boylan_adi_cv2",
+          "value": "{'regime': 'Smooth', 'adi': 1.0, 'cv2': 0.3333, 'zero_ratio': 0.0, 'recommended_tweedie_power': 1.05, 'sample_size': 10000}"
+        },
+        {
+          "finding_id": "TS_FINDING_02_TEMPORAL_GRID_AND_GAPS",
+          "severity": "insight",
+          "title": "Temporal Grid Regularity, Missing Gap & Chronological Jitter Audit",
+          "metric": "temporal_grid_audit",
+          "value": "{'median_step_seconds': 0.0, 'irregular_gap_intervals': 0, 'estimated_missing_grid_steps': 0, 'duplicate_key_count': 0, 'out_of_order_step_count': 0}"
+        },
+        {
+          "finding_id": "TS_FINDING_05_TARGET_GAP_MISSINGNESS",
+          "severity": "insight",
+          "title": "Target Series Missingness & Gap Censoring Audit (`No`)",
+          "metric": "target_missingness_audit",
+          "value": "{'target_column': 'No', 'sample_rows': 10000, 'missing_target_rows': 0, 'sample_missing_ratio': 0.0, 'profile_null_ratio': 0.0}"
+        },
+        {
+          "finding_id": "TS_FINDING_03_NON_STATIONARITY_AND_AUTOCORRELATION",
+          "severity": "warning",
+          "title": "Empirical Stationarity, Level-Shift & Lag-1 Autocorrelation Scan",
+          "metric": "stationarity_and_rho1_diagnostics",
+          "value": "{'first_half_mean': 2500.5, 'second_half_mean': 7500.5, 'mean_shift_pct': 199.96, 'mean_shift_z': 1.7321, 'split_half_variance_ratio': 1.0, 'lag1_autocorrelatio"
+        },
+        {
+          "finding_id": "TS_FINDING_04_CLOSED_STORE_AND_MAD_OUTLIERS",
+          "severity": "insight",
+          "title": "Rossmann Closed-Store Masking & Robust MAD Outlier Spike Audit",
+          "metric": "closed_store_and_mad_outliers",
+          "value": "{'closed_store_positive_sales_anomalies': 0, 'closed_store_structural_zeros': 0, 'mad_outlier_spike_count': 0, 'max_robust_mad_zscore': 1.349}"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "insight",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "metric": "max_feature_correlations",
+          "value": "{'numeric_features_evaluated': 12, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': '"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "metric": "feature_distribution_moments",
+          "value": "{'columns_profiled': 12, 'transform_recommended_columns': ['year (log1p / Box-Cox, skew=2.28)', 'pm2.5 (log1p / Box-Cox, skew=1.83)', 'Iws (log1p / Box-Cox, ske"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "metric": "normalized_shannon_entropy",
+          "value": "{'total_columns': 13, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': ['No'], 'sample_normalized_entropies': {'No': 1.0, 'year': 0.0407, '"
+        },
+        {
+          "finding_id": "core_stat_zero_inflation",
+          "severity": "warning",
+          "title": "CORE Zero-Inflation Screen",
+          "metric": "zero_value_share",
+          "value": "{'zero_inflated_columns': [{'column': 'Is', 'zero_share': 0.9882, 'rows': 10000}, {'column': 'Ir', 'zero_share': 0.9556, 'rows': 10000}], 'threshold': 0.6}"
+        }
+      ],
+      "what_to_ignore_matched": [],
+      "agent_checklist_items": 6,
+      "variant": "natural_name",
+      "source_url": "https://archive.ics.uci.edu/static/public/381/beijing+pm2+5+data.zip",
+      "member_file": "PRSA_data_2010.1.1-2014.12.31.csv",
+      "rows_seen": 43824,
+      "rows_used": 43824
+    },
+    "probe": {
+      "dataset_name": "uploaded_dataset",
+      "rows_submitted": 43824,
+      "seconds": 9.475,
+      "routed_industry": "timeseries",
+      "routing_decision_industry": "timeseries",
+      "sub_domain": "demand_and_hierarchical_forecasting",
+      "confidence": 0.28,
+      "row_count_in_profile": 43824,
+      "column_count": 13,
+      "findings_rows_used": 10000,
+      "gate_results_total": 8,
+      "gate_failures": [],
+      "findings": [
+        {
+          "finding_id": "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY",
+          "severity": "insight",
+          "title": "Syntetos-Boylan Demand Regime: Smooth (ADI=1.0, CV²=0.3333)",
+          "metric": "syntetos_boylan_adi_cv2",
+          "value": "{'regime': 'Smooth', 'adi': 1.0, 'cv2': 0.3333, 'zero_ratio': 0.0, 'recommended_tweedie_power': 1.05, 'sample_size': 10000}"
+        },
+        {
+          "finding_id": "TS_FINDING_02_TEMPORAL_GRID_AND_GAPS",
+          "severity": "insight",
+          "title": "Temporal Grid Regularity, Missing Gap & Chronological Jitter Audit",
+          "metric": "temporal_grid_audit",
+          "value": "{'median_step_seconds': 0.0, 'irregular_gap_intervals': 0, 'estimated_missing_grid_steps': 0, 'duplicate_key_count': 0, 'out_of_order_step_count': 0}"
+        },
+        {
+          "finding_id": "TS_FINDING_05_TARGET_GAP_MISSINGNESS",
+          "severity": "insight",
+          "title": "Target Series Missingness & Gap Censoring Audit (`No`)",
+          "metric": "target_missingness_audit",
+          "value": "{'target_column': 'No', 'sample_rows': 10000, 'missing_target_rows': 0, 'sample_missing_ratio': 0.0, 'profile_null_ratio': 0.0}"
+        },
+        {
+          "finding_id": "TS_FINDING_03_NON_STATIONARITY_AND_AUTOCORRELATION",
+          "severity": "warning",
+          "title": "Empirical Stationarity, Level-Shift & Lag-1 Autocorrelation Scan",
+          "metric": "stationarity_and_rho1_diagnostics",
+          "value": "{'first_half_mean': 2500.5, 'second_half_mean': 7500.5, 'mean_shift_pct': 199.96, 'mean_shift_z': 1.7321, 'split_half_variance_ratio': 1.0, 'lag1_autocorrelatio"
+        },
+        {
+          "finding_id": "TS_FINDING_04_CLOSED_STORE_AND_MAD_OUTLIERS",
+          "severity": "insight",
+          "title": "Rossmann Closed-Store Masking & Robust MAD Outlier Spike Audit",
+          "metric": "closed_store_and_mad_outliers",
+          "value": "{'closed_store_positive_sales_anomalies': 0, 'closed_store_structural_zeros': 0, 'mad_outlier_spike_count': 0, 'max_robust_mad_zscore': 1.349}"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "insight",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "metric": "max_feature_correlations",
+          "value": "{'numeric_features_evaluated': 12, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': '"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "metric": "feature_distribution_moments",
+          "value": "{'columns_profiled': 12, 'transform_recommended_columns': ['year (log1p / Box-Cox, skew=2.28)', 'pm2.5 (log1p / Box-Cox, skew=1.83)', 'Iws (log1p / Box-Cox, ske"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "metric": "normalized_shannon_entropy",
+          "value": "{'total_columns': 13, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': ['No'], 'sample_normalized_entropies': {'No': 1.0, 'year': 0.0407, '"
+        },
+        {
+          "finding_id": "core_stat_zero_inflation",
+          "severity": "warning",
+          "title": "CORE Zero-Inflation Screen",
+          "metric": "zero_value_share",
+          "value": "{'zero_inflated_columns': [{'column': 'Is', 'zero_share': 0.9882, 'rows': 10000}, {'column': 'Ir', 'zero_share': 0.9556, 'rows': 10000}], 'threshold': 0.6}"
+        }
+      ],
+      "what_to_ignore_matched": [],
+      "agent_checklist_items": 6,
+      "variant": "neutral_name_probe",
+      "source_url": "https://archive.ics.uci.edu/static/public/381/beijing+pm2+5+data.zip",
+      "member_file": "PRSA_data_2010.1.1-2014.12.31.csv",
+      "rows_seen": 43824,
+      "rows_used": 43824
+    },
+    "sample_first_row": {
+      "No": "1",
+      "year": "2010",
+      "month": "1",
+      "day": "1",
+      "hour": "0",
+      "pm2.5": "NA",
+      "DEWP": "-21",
+      "TEMP": "-11",
+      "PRES": "1021",
+      "cbwd": "NW",
+      "Iws": "1.79",
+      "Is": "0",
+      "Ir": "0"
+    },
+    "sample_last_row": {
+      "No": "43824",
+      "year": "2014",
+      "month": "12",
+      "day": "31",
+      "hour": "23",
+      "pm2.5": "12",
+      "DEWP": "-21",
+      "TEMP": "-3",
+      "PRES": "1034",
+      "cbwd": "NW",
+      "Iws": "249.85",
+      "Is": "0",
+      "Ir": "0"
+    }
+  },
+  {
+    "spec": {
+      "key": "aapl",
+      "natural_name": "appl_1980_2014",
+      "url": "https://raw.githubusercontent.com/guipsamora/pandas_exercises/master/09_Time_Series/Apple_Stock/appl_1980_2014.csv"
+    },
+    "natural": {
+      "dataset_name": "appl_1980_2014",
+      "rows_submitted": 8465,
+      "seconds": 3.892,
+      "routed_industry": "timeseries",
+      "routing_decision_industry": "timeseries",
+      "sub_domain": "macro_and_financial_timeseries",
+      "confidence": 1.0,
+      "row_count_in_profile": 8465,
+      "column_count": 7,
+      "findings_rows_used": null,
+      "gate_results_total": 8,
+      "gate_failures": [
+        {
+          "gate_id": "TS_GATE_02_CHRONOLOGICAL_ORDER_AND_DUPLICATES",
+          "severity": "blocker",
+          "details": "Detected unsorted/out-of-order timestamps in series: __univariate__. Must deduplicate and sort chronologically before `.shift()`/`.rolling()`.",
+          "columns": [
+            "Date"
+          ]
+        },
+        {
+          "gate_id": "TS_GATE_05_FUTURE_COVARIATE_HORIZON_AVAILABILITY",
+          "severity": "warning",
+          "details": "Concurrent observed covariates detected without explicit horizon lag: Open, High, Low, Volume. Unlike known-in-advance covariates (calendar/promo), these must be shifted by at least forecast horizon H (`shift(H)`) to prevent lookahead leakage.",
+          "columns": [
+            "Open",
+            "High",
+            "Low",
+            "Volume"
+          ]
+        },
+        {
+          "gate_id": "TS_GATE_06_TEMPORAL_GRID_COMPLETENESS",
+          "severity": "warning",
+          "details": "Temporal grid is IRREGULAR: 288 gap interval(s) exceed 1.5x the median sampling step of 86400.0s (~713 missing grid step(s) missing from the row set). Implicit missing periods corrupt `.shift(k)` lag semantics and rolling-window alignment; reindex onto a complete regular frequency grid per entity.",
+          "columns": [
+            "Date"
+          ]
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY",
+          "severity": "warning",
+          "title": "Syntetos-Boylan Demand Regime: Erratic (ADI=1.0, CV²=2.0724)",
+          "metric": "syntetos_boylan_adi_cv2",
+          "value": "{'regime': 'Erratic', 'adi': 1.0, 'cv2': 2.0724, 'zero_ratio': 0.0, 'recommended_tweedie_power': 1.25, 'sample_size': 8465}"
+        },
+        {
+          "finding_id": "TS_FINDING_02_TEMPORAL_GRID_AND_GAPS",
+          "severity": "critical",
+          "title": "Temporal Grid Regularity, Missing Gap & Chronological Jitter Audit",
+          "metric": "temporal_grid_audit",
+          "value": "{'median_step_seconds': 86400.0, 'irregular_gap_intervals': 1830, 'estimated_missing_grid_steps': 3797, 'duplicate_key_count': 0, 'out_of_order_step_count': 846"
+        },
+        {
+          "finding_id": "TS_FINDING_05_TARGET_GAP_MISSINGNESS",
+          "severity": "insight",
+          "title": "Target Series Missingness & Gap Censoring Audit (`Close`)",
+          "metric": "target_missingness_audit",
+          "value": "{'target_column': 'Close', 'sample_rows': 8465, 'missing_target_rows': 0, 'sample_missing_ratio': 0.0, 'profile_null_ratio': 0.0}"
+        },
+        {
+          "finding_id": "TS_FINDING_03_NON_STATIONARITY_AND_AUTOCORRELATION",
+          "severity": "warning",
+          "title": "Empirical Stationarity, Level-Shift & Lag-1 Autocorrelation Scan",
+          "metric": "stationarity_and_rho1_diagnostics",
+          "value": "{'first_half_mean': 161.4654, 'second_half_mean': 35.6479, 'mean_shift_pct': 77.92, 'mean_shift_z': 0.8869, 'split_half_variance_ratio': 177.2351, 'lag1_autocor"
+        },
+        {
+          "finding_id": "TS_FINDING_04_CLOSED_STORE_AND_MAD_OUTLIERS",
+          "severity": "warning",
+          "title": "Rossmann Closed-Store Masking & Robust MAD Outlier Spike Audit",
+          "metric": "closed_store_and_mad_outliers",
+          "value": "{'closed_store_positive_sales_anomalies': 0, 'closed_store_structural_zeros': 0, 'mad_outlier_spike_count': 1511, 'max_robust_mad_zscore': 24.55}"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "warning",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "metric": "max_feature_correlations",
+          "value": "{'numeric_features_evaluated': 6, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'L"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "metric": "feature_distribution_moments",
+          "value": "{'columns_profiled': 6, 'transform_recommended_columns': ['Open (log1p / Box-Cox, skew=2.37)', 'High (log1p / Box-Cox, skew=2.37)', 'Low (log1p / Box-Cox, skew="
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "metric": "normalized_shannon_entropy",
+          "value": "{'total_columns': 7, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'Date': 1.0, 'Open': 0.8305, 'Hig"
+        }
+      ],
+      "what_to_ignore_matched": [
+        "High",
+        "Low",
+        "Open",
+        "Volume"
+      ],
+      "agent_checklist_items": 10,
+      "variant": "natural_name",
+      "source_url": "https://raw.githubusercontent.com/guipsamora/pandas_exercises/master/09_Time_Series/Apple_Stock/appl_1980_2014.csv",
+      "member_file": "appl_1980_2014.csv",
+      "rows_seen": 8465,
+      "rows_used": 8465
+    },
+    "probe": {
+      "dataset_name": "uploaded_dataset",
+      "rows_submitted": 8465,
+      "seconds": 3.468,
+      "routed_industry": "timeseries",
+      "routing_decision_industry": "timeseries",
+      "sub_domain": "macro_and_financial_timeseries",
+      "confidence": 1.0,
+      "row_count_in_profile": 8465,
+      "column_count": 7,
+      "findings_rows_used": null,
+      "gate_results_total": 8,
+      "gate_failures": [
+        {
+          "gate_id": "TS_GATE_02_CHRONOLOGICAL_ORDER_AND_DUPLICATES",
+          "severity": "blocker",
+          "details": "Detected unsorted/out-of-order timestamps in series: __univariate__. Must deduplicate and sort chronologically before `.shift()`/`.rolling()`.",
+          "columns": [
+            "Date"
+          ]
+        },
+        {
+          "gate_id": "TS_GATE_05_FUTURE_COVARIATE_HORIZON_AVAILABILITY",
+          "severity": "warning",
+          "details": "Concurrent observed covariates detected without explicit horizon lag: Open, High, Low, Volume. Unlike known-in-advance covariates (calendar/promo), these must be shifted by at least forecast horizon H (`shift(H)`) to prevent lookahead leakage.",
+          "columns": [
+            "Open",
+            "High",
+            "Low",
+            "Volume"
+          ]
+        },
+        {
+          "gate_id": "TS_GATE_06_TEMPORAL_GRID_COMPLETENESS",
+          "severity": "warning",
+          "details": "Temporal grid is IRREGULAR: 288 gap interval(s) exceed 1.5x the median sampling step of 86400.0s (~713 missing grid step(s) missing from the row set). Implicit missing periods corrupt `.shift(k)` lag semantics and rolling-window alignment; reindex onto a complete regular frequency grid per entity.",
+          "columns": [
+            "Date"
+          ]
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY",
+          "severity": "warning",
+          "title": "Syntetos-Boylan Demand Regime: Erratic (ADI=1.0, CV²=2.0724)",
+          "metric": "syntetos_boylan_adi_cv2",
+          "value": "{'regime': 'Erratic', 'adi': 1.0, 'cv2': 2.0724, 'zero_ratio': 0.0, 'recommended_tweedie_power': 1.25, 'sample_size': 8465}"
+        },
+        {
+          "finding_id": "TS_FINDING_02_TEMPORAL_GRID_AND_GAPS",
+          "severity": "critical",
+          "title": "Temporal Grid Regularity, Missing Gap & Chronological Jitter Audit",
+          "metric": "temporal_grid_audit",
+          "value": "{'median_step_seconds': 86400.0, 'irregular_gap_intervals': 1830, 'estimated_missing_grid_steps': 3797, 'duplicate_key_count': 0, 'out_of_order_step_count': 846"
+        },
+        {
+          "finding_id": "TS_FINDING_05_TARGET_GAP_MISSINGNESS",
+          "severity": "insight",
+          "title": "Target Series Missingness & Gap Censoring Audit (`Close`)",
+          "metric": "target_missingness_audit",
+          "value": "{'target_column': 'Close', 'sample_rows': 8465, 'missing_target_rows': 0, 'sample_missing_ratio': 0.0, 'profile_null_ratio': 0.0}"
+        },
+        {
+          "finding_id": "TS_FINDING_03_NON_STATIONARITY_AND_AUTOCORRELATION",
+          "severity": "warning",
+          "title": "Empirical Stationarity, Level-Shift & Lag-1 Autocorrelation Scan",
+          "metric": "stationarity_and_rho1_diagnostics",
+          "value": "{'first_half_mean': 161.4654, 'second_half_mean': 35.6479, 'mean_shift_pct': 77.92, 'mean_shift_z': 0.8869, 'split_half_variance_ratio': 177.2351, 'lag1_autocor"
+        },
+        {
+          "finding_id": "TS_FINDING_04_CLOSED_STORE_AND_MAD_OUTLIERS",
+          "severity": "warning",
+          "title": "Rossmann Closed-Store Masking & Robust MAD Outlier Spike Audit",
+          "metric": "closed_store_and_mad_outliers",
+          "value": "{'closed_store_positive_sales_anomalies': 0, 'closed_store_structural_zeros': 0, 'mad_outlier_spike_count': 1511, 'max_robust_mad_zscore': 24.55}"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "warning",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "metric": "max_feature_correlations",
+          "value": "{'numeric_features_evaluated': 6, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'L"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "metric": "feature_distribution_moments",
+          "value": "{'columns_profiled': 6, 'transform_recommended_columns': ['Open (log1p / Box-Cox, skew=2.37)', 'High (log1p / Box-Cox, skew=2.37)', 'Low (log1p / Box-Cox, skew="
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "metric": "normalized_shannon_entropy",
+          "value": "{'total_columns': 7, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'Date': 1.0, 'Open': 0.8305, 'Hig"
+        }
+      ],
+      "what_to_ignore_matched": [
+        "High",
+        "Low",
+        "Open",
+        "Volume"
+      ],
+      "agent_checklist_items": 10,
+      "variant": "neutral_name_probe",
+      "source_url": "https://raw.githubusercontent.com/guipsamora/pandas_exercises/master/09_Time_Series/Apple_Stock/appl_1980_2014.csv",
+      "member_file": "appl_1980_2014.csv",
+      "rows_seen": 8465,
+      "rows_used": 8465
+    },
+    "sample_first_row": {
+      "Date": "2014-07-08",
+      "Open": "96.27",
+      "High": "96.80",
+      "Low": "93.92",
+      "Close": "95.35",
+      "Volume": "65130000",
+      "Adj Close": "95.35"
+    },
+    "sample_last_row": {
+      "Date": "1980-12-12",
+      "Open": "28.75",
+      "High": "28.87",
+      "Low": "28.75",
+      "Close": "28.75",
+      "Volume": "117258400",
+      "Adj Close": "0.45"
+    }
+  }
+]

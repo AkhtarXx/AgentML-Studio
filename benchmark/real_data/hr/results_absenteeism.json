@@ -1,0 +1,99 @@
+{
+  "dataset_name": "uci_absenteeism_at_work",
+  "rows_submitted": 740,
+  "seconds": 1.037,
+  "routed_industry": "hr",
+  "routing_decision_industry": "hr",
+  "sub_domain": "talent_acquisition_and_workforce_productivity",
+  "confidence": 0.406,
+  "row_count_in_profile": 740,
+  "column_count": 21,
+  "findings_rows_used": null,
+  "gate_results_total": 7,
+  "gate_failures": [
+    {
+      "gate_id": "HR-GATE-02",
+      "severity": "warning",
+      "details": "Protected demographic attributes present (['Age']): quarantine from direct model features `X` and use strictly for EEOC Four-Fifths (80%) & Oaxaca-Blinder fairness auditing.",
+      "columns": [
+        "Age"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "HR-FIND-DUPLICATE-ENTITY-PANEL",
+      "severity": "warning",
+      "title": "Duplicate Employee/Candidate Records (Longitudinal Panel Structure)",
+      "metric": "duplicate_entity_row_fraction",
+      "value": "0.9514"
+    },
+    {
+      "finding_id": "HR-FIND-BRADFORD-PANEL-EPISODES",
+      "severity": "warning",
+      "title": "Per-Employee Bradford Disruption Score from Repeated Absence Episodes",
+      "metric": "max_panel_bradford_factor",
+      "value": "769332.25"
+    },
+    {
+      "finding_id": "sota_stat_collinearity_and_target_leakage",
+      "severity": "insight",
+      "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+      "metric": "max_feature_correlations",
+      "value": "{'numeric_features_evaluated': 20, 'top_feature_target_pair': 'Reason for absence -> Absenteeism time in hours', 'max_target_pearson_r': -0.1731, 'max_target_sp"
+    },
+    {
+      "finding_id": "sota_stat_distribution_skew_and_transforms",
+      "severity": "warning",
+      "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+      "metric": "feature_distribution_moments",
+      "value": "{'columns_profiled': 20, 'transform_recommended_columns': ['Hit target (log1p / Box-Cox, skew=-1.26)', 'Disciplinary failure (log1p / Box-Cox, skew=3.94)', 'Edu"
+    },
+    {
+      "finding_id": "sota_stat_entropy_and_cardinality_audit",
+      "severity": "insight",
+      "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+      "metric": "normalized_shannon_entropy",
+      "value": "{'total_columns': 21, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'ID': 0.4651, 'Reason for absenc"
+    },
+    {
+      "finding_id": "core_stat_target_leakage_auroc",
+      "severity": "critical",
+      "title": "CORE Single-Feature AUROC Target Leakage Screen (Mann-Whitney U)",
+      "metric": "leakage_auroc",
+      "value": "{'top_offender': {'target': 'Absenteeism time in hours', 'feature': 'Reason for absence', 'auroc': 0.982, 'direction': 'high_feature_values_predict_positive_cla"
+    },
+    {
+      "finding_id": "core_stat_zero_inflation",
+      "severity": "warning",
+      "title": "CORE Zero-Inflation Screen",
+      "metric": "zero_value_share",
+      "value": "{'zero_inflated_columns': [{'column': 'Disciplinary failure', 'zero_share': 0.9459, 'rows': 740}, {'column': 'Social smoker', 'zero_share': 0.927, 'rows': 740},"
+    },
+    {
+      "finding_id": "core_stat_duplicate_rows",
+      "severity": "warning",
+      "title": "CORE Exact Duplicate Row Screen",
+      "metric": "duplicate_row_ratio",
+      "value": "{'duplicate_rows': 34, 'total_rows': 740, 'ratio': 0.0459, 'threshold': 0.02}"
+    }
+  ],
+  "what_to_ignore_matched": [
+    "Age"
+  ],
+  "agent_checklist_items": 7,
+  "source_url": "https://archive.ics.uci.edu/static/public/445/absenteeism+at+work.zip",
+  "local_path": "benchmark/real_data/hr/absenteeism.zip",
+  "member_file": "Absenteeism_at_work.csv",
+  "rows_seen": 740,
+  "rows_used": 740,
+  "expected_industry": "hr",
+  "expected_notes": [
+    "ID column is a 36-unique entity panel key (740 rows), not a row key",
+    "Absenteeism time in hours right-skewed target (5.9% zeros, max 120h)",
+    "34 exact duplicate rows (~4.6%)",
+    "'Hit target' = performance KPI naming quirk",
+    "'Work load Average/day ' trailing-space header (loader strips)",
+    "semicolon-delimited CSV inside zip"
+  ]
+}

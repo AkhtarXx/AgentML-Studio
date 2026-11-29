@@ -1,0 +1,61 @@
+{
+  "sample_superstore": {
+    "harness_result_file": "ecommerce\\results\\sample_superstore_round5_result.json",
+    "ground_truth": {
+      "rows": 9994,
+      "negative_profit_rows": 1871,
+      "profit_min": -6599.978,
+      "sales_total": 2297200.86,
+      "sales_on_negative_profit_rows": 468707.15,
+      "unique_order_ids": 5009,
+      "unique_customers": 793,
+      "repeat_rate_unique_order_keys_pct": 98.49,
+      "repeat_rate_line_items_pct": 99.37,
+      "aov_per_unique_order": 458.61
+    }
+  },
+  "telco_customer_churn": {
+    "harness_result_file": "ecommerce\\results\\telco_customer_churn_round5_result.json",
+    "ground_truth": {
+      "rows": 7043,
+      "blank_total_charges": 11
+    }
+  },
+  "olist_orders": {
+    "harness_result_file": "ecommerce\\results\\olist_orders_round5_result.json",
+    "ground_truth": {
+      "rows": 99441,
+      "findings_sample_rows": 9945,
+      "sample_status_counts": {
+        "delivered": 9658,
+        "shipped": 108,
+        "canceled": 66,
+        "unavailable": 56,
+        "invoiced": 28,
+        "processing": 29
+      },
+      "sample_missing_delivered_date": 287,
+      "sample_missing_delivered_date_by_status": {
+        "shipped": 108,
+        "canceled": 66,
+        "unavailable": 56,
+        "invoiced": 28,
+        "processing": 29
+      },
+      "sample_missing_approved_at": 19,
+      "full_unavailable": 609,
+      "full_canceled": 625,
+      "full_missing_delivered_date": 2965
+    }
+  },
+  "online_retail": {
+    "harness_result_file": "ecommerce\\results\\online_retail_round5_result.json",
+    "ground_truth": {
+      "rows_used": 100000,
+      "findings_sample_rows": 10000,
+      "sample_missing_customer_id": 3486,
+      "sample_unique_invoices": 2994,
+      "sample_negative_quantity_rows": 224
+    }
+  }
+}

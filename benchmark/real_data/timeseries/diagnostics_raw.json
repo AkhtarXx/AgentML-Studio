@@ -1,0 +1,424 @@
+{
+  "routing": {
+    "airline": {
+      "natural": {
+        "primary": "IndustryType.GENERAL",
+        "confidence": 0.1846,
+        "scores": {
+          "timeseries": 0.1846,
+          "banking": 0.0,
+          "accounting": 0.0,
+          "ecommerce": 0.0,
+          "healthcare": 0.0,
+          "supply_chain": 0.0,
+          "hr": 0.0
+        },
+        "signals": {
+          "banking": [],
+          "accounting": [],
+          "timeseries": [
+            "dataset_name:airline_passengers"
+          ],
+          "ecommerce": [],
+          "healthcare": [],
+          "supply_chain": [],
+          "hr": []
+        },
+        "is_multi_perspective": false
+      },
+      "neutral": {
+        "primary": "IndustryType.GENERAL",
+        "confidence": 0.1846,
+        "scores": {
+          "timeseries": 0.1846,
+          "banking": 0.0,
+          "accounting": 0.0,
+          "ecommerce": 0.0,
+          "healthcare": 0.0,
+          "supply_chain": 0.0,
+          "hr": 0.0
+        },
+        "signals": {
+          "banking": [],
+          "accounting": [],
+          "timeseries": [],
+          "ecommerce": [],
+          "healthcare": [],
+          "supply_chain": [],
+          "hr": []
+        },
+        "is_multi_perspective": false
+      }
+    },
+    "sunspots": {
+      "natural": {
+        "primary": "IndustryType.TIMESERIES",
+        "confidence": 0.4923,
+        "scores": {
+          "timeseries": 0.4923,
+          "banking": 0.0,
+          "accounting": 0.0,
+          "ecommerce": 0.0,
+          "healthcare": 0.0,
+          "supply_chain": 0.0,
+          "hr": 0.0
+        },
+        "signals": {
+          "banking": [],
+          "accounting": [],
+          "timeseries": [
+            "dataset_name:sunspots",
+            "Sunspots->sunspots"
+          ],
+          "ecommerce": [],
+          "healthcare": [],
+          "supply_chain": [],
+          "hr": []
+        },
+        "is_multi_perspective": false
+      },
+      "neutral": {
+        "primary": "IndustryType.TIMESERIES",
+        "confidence": 0.3,
+        "scores": {
+          "timeseries": 0.3,
+          "banking": 0.0,
+          "accounting": 0.0,
+          "ecommerce": 0.0,
+          "healthcare": 0.0,
+          "supply_chain": 0.0,
+          "hr": 0.0
+        },
+        "signals": {
+          "banking": [],
+          "accounting": [],
+          "timeseries": [
+            "Sunspots->sunspots"
+          ],
+          "ecommerce": [],
+          "healthcare": [],
+          "supply_chain": [],
+          "hr": []
+        },
+        "is_multi_perspective": false
+      }
+    },
+    "beijing": {
+      "natural": {
+        "primary": "IndustryType.TIMESERIES",
+        "confidence": 0.392,
+        "scores": {
+          "timeseries": 0.392,
+          "healthcare": 0.2,
+          "banking": 0.0,
+          "accounting": 0.0,
+          "ecommerce": 0.0,
+          "supply_chain": 0.0,
+          "hr": 0.0
+        },
+        "signals": {
+          "banking": [],
+          "accounting": [],
+          "timeseries": [
+            "dataset_name:pm25",
+            "pm2.5->pm2_5"
+          ],
+          "ecommerce": [],
+          "healthcare": [],
+          "supply_chain": [],
+          "hr": []
+        },
+        "is_multi_perspective": false
+      },
+      "neutral": {
+        "primary": "IndustryType.TIMESERIES",
+        "confidence": 0.28,
+        "scores": {
+          "timeseries": 0.28,
+          "healthcare": 0.2,
+          "banking": 0.0,
+          "accounting": 0.0,
+          "ecommerce": 0.0,
+          "supply_chain": 0.0,
+          "hr": 0.0
+        },
+        "signals": {
+          "banking": [],
+          "accounting": [],
+          "timeseries": [
+            "pm2.5->pm2_5"
+          ],
+          "ecommerce": [],
+          "healthcare": [],
+          "supply_chain": [],
+          "hr": []
+        },
+        "is_multi_perspective": false
+      }
+    },
+    "aapl": {
+      "natural": {
+        "primary": "IndustryType.TIMESERIES",
+        "confidence": 1.0,
+        "scores": {
+          "timeseries": 1.0,
+          "banking": 0.0,
+          "accounting": 0.0,
+          "ecommerce": 0.0,
+          "healthcare": 0.0,
+          "supply_chain": 0.0,
+          "hr": 0.0
+        },
+        "signals": {
+          "banking": [],
+          "accounting": [],
+          "timeseries": [
+            "Date->date",
+            "Volume->volume",
+            "Adj Close->adj_close",
+            "combo:dedicated_timeseries_forecasting",
+            "disambiguated:dedicated_timeseries_forecast"
+          ],
+          "ecommerce": [],
+          "healthcare": [],
+          "supply_chain": [],
+          "hr": []
+        },
+        "is_multi_perspective": false
+      },
+      "neutral": {
+        "primary": "IndustryType.TIMESERIES",
+        "confidence": 1.0,
+        "scores": {
+          "timeseries": 1.0,
+          "banking": 0.0,
+          "accounting": 0.0,
+          "ecommerce": 0.0,
+          "healthcare": 0.0,
+          "supply_chain": 0.0,
+          "hr": 0.0
+        },
+        "signals": {
+          "banking": [],
+          "accounting": [],
+          "timeseries": [
+            "Date->date",
+            "Volume->volume",
+            "Adj Close->adj_close",
+            "combo:dedicated_timeseries_forecasting",
+            "disambiguated:dedicated_timeseries_forecast"
+          ],
+          "ecommerce": [],
+          "healthcare": [],
+          "supply_chain": [],
+          "hr": []
+        },
+        "is_multi_perspective": false
+      }
+    }
+  },
+  "harness_counterfactual": {
+    "airline": {
+      "sub_domain_if_ts": "demand_and_hierarchical_forecasting",
+      "affinity_if_ts": 0.1846,
+      "ts_finding_03_metric": {
+        "first_half_mean": 182.9028,
+        "second_half_mean": 377.6944,
+        "mean_shift_pct": 106.5,
+        "mean_shift_z": 1.6294,
+        "split_half_variance_ratio": 3.2833,
+        "lag1_autocorrelation_rho1": 0.9602,
+        "non_stationary_flag": true,
+        "adf_t_stat": 0.8154,
+        "adf_t_stat_hac_newey_west": 0.8038,
+        "adf_used_lag": 13,
+        "adf_reject_unit_root_5pct": false,
+        "adf_critical_5pct": -2.86,
+        "kpss_eta_stat": 2.7395,
+        "kpss_reject_stationarity_5pct": true,
+        "kpss_critical_5pct": 0.463,
+        "stationarity_regime": "Unit-root (first-difference the series)"
+      },
+      "ts_finding_02_metric": {
+        "median_step_seconds": 0.0,
+        "irregular_gap_intervals": 0,
+        "estimated_missing_grid_steps": 0,
+        "duplicate_key_count": 0,
+        "out_of_order_step_count": 0
+      },
+      "ts_finding_05_metric": {
+        "target_column": "Passengers",
+        "sample_rows": 144,
+        "missing_target_rows": 0,
+        "sample_missing_ratio": 0.0,
+        "profile_null_ratio": 0.0
+      },
+      "all_finding_ids": [
+        "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY",
+        "TS_FINDING_02_TEMPORAL_GRID_AND_GAPS",
+        "TS_FINDING_05_TARGET_GAP_MISSINGNESS",
+        "TS_FINDING_03_NON_STATIONARITY_AND_AUTOCORRELATION",
+        "TS_FINDING_04_CLOSED_STORE_AND_MAD_OUTLIERS"
+      ]
+    },
+    "sunspots": {
+      "sub_domain_if_ts": "demand_and_hierarchical_forecasting",
+      "affinity_if_ts": 0.4923,
+      "ts_finding_03_metric": {
+        "first_half_mean": 47.3983,
+        "second_half_mean": 55.1336,
+        "mean_shift_pct": 16.32,
+        "mean_shift_z": 0.1781,
+        "split_half_variance_ratio": 1.4761,
+        "lag1_autocorrelation_rho1": 0.9217,
+        "non_stationary_flag": true
+      },
+      "ts_finding_02_metric": {
+        "median_step_seconds": 0.0,
+        "irregular_gap_intervals": 0,
+        "estimated_missing_grid_steps": 0,
+        "duplicate_key_count": 0,
+        "out_of_order_step_count": 0
+      },
+      "ts_finding_05_metric": {
+        "target_column": "Sunspots",
+        "sample_rows": 2820,
+        "missing_target_rows": 0,
+        "sample_missing_ratio": 0.0,
+        "profile_null_ratio": 0.0
+      },
+      "all_finding_ids": [
+        "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY",
+        "TS_FINDING_02_TEMPORAL_GRID_AND_GAPS",
+        "TS_FINDING_05_TARGET_GAP_MISSINGNESS",
+        "TS_FINDING_03_NON_STATIONARITY_AND_AUTOCORRELATION",
+        "TS_FINDING_04_CLOSED_STORE_AND_MAD_OUTLIERS"
+      ]
+    },
+    "beijing": {
+      "sub_domain_if_ts": "telemetry_iot_and_anomaly_detection",
+      "affinity_if_ts": 0.3077,
+      "ts_finding_03_metric": {
+        "first_half_mean": 2500.5,
+        "second_half_mean": 7500.5,
+        "mean_shift_pct": 199.96,
+        "mean_shift_z": 1.7321,
+        "split_half_variance_ratio": 1.0,
+        "lag1_autocorrelation_rho1": 1.0,
+        "non_stationary_flag": true
+      },
+      "ts_finding_02_metric": {
+        "median_step_seconds": 0.0,
+        "irregular_gap_intervals": 0,
+        "estimated_missing_grid_steps": 0,
+        "duplicate_key_count": 0,
+        "out_of_order_step_count": 0
+      },
+      "ts_finding_05_metric": {
+        "target_column": "No",
+        "sample_rows": 10000,
+        "missing_target_rows": 0,
+        "sample_missing_ratio": 0.0,
+        "profile_null_ratio": 0.0
+      },
+      "all_finding_ids": [
+        "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY",
+        "TS_FINDING_02_TEMPORAL_GRID_AND_GAPS",
+        "TS_FINDING_05_TARGET_GAP_MISSINGNESS",
+        "TS_FINDING_03_NON_STATIONARITY_AND_AUTOCORRELATION",
+        "TS_FINDING_04_CLOSED_STORE_AND_MAD_OUTLIERS"
+      ]
+    },
+    "aapl": {
+      "sub_domain_if_ts": "macro_and_financial_timeseries",
+      "affinity_if_ts": 1.0,
+      "ts_finding_03_metric": {
+        "first_half_mean": 161.4654,
+        "second_half_mean": 35.6479,
+        "mean_shift_pct": 77.92,
+        "mean_shift_z": 0.8869,
+        "split_half_variance_ratio": 177.2351,
+        "lag1_autocorrelation_rho1": 0.9988,
+        "non_stationary_flag": true
+      },
+      "ts_finding_02_metric": {
+        "median_step_seconds": 86400.0,
+        "irregular_gap_intervals": 1830,
+        "estimated_missing_grid_steps": 3797,
+        "duplicate_key_count": 0,
+        "out_of_order_step_count": 8464
+      },
+      "ts_finding_05_metric": {
+        "target_column": "Close",
+        "sample_rows": 8465,
+        "missing_target_rows": 0,
+        "sample_missing_ratio": 0.0,
+        "profile_null_ratio": 0.0
+      },
+      "all_finding_ids": [
+        "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY",
+        "TS_FINDING_02_TEMPORAL_GRID_AND_GAPS",
+        "TS_FINDING_05_TARGET_GAP_MISSINGNESS",
+        "TS_FINDING_03_NON_STATIONARITY_AND_AUTOCORRELATION",
+        "TS_FINDING_04_CLOSED_STORE_AND_MAD_OUTLIERS"
+      ]
+    }
+  },
+  "ground_truth": {
+    "airline": {
+      "rows": 144,
+      "first": "1949-01",
+      "last": "1960-12",
+      "missing_months": 0,
+      "duplicates": 0
+    },
+    "sunspots": {
+      "rows": 2820,
+      "first": "1749-01",
+      "last": "1983-12",
+      "missing_months": 0,
+      "duplicates": 0,
+      "out_of_order_rows": 0,
+      "min_val": 0.0,
+      "max_val": 253.8
+    },
+    "beijing": {
+      "rows": 43824,
+      "pm25_na_total": 0,
+      "pm25_na_ratio_total": 0.0,
+      "pm25_na_first_10k": 0,
+      "pm25_na_ratio_first_10k": 0.0,
+      "hourly_grid_expected_steps": 43824,
+      "hourly_grid_distinct_steps": 43824,
+      "hourly_grid_missing_steps": 0,
+      "span": "2010-01-01 00:00:00 .. 2014-12-31 23:00:00",
+      "columns": [
+        "No",
+        "year",
+        "month",
+        "day",
+        "hour",
+        "pm2.5",
+        "DEWP",
+        "TEMP",
+        "PRES",
+        "cbwd",
+        "Iws",
+        "Is",
+        "Ir"
+      ]
+    },
+    "aapl": {
+      "rows": 8465,
+      "first": "1980-12-12",
+      "last": "2014-07-08",
+      "distinct_dates": 8465,
+      "gaps_gt_1day_total": 1830,
+      "missing_steps_no_exemption": 3797,
+      "weekend_only_gap_intervals": 1542,
+      "weekday_exchange_holiday_gap_intervals": 288,
+      "missing_steps_after_weekend_exemption": 3797,
+      "reverse_chronological": true
+    }
+  }
+}

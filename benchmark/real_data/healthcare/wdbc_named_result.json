@@ -1,0 +1,49 @@
+{
+  "dataset_name": "breast_cancer_wisconsin_diagnostic_named",
+  "rows_submitted": 569,
+  "seconds": 0.657,
+  "routed_industry": "healthcare",
+  "routing_decision_industry": "healthcare",
+  "sub_domain": "clinical_outcomes_and_readmission",
+  "confidence": 1.0,
+  "row_count_in_profile": 569,
+  "column_count": 32,
+  "findings_rows_used": null,
+  "gate_results_total": 9,
+  "gate_failures": [],
+  "findings": [
+    {
+      "finding_id": "sota_stat_collinearity_and_target_leakage",
+      "severity": "warning",
+      "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+      "metric": "max_feature_correlations",
+      "value": "{'numeric_features_evaluated': 30, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': '"
+    },
+    {
+      "finding_id": "sota_stat_distribution_skew_and_transforms",
+      "severity": "warning",
+      "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+      "metric": "feature_distribution_moments",
+      "value": "{'columns_profiled': 30, 'transform_recommended_columns': ['area_mean (log1p / Box-Cox, skew=1.64)', 'concavity_mean (log1p / Box-Cox, skew=1.40)', 'fractal_dim"
+    },
+    {
+      "finding_id": "sota_stat_entropy_and_cardinality_audit",
+      "severity": "insight",
+      "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+      "metric": "normalized_shannon_entropy",
+      "value": "{'total_columns': 32, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': ['ID'], 'sample_normalized_entropies': {'ID': 1.0, 'diagnosis': 0.10"
+    }
+  ],
+  "what_to_ignore_matched": [
+    "ID"
+  ],
+  "agent_checklist_items": 6,
+  "source_url": "https://archive.ics.uci.edu/static/public/17/breast+cancer+wisconsin+diagnostic.zip",
+  "member_file": "wdbc.data",
+  "rows_seen": 569,
+  "rows_used": 569,
+  "load_seconds": 0.014,
+  "harness_seconds": 0.657,
+  "total_seconds": 0.657,
+  "expected_notes": []
+}

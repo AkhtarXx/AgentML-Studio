@@ -1,0 +1,1984 @@
+{
+  "runs": {
+    "german_raw_auto_named": {
+      "dataset_name": "German Credit Statlog UCI 144",
+      "rows_submitted": 1000,
+      "rows_seen": 1000,
+      "rows_used": 1000,
+      "seconds": 0.469,
+      "routed_industry": "general",
+      "routing_decision_industry": "general",
+      "sub_domain": "general_tabular_eda",
+      "confidence": 0.156,
+      "row_count_in_profile": 1000,
+      "column_count": 21,
+      "findings_rows_used": null,
+      "resolved_target": null,
+      "target_candidates": [],
+      "target_resolution_source": "no_candidate_passed_value_evidence",
+      "gate_failures": [],
+      "gate_results_total": 2,
+      "findings": [
+        {
+          "finding_id": "gen_finding_numeric_summary",
+          "title": "Quantitative Summary for Primary Metric `col_2`",
+          "severity": "insight",
+          "metric_name": "mean(col_2)",
+          "metric_value": 20.903,
+          "interpretation": "Computed empirical mean=20.903 across 1000 valid numeric observations.",
+          "recommended_action": "Check distribution tails and standardize numeric features inside CV folds.",
+          "affected_columns": [
+            "col_2"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "severity": "insight",
+          "metric_name": "max_feature_correlations",
+          "metric_value": {
+            "numeric_features_evaluated": 8,
+            "top_feature_target_pair": null,
+            "max_target_pearson_r": 0.0,
+            "max_target_spearman_rho": 0.0,
+            "top_feature_collinear_pair": "col_2 <-> col_5",
+            "max_inter_feature_pearson_r": 0.625,
+            "collinear_pairs_gt_095": [],
+            "target_leakage_suspects_gt_092": []
+          },
+          "interpretation": "Evaluated 8 quantitative series: max feature-target Pearson r=0.0000 (Spearman rho=0.0000), max inter-feature collinearity r=0.6250.",
+          "recommended_action": "Retain orthogonal feature set and monitor out-of-fold Spearman rank stability across validation folds.",
+          "affected_columns": [
+            "col_2",
+            "col_5"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "severity": "warning",
+          "metric_name": "feature_distribution_moments",
+          "metric_value": {
+            "columns_profiled": 8,
+            "transform_recommended_columns": [
+              "col_5 (log1p / Box-Cox, skew=1.95)",
+              "col_16 (log1p / Box-Cox, skew=1.27)",
+              "col_18 (log1p / Box-Cox, skew=1.91)"
+            ],
+            "summary_moments": {
+              "col_2": {
+                "mean": 20.903,
+                "std": 12.0528,
+                "median": 18.0,
+                "iqr": 12.0,
+                "skewness": 1.0925,
+                "excess_kurtosis": 0.9092
+              },
+              "col_5": {
+                "mean": 3271.258,
+                "std": 2821.3252,
+                "median": 2319.5,
+                "iqr": 2608.0,
+                "skewness": 1.9467,
+                "excess_kurtosis": 4.2652
+              },
+              "col_8": {
+                "mean": 2.973,
+                "std": 1.1182,
+                "median": 3.0,
+                "iqr": 2.0,
+                "skewness": -0.5306,
+                "excess_kurtosis": -1.2104
+              },
+              "col_11": {
+                "mean": 2.845,
+                "std": 1.1032,
+                "median": 3.0,
+                "iqr": 2.0,
+                "skewness": -0.2722,
+                "excess_kurtosis": -1.3805
+              },
+              "col_13": {
+                "mean": 35.546,
+                "std": 11.3698,
+                "median": 33.0,
+                "iqr": 15.0,
+                "skewness": 1.0192,
+                "excess_kurtosis": 0.5868
+              }
+            }
+          },
+          "interpretation": "Computed parametric (mean/std/skewness/kurtosis) and non-parametric (median/IQR) moments across 8 quantitative columns; 3 column(s) exhibit right-skew or heavy tail dispersion.",
+          "recommended_action": "Apply variance-stabilizing transforms (col_5 (log1p / Box-Cox, skew=1.95); col_16 (log1p / Box-Cox, skew=1.27); col_18 (log1p / Box-Cox, skew=1.91)) inside CV folds before linear/neural modeling.",
+          "affected_columns": [
+            "col_2",
+            "col_5",
+            "col_8",
+            "col_11",
+            "col_13"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "severity": "insight",
+          "metric_name": "normalized_shannon_entropy",
+          "metric_value": {
+            "total_columns": 21,
+            "zero_entropy_constant_columns": [],
+            "unique_key_identifier_columns": [],
+            "sample_normalized_entropies": {
+              "col_1": 0.1808,
+              "col_2": 0.3778,
+              "col_3": 0.1718,
+              "col_4": 0.2676,
+              "col_5": 0.9838,
+              "col_6": 0.1694
+            }
+          },
+          "interpretation": "Audited information entropy across 21 columns: 0 zero-entropy constant column(s) and 0 unique entity/row identifier key(s) detected.",
+          "recommended_action": "All profiled features carry non-trivial Shannon entropy; proceed with domain-guided feature engineering.",
+          "affected_columns": [
+            "col_1",
+            "col_2",
+            "col_3",
+            "col_4"
+          ]
+        }
+      ],
+      "expected_industry": "banking"
+    },
+    "german_documented_schema": {
+      "dataset_name": "German Credit Statlog UCI 144",
+      "rows_submitted": 1000,
+      "rows_seen": 1000,
+      "rows_used": 1000,
+      "seconds": 0.396,
+      "routed_industry": "banking",
+      "routing_decision_industry": "banking",
+      "sub_domain": "credit_risk_and_default",
+      "confidence": 1.0,
+      "row_count_in_profile": 1000,
+      "column_count": 21,
+      "findings_rows_used": null,
+      "resolved_target": "class",
+      "target_candidates": [
+        "class",
+        "checking_status",
+        "savings_status",
+        "personal_status_sex"
+      ],
+      "target_resolution_source": "name_and_value_disambiguation",
+      "gate_failures": [
+        {
+          "gate_id": "BNK-GATE-07",
+          "passed": false,
+          "severity": "warning",
+          "details": "ECOA/Reg B protected-class columns present: ['personal_status_sex'] (age/geography proxies also detected: ['age_years']). Credit models must never consider race, sex, marital status, religion, or national origin (12 CFR 1002.5), and complexity is no defense: AI/ML models owe the same specific, accurate principal-reason adverse-action notices as any other method (12 CFR 1002.9(b)(2); CFPB Circulars 2022-03 & 2023-03). Adverse-impact ratio (four-fifths rule) on 'class': AIR=0.82 - above the 0.80 threshold; still run standard AIR/SMD testing each monitoring cycle.",
+          "affected_columns": [
+            "personal_status_sex",
+            "age_years"
+          ],
+          "evidence": {
+            "direct_protected": [
+              "personal_status_sex"
+            ],
+            "proxies": [
+              "age_years"
+            ],
+            "adverse_impact_ratio": 0.8179,
+            "group_favorable_rates": {
+              "personal_status_sex=A93": 0.7336,
+              "personal_status_sex=A92": 0.6484,
+              "personal_status_sex=A91": 0.6,
+              "personal_status_sex=A94": 0.7283
+            },
+            "four_fifths_threshold": 0.8
+          }
+        }
+      ],
+      "gate_results_total": 7,
+      "findings": [
+        {
+          "finding_id": "BNK-FIND-01",
+          "title": "Quantitative Weight of Evidence (WoE) & Information Value (IV) Screening",
+          "severity": "critical",
+          "metric_name": "max_information_value_iv",
+          "metric_value": 0.6606,
+          "interpretation": "Top feature predictive separation against 'class': checking_status (IV=0.661), credit_history (IV=0.292), duration_months (IV=0.244), savings_status (IV=0.189). Suspiciously high IV (>0.50) or post-event leakage detected on ['checking_status']!",
+          "recommended_action": "Drop leaked/suspicious columns ['checking_status'] before fitting PD/Fraud models and apply monotonic WoE binning.",
+          "affected_columns": [
+            "checking_status"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-09",
+          "title": "Monotone WoE Scorecard Binning & GBDT monotone_constraints Vector",
+          "severity": "warning",
+          "metric_name": "monotone_woe_bins",
+          "metric_value": {
+            "top_feature": "duration_months",
+            "iv": 0.2436,
+            "bins": [
+              {
+                "bin": "[4, 9]",
+                "n": 143,
+                "goods": 119,
+                "bads": 24,
+                "woe": 0.7392
+              },
+              {
+                "bin": "[10, 12]",
+                "n": 216,
+                "goods": 164,
+                "bads": 52,
+                "woe": 0.2967
+              },
+              {
+                "bin": "[13, 15]",
+                "n": 72,
+                "goods": 59,
+                "bads": 13,
+                "woe": 0.6379
+              },
+              {
+                "bin": "[16, 18]",
+                "n": 115,
+                "goods": 72,
+                "bads": 43,
+                "woe": -0.3346
+              },
+              {
+                "bin": "[20, 24]",
+                "n": 224,
+                "goods": 158,
+                "bads": 66,
+                "woe": 0.0232
+              },
+              {
+                "bin": "[26, 30]",
+                "n": 57,
+                "goods": 38,
+                "bads": 19,
+                "woe": -0.1652
+              },
+              {
+                "bin": "[33, 36]",
+                "n": 86,
+                "goods": 48,
+                "bads": 38,
+                "woe": -0.6145
+              },
+              {
+                "bin": "[39, 72]",
+                "n": 87,
+                "goods": 42,
+                "bads": 45,
+                "woe": -0.9136
+              }
+            ],
+            "strongly_non_monotone": [
+              "duration_months",
+              "age_years"
+            ],
+            "non_monotone_detail": {
+              "duration_months": {
+                "reversal_count": 4,
+                "reversal_magnitude": 1.8597
+              },
+              "age_years": {
+                "reversal_count": 5,
+                "reversal_magnitude": 1.4411
+              }
+            },
+            "monotone_constraints": {
+              "duration_months": 0,
+              "credit_amount": 1,
+              "age_years": 0,
+              "installment_rate": 1,
+              "existing_credits": -1
+            }
+          },
+          "interpretation": "Coarse-classed monotone WoE table for the top-IV numeric feature 'duration_months' (IV=0.244 across 8 quantile bins; per-bin WoE: [4, 9]: 0.7392, [10, 12]: 0.2967, [13, 15]: 0.6379, [16, 18]: -0.3346, [20, 24]: 0.0232, [26, 30]: -0.1652, [33, 36]: -0.6145, [39, 72]: -0.9136). STRONGLY NON-MONOTONE WoE detected on ['duration_months', 'age_years'] (>= 2 direction reversals, cumulative wrong-direction movement 1.86) - scorecard directionality expectations (e.g. risk must rise with utilization, fall with bureau score) are violated; verify against business logic before deployment.",
+          "recommended_action": "Feed the suggested monotone_constraints vector {'duration_months': 0, 'credit_amount': 1, 'age_years': 0, 'installment_rate': 1, 'existing_credits': -1} to LightGBM/XGBoost (+1 = predicted PD/fraud rises with the feature, -1 = falls, 0 = leave free); for strongly non-monotone features merge adjacent bins via pool-adjacent-violators or document the U-shaped business rationale and keep the constraint at 0.",
+          "affected_columns": [
+            "duration_months",
+            "credit_amount",
+            "age_years",
+            "installment_rate",
+            "existing_credits"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-02",
+          "title": "Amex Utilization, LTV & Home Credit Payment-to-Income Distress Scan",
+          "severity": "insight",
+          "metric_name": "distressed_borrower_share_pct",
+          "metric_value": 13.6,
+          "interpretation": "13.6% of sampled records (136/1000) exhibit credit distress (utilization/LTV > 85% or payment/DTI burden > 40%); mean utilization=0.00%, mean DTI/annuity burden=16.44%.",
+          "recommended_action": "Engineer Amex after-pay ratios (`balance - payment`), `last - mean` utilization velocity deltas, and Home Credit `AMT_ANNUITY / AMT_INCOME_TOTAL` interaction terms.",
+          "affected_columns": [
+            "installment_rate"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-03",
+          "title": "IEEE-CIS Entity/UID Velocity, Amount Z-Score & AML Structuring Scan",
+          "severity": "warning",
+          "metric_name": "max_amount_zscore_or_velocity",
+          "metric_value": 5.371,
+          "interpretation": "Tracked 0 distinct entities/UIDs (max records per entity=1, multi-record entities=0); max monetary Z-score=5.37, AML structuring band [$8k-$10k) hits=30. Dollar-weighted event share (value-detection-rate anchor): 36.1% of sampled amount sits on class=1 rows.",
+          "recommended_action": "Group by composite UID (`card1 + addr1 + floor(day - D1)`) or `customer_id` to compute rolling amount Z-scores (`(amt - uid_mean) / uid_std`), cents precision flags, and enforce GroupKFold. Aggregate per-originator rolling 7-day sums (FinCEN: structuring spans any amounts, any days, any institutions), and evaluate monitoring at fixed alert budgets - top-K% capture and value detection rate - because 85-95% of transaction-monitoring alerts are false positives and only 2-4% are actionable to SAR industry-wide (PwC/Everest); backtest thresholds out-of-time.",
+          "affected_columns": [
+            "credit_amount"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-04",
+          "title": "Basel III / IFRS 9 Expected Credit Loss (EL = PD * LGD * EAD) & Event Rate",
+          "severity": "warning",
+          "metric_name": "expected_credit_loss_or_event_rate",
+          "metric_value": 441619.83,
+          "interpretation": "Empirical default/fraud rate=30.00%, severe delinquency/NPL count=0/1000, Total Positive EAD=3,271,258.00, Estimated Basel Expected Loss (EL = PD * LGD * EAD)=441,619.83. Parameter assumptions disclosed: no PD column -> PD=30.00% (empirical sample event rate) assumed on ALL rows; LGD=45% assumed (supervisory-style downturn default; no lgd column present).",
+          "recommended_action": "Calibrate predicted PD probabilities via Platt/Isotonic scaling before multiplying by EAD and LGD for IFRS 9 Stage 1/2/3 Expected Credit Loss provisioning; echo all assumed PD/LGD/CCF parameters in every EL report (EBA GL 2017/16 margin-of-consistency) and re-test Brier/reliability out-of-time.",
+          "affected_columns": [
+            "class",
+            "credit_amount"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "severity": "insight",
+          "metric_name": "max_feature_correlations",
+          "metric_value": {
+            "numeric_features_evaluated": 8,
+            "top_feature_target_pair": "duration_months -> class",
+            "max_target_pearson_r": 0.2149,
+            "max_target_spearman_rho": 0.2057,
+            "top_feature_collinear_pair": "duration_months <-> credit_amount",
+            "max_inter_feature_pearson_r": 0.625,
+            "collinear_pairs_gt_095": [],
+            "target_leakage_suspects_gt_092": []
+          },
+          "interpretation": "Evaluated 8 quantitative series: max feature-target Pearson r=0.2149 (Spearman rho=0.2057), max inter-feature collinearity r=0.6250.",
+          "recommended_action": "Retain orthogonal feature set and monitor out-of-fold Spearman rank stability across validation folds.",
+          "affected_columns": [
+            "duration_months",
+            "class",
+            "credit_amount"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "severity": "warning",
+          "metric_name": "feature_distribution_moments",
+          "metric_value": {
+            "columns_profiled": 7,
+            "transform_recommended_columns": [
+              "credit_amount (log1p / Box-Cox, skew=1.95)",
+              "existing_credits (log1p / Box-Cox, skew=1.27)",
+              "num_dependents (log1p / Box-Cox, skew=1.91)"
+            ],
+            "summary_moments": {
+              "duration_months": {
+                "mean": 20.903,
+                "std": 12.0528,
+                "median": 18.0,
+                "iqr": 12.0,
+                "skewness": 1.0925,
+                "excess_kurtosis": 0.9092
+              },
+              "credit_amount": {
+                "mean": 3271.258,
+                "std": 2821.3252,
+                "median": 2319.5,
+                "iqr": 2608.0,
+                "skewness": 1.9467,
+                "excess_kurtosis": 4.2652
+              },
+              "installment_rate": {
+                "mean": 2.973,
+                "std": 1.1182,
+                "median": 3.0,
+                "iqr": 2.0,
+                "skewness": -0.5306,
+                "excess_kurtosis": -1.2104
+              },
+              "present_residence_since": {
+                "mean": 2.845,
+                "std": 1.1032,
+                "median": 3.0,
+                "iqr": 2.0,
+                "skewness": -0.2722,
+                "excess_kurtosis": -1.3805
+              },
+              "age_years": {
+                "mean": 35.546,
+                "std": 11.3698,
+                "median": 33.0,
+                "iqr": 15.0,
+                "skewness": 1.0192,
+                "excess_kurtosis": 0.5868
+              }
+            }
+          },
+          "interpretation": "Computed parametric (mean/std/skewness/kurtosis) and non-parametric (median/IQR) moments across 7 quantitative columns; 3 column(s) exhibit right-skew or heavy tail dispersion.",
+          "recommended_action": "Apply variance-stabilizing transforms (credit_amount (log1p / Box-Cox, skew=1.95); existing_credits (log1p / Box-Cox, skew=1.27); num_dependents (log1p / Box-Cox, skew=1.91)) inside CV folds before linear/neural modeling.",
+          "affected_columns": [
+            "duration_months",
+            "credit_amount",
+            "installment_rate",
+            "present_residence_since",
+            "age_years"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "severity": "insight",
+          "metric_name": "normalized_shannon_entropy",
+          "metric_value": {
+            "total_columns": 21,
+            "zero_entropy_constant_columns": [],
+            "unique_key_identifier_columns": [],
+            "sample_normalized_entropies": {
+              "checking_status": 0.1808,
+              "duration_months": 0.3778,
+              "credit_history": 0.1718,
+              "purpose": 0.2676,
+              "credit_amount": 0.9838,
+              "savings_status": 0.1694
+            }
+          },
+          "interpretation": "Audited information entropy across 21 columns: 0 zero-entropy constant column(s) and 0 unique entity/row identifier key(s) detected.",
+          "recommended_action": "All profiled features carry non-trivial Shannon entropy; proceed with domain-guided feature engineering.",
+          "affected_columns": [
+            "checking_status",
+            "duration_months",
+            "credit_history",
+            "purpose"
+          ]
+        },
+        {
+          "finding_id": "core_stat_class_imbalance",
+          "title": "CORE Minority-Class Imbalance Screen",
+          "severity": "warning",
+          "metric_name": "minority_class_share",
+          "metric_value": {
+            "imbalanced_targets": [
+              {
+                "target": "class",
+                "minority_share": 0.0,
+                "positives": 1000,
+                "negatives": 0,
+                "rows": 1000
+              }
+            ],
+            "threshold": 0.05
+          },
+          "interpretation": "1 binary target(s) have a minority class below 5% of labeled rows; accuracy and AUC will be misleading without imbalance-aware training and metrics.",
+          "recommended_action": "Use stratified CV, class weights / focal loss / SMOTE inside CV folds, and report PR-AUC, recall@precision and Brier score instead of raw accuracy.",
+          "affected_columns": [
+            "class"
+          ]
+        }
+      ],
+      "expected_industry": "banking"
+    },
+    "bank_native_header": {
+      "dataset_name": "Bank Marketing UCI 222 bank-additional-full",
+      "rows_submitted": 41188,
+      "rows_seen": 41188,
+      "rows_used": 41188,
+      "seconds": 22.752,
+      "routed_industry": "banking",
+      "routing_decision_industry": "banking",
+      "sub_domain": "credit_risk_and_default",
+      "confidence": 0.716,
+      "row_count_in_profile": 41188,
+      "column_count": 21,
+      "findings_rows_used": 10000,
+      "resolved_target": "y",
+      "target_candidates": [
+        "y",
+        "default"
+      ],
+      "target_resolution_source": "name_and_value_disambiguation",
+      "gate_failures": [
+        {
+          "gate_id": "BNK-GATE-07",
+          "passed": false,
+          "severity": "warning",
+          "details": "ECOA/Reg B protected-class columns present: ['marital'] (age/geography proxies also detected: ['age']). Credit models must never consider race, sex, marital status, religion, or national origin (12 CFR 1002.5), and complexity is no defense: AI/ML models owe the same specific, accurate principal-reason adverse-action notices as any other method (12 CFR 1002.9(b)(2); CFPB Circulars 2022-03 & 2023-03). Adverse-impact ratio (four-fifths rule) on 'y': AIR=0.87 - above the 0.80 threshold; still run standard AIR/SMD testing each monitoring cycle.",
+          "affected_columns": [
+            "marital",
+            "age"
+          ],
+          "evidence": {
+            "direct_protected": [
+              "marital"
+            ],
+            "proxies": [
+              "age"
+            ],
+            "adverse_impact_ratio": 0.8666,
+            "group_favorable_rates": {
+              "marital=married": 0.8996,
+              "marital=unknown": 0.7857,
+              "marital=single": 0.8567,
+              "marital=divorced": 0.9067
+            },
+            "four_fifths_threshold": 0.8
+          }
+        }
+      ],
+      "gate_results_total": 7,
+      "findings": [
+        {
+          "finding_id": "BNK-FIND-01",
+          "title": "Quantitative Weight of Evidence (WoE) & Information Value (IV) Screening",
+          "severity": "critical",
+          "metric_name": "max_information_value_iv",
+          "metric_value": 1.84,
+          "interpretation": "Top feature predictive separation against 'y': duration (IV=1.840), nr.employed (IV=1.279), euribor3m (IV=1.174), cons.conf.idx (IV=0.960). Suspiciously high IV (>0.50) or post-event leakage detected on ['duration', 'nr.employed', 'euribor3m', 'cons.conf.idx', 'emp.var.rate', 'pdays', 'poutcome', 'month']! IV computed with a 10-bin monotone quantile WoE engine (coarse-classed via adjacent-violator pooling; missing values held in an explicit bin).",
+          "recommended_action": "Drop leaked/suspicious columns ['duration', 'nr.employed', 'euribor3m', 'cons.conf.idx', 'emp.var.rate', 'pdays', 'poutcome', 'month'] before fitting PD/Fraud models and apply monotonic WoE binning.",
+          "affected_columns": [
+            "duration",
+            "nr.employed",
+            "euribor3m",
+            "cons.conf.idx",
+            "emp.var.rate",
+            "pdays",
+            "poutcome",
+            "month"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-09",
+          "title": "Monotone WoE Scorecard Binning & GBDT monotone_constraints Vector",
+          "severity": "warning",
+          "metric_name": "monotone_woe_bins",
+          "metric_value": {
+            "top_feature": "duration",
+            "iv": 1.84,
+            "bins": [
+              {
+                "bin": "[0, 61]",
+                "n": 843,
+                "goods": 843,
+                "bads": 0,
+                "woe": 5.3628
+              },
+              {
+                "bin": "[62, 89]",
+                "n": 823,
+                "goods": 818,
+                "bads": 5,
+                "woe": 2.9348
+              },
+              {
+                "bin": "[90, 117]",
+                "n": 829,
+                "goods": 810,
+                "bads": 19,
+                "woe": 1.6593
+              },
+              {
+                "bin": "[118, 147]",
+                "n": 811,
+                "goods": 776,
+                "bads": 35,
+                "woe": 1.0174
+              },
+              {
+                "bin": "[148, 182]",
+                "n": 831,
+                "goods": 773,
+                "bads": 58,
+                "woe": 0.514
+              },
+              {
+                "bin": "[183, 223]",
+                "n": 807,
+                "goods": 740,
+                "bads": 67,
+                "woe": 0.3273
+              },
+              {
+                "bin": "[224, 280]",
+                "n": 824,
+                "goods": 723,
+                "bads": 101,
+                "woe": -0.1038
+              },
+              {
+                "bin": "[281, 376]",
+                "n": 825,
+                "goods": 706,
+                "bads": 119,
+                "woe": -0.2909
+              },
+              {
+                "bin": "[377, 576]",
+                "n": 822,
+                "goods": 665,
+                "bads": 157,
+                "woe": -0.6268
+              },
+              {
+                "bin": "[577, 3643]",
+                "n": 823,
+                "goods": 460,
+                "bads": 363,
+                "woe": -1.8314
+              }
+            ],
+            "strongly_non_monotone": [
+              "cons.conf.idx",
+              "emp.var.rate"
+            ],
+            "non_monotone_detail": {
+              "cons.conf.idx": {
+                "reversal_count": 3,
+                "reversal_magnitude": 8.0847
+              },
+              "emp.var.rate": {
+                "reversal_count": 2,
+                "reversal_magnitude": 2.6357
+              }
+            },
+            "monotone_constraints": {
+              "duration": 1,
+              "nr.employed": -1,
+              "euribor3m": -1,
+              "cons.conf.idx": 0,
+              "emp.var.rate": 0
+            }
+          },
+          "interpretation": "Coarse-classed monotone WoE table for the top-IV numeric feature 'duration' (IV=1.840 across 10 quantile bins; per-bin WoE: [0, 61]: 5.3628, [62, 89]: 2.9348, [90, 117]: 1.6593, [118, 147]: 1.0174, [148, 182]: 0.514, [183, 223]: 0.3273, [224, 280]: -0.1038, [281, 376]: -0.2909, [377, 576]: -0.6268, [577, 3643]: -1.8314). STRONGLY NON-MONOTONE WoE detected on ['cons.conf.idx', 'emp.var.rate'] (>= 2 direction reversals, cumulative wrong-direction movement 8.08) - scorecard directionality expectations (e.g. risk must rise with utilization, fall with bureau score) are violated; verify against business logic before deployment.",
+          "recommended_action": "Feed the suggested monotone_constraints vector {'duration': 1, 'nr.employed': -1, 'euribor3m': -1, 'cons.conf.idx': 0, 'emp.var.rate': 0} to LightGBM/XGBoost (+1 = predicted PD/fraud rises with the feature, -1 = falls, 0 = leave free); for strongly non-monotone features merge adjacent bins via pool-adjacent-violators or document the U-shaped business rationale and keep the constraint at 0.",
+          "affected_columns": [
+            "duration",
+            "nr.employed",
+            "euribor3m",
+            "cons.conf.idx",
+            "emp.var.rate"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-04",
+          "title": "Basel III / IFRS 9 Expected Credit Loss (EL = PD * LGD * EAD) & Event Rate",
+          "severity": "insight",
+          "metric_name": "expected_credit_loss_or_event_rate",
+          "metric_value": 11.2163,
+          "interpretation": "Empirical default/fraud rate=11.22%, severe delinquency/NPL count=0/8238, Total Positive EAD=0.00, Estimated Basel Expected Loss (EL = PD * LGD * EAD)=0.00. Parameter assumptions disclosed: no PD column -> PD=11.22% (empirical sample event rate) assumed on ALL rows; LGD=45% assumed (supervisory-style downturn default; no lgd column present).",
+          "recommended_action": "Calibrate predicted PD probabilities via Platt/Isotonic scaling before multiplying by EAD and LGD for IFRS 9 Stage 1/2/3 Expected Credit Loss provisioning; echo all assumed PD/LGD/CCF parameters in every EL report (EBA GL 2017/16 margin-of-consistency) and re-test Brier/reliability out-of-time.",
+          "affected_columns": [
+            "y"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-07",
+          "title": "Impossible Values, Sentinel Codes & Out-of-Bounds Audit",
+          "severity": "warning",
+          "metric_name": "impossible_or_sentinel_columns",
+          "metric_value": {
+            "columns": [
+              "age",
+              "pdays"
+            ],
+            "issues": [
+              "age: underage/impossible borrower age < 18 values=[17.0]",
+              "pdays: day-offset sentinel -1/999/9999-style (pdays) values=[999.0, 999.0, 999.0]"
+            ]
+          },
+          "interpretation": "Detected impossible/sentinel-coded values: age: underage/impossible borrower age < 18 values=[17.0]; pdays: day-offset sentinel -1/999/9999-style (pdays) values=[999.0, 999.0, 999.0]. Sentinel codes such as -7/-8/-9 (FICO HELOC), 96/98 delinquency counts (Give Me Some Credit), 365243 employment days (Home Credit), and 999/-1/9999-style day-offset markers (Bank Marketing pdays=999 'not previously contacted', 96.3% of that file) are structural missing-value markers, not real observations.",
+          "recommended_action": "Map sentinel codes to NaN with explicit `_is_sentinel` / thin-file indicator flags, separate WoE missing bins, and correct impossible probabilities/ages at ingestion before any model training.",
+          "affected_columns": [
+            "age",
+            "pdays"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "severity": "warning",
+          "metric_name": "max_feature_correlations",
+          "metric_value": {
+            "numeric_features_evaluated": 11,
+            "top_feature_target_pair": "duration -> y",
+            "max_target_pearson_r": 0.3958,
+            "max_target_spearman_rho": 0.3412,
+            "top_feature_collinear_pair": "emp.var.rate <-> euribor3m",
+            "max_inter_feature_pearson_r": 0.9722,
+            "collinear_pairs_gt_095": [
+              "emp.var.rate<->euribor3m (r=0.972)"
+            ],
+            "target_leakage_suspects_gt_092": []
+          },
+          "interpretation": "Evaluated 11 quantitative series: max feature-target Pearson r=0.3958 (Spearman rho=0.3412), max inter-feature collinearity r=0.9722.",
+          "recommended_action": "Audit near-perfect target correlations (|r|>0.92) for post-outcome target leakage and prune or orthogonalize collinear pairs (|r|>0.95) via VIF / L1 regularization.",
+          "affected_columns": [
+            "duration",
+            "y",
+            "emp.var.rate",
+            "euribor3m"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "severity": "warning",
+          "metric_name": "feature_distribution_moments",
+          "metric_value": {
+            "columns_profiled": 10,
+            "transform_recommended_columns": [
+              "duration (log1p / Box-Cox, skew=2.90)",
+              "campaign (log1p / Box-Cox, skew=4.13)",
+              "pdays (log1p / Box-Cox, skew=-5.13)",
+              "previous (log1p / Box-Cox, skew=3.93)",
+              "emp.var.rate (Yeo-Johnson, skew=-0.72)"
+            ],
+            "summary_moments": {
+              "age": {
+                "mean": 40.1829,
+                "std": 10.509,
+                "median": 38.0,
+                "iqr": 15.0,
+                "skewness": 0.7933,
+                "excess_kurtosis": 0.8638
+              },
+              "duration": {
+                "mean": 261.4493,
+                "std": 257.5969,
+                "median": 182.0,
+                "iqr": 219.0,
+                "skewness": 2.8967,
+                "excess_kurtosis": 14.8464
+              },
+              "campaign": {
+                "mean": 2.5551,
+                "std": 2.6511,
+                "median": 2.0,
+                "iqr": 2.0,
+                "skewness": 4.1297,
+                "excess_kurtosis": 25.6892
+              },
+              "pdays": {
+                "mean": 965.1378,
+                "std": 180.1941,
+                "median": 999.0,
+                "iqr": 0.0,
+                "skewness": -5.1336,
+                "excess_kurtosis": 24.354
+              },
+              "previous": {
+                "mean": 0.1693,
+                "std": 0.4899,
+                "median": 0.0,
+                "iqr": 0.0,
+                "skewness": 3.9313,
+                "excess_kurtosis": 21.6058
+              }
+            }
+          },
+          "interpretation": "Computed parametric (mean/std/skewness/kurtosis) and non-parametric (median/IQR) moments across 10 quantitative columns; 5 column(s) exhibit right-skew or heavy tail dispersion.",
+          "recommended_action": "Apply variance-stabilizing transforms (duration (log1p / Box-Cox, skew=2.90); campaign (log1p / Box-Cox, skew=4.13); pdays (log1p / Box-Cox, skew=-5.13); previous (log1p / Box-Cox, skew=3.93)) inside CV folds before linear/neural modeling.",
+          "affected_columns": [
+            "age",
+            "duration",
+            "campaign",
+            "pdays",
+            "previous"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "severity": "insight",
+          "metric_name": "normalized_shannon_entropy",
+          "metric_value": {
+            "total_columns": 21,
+            "zero_entropy_constant_columns": [],
+            "unique_key_identifier_columns": [],
+            "sample_normalized_entropies": {
+              "age": 0.4075,
+              "job": 0.228,
+              "marital": 0.1027,
+              "education": 0.1961,
+              "default": 0.0566,
+              "housing": 0.087
+            }
+          },
+          "interpretation": "Audited information entropy across 21 columns: 0 zero-entropy constant column(s) and 0 unique entity/row identifier key(s) detected.",
+          "recommended_action": "All profiled features carry non-trivial Shannon entropy; proceed with domain-guided feature engineering.",
+          "affected_columns": [
+            "age",
+            "job",
+            "marital",
+            "education"
+          ]
+        },
+        {
+          "finding_id": "core_stat_zero_inflation",
+          "title": "CORE Zero-Inflation Screen",
+          "severity": "warning",
+          "metric_name": "zero_value_share",
+          "metric_value": {
+            "zero_inflated_columns": [
+              {
+                "column": "previous",
+                "zero_share": 0.8657,
+                "rows": 8238
+              }
+            ],
+            "threshold": 0.6
+          },
+          "interpretation": "1 quantitative column(s) exceed 60% exact zeros; zero-inflated targets need two-stage (hurdle/Tweedie) or ZIP modeling rather than plain OLS/GBDT.",
+          "recommended_action": "Model the zero-generating process explicitly (hurdle / Tweedie / zero-inflated models), add an explicit is_zero indicator, and evaluate with MAE by zero/non-zero strata.",
+          "affected_columns": [
+            "previous"
+          ]
+        }
+      ],
+      "expected_industry": "banking"
+    },
+    "taiwan_native_x_coded": {
+      "dataset_name": "Taiwan Default of Credit Card Clients UCI 350",
+      "rows_submitted": 30000,
+      "rows_seen": 30000,
+      "rows_used": 30000,
+      "seconds": 16.172,
+      "routed_industry": "banking",
+      "routing_decision_industry": "banking",
+      "sub_domain": "credit_risk_and_default",
+      "confidence": 0.31,
+      "row_count_in_profile": 30000,
+      "column_count": 25,
+      "findings_rows_used": 10000,
+      "resolved_target": "Y",
+      "target_candidates": [
+        "Y"
+      ],
+      "target_resolution_source": "name_and_value_disambiguation",
+      "gate_failures": [
+        {
+          "gate_id": "BNK-GATE-06",
+          "passed": false,
+          "severity": "info",
+          "details": "No customer entity ID (`customer_id`, `SK_ID_CURR`, `card1`) or timestamp column detected to enforce GroupKFold or Out-of-Time validation split.",
+          "affected_columns": [],
+          "evidence": null
+        }
+      ],
+      "gate_results_total": 7,
+      "findings": [
+        {
+          "finding_id": "BNK-FIND-01",
+          "title": "Quantitative Weight of Evidence (WoE) & Information Value (IV) Screening",
+          "severity": "critical",
+          "metric_name": "max_information_value_iv",
+          "metric_value": 0.8675,
+          "interpretation": "Top feature predictive separation against 'Y': X6 (IV=0.868), X7 (IV=0.524), X8 (IV=0.402), X9 (IV=0.352). Suspiciously high IV (>0.50) or post-event leakage detected on ['X6', 'X7']! IV computed with a 5-bin monotone quantile WoE engine (coarse-classed via adjacent-violator pooling; missing values held in an explicit bin).",
+          "recommended_action": "Drop leaked/suspicious columns ['X6', 'X7'] before fitting PD/Fraud models and apply monotonic WoE binning.",
+          "affected_columns": [
+            "X6",
+            "X7"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-09",
+          "title": "Monotone WoE Scorecard Binning & GBDT monotone_constraints Vector",
+          "severity": "insight",
+          "metric_name": "monotone_woe_bins",
+          "metric_value": {
+            "top_feature": "X6",
+            "iv": 0.8675,
+            "bins": [
+              {
+                "bin": "[-2, -1]",
+                "n": 2830,
+                "goods": 2405,
+                "bads": 425,
+                "woe": 0.4791
+              },
+              {
+                "bin": "= 0",
+                "n": 4850,
+                "goods": 4225,
+                "bads": 625,
+                "woe": 0.6572
+              },
+              {
+                "bin": "= 1",
+                "n": 1224,
+                "goods": 798,
+                "bads": 426,
+                "woe": -0.626
+              },
+              {
+                "bin": "= 2",
+                "n": 926,
+                "goods": 303,
+                "bads": 623,
+                "woe": -1.9731
+              },
+              {
+                "bin": "[3, 8]",
+                "n": 170,
+                "goods": 48,
+                "bads": 122,
+                "woe": -2.1797
+              }
+            ],
+            "strongly_non_monotone": [],
+            "non_monotone_detail": {},
+            "monotone_constraints": {
+              "X6": 1,
+              "X7": 1,
+              "X8": 1,
+              "X9": 1,
+              "X10": 1
+            }
+          },
+          "interpretation": "Coarse-classed monotone WoE table for the top-IV numeric feature 'X6' (IV=0.868 across 5 quantile bins; per-bin WoE: [-2, -1]: 0.4791, = 0: 0.6572, = 1: -0.626, = 2: -1.9731, [3, 8]: -2.1797). All top-IV features are monotone after adjacent-violator pooling (Moody's/Siddiqi scorecard practice; SR 26-2 model governance).",
+          "recommended_action": "Feed the suggested monotone_constraints vector {'X6': 1, 'X7': 1, 'X8': 1, 'X9': 1, 'X10': 1} to LightGBM/XGBoost (+1 = predicted PD/fraud rises with the feature, -1 = falls, 0 = leave free); for strongly non-monotone features merge adjacent bins via pool-adjacent-violators or document the U-shaped business rationale and keep the constraint at 0.",
+          "affected_columns": [
+            "X6",
+            "X7",
+            "X8",
+            "X9",
+            "X10"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-04",
+          "title": "Basel III / IFRS 9 Expected Credit Loss (EL = PD * LGD * EAD) & Event Rate",
+          "severity": "warning",
+          "metric_name": "expected_credit_loss_or_event_rate",
+          "metric_value": 22.21,
+          "interpretation": "Empirical default/fraud rate=22.21%, severe delinquency/NPL count=0/10000, Total Positive EAD=0.00, Estimated Basel Expected Loss (EL = PD * LGD * EAD)=0.00. Parameter assumptions disclosed: no PD column -> PD=22.21% (empirical sample event rate) assumed on ALL rows; LGD=45% assumed (supervisory-style downturn default; no lgd column present).",
+          "recommended_action": "Calibrate predicted PD probabilities via Platt/Isotonic scaling before multiplying by EAD and LGD for IFRS 9 Stage 1/2/3 Expected Credit Loss provisioning; echo all assumed PD/LGD/CCF parameters in every EL report (EBA GL 2017/16 margin-of-consistency) and re-test Brier/reliability out-of-time.",
+          "affected_columns": [
+            "Y"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-07",
+          "title": "Impossible Values, Sentinel Codes & Out-of-Bounds Audit",
+          "severity": "warning",
+          "metric_name": "impossible_or_sentinel_columns",
+          "metric_value": {
+            "columns": [
+              "X12",
+              "X13",
+              "X14",
+              "X15",
+              "X16",
+              "X17"
+            ],
+            "issues": [
+              "X12: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]",
+              "X13: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]",
+              "X14: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]",
+              "X15: sentinel-code -7/-8/-9 values=[-8.0, -8.0, -8.0]",
+              "X16: sentinel-code -7/-8/-9 values=[-8.0, -8.0, -8.0]",
+              "X17: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -8.0]"
+            ]
+          },
+          "interpretation": "Detected impossible/sentinel-coded values: X12: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]; X13: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]; X14: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]; X15: sentinel-code -7/-8/-9 values=[-8.0, -8.0, -8.0]; X16: sentinel-code -7/-8/-9 values=[-8.0, -8.0, -8.0]; X17: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -8.0]. Sentinel codes such as -7/-8/-9 (FICO HELOC), 96/98 delinquency counts (Give Me Some Credit), 365243 employment days (Home Credit), and 999/-1/9999-style day-offset markers (Bank Marketing pdays=999 'not previously contacted', 96.3% of that file) are structural missing-value markers, not real observations.",
+          "recommended_action": "Map sentinel codes to NaN with explicit `_is_sentinel` / thin-file indicator flags, separate WoE missing bins, and correct impossible probabilities/ages at ingestion before any model training.",
+          "affected_columns": [
+            "X12",
+            "X13",
+            "X14",
+            "X15",
+            "X16",
+            "X17"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-11",
+          "title": "Undocumented Category Code Audit (Coded-Categorical Domains)",
+          "severity": "warning",
+          "metric_name": "undocumented_category_values",
+          "metric_value": {
+            "columns": [
+              "X3",
+              "X4",
+              "X6",
+              "X7",
+              "X8",
+              "X9",
+              "X10",
+              "X11"
+            ],
+            "undocumented_codes": {
+              "X3": [
+                0,
+                5,
+                6
+              ],
+              "X4": [
+                0
+              ],
+              "X6": [
+                -2,
+                -1
+              ],
+              "X7": [
+                -2,
+                -1
+              ],
+              "X8": [
+                -2,
+                -1
+              ],
+              "X9": [
+                -2,
+                -1
+              ],
+              "X10": [
+                -2,
+                -1
+              ],
+              "X11": [
+                -2,
+                -1
+              ]
+            },
+            "issues": [
+              "X3: code 0 sits below the 1-based code range (share 0.06%); rare codes [5, 6] outside the dominant code span [1, 3]",
+              "X4: code 0 sits below the 1-based code range (share 0.18%)",
+              "X6: negative codes [-2, -1] alongside a non-negative code range (share 28.30%)",
+              "X7: negative codes [-2, -1] alongside a non-negative code range (share 33.06%)",
+              "X8: negative codes [-2, -1] alongside a non-negative code range (share 33.46%)",
+              "X9: negative codes [-2, -1] alongside a non-negative code range (share 33.73%)",
+              "X10: negative codes [-2, -1] alongside a non-negative code range (share 33.87%)",
+              "X11: negative codes [-2, -1] alongside a non-negative code range (share 35.56%)"
+            ]
+          },
+          "interpretation": "Categorical-coded columns carry category codes outside their documented/dominant ranges: X3: code 0 sits below the 1-based code range (share 0.06%); rare codes [5, 6] outside the dominant code span [1, 3]; X4: code 0 sits below the 1-based code range (share 0.18%); X6: negative codes [-2, -1] alongside a non-negative code range (share 28.30%); X7: negative codes [-2, -1] alongside a non-negative code range (share 33.06%); X8: negative codes [-2, -1] alongside a non-negative code range (share 33.46%); X9: negative codes [-2, -1] alongside a non-negative code range (share 33.73%); X10: negative codes [-2, -1] alongside a non-negative code range (share 33.87%); X11: negative codes [-2, -1] alongside a non-negative code range (share 35.56%). Real-world examples: Taiwan UCI 350's EDUCATION 0/5/6 and MARRIAGE 0 (UCI documents only 1..4 / 1..3), and the PAY_* -2 (no consumption) / -1 (pay duly) states. Undocumented codes usually mark 'unknown/other/no-activity' rows; silently mapping them to a real category — or dropping them — biases scorecard WoE bins, event rates, and fair-lending aggregates.",
+          "recommended_action": "Reconcile every flagged code against the data dictionary before encoding; map truly undocumented codes to an explicit 'unknown' level (or an `_is_unknown` indicator), pool them into a dedicated WoE bin, and document the mapping in the model card.",
+          "affected_columns": [
+            "X3",
+            "X4",
+            "X6",
+            "X7",
+            "X8",
+            "X9",
+            "X10",
+            "X11"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "severity": "warning",
+          "metric_name": "max_feature_correlations",
+          "metric_value": {
+            "numeric_features_evaluated": 24,
+            "top_feature_target_pair": "X6 -> Y",
+            "max_target_pearson_r": 0.3309,
+            "max_target_spearman_rho": 0.3019,
+            "top_feature_collinear_pair": "X12 <-> X13",
+            "max_inter_feature_pearson_r": 0.9502,
+            "collinear_pairs_gt_095": [
+              "X12<->X13 (r=0.950)",
+              "X16<->X17 (r=0.950)"
+            ],
+            "target_leakage_suspects_gt_092": []
+          },
+          "interpretation": "Evaluated 24 quantitative series: max feature-target Pearson r=0.3309 (Spearman rho=0.3019), max inter-feature collinearity r=0.9502.",
+          "recommended_action": "Audit near-perfect target correlations (|r|>0.92) for post-outcome target leakage and prune or orthogonalize collinear pairs (|r|>0.95) via VIF / L1 regularization.",
+          "affected_columns": [
+            "X6",
+            "Y",
+            "X12",
+            "X13"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "severity": "warning",
+          "metric_name": "feature_distribution_moments",
+          "metric_value": {
+            "columns_profiled": 23,
+            "transform_recommended_columns": [
+              "X6 (Yeo-Johnson, skew=0.78)",
+              "X9 (Yeo-Johnson, skew=0.97)",
+              "X10 (Yeo-Johnson, skew=0.96)",
+              "X11 (Yeo-Johnson, skew=0.89)",
+              "X12 (Yeo-Johnson, skew=2.61)"
+            ],
+            "summary_moments": {
+              "X1": {
+                "mean": 168108.368,
+                "std": 129640.6558,
+                "median": 140000.0,
+                "iqr": 190000.0,
+                "skewness": 0.9896,
+                "excess_kurtosis": 0.5076
+              },
+              "X2": {
+                "mean": 1.6063,
+                "std": 0.4886,
+                "median": 2.0,
+                "iqr": 1.0,
+                "skewness": -0.4351,
+                "excess_kurtosis": -1.8106
+              },
+              "X3": {
+                "mean": 1.8565,
+                "std": 0.7898,
+                "median": 2.0,
+                "iqr": 1.0,
+                "skewness": 0.9346,
+                "excess_kurtosis": 1.9126
+              },
+              "X4": {
+                "mean": 1.548,
+                "std": 0.5224,
+                "median": 2.0,
+                "iqr": 1.0,
+                "skewness": -0.0029,
+                "excess_kurtosis": -1.3645
+              },
+              "X5": {
+                "mean": 35.5553,
+                "std": 9.2616,
+                "median": 34.0,
+                "iqr": 14.0,
+                "skewness": 0.7455,
+                "excess_kurtosis": 0.0748
+              }
+            }
+          },
+          "interpretation": "Computed parametric (mean/std/skewness/kurtosis) and non-parametric (median/IQR) moments across 23 quantitative columns; 16 column(s) exhibit right-skew or heavy tail dispersion.",
+          "recommended_action": "Apply variance-stabilizing transforms (X6 (Yeo-Johnson, skew=0.78); X9 (Yeo-Johnson, skew=0.97); X10 (Yeo-Johnson, skew=0.96); X11 (Yeo-Johnson, skew=0.89)) inside CV folds before linear/neural modeling.",
+          "affected_columns": [
+            "X1",
+            "X2",
+            "X3",
+            "X4",
+            "X5"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "severity": "insight",
+          "metric_name": "normalized_shannon_entropy",
+          "metric_value": {
+            "total_columns": 25,
+            "zero_entropy_constant_columns": [],
+            "unique_key_identifier_columns": [
+              "ID"
+            ],
+            "sample_normalized_entropies": {
+              "ID": 1.0,
+              "X1": 0.387,
+              "X2": 0.0728,
+              "X3": 0.1197,
+              "X4": 0.082,
+              "X5": 0.3832
+            }
+          },
+          "interpretation": "Audited information entropy across 25 columns: 0 zero-entropy constant column(s) and 1 unique entity/row identifier key(s) detected.",
+          "recommended_action": "Drop zero-variance constant columns [] and isolate identifier keys ['ID'] strictly for GroupKFold / entity joins.",
+          "affected_columns": [
+            "ID"
+          ]
+        }
+      ],
+      "expected_industry": "banking"
+    },
+    "taiwan_documented_schema": {
+      "dataset_name": "Taiwan Default of Credit Card Clients UCI 350",
+      "rows_submitted": 30000,
+      "rows_seen": 30000,
+      "rows_used": 30000,
+      "seconds": 16.96,
+      "routed_industry": "banking",
+      "routing_decision_industry": "banking",
+      "sub_domain": "credit_risk_and_default",
+      "confidence": 1.0,
+      "row_count_in_profile": 30000,
+      "column_count": 25,
+      "findings_rows_used": 10000,
+      "resolved_target": "default_payment_next_month",
+      "target_candidates": [
+        "default_payment_next_month"
+      ],
+      "target_resolution_source": "name_and_value_disambiguation",
+      "gate_failures": [
+        {
+          "gate_id": "BNK-GATE-06",
+          "passed": false,
+          "severity": "info",
+          "details": "No customer entity ID (`customer_id`, `SK_ID_CURR`, `card1`) or timestamp column detected to enforce GroupKFold or Out-of-Time validation split.",
+          "affected_columns": [],
+          "evidence": null
+        },
+        {
+          "gate_id": "BNK-GATE-07",
+          "passed": false,
+          "severity": "warning",
+          "details": "ECOA/Reg B protected-class columns present: ['SEX', 'MARRIAGE'] (age/geography proxies also detected: ['AGE']). Credit models must never consider race, sex, marital status, religion, or national origin (12 CFR 1002.5), and complexity is no defense: AI/ML models owe the same specific, accurate principal-reason adverse-action notices as any other method (12 CFR 1002.9(b)(2); CFPB Circulars 2022-03 & 2023-03). Adverse-impact ratio (four-fifths rule) on 'default_payment_next_month': AIR=0.97 - above the 0.80 threshold; still run standard AIR/SMD testing each monitoring cycle.",
+          "affected_columns": [
+            "SEX",
+            "MARRIAGE",
+            "AGE"
+          ],
+          "evidence": {
+            "direct_protected": [
+              "SEX",
+              "MARRIAGE"
+            ],
+            "proxies": [
+              "AGE"
+            ],
+            "adverse_impact_ratio": 0.9662,
+            "group_favorable_rates": {
+              "SEX=2": 0.7884,
+              "SEX=1": 0.7617
+            },
+            "four_fifths_threshold": 0.8
+          }
+        }
+      ],
+      "gate_results_total": 7,
+      "findings": [
+        {
+          "finding_id": "BNK-FIND-01",
+          "title": "Quantitative Weight of Evidence (WoE) & Information Value (IV) Screening",
+          "severity": "critical",
+          "metric_name": "max_information_value_iv",
+          "metric_value": 0.8675,
+          "interpretation": "Top feature predictive separation against 'default_payment_next_month': PAY_0 (IV=0.868), PAY_2 (IV=0.524), PAY_3 (IV=0.402), PAY_4 (IV=0.352). Suspiciously high IV (>0.50) or post-event leakage detected on ['PAY_0', 'PAY_2']! IV computed with a 5-bin monotone quantile WoE engine (coarse-classed via adjacent-violator pooling; missing values held in an explicit bin).",
+          "recommended_action": "Drop leaked/suspicious columns ['PAY_0', 'PAY_2'] before fitting PD/Fraud models and apply monotonic WoE binning.",
+          "affected_columns": [
+            "PAY_0",
+            "PAY_2"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-09",
+          "title": "Monotone WoE Scorecard Binning & GBDT monotone_constraints Vector",
+          "severity": "insight",
+          "metric_name": "monotone_woe_bins",
+          "metric_value": {
+            "top_feature": "PAY_0",
+            "iv": 0.8675,
+            "bins": [
+              {
+                "bin": "[-2, -1]",
+                "n": 2830,
+                "goods": 2405,
+                "bads": 425,
+                "woe": 0.4791
+              },
+              {
+                "bin": "= 0",
+                "n": 4850,
+                "goods": 4225,
+                "bads": 625,
+                "woe": 0.6572
+              },
+              {
+                "bin": "= 1",
+                "n": 1224,
+                "goods": 798,
+                "bads": 426,
+                "woe": -0.626
+              },
+              {
+                "bin": "= 2",
+                "n": 926,
+                "goods": 303,
+                "bads": 623,
+                "woe": -1.9731
+              },
+              {
+                "bin": "[3, 8]",
+                "n": 170,
+                "goods": 48,
+                "bads": 122,
+                "woe": -2.1797
+              }
+            ],
+            "strongly_non_monotone": [],
+            "non_monotone_detail": {},
+            "monotone_constraints": {
+              "PAY_0": 1,
+              "PAY_2": 1,
+              "PAY_3": 1,
+              "PAY_4": 1,
+              "PAY_5": 1
+            }
+          },
+          "interpretation": "Coarse-classed monotone WoE table for the top-IV numeric feature 'PAY_0' (IV=0.868 across 5 quantile bins; per-bin WoE: [-2, -1]: 0.4791, = 0: 0.6572, = 1: -0.626, = 2: -1.9731, [3, 8]: -2.1797). All top-IV features are monotone after adjacent-violator pooling (Moody's/Siddiqi scorecard practice; SR 26-2 model governance).",
+          "recommended_action": "Feed the suggested monotone_constraints vector {'PAY_0': 1, 'PAY_2': 1, 'PAY_3': 1, 'PAY_4': 1, 'PAY_5': 1} to LightGBM/XGBoost (+1 = predicted PD/fraud rises with the feature, -1 = falls, 0 = leave free); for strongly non-monotone features merge adjacent bins via pool-adjacent-violators or document the U-shaped business rationale and keep the constraint at 0.",
+          "affected_columns": [
+            "PAY_0",
+            "PAY_2",
+            "PAY_3",
+            "PAY_4",
+            "PAY_5"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-02",
+          "title": "Amex Utilization, LTV & Home Credit Payment-to-Income Distress Scan",
+          "severity": "insight",
+          "metric_name": "distressed_borrower_share_pct",
+          "metric_value": 16.32,
+          "interpretation": "16.3% of sampled records (1632/10000) exhibit credit distress (utilization/LTV > 85% or payment/DTI burden > 40%); mean utilization=37.80%, mean DTI/annuity burden=0.00%.",
+          "recommended_action": "Engineer Amex after-pay ratios (`balance - payment`), `last - mean` utilization velocity deltas, and Home Credit `AMT_ANNUITY / AMT_INCOME_TOTAL` interaction terms.",
+          "affected_columns": [
+            "BILL_AMT1",
+            "LIMIT_BAL",
+            "PAY_AMT1"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-03",
+          "title": "IEEE-CIS Entity/UID Velocity, Amount Z-Score & AML Structuring Scan",
+          "severity": "warning",
+          "metric_name": "max_amount_zscore_or_velocity",
+          "metric_value": 4.874,
+          "interpretation": "Tracked 0 distinct entities/UIDs (max records per entity=1, multi-record entities=0); max monetary Z-score=4.87, AML structuring band [$8k-$10k) hits=0. Dollar-weighted event share (value-detection-rate anchor): 17.2% of sampled amount sits on default_payment_next_month=1 rows.",
+          "recommended_action": "Group by composite UID (`card1 + addr1 + floor(day - D1)`) or `customer_id` to compute rolling amount Z-scores (`(amt - uid_mean) / uid_std`), cents precision flags, and enforce GroupKFold. Aggregate per-originator rolling 7-day sums (FinCEN: structuring spans any amounts, any days, any institutions), and evaluate monitoring at fixed alert budgets - top-K% capture and value detection rate - because 85-95% of transaction-monitoring alerts are false positives and only 2-4% are actionable to SAR industry-wide (PwC/Everest); backtest thresholds out-of-time.",
+          "affected_columns": [
+            "LIMIT_BAL"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-04",
+          "title": "Basel III / IFRS 9 Expected Credit Loss (EL = PD * LGD * EAD) & Event Rate",
+          "severity": "warning",
+          "metric_name": "expected_credit_loss_or_event_rate",
+          "metric_value": 168015908.4,
+          "interpretation": "Empirical default/fraud rate=22.21%, severe delinquency/NPL count=1096/10000, Total Positive EAD=1,681,083,680.00, Estimated Basel Expected Loss (EL = PD * LGD * EAD)=168,015,908.40. Parameter assumptions disclosed: no PD column -> PD=22.21% (empirical sample event rate) assumed on ALL rows; LGD=45% assumed (supervisory-style downturn default; no lgd column present).",
+          "recommended_action": "Calibrate predicted PD probabilities via Platt/Isotonic scaling before multiplying by EAD and LGD for IFRS 9 Stage 1/2/3 Expected Credit Loss provisioning; echo all assumed PD/LGD/CCF parameters in every EL report (EBA GL 2017/16 margin-of-consistency) and re-test Brier/reliability out-of-time.",
+          "affected_columns": [
+            "default_payment_next_month",
+            "LIMIT_BAL",
+            "PAY_0"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-07",
+          "title": "Impossible Values, Sentinel Codes & Out-of-Bounds Audit",
+          "severity": "warning",
+          "metric_name": "impossible_or_sentinel_columns",
+          "metric_value": {
+            "columns": [
+              "BILL_AMT1",
+              "BILL_AMT2",
+              "BILL_AMT3",
+              "BILL_AMT4",
+              "BILL_AMT5",
+              "BILL_AMT6"
+            ],
+            "issues": [
+              "BILL_AMT1: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]",
+              "BILL_AMT2: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]",
+              "BILL_AMT3: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]",
+              "BILL_AMT4: sentinel-code -7/-8/-9 values=[-8.0, -8.0, -8.0]",
+              "BILL_AMT5: sentinel-code -7/-8/-9 values=[-8.0, -8.0, -8.0]",
+              "BILL_AMT6: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -8.0]"
+            ]
+          },
+          "interpretation": "Detected impossible/sentinel-coded values: BILL_AMT1: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]; BILL_AMT2: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]; BILL_AMT3: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]; BILL_AMT4: sentinel-code -7/-8/-9 values=[-8.0, -8.0, -8.0]; BILL_AMT5: sentinel-code -7/-8/-9 values=[-8.0, -8.0, -8.0]; BILL_AMT6: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -8.0]. Sentinel codes such as -7/-8/-9 (FICO HELOC), 96/98 delinquency counts (Give Me Some Credit), 365243 employment days (Home Credit), and 999/-1/9999-style day-offset markers (Bank Marketing pdays=999 'not previously contacted', 96.3% of that file) are structural missing-value markers, not real observations.",
+          "recommended_action": "Map sentinel codes to NaN with explicit `_is_sentinel` / thin-file indicator flags, separate WoE missing bins, and correct impossible probabilities/ages at ingestion before any model training.",
+          "affected_columns": [
+            "BILL_AMT1",
+            "BILL_AMT2",
+            "BILL_AMT3",
+            "BILL_AMT4",
+            "BILL_AMT5",
+            "BILL_AMT6"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-11",
+          "title": "Undocumented Category Code Audit (Coded-Categorical Domains)",
+          "severity": "warning",
+          "metric_name": "undocumented_category_values",
+          "metric_value": {
+            "columns": [
+              "EDUCATION",
+              "MARRIAGE",
+              "PAY_0",
+              "PAY_2",
+              "PAY_3",
+              "PAY_4",
+              "PAY_5",
+              "PAY_6"
+            ],
+            "undocumented_codes": {
+              "EDUCATION": [
+                0,
+                5,
+                6
+              ],
+              "MARRIAGE": [
+                0
+              ],
+              "PAY_0": [
+                -2,
+                -1
+              ],
+              "PAY_2": [
+                -2,
+                -1
+              ],
+              "PAY_3": [
+                -2,
+                -1
+              ],
+              "PAY_4": [
+                -2,
+                -1
+              ],
+              "PAY_5": [
+                -2,
+                -1
+              ],
+              "PAY_6": [
+                -2,
+                -1
+              ]
+            },
+            "issues": [
+              "EDUCATION: code 0 sits below the 1-based code range (share 0.06%); rare codes [5, 6] outside the dominant code span [1, 3]",
+              "MARRIAGE: code 0 sits below the 1-based code range (share 0.18%)",
+              "PAY_0: negative codes [-2, -1] alongside a non-negative code range (share 28.30%)",
+              "PAY_2: negative codes [-2, -1] alongside a non-negative code range (share 33.06%)",
+              "PAY_3: negative codes [-2, -1] alongside a non-negative code range (share 33.46%)",
+              "PAY_4: negative codes [-2, -1] alongside a non-negative code range (share 33.73%)",
+              "PAY_5: negative codes [-2, -1] alongside a non-negative code range (share 33.87%)",
+              "PAY_6: negative codes [-2, -1] alongside a non-negative code range (share 35.56%)"
+            ]
+          },
+          "interpretation": "Categorical-coded columns carry category codes outside their documented/dominant ranges: EDUCATION: code 0 sits below the 1-based code range (share 0.06%); rare codes [5, 6] outside the dominant code span [1, 3]; MARRIAGE: code 0 sits below the 1-based code range (share 0.18%); PAY_0: negative codes [-2, -1] alongside a non-negative code range (share 28.30%); PAY_2: negative codes [-2, -1] alongside a non-negative code range (share 33.06%); PAY_3: negative codes [-2, -1] alongside a non-negative code range (share 33.46%); PAY_4: negative codes [-2, -1] alongside a non-negative code range (share 33.73%); PAY_5: negative codes [-2, -1] alongside a non-negative code range (share 33.87%); PAY_6: negative codes [-2, -1] alongside a non-negative code range (share 35.56%). Real-world examples: Taiwan UCI 350's EDUCATION 0/5/6 and MARRIAGE 0 (UCI documents only 1..4 / 1..3), and the PAY_* -2 (no consumption) / -1 (pay duly) states. Undocumented codes usually mark 'unknown/other/no-activity' rows; silently mapping them to a real category — or dropping them — biases scorecard WoE bins, event rates, and fair-lending aggregates.",
+          "recommended_action": "Reconcile every flagged code against the data dictionary before encoding; map truly undocumented codes to an explicit 'unknown' level (or an `_is_unknown` indicator), pool them into a dedicated WoE bin, and document the mapping in the model card.",
+          "affected_columns": [
+            "EDUCATION",
+            "MARRIAGE",
+            "PAY_0",
+            "PAY_2",
+            "PAY_3",
+            "PAY_4",
+            "PAY_5",
+            "PAY_6"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "severity": "warning",
+          "metric_name": "max_feature_correlations",
+          "metric_value": {
+            "numeric_features_evaluated": 24,
+            "top_feature_target_pair": "PAY_0 -> default_payment_next_month",
+            "max_target_pearson_r": 0.3309,
+            "max_target_spearman_rho": 0.3019,
+            "top_feature_collinear_pair": "BILL_AMT1 <-> BILL_AMT2",
+            "max_inter_feature_pearson_r": 0.9502,
+            "collinear_pairs_gt_095": [
+              "BILL_AMT1<->BILL_AMT2 (r=0.950)",
+              "BILL_AMT5<->BILL_AMT6 (r=0.950)"
+            ],
+            "target_leakage_suspects_gt_092": []
+          },
+          "interpretation": "Evaluated 24 quantitative series: max feature-target Pearson r=0.3309 (Spearman rho=0.3019), max inter-feature collinearity r=0.9502.",
+          "recommended_action": "Audit near-perfect target correlations (|r|>0.92) for post-outcome target leakage and prune or orthogonalize collinear pairs (|r|>0.95) via VIF / L1 regularization.",
+          "affected_columns": [
+            "PAY_0",
+            "default_payment_next_month",
+            "BILL_AMT1",
+            "BILL_AMT2"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "severity": "warning",
+          "metric_name": "feature_distribution_moments",
+          "metric_value": {
+            "columns_profiled": 23,
+            "transform_recommended_columns": [
+              "PAY_0 (Yeo-Johnson, skew=0.78)",
+              "PAY_4 (Yeo-Johnson, skew=0.97)",
+              "PAY_5 (Yeo-Johnson, skew=0.96)",
+              "PAY_6 (Yeo-Johnson, skew=0.89)",
+              "BILL_AMT1 (Yeo-Johnson, skew=2.61)"
+            ],
+            "summary_moments": {
+              "LIMIT_BAL": {
+                "mean": 168108.368,
+                "std": 129640.6558,
+                "median": 140000.0,
+                "iqr": 190000.0,
+                "skewness": 0.9896,
+                "excess_kurtosis": 0.5076
+              },
+              "SEX": {
+                "mean": 1.6063,
+                "std": 0.4886,
+                "median": 2.0,
+                "iqr": 1.0,
+                "skewness": -0.4351,
+                "excess_kurtosis": -1.8106
+              },
+              "EDUCATION": {
+                "mean": 1.8565,
+                "std": 0.7898,
+                "median": 2.0,
+                "iqr": 1.0,
+                "skewness": 0.9346,
+                "excess_kurtosis": 1.9126
+              },
+              "MARRIAGE": {
+                "mean": 1.548,
+                "std": 0.5224,
+                "median": 2.0,
+                "iqr": 1.0,
+                "skewness": -0.0029,
+                "excess_kurtosis": -1.3645
+              },
+              "AGE": {
+                "mean": 35.5553,
+                "std": 9.2616,
+                "median": 34.0,
+                "iqr": 14.0,
+                "skewness": 0.7455,
+                "excess_kurtosis": 0.0748
+              }
+            }
+          },
+          "interpretation": "Computed parametric (mean/std/skewness/kurtosis) and non-parametric (median/IQR) moments across 23 quantitative columns; 16 column(s) exhibit right-skew or heavy tail dispersion.",
+          "recommended_action": "Apply variance-stabilizing transforms (PAY_0 (Yeo-Johnson, skew=0.78); PAY_4 (Yeo-Johnson, skew=0.97); PAY_5 (Yeo-Johnson, skew=0.96); PAY_6 (Yeo-Johnson, skew=0.89)) inside CV folds before linear/neural modeling.",
+          "affected_columns": [
+            "LIMIT_BAL",
+            "SEX",
+            "EDUCATION",
+            "MARRIAGE",
+            "AGE"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "severity": "insight",
+          "metric_name": "normalized_shannon_entropy",
+          "metric_value": {
+            "total_columns": 25,
+            "zero_entropy_constant_columns": [],
+            "unique_key_identifier_columns": [
+              "ID"
+            ],
+            "sample_normalized_entropies": {
+              "ID": 1.0,
+              "LIMIT_BAL": 0.387,
+              "SEX": 0.0728,
+              "EDUCATION": 0.1197,
+              "MARRIAGE": 0.082,
+              "AGE": 0.3832
+            }
+          },
+          "interpretation": "Audited information entropy across 25 columns: 0 zero-entropy constant column(s) and 1 unique entity/row identifier key(s) detected.",
+          "recommended_action": "Drop zero-variance constant columns [] and isolate identifier keys ['ID'] strictly for GroupKFold / entity joins.",
+          "affected_columns": [
+            "ID"
+          ]
+        }
+      ],
+      "expected_industry": "banking"
+    },
+    "gmsc_native_header": {
+      "dataset_name": "Give Me Some Credit Kaggle 2011 cs-training",
+      "rows_submitted": 100000,
+      "rows_seen": 150000,
+      "rows_used": 100000,
+      "seconds": 12.653,
+      "routed_industry": "banking",
+      "routing_decision_industry": "banking",
+      "sub_domain": "credit_risk_and_default",
+      "confidence": 1.0,
+      "row_count_in_profile": 100000,
+      "column_count": 12,
+      "findings_rows_used": 10000,
+      "resolved_target": null,
+      "target_candidates": [],
+      "target_resolution_source": "no_candidate_passed_value_evidence",
+      "gate_failures": [],
+      "gate_results_total": 7,
+      "findings": [
+        {
+          "finding_id": "BNK-FIND-01",
+          "title": "Quantitative Weight of Evidence (WoE) & Information Value (IV) Screening",
+          "severity": "critical",
+          "metric_name": "max_information_value_iv",
+          "metric_value": 1.1138,
+          "interpretation": "Top feature predictive separation against 'SeriousDlqin2yrs': RevolvingUtilizationOfUnsecuredLines (IV=1.114), NumberOfTimes90DaysLate (IV=0.879), NumberOfTime30-59DaysPastDueNotWorse (IV=0.677), NumberOfTime60-89DaysPastDueNotWorse (IV=0.671). Suspiciously high IV (>0.50) or post-event leakage detected on ['RevolvingUtilizationOfUnsecuredLines', 'NumberOfTimes90DaysLate', 'NumberOfTime30-59DaysPastDueNotWorse', 'NumberOfTime60-89DaysPastDueNotWorse']! IV computed with a 10-bin monotone quantile WoE engine (coarse-classed via adjacent-violator pooling; missing values held in an explicit bin).",
+          "recommended_action": "Drop leaked/suspicious columns ['RevolvingUtilizationOfUnsecuredLines', 'NumberOfTimes90DaysLate', 'NumberOfTime30-59DaysPastDueNotWorse', 'NumberOfTime60-89DaysPastDueNotWorse'] before fitting PD/Fraud models and apply monotonic WoE binning.",
+          "affected_columns": [
+            "RevolvingUtilizationOfUnsecuredLines",
+            "NumberOfTimes90DaysLate",
+            "NumberOfTime30-59DaysPastDueNotWorse",
+            "NumberOfTime60-89DaysPastDueNotWorse"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-09",
+          "title": "Monotone WoE Scorecard Binning & GBDT monotone_constraints Vector",
+          "severity": "warning",
+          "metric_name": "monotone_woe_bins",
+          "metric_value": {
+            "top_feature": "RevolvingUtilizationOfUnsecuredLines",
+            "iv": 1.1138,
+            "bins": [
+              {
+                "bin": "[0, 0.0030246]",
+                "n": 1000,
+                "goods": 974,
+                "bads": 26,
+                "woe": 1.0086
+              },
+              {
+                "bin": "[0.00307173, 0.019272]",
+                "n": 1000,
+                "goods": 986,
+                "bads": 14,
+                "woe": 1.6239
+              },
+              {
+                "bin": "[0.0192914, 0.0428045]",
+                "n": 1000,
+                "goods": 980,
+                "bads": 20,
+                "woe": 1.2715
+              },
+              {
+                "bin": "[0.0428143, 0.0825091]",
+                "n": 1000,
+                "goods": 986,
+                "bads": 14,
+                "woe": 1.6239
+              },
+              {
+                "bin": "[0.0825311, 0.154091]",
+                "n": 1000,
+                "goods": 973,
+                "bads": 27,
+                "woe": 0.9706
+              },
+              {
+                "bin": "[0.154298, 0.265242]",
+                "n": 1000,
+                "goods": 967,
+                "bads": 33,
+                "woe": 0.767
+              },
+              {
+                "bin": "[0.265273, 0.429683]",
+                "n": 1000,
+                "goods": 944,
+                "bads": 56,
+                "woe": 0.2203
+              },
+              {
+                "bin": "[0.429702, 0.688085]",
+                "n": 1000,
+                "goods": 910,
+                "bads": 90,
+                "woe": -0.2875
+              },
+              {
+                "bin": "[0.688627, 0.97811]",
+                "n": 1000,
+                "goods": 832,
+                "bads": 168,
+                "woe": -0.9987
+              },
+              {
+                "bin": "[0.978219, 8497]",
+                "n": 1000,
+                "goods": 755,
+                "bads": 245,
+                "woe": -1.4721
+              }
+            ],
+            "strongly_non_monotone": [
+              "RevolvingUtilizationOfUnsecuredLines"
+            ],
+            "non_monotone_detail": {
+              "RevolvingUtilizationOfUnsecuredLines": {
+                "reversal_count": 3,
+                "reversal_magnitude": 1.3581
+              }
+            },
+            "monotone_constraints": {
+              "RevolvingUtilizationOfUnsecuredLines": 0,
+              "NumberOfTimes90DaysLate": 1,
+              "NumberOfTime30-59DaysPastDueNotWorse": 1,
+              "NumberOfTime60-89DaysPastDueNotWorse": 1,
+              "age": -1
+            }
+          },
+          "interpretation": "Coarse-classed monotone WoE table for the top-IV numeric feature 'RevolvingUtilizationOfUnsecuredLines' (IV=1.114 across 10 quantile bins; per-bin WoE: [0, 0.0030246]: 1.0086, [0.00307173, 0.019272]: 1.6239, [0.0192914, 0.0428045]: 1.2715, [0.0428143, 0.0825091]: 1.6239, [0.0825311, 0.154091]: 0.9706, [0.154298, 0.265242]: 0.767, [0.265273, 0.429683]: 0.2203, [0.429702, 0.688085]: -0.2875, [0.688627, 0.97811]: -0.9987, [0.978219, 8497]: -1.4721). STRONGLY NON-MONOTONE WoE detected on ['RevolvingUtilizationOfUnsecuredLines'] (>= 2 direction reversals, cumulative wrong-direction movement 1.36) - scorecard directionality expectations (e.g. risk must rise with utilization, fall with bureau score) are violated; verify against business logic before deployment.",
+          "recommended_action": "Feed the suggested monotone_constraints vector {'RevolvingUtilizationOfUnsecuredLines': 0, 'NumberOfTimes90DaysLate': 1, 'NumberOfTime30-59DaysPastDueNotWorse': 1, 'NumberOfTime60-89DaysPastDueNotWorse': 1, 'age': -1} to LightGBM/XGBoost (+1 = predicted PD/fraud rises with the feature, -1 = falls, 0 = leave free); for strongly non-monotone features merge adjacent bins via pool-adjacent-violators or document the U-shaped business rationale and keep the constraint at 0.",
+          "affected_columns": [
+            "RevolvingUtilizationOfUnsecuredLines",
+            "NumberOfTimes90DaysLate",
+            "NumberOfTime30-59DaysPastDueNotWorse",
+            "NumberOfTime60-89DaysPastDueNotWorse",
+            "age"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-02",
+          "title": "Amex Utilization, LTV & Home Credit Payment-to-Income Distress Scan",
+          "severity": "warning",
+          "metric_name": "distressed_borrower_share_pct",
+          "metric_value": 51.35,
+          "interpretation": "51.4% of sampled records (5135/10000) exhibit credit distress (utilization/LTV > 85% or payment/DTI burden > 40%); mean utilization=316.32%, mean DTI/annuity burden=39295.50%.",
+          "recommended_action": "Engineer Amex after-pay ratios (`balance - payment`), `last - mean` utilization velocity deltas, and Home Credit `AMT_ANNUITY / AMT_INCOME_TOTAL` interaction terms.",
+          "affected_columns": [
+            "RevolvingUtilizationOfUnsecuredLines",
+            "DebtRatio",
+            "MonthlyIncome"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-04",
+          "title": "Basel III / IFRS 9 Expected Credit Loss (EL = PD * LGD * EAD) & Event Rate",
+          "severity": "insight",
+          "metric_name": "expected_credit_loss_or_event_rate",
+          "metric_value": 6.93,
+          "interpretation": "Empirical default/fraud rate=6.93%, severe delinquency/NPL count=20/10000, Total Positive EAD=0.00, Estimated Basel Expected Loss (EL = PD * LGD * EAD)=0.00. Parameter assumptions disclosed: no PD column -> PD=6.93% (empirical sample event rate) assumed on ALL rows; LGD=45% assumed (supervisory-style downturn default; no lgd column present).",
+          "recommended_action": "Calibrate predicted PD probabilities via Platt/Isotonic scaling before multiplying by EAD and LGD for IFRS 9 Stage 1/2/3 Expected Credit Loss provisioning; echo all assumed PD/LGD/CCF parameters in every EL report (EBA GL 2017/16 margin-of-consistency) and re-test Brier/reliability out-of-time.",
+          "affected_columns": [
+            "SeriousDlqin2yrs",
+            "NumberOfTime30-59DaysPastDueNotWorse"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-07",
+          "title": "Impossible Values, Sentinel Codes & Out-of-Bounds Audit",
+          "severity": "warning",
+          "metric_name": "impossible_or_sentinel_columns",
+          "metric_value": {
+            "columns": [
+              "RevolvingUtilizationOfUnsecuredLines",
+              "NumberOfTime30-59DaysPastDueNotWorse",
+              "NumberOfTimes90DaysLate",
+              "NumberOfTime60-89DaysPastDueNotWorse"
+            ],
+            "issues": [
+              "RevolvingUtilizationOfUnsecuredLines: extreme utilization > 150% values=[941.0, 8497.0, 1039.0]",
+              "NumberOfTime30-59DaysPastDueNotWorse: delinquency-count sentinel >= 90 (96/98) values=[98.0, 98.0, 98.0]",
+              "NumberOfTimes90DaysLate: delinquency-count sentinel >= 90 (96/98) values=[98.0, 98.0, 98.0]",
+              "NumberOfTime60-89DaysPastDueNotWorse: delinquency-count sentinel >= 90 (96/98) values=[98.0, 98.0, 98.0]"
+            ]
+          },
+          "interpretation": "Detected impossible/sentinel-coded values: RevolvingUtilizationOfUnsecuredLines: extreme utilization > 150% values=[941.0, 8497.0, 1039.0]; NumberOfTime30-59DaysPastDueNotWorse: delinquency-count sentinel >= 90 (96/98) values=[98.0, 98.0, 98.0]; NumberOfTimes90DaysLate: delinquency-count sentinel >= 90 (96/98) values=[98.0, 98.0, 98.0]; NumberOfTime60-89DaysPastDueNotWorse: delinquency-count sentinel >= 90 (96/98) values=[98.0, 98.0, 98.0]. Sentinel codes such as -7/-8/-9 (FICO HELOC), 96/98 delinquency counts (Give Me Some Credit), 365243 employment days (Home Credit), and 999/-1/9999-style day-offset markers (Bank Marketing pdays=999 'not previously contacted', 96.3% of that file) are structural missing-value markers, not real observations.",
+          "recommended_action": "Map sentinel codes to NaN with explicit `_is_sentinel` / thin-file indicator flags, separate WoE missing bins, and correct impossible probabilities/ages at ingestion before any model training.",
+          "affected_columns": [
+            "RevolvingUtilizationOfUnsecuredLines",
+            "NumberOfTime30-59DaysPastDueNotWorse",
+            "NumberOfTimes90DaysLate",
+            "NumberOfTime60-89DaysPastDueNotWorse"
+          ]
+        },
+        {
+          "finding_id": "BNK-FIND-12",
+          "title": "Key-Field Missingness & Thin-File Screen (Moderate 5-50% Band)",
+          "severity": "warning",
+          "metric_name": "moderate_missing_columns",
+          "metric_value": {
+            "columns": [
+              {
+                "column": "MonthlyIncome",
+                "missing_share": 0.1981,
+                "string_na_in_sample": 1953
+              }
+            ],
+            "threshold": 0.05
+          },
+          "interpretation": "1 column(s) carry moderate missingness in the 5-50% band that BNK-GATE-04's 50% bureau blocker deliberately ignores: MonthlyIncome 19.8%. String-NA tokens ('NA'/'null'/'?'-style) parse as nulls but still consume rows — Give Me Some Credit's MonthlyIncome is 'NA' on 19.8% of rows, so one in five incomes is missing. Missing income/bureau fields are usually MNAR thin-file signals, not random gaps.",
+          "recommended_action": "Add explicit `_is_missing` thin-file indicator features, keep a dedicated WoE missing bin (never mean-impute income), and disclose the missing-rate assumptions in any PD/ECL roll-up (EBA GL 2017/16 margin-of-consistency).",
+          "affected_columns": [
+            "MonthlyIncome"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "severity": "warning",
+          "metric_name": "max_feature_correlations",
+          "metric_value": {
+            "numeric_features_evaluated": 12,
+            "top_feature_target_pair": null,
+            "max_target_pearson_r": 0.0,
+            "max_target_spearman_rho": 0.0,
+            "top_feature_collinear_pair": "NumberOfTimes90DaysLate <-> NumberOfTime60-89DaysPastDueNotWorse",
+            "max_inter_feature_pearson_r": 0.9936,
+            "collinear_pairs_gt_095": [
+              "NumberOfTime30-59DaysPastDueNotWorse<->NumberOfTimes90DaysLate (r=0.985)",
+              "NumberOfTime30-59DaysPastDueNotWorse<->NumberOfTime60-89DaysPastDueNotWorse (r=0.988)",
+              "NumberOfTimes90DaysLate<->NumberOfTime60-89DaysPastDueNotWorse (r=0.994)"
+            ],
+            "target_leakage_suspects_gt_092": []
+          },
+          "interpretation": "Evaluated 12 quantitative series: max feature-target Pearson r=0.0000 (Spearman rho=0.0000), max inter-feature collinearity r=0.9936.",
+          "recommended_action": "Audit near-perfect target correlations (|r|>0.92) for post-outcome target leakage and prune or orthogonalize collinear pairs (|r|>0.95) via VIF / L1 regularization.",
+          "affected_columns": [
+            "NumberOfTimes90DaysLate",
+            "NumberOfTime60-89DaysPastDueNotWorse"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "severity": "warning",
+          "metric_name": "feature_distribution_moments",
+          "metric_value": {
+            "columns_profiled": 12,
+            "transform_recommended_columns": [
+              "SeriousDlqin2yrs (log1p / Box-Cox, skew=3.39)",
+              "RevolvingUtilizationOfUnsecuredLines (log1p / Box-Cox, skew=56.11)",
+              "NumberOfTime30-59DaysPastDueNotWorse (log1p / Box-Cox, skew=21.48)",
+              "DebtRatio (log1p / Box-Cox, skew=66.28)",
+              "MonthlyIncome (log1p / Box-Cox, skew=63.38)"
+            ],
+            "summary_moments": {
+              "": {
+                "mean": 49996.0,
+                "std": 28867.5133,
+                "median": 49996.0,
+                "iqr": 50000.0,
+                "skewness": -0.0,
+                "excess_kurtosis": -1.2
+              },
+              "SeriousDlqin2yrs": {
+                "mean": 0.0693,
+                "std": 0.254,
+                "median": 0.0,
+                "iqr": 0.0,
+                "skewness": 3.3918,
+                "excess_kurtosis": 9.5045
+              },
+              "RevolvingUtilizationOfUnsecuredLines": {
+                "mean": 3.191,
+                "std": 112.9432,
+                "median": 0.1542,
+                "iqr": 0.5193,
+                "skewness": 56.1115,
+                "excess_kurtosis": 3673.0083
+              },
+              "age": {
+                "mean": 52.4316,
+                "std": 14.719,
+                "median": 52.0,
+                "iqr": 22.0,
+                "skewness": 0.1829,
+                "excess_kurtosis": -0.5015
+              },
+              "NumberOfTime30-59DaysPastDueNotWorse": {
+                "mean": 0.4376,
+                "std": 4.423,
+                "median": 0.0,
+                "iqr": 0.0,
+                "skewness": 21.4792,
+                "excess_kurtosis": 470.4723
+              }
+            }
+          },
+          "interpretation": "Computed parametric (mean/std/skewness/kurtosis) and non-parametric (median/IQR) moments across 12 quantitative columns; 10 column(s) exhibit right-skew or heavy tail dispersion.",
+          "recommended_action": "Apply variance-stabilizing transforms (SeriousDlqin2yrs (log1p / Box-Cox, skew=3.39); RevolvingUtilizationOfUnsecuredLines (log1p / Box-Cox, skew=56.11); NumberOfTime30-59DaysPastDueNotWorse (log1p / Box-Cox, skew=21.48); DebtRatio (log1p / Box-Cox, skew=66.28)) inside CV folds before linear/neural modeling.",
+          "affected_columns": [
+            "",
+            "SeriousDlqin2yrs",
+            "RevolvingUtilizationOfUnsecuredLines",
+            "age",
+            "NumberOfTime30-59DaysPastDueNotWorse"
+          ]
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "severity": "insight",
+          "metric_name": "normalized_shannon_entropy",
+          "metric_value": {
+            "total_columns": 12,
+            "zero_entropy_constant_columns": [],
+            "unique_key_identifier_columns": [],
+            "sample_normalized_entropies": {
+              "": 1.0,
+              "SeriousDlqin2yrs": 0.0273,
+              "RevolvingUtilizationOfUnsecuredLines": 0.899,
+              "age": 0.443,
+              "NumberOfTime30-59DaysPastDueNotWorse": 0.0654,
+              "DebtRatio": 0.9722
+            }
+          },
+          "interpretation": "Audited information entropy across 12 columns: 0 zero-entropy constant column(s) and 0 unique entity/row identifier key(s) detected.",
+          "recommended_action": "All profiled features carry non-trivial Shannon entropy; proceed with domain-guided feature engineering.",
+          "affected_columns": [
+            "",
+            "SeriousDlqin2yrs",
+            "RevolvingUtilizationOfUnsecuredLines",
+            "age"
+          ]
+        },
+        {
+          "finding_id": "core_stat_zero_inflation",
+          "title": "CORE Zero-Inflation Screen",
+          "severity": "warning",
+          "metric_name": "zero_value_share",
+          "metric_value": {
+            "zero_inflated_columns": [
+              {
+                "column": "SeriousDlqin2yrs",
+                "zero_share": 0.9307,
+                "rows": 10000
+              },
+              {
+                "column": "NumberOfTime30-59DaysPastDueNotWorse",
+                "zero_share": 0.8419,
+                "rows": 10000
+              },
+              {
+                "column": "NumberOfTimes90DaysLate",
+                "zero_share": 0.9418,
+                "rows": 10000
+              },
+              {
+                "column": "NumberOfTime60-89DaysPastDueNotWorse",
+                "zero_share": 0.9463,
+                "rows": 10000
+              }
+            ],
+            "threshold": 0.6
+          },
+          "interpretation": "4 quantitative column(s) exceed 60% exact zeros; zero-inflated targets need two-stage (hurdle/Tweedie) or ZIP modeling rather than plain OLS/GBDT.",
+          "recommended_action": "Model the zero-generating process explicitly (hurdle / Tweedie / zero-inflated models), add an explicit is_zero indicator, and evaluate with MAE by zero/non-zero strata.",
+          "affected_columns": [
+            "SeriousDlqin2yrs",
+            "NumberOfTime30-59DaysPastDueNotWorse",
+            "NumberOfTimes90DaysLate",
+            "NumberOfTime60-89DaysPastDueNotWorse"
+          ]
+        }
+      ],
+      "expected_industry": "banking"
+    }
+  }
+}

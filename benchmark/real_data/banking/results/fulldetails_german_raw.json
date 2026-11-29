@@ -1,0 +1,991 @@
+{
+  "dataset_name": "German Credit Statlog UCI 144",
+  "routing_decision": {
+    "dataset_name": "German Credit Statlog UCI 144",
+    "primary_industry": "general",
+    "confidence": 0.156,
+    "secondary_industries": [],
+    "is_multi_perspective": false,
+    "scores": {
+      "banking": 0.1,
+      "accounting": 0.156,
+      "timeseries": 0.0,
+      "ecommerce": 0.0,
+      "healthcare": 0.0,
+      "supply_chain": 0.0,
+      "hr": 0.0
+    },
+    "matched_signals": {
+      "banking": [
+        "dataset_name:credit"
+      ],
+      "accounting": [
+        "dataset_name:credit"
+      ],
+      "timeseries": [],
+      "ecommerce": [],
+      "healthcare": [],
+      "supply_chain": [],
+      "hr": []
+    },
+    "rationale": "Highest domain score (accounting=0.16) is below minimum confidence threshold (0.20); routing to GENERAL fallback harness.",
+    "profile": {
+      "dataset_name": "German Credit Statlog UCI 144",
+      "row_count": 1000,
+      "column_count": 21,
+      "columns": [
+        {
+          "name": "col_1",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 4,
+          "sample_values": [
+            "A11",
+            "A12",
+            "A14",
+            "A13"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_2",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 33,
+          "sample_values": [
+            "6",
+            "48",
+            "12",
+            "42",
+            "24"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_3",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 5,
+          "sample_values": [
+            "A34",
+            "A32",
+            "A33",
+            "A30",
+            "A31"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_4",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 10,
+          "sample_values": [
+            "A43",
+            "A46",
+            "A42",
+            "A40",
+            "A41"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_5",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 921,
+          "sample_values": [
+            "1169",
+            "5951",
+            "2096",
+            "7882",
+            "4870"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_6",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 5,
+          "sample_values": [
+            "A65",
+            "A61",
+            "A63",
+            "A64",
+            "A62"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_7",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 5,
+          "sample_values": [
+            "A75",
+            "A73",
+            "A74",
+            "A71",
+            "A72"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_8",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 4,
+          "sample_values": [
+            "4",
+            "2",
+            "3",
+            "1"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_9",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 4,
+          "sample_values": [
+            "A93",
+            "A92",
+            "A91",
+            "A94"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_10",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 3,
+          "sample_values": [
+            "A101",
+            "A103",
+            "A102"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_11",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 4,
+          "sample_values": [
+            "4",
+            "2",
+            "3",
+            "1"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_12",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 4,
+          "sample_values": [
+            "A121",
+            "A122",
+            "A124",
+            "A123"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_13",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 53,
+          "sample_values": [
+            "67",
+            "22",
+            "49",
+            "45",
+            "53"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_14",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 3,
+          "sample_values": [
+            "A143",
+            "A141",
+            "A142"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_15",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 3,
+          "sample_values": [
+            "A152",
+            "A153",
+            "A151"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_16",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 4,
+          "sample_values": [
+            "2",
+            "1",
+            "3",
+            "4"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_17",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 4,
+          "sample_values": [
+            "A173",
+            "A172",
+            "A174",
+            "A171"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_18",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 2,
+          "sample_values": [
+            "1",
+            "2"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_19",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 2,
+          "sample_values": [
+            "A192",
+            "A191"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_20",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 2,
+          "sample_values": [
+            "A201",
+            "A202"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_21",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 2,
+          "sample_values": [
+            "1",
+            "2"
+          ],
+          "semantic_tags": []
+        }
+      ],
+      "detected_industry": "general",
+      "confidence": 0.156,
+      "metadata": {}
+    }
+  },
+  "primary_harness": {
+    "industry": "general",
+    "sub_domain": "general_tabular_eda",
+    "dataset_profile": {
+      "dataset_name": "German Credit Statlog UCI 144",
+      "row_count": 1000,
+      "column_count": 21,
+      "columns": [
+        {
+          "name": "col_1",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 4,
+          "sample_values": [
+            "A11",
+            "A12",
+            "A14",
+            "A13"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_2",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 33,
+          "sample_values": [
+            "6",
+            "48",
+            "12",
+            "42",
+            "24"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_3",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 5,
+          "sample_values": [
+            "A34",
+            "A32",
+            "A33",
+            "A30",
+            "A31"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_4",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 10,
+          "sample_values": [
+            "A43",
+            "A46",
+            "A42",
+            "A40",
+            "A41"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_5",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 921,
+          "sample_values": [
+            "1169",
+            "5951",
+            "2096",
+            "7882",
+            "4870"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_6",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 5,
+          "sample_values": [
+            "A65",
+            "A61",
+            "A63",
+            "A64",
+            "A62"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_7",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 5,
+          "sample_values": [
+            "A75",
+            "A73",
+            "A74",
+            "A71",
+            "A72"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_8",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 4,
+          "sample_values": [
+            "4",
+            "2",
+            "3",
+            "1"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_9",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 4,
+          "sample_values": [
+            "A93",
+            "A92",
+            "A91",
+            "A94"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_10",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 3,
+          "sample_values": [
+            "A101",
+            "A103",
+            "A102"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_11",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 4,
+          "sample_values": [
+            "4",
+            "2",
+            "3",
+            "1"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_12",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 4,
+          "sample_values": [
+            "A121",
+            "A122",
+            "A124",
+            "A123"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_13",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 53,
+          "sample_values": [
+            "67",
+            "22",
+            "49",
+            "45",
+            "53"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_14",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 3,
+          "sample_values": [
+            "A143",
+            "A141",
+            "A142"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_15",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 3,
+          "sample_values": [
+            "A152",
+            "A153",
+            "A151"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_16",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 4,
+          "sample_values": [
+            "2",
+            "1",
+            "3",
+            "4"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_17",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 4,
+          "sample_values": [
+            "A173",
+            "A172",
+            "A174",
+            "A171"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_18",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 2,
+          "sample_values": [
+            "1",
+            "2"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_19",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 2,
+          "sample_values": [
+            "A192",
+            "A191"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_20",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 2,
+          "sample_values": [
+            "A201",
+            "A202"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "col_21",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 2,
+          "sample_values": [
+            "1",
+            "2"
+          ],
+          "semantic_tags": []
+        }
+      ],
+      "detected_industry": "general",
+      "confidence": 0.156,
+      "metadata": {}
+    },
+    "what_is_critical": [
+      {
+        "field_pattern": "numeric_and_target_metrics",
+        "matched_columns": [
+          "col_2",
+          "col_5",
+          "col_8",
+          "col_11",
+          "col_13"
+        ],
+        "criticality": "mandatory",
+        "reason": "Primary quantitative measures and target variables drive statistical analysis.",
+        "handling_instruction": "Inspect distributions, skewness, missingness mechanisms, and outlier bounds.",
+        "pitfalls": [
+          "Mean imputation on skewed distributions distorts variance."
+        ]
+      }
+    ],
+    "what_to_ignore": [],
+    "analysis_angles": [
+      {
+        "angle_id": "gen_01_missingness_and_distribution",
+        "title": "Missingness Mechanism & Distributional Skew Audit",
+        "business_question": "Are missing values random (MCAR/MAR) or informative (MNAR), and where do heavy tails exist?",
+        "methodology": "Compute null ratios, missingness correlation matrix, and parametric vs non-parametric quantiles.",
+        "statistical_or_domain_checks": [
+          "Shapiro-Wilk / D'Agostino normality",
+          "IQR & 99th percentile tail ratio"
+        ],
+        "key_metrics": [
+          "Null Ratio %",
+          "Skewness",
+          "Kurtosis"
+        ],
+        "priority": 1
+      },
+      {
+        "angle_id": "gen_02_target_and_feature_associations",
+        "title": "Multivariate Association & Collinearity Screening",
+        "business_question": "Which features carry genuine predictive signal versus redundant collinearity?",
+        "methodology": "Compute Spearman rank correlations, mutual information, and Variance Inflation Factor (VIF).",
+        "statistical_or_domain_checks": [
+          "VIF < 5.0 check",
+          "Mutual Information ranking"
+        ],
+        "key_metrics": [
+          "Spearman rho",
+          "Mutual Information",
+          "VIF"
+        ],
+        "priority": 2
+      }
+    ],
+    "quality_gates": [
+      {
+        "gate_id": "gen_gate_empty_or_constant",
+        "name": "Empty Dataset or Constant Column Check",
+        "severity": "blocker",
+        "check_description": "Verify dataset has rows and columns contain variance.",
+        "validation_logic": "row_count > 0 and unique_count > 1 for analytical columns",
+        "remediation": "Drop zero-variance columns and verify upstream data ingestion."
+      },
+      {
+        "gate_id": "gen_gate_high_missingness",
+        "name": "Extreme Missingness Gate",
+        "severity": "warning",
+        "check_description": "Flag columns with >50% missing values.",
+        "validation_logic": "col.null_ratio <= 0.50",
+        "remediation": "Add explicit missingness indicator flags or drop columns with excessive nulls."
+      }
+    ],
+    "gate_results": [
+      {
+        "gate_id": "gen_gate_empty_or_constant",
+        "passed": true,
+        "severity": "warning",
+        "details": "Dataset has valid rows and no constant columns.",
+        "affected_columns": [],
+        "evidence": null
+      },
+      {
+        "gate_id": "gen_gate_high_missingness",
+        "passed": true,
+        "severity": "warning",
+        "details": "All columns have <=50% null ratio.",
+        "affected_columns": [],
+        "evidence": null
+      }
+    ],
+    "competition_insights": [
+      {
+        "source_competition_or_benchmark": "Kaggle Tabular Playground & AutoML Grandmaster Playbooks",
+        "winning_technique": "Out-of-fold target statistics, explicit null-count per row features, and rank-averaged GBDT ensembles.",
+        "when_to_apply": "General tabular datasets with mixed numeric and categorical columns.",
+        "anti_pattern_to_avoid": "Fitting scalers or target encoders on the full dataset before cross-validation split."
+      }
+    ],
+    "real_data_findings": [
+      {
+        "finding_id": "gen_finding_numeric_summary",
+        "title": "Quantitative Summary for Primary Metric `col_2`",
+        "severity": "insight",
+        "metric_name": "mean(col_2)",
+        "metric_value": 20.903,
+        "interpretation": "Computed empirical mean=20.903 across 1000 valid numeric observations.",
+        "recommended_action": "Check distribution tails and standardize numeric features inside CV folds.",
+        "affected_columns": [
+          "col_2"
+        ]
+      },
+      {
+        "finding_id": "sota_stat_collinearity_and_target_leakage",
+        "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+        "severity": "insight",
+        "metric_name": "max_feature_correlations",
+        "metric_value": {
+          "numeric_features_evaluated": 8,
+          "top_feature_target_pair": null,
+          "max_target_pearson_r": 0.0,
+          "max_target_spearman_rho": 0.0,
+          "top_feature_collinear_pair": "col_2 <-> col_5",
+          "max_inter_feature_pearson_r": 0.625,
+          "collinear_pairs_gt_095": [],
+          "target_leakage_suspects_gt_092": []
+        },
+        "interpretation": "Evaluated 8 quantitative series: max feature-target Pearson r=0.0000 (Spearman rho=0.0000), max inter-feature collinearity r=0.6250.",
+        "recommended_action": "Retain orthogonal feature set and monitor out-of-fold Spearman rank stability across validation folds.",
+        "affected_columns": [
+          "col_2",
+          "col_5"
+        ]
+      },
+      {
+        "finding_id": "sota_stat_distribution_skew_and_transforms",
+        "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+        "severity": "warning",
+        "metric_name": "feature_distribution_moments",
+        "metric_value": {
+          "columns_profiled": 8,
+          "transform_recommended_columns": [
+            "col_5 (log1p / Box-Cox, skew=1.95)",
+            "col_16 (log1p / Box-Cox, skew=1.27)",
+            "col_18 (log1p / Box-Cox, skew=1.91)"
+          ],
+          "summary_moments": {
+            "col_2": {
+              "mean": 20.903,
+              "std": 12.0528,
+              "median": 18.0,
+              "iqr": 12.0,
+              "skewness": 1.0925,
+              "excess_kurtosis": 0.9092
+            },
+            "col_5": {
+              "mean": 3271.258,
+              "std": 2821.3252,
+              "median": 2319.5,
+              "iqr": 2608.0,
+              "skewness": 1.9467,
+              "excess_kurtosis": 4.2652
+            },
+            "col_8": {
+              "mean": 2.973,
+              "std": 1.1182,
+              "median": 3.0,
+              "iqr": 2.0,
+              "skewness": -0.5306,
+              "excess_kurtosis": -1.2104
+            },
+            "col_11": {
+              "mean": 2.845,
+              "std": 1.1032,
+              "median": 3.0,
+              "iqr": 2.0,
+              "skewness": -0.2722,
+              "excess_kurtosis": -1.3805
+            },
+            "col_13": {
+              "mean": 35.546,
+              "std": 11.3698,
+              "median": 33.0,
+              "iqr": 15.0,
+              "skewness": 1.0192,
+              "excess_kurtosis": 0.5868
+            }
+          }
+        },
+        "interpretation": "Computed parametric (mean/std/skewness/kurtosis) and non-parametric (median/IQR) moments across 8 quantitative columns; 3 column(s) exhibit right-skew or heavy tail dispersion.",
+        "recommended_action": "Apply variance-stabilizing transforms (col_5 (log1p / Box-Cox, skew=1.95); col_16 (log1p / Box-Cox, skew=1.27); col_18 (log1p / Box-Cox, skew=1.91)) inside CV folds before linear/neural modeling.",
+        "affected_columns": [
+          "col_2",
+          "col_5",
+          "col_8",
+          "col_11",
+          "col_13"
+        ]
+      },
+      {
+        "finding_id": "sota_stat_entropy_and_cardinality_audit",
+        "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+        "severity": "insight",
+        "metric_name": "normalized_shannon_entropy",
+        "metric_value": {
+          "total_columns": 21,
+          "zero_entropy_constant_columns": [],
+          "unique_key_identifier_columns": [],
+          "sample_normalized_entropies": {
+            "col_1": 0.1808,
+            "col_2": 0.3778,
+            "col_3": 0.1718,
+            "col_4": 0.2676,
+            "col_5": 0.9838,
+            "col_6": 0.1694
+          }
+        },
+        "interpretation": "Audited information entropy across 21 columns: 0 zero-entropy constant column(s) and 0 unique entity/row identifier key(s) detected.",
+        "recommended_action": "All profiled features carry non-trivial Shannon entropy; proceed with domain-guided feature engineering.",
+        "affected_columns": [
+          "col_1",
+          "col_2",
+          "col_3",
+          "col_4"
+        ]
+      }
+    ],
+    "step_by_step_workflow": [
+      "1. Validate row count, primary keys, and drop zero-variance or duplicate records.",
+      "2. Audit missingness patterns and create binary `_is_null` indicator features where informative.",
+      "3. Separate identifier columns from analytical features and establish leak-free cross-validation.",
+      "4. Run univariate and multivariate distribution checks and report top statistical findings."
+    ],
+    "agent_checklist": [
+      {
+        "item_id": "chk_wf_01_general",
+        "directive": "Always required (general workflow step 1): 1. Validate row count, primary keys, and drop zero-variance or duplicate records.",
+        "satisfied": true,
+        "severity": "required",
+        "gate_id": null,
+        "evidence": {
+          "workflow_step": "1. Validate row count, primary keys, and drop zero-variance or duplicate records.",
+          "corresponding_gate_ids": [
+            "gen_gate_empty_or_constant"
+          ]
+        }
+      },
+      {
+        "item_id": "chk_wf_02_general",
+        "directive": "Always required (general workflow step 2): 2. Audit missingness patterns and create binary `_is_null` indicator features where informative.",
+        "satisfied": true,
+        "severity": "required",
+        "gate_id": null,
+        "evidence": {
+          "workflow_step": "2. Audit missingness patterns and create binary `_is_null` indicator features where informative.",
+          "corresponding_gate_ids": [
+            "gen_gate_high_missingness"
+          ]
+        }
+      },
+      {
+        "item_id": "chk_wf_03_general",
+        "directive": "Always required (general workflow step 3): 3. Separate identifier columns from analytical features and establish leak-free cross-validation.",
+        "satisfied": false,
+        "severity": "required",
+        "gate_id": null,
+        "evidence": {
+          "workflow_step": "3. Separate identifier columns from analytical features and establish leak-free cross-validation.",
+          "corresponding_gate_ids": []
+        }
+      },
+      {
+        "item_id": "chk_wf_04_general",
+        "directive": "Always required (general workflow step 4): 4. Run univariate and multivariate distribution checks and report top statistical findings.",
+        "satisfied": false,
+        "severity": "required",
+        "gate_id": null,
+        "evidence": {
+          "workflow_step": "4. Run univariate and multivariate distribution checks and report top statistical findings.",
+          "corresponding_gate_ids": []
+        }
+      }
+    ],
+    "system_prompt_directive": "# AI Agent Data Analysis Harness Directive: GENERAL (general_tabular_eda)\n\n## 1. Dataset Overview\n- **Dataset Name**: `German Credit Statlog UCI 144`\n- **Detected Industry**: `general` (Confidence: `0.16`)\n- **Sub-Domain**: `general_tabular_eda`\n- **Shape**: `1000` rows x `21` columns\n\n## 2. What Is Critical (Focus & Prioritize)\n- **[MANDATORY] Pattern `numeric_and_target_metrics`** (Matched: `col_2`, `col_5`, `col_8`, `col_11`, `col_13`)\n  - **Why Critical**: Primary quantitative measures and target variables drive statistical analysis.\n  - **Handling Instruction**: Inspect distributions, skewness, missingness mechanisms, and outlier bounds.\n  - **Pitfalls to Avoid**: Mean imputation on skewed distributions distorts variance.\n\n## 3. What To Ignore or Drop (Leakage, Noise & Traps)\n- No explicit drop patterns matched; still screen for high-cardinality surrogate IDs and leakage.\n\n## 4. Prioritized Analysis Angles (From What Perspectives to Analyze)\n### [Priority 1] Missingness Mechanism & Distributional Skew Audit (`gen_01_missingness_and_distribution`)\n- **Business Question**: Are missing values random (MCAR/MAR) or informative (MNAR), and where do heavy tails exist?\n- **Methodology**: Compute null ratios, missingness correlation matrix, and parametric vs non-parametric quantiles.\n- **Required Checks**: Shapiro-Wilk / D'Agostino normality, IQR & 99th percentile tail ratio\n- **Key Metrics**: Null Ratio %, Skewness, Kurtosis\n### [Priority 2] Multivariate Association & Collinearity Screening (`gen_02_target_and_feature_associations`)\n- **Business Question**: Which features carry genuine predictive signal versus redundant collinearity?\n- **Methodology**: Compute Spearman rank correlations, mutual information, and Variance Inflation Factor (VIF).\n- **Required Checks**: VIF < 5.0 check, Mutual Information ranking\n- **Key Metrics**: Spearman rho, Mutual Information, VIF\n\n## 5. Mandatory Quality Gates & Live Gate Evaluation\n- **[PASSED] [WARNING] Empty Dataset or Constant Column Check (`gen_gate_empty_or_constant`)**: Dataset has valid rows and no constant columns.\n- **[PASSED] [WARNING] Extreme Missingness Gate (`gen_gate_high_missingness`)**: All columns have <=50% null ratio.\n\n## Real-Data Quantitative Diagnostics & Findings\n- **[INSIGHT] Quantitative Summary for Primary Metric `col_2` (`gen_finding_numeric_summary`)** (Columns: `col_2`)\n  - **mean(col_2)**: `20.903`\n  - **Interpretation**: Computed empirical mean=20.903 across 1000 valid numeric observations.\n  - **Recommended Action**: Check distribution tails and standardize numeric features inside CV folds.\n- **[INSIGHT] SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan (`sota_stat_collinearity_and_target_leakage`)** (Columns: `col_2`, `col_5`)\n  - **max_feature_correlations**: `{'numeric_features_evaluated': 8, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'col_2 <-> col_5', 'max_inter_feature_pearson_r': 0.625, 'collinear_pairs_gt_095': [], 'target_leakage_suspects_gt_092': []}`\n  - **Interpretation**: Evaluated 8 quantitative series: max feature-target Pearson r=0.0000 (Spearman rho=0.0000), max inter-feature collinearity r=0.6250.\n  - **Recommended Action**: Retain orthogonal feature set and monitor out-of-fold Spearman rank stability across validation folds.\n- **[WARNING] SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit (`sota_stat_distribution_skew_and_transforms`)** (Columns: `col_2`, `col_5`, `col_8`, `col_11`, `col_13`)\n  - **feature_distribution_moments**: `{'columns_profiled': 8, 'transform_recommended_columns': ['col_5 (log1p / Box-Cox, skew=1.95)', 'col_16 (log1p / Box-Cox, skew=1.27)', 'col_18 (log1p / Box-Cox, skew=1.91)'], 'summary_moments': {'col_2': {'mean': 20.903, 'std': 12.0528, 'median': 18.0, 'iqr': 12.0, 'skewness': 1.0925, 'excess_kurtosis': 0.9092}, 'col_5': {'mean': 3271.258, 'std': 2821.3252, 'median': 2319.5, 'iqr': 2608.0, 'skewness'...[truncated 7500 chars]"
+  },
+  "secondary_harnesses": [],
+  "combined_system_prompt": "<!-- ROUTING RATIONALE: Highest domain score (accounting=0.16) is below minimum confidence threshold (0.20); routing to GENERAL fallback harness. -->\n# AI Agent Data Analysis Harness Directive: GENERAL (general_tabular_eda)\n\n## 1. Dataset Overview\n- **Dataset Name**: `German Credit Statlog UCI 144`\n- **Detected Industry**: `general` (Confidence: `0.16`)\n- **Sub-Domain**: `general_tabular_eda`\n- **Shape**: `1000` rows x `21` columns\n\n## 2. What Is Critical (Focus & Prioritize)\n- **[MANDATORY] Pattern `numeric_and_target_metrics`** (Matched: `col_2`, `col_5`, `col_8`, `col_11`, `col_13`)\n  - **Why Critical**: Primary quantitative measures and target variables drive statistical analysis.\n  - **Handling Instruction**: Inspect distributions, skewness, missingness mechanisms, and outlier bounds.\n  - **Pitfalls to Avoid**: Mean imputation on skewed distributions distorts variance.\n\n## 3. What To Ignore or Drop (Leakage, Noise & Traps)\n- No explicit drop patterns matched; still screen for high-cardinality surrogate IDs and leakage.\n\n## 4. Prioritized Analysis Angles (From What Perspectives to Analyze)\n### [Priority 1] Missingness Mechanism & Distributional Skew Audit (`gen_01_missingness_and_distribution`)\n- **Business Question**: Are missing values random (MCAR/MAR) or informative (MNAR), and where do heavy tails exist?\n- **Methodology**: Compute null ratios, missingness correlation matrix, and parametric vs non-parametric quantiles.\n- **Required Checks**: Shapiro-Wilk / D'Agostino normality, IQR & 99th percentile tail ratio\n- **Key Metrics**: Null Ratio %, Skewness, Kurtosis\n### [Priority 2] Multivariate Association & Collinearity Screening (`gen_02_target_and_feature_associations`)\n- **Business Question**: Which features carry genuine predictive signal versus redundant collinearity?\n- **Methodology**: Compute Spearman rank correlations, mutual information, and Variance Inflation Factor (VIF).\n- **Required Checks**: VIF < 5.0 check, Mutual Information ranking\n- **Key Metrics**: Spearman rho, Mutual Information, VIF\n\n## 5. Mandatory Quality Gates & Live Gate Evaluation\n- **[PASSED] [WARNING] Empty Dataset or Constant Column Check (`gen_gate_empty_or_constant`)**: Dataset has valid rows and no constant columns.\n- **[PASSED] [WARNING] Extreme Missingness Gate (`gen_gate_high_missingness`)**: All columns have <=50% null ratio.\n\n## Real-Data Quantitative Diagnostics & Findings\n- **[INSIGHT] Quantitative Summary for Primary Metric `col_2` (`gen_finding_numeric_summary`)** (Columns: `col_2`)\n  - **mean(col_2)**: `20.903`\n  - **Interpretation**: Computed empirical mean=20.903 across 1000 valid numeric observations.\n  - **Recommended Action**: Check distribution tails and standardize numeric features inside CV folds.\n- **[INSIGHT] SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan (`sota_stat_collinearity_and_target_leakage`)** (Columns: `col_2`, `col_5`)\n  - **max_feature_correlations**: `{'numeric_features_evaluated': 8, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'col_2 <-> col_5', 'max_inter_feature_pearson_r': 0.625, 'collinear_pairs_gt_095': [], 'target_leakage_suspects_gt_092': []}`\n  - **Interpretation**: Evaluated 8 quantitative series: max feature-target Pearson r=0.0000 (Spearman rho=0.0000), max inter-feature collinearity r=0.6250.\n  - **Recommended Action**: Retain orthogonal feature set and monitor out-of-fold Spearman rank stability across validation folds.\n- **[WARNING] SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit (`sota_stat_distribution_skew_and_transforms`)** (Columns: `col_2`, `col_5`, `col_8`, `col_11`, `col_13`)\n  - **feature_distribution_moments**: `{'columns_profiled': 8, 'transform_recommended_columns': ['col_5 (log1p / Box-Cox, skew=1.95)', 'col_16 (log1p / Box-Cox, skew=1.27)', 'col_18 (log1p / Box-Cox, skew=1.91)'], 'summary_moments': {'col_2': {'mean': 20.903, 'std': 12.0528, 'median': 18.0, ...[truncated 7650 chars]",
+  "report_json_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:agent-harness:agent-report-contract:general:v1.0.0",
+    "title": "Agent Final Analysis Report Contract — general",
+    "type": "object",
+    "description": "Strict output contract for the downstream AI analysis agent working a general dataset. Every field is required. The orchestrator's POST /verify endpoint re-runs the deterministic harness on the submitted sample_rows and cross-checks each claim; claims that cannot be verified deterministically are reported as 'unverifiable' and are never accepted as verified. General tabular contract: high-cardinality surrogate identifiers quarantined by the harness MUST appear in leakage_columns_avoided; split discipline must be claimed in checklist_item_ids.",
+    "x-industry": "general",
+    "x-contract-version": "1.0.0",
+    "x-verification-endpoint": "/verify",
+    "x-verifiable-metrics": [
+      "row_count",
+      "column_count",
+      "mean:<column>",
+      "null_ratio:<column>",
+      "positive_class_count:<column>",
+      "class_distribution:<column>"
+    ],
+    "additionalProperties": false,
+    "required": [
+      "declared_metrics",
+      "gates_acknowledged",
+      "checklist_item_ids",
+      "assumptions_made",
+      "leakage_columns_avoided"
+    ],
+    "properties": {
+      "declared_metrics": {
+        "type": "array",
+        "description": "Every quantitative claim in the final report. Names matching the x-verifiable-metrics patterns are recomputed by POST /verify from sample_rows (row_count, column_count, mean:<col>, null_ratio:<col>, positive_class_count:<col>, class_distribution:<col>); other metrics are recorded but unverifiable.",
+        "items": {
+          "$ref": "#/$defs/declared_metric"
+        }
+      },
+      "gates_acknowledged": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "gate_id list for every gate in the compiled harness payload's quality_gates that the agent reviewed. Every FAILED gate_id MUST be included; unknown ids and omitted failed gates are rejected by POST /verify."
+      },
+      "checklist_item_ids": {
+        "type": "array",
+        "description": "Satisfaction claims for the payload's agent_checklist items — one {item_id, satisfied} claim per checklist item. Contradicting a deterministic harness result (e.g. claiming a still-failing gate item satisfied) is rejected.",
+        "items": {
+          "$ref": "#/$defs/checklist_satisfaction_claim"
+        }
+      },
+      "assumptions_made": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Explicit analytical assumptions (imputations, exclusions, unit conversions). Recorded for audit; not machine-verifiable."
+      },
+      "leakage_columns_avoided": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Columns excluded from modeling because the harness listed them in what_to_ignore (leakage / quarantine / surrogate IDs). Cross-checked against the harness's matched what_to_ignore columns — claiming none while the harness matched any is rejected."
+      }
+    },
+    "$defs": {
+      "declared_metric": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "value"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Metric identifier, e.g. 'row_count', 'mean:loan_amnt', 'positive_class_count:is_default'."
+          },
+          "value": {
+            "description": "The reported metric value (numeric, categorical, or distribution dict)."
+          },
+          "computation": {
+            "type": "string",
+            "description": "How the metric was computed (formula / window / filter)."
+          }
+        }
+      },
+      "checklist_satisfaction_claim": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "item_id",
+          "satisfied"
+        ],
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "item_id from the payload's agent_checklist."
+          },
+          "satisfied": {
+            "type": "boolean",
+            "description": "The agent's claim that this checklist item is satisfied."
+          }
+        }
+      }
+    },
+    "x-gate-ids": [
+      "gen_gate_empty_or_constant",
+      "gen_gate_high_missingness"
+    ],
+    "x-default-sub-domain": "general_tabular_eda"
+  },
+  "_elapsed_seconds": 0.676,
+  "_rows_submitted": 1000,
+  "_dataset_name": "German Credit Statlog UCI 144"
+}

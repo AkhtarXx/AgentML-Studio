@@ -1,0 +1,60 @@
+{
+  "dataset_name": "Olist Brazilian E-commerce Orders",
+  "rows_submitted": 99441,
+  "seconds": 4.522,
+  "routed_industry": "ecommerce",
+  "routing_decision_industry": "ecommerce",
+  "sub_domain": "customer_retention_clv_and_rfm",
+  "confidence": 1.0,
+  "row_count_in_profile": 99441,
+  "column_count": 8,
+  "findings_rows_used": 10000,
+  "gate_results_total": 6,
+  "gate_failures": [
+    {
+      "gate_id": "ECM-GATE-04",
+      "severity": "warning",
+      "details": "GMV inflation or funnel invariant issue detected: order_status contains ['canceled'] orders. Filter out cancelled/returned orders before aggregating Net GMV and AOV.",
+      "columns": [
+        "order_status"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "ECM-FIND-03",
+      "severity": "warning",
+      "title": "Olist SLA Delivery Delay vs Review Score Cliff Analysis",
+      "metric": "review_score_cliff_delta",
+      "value": "8.32"
+    },
+    {
+      "finding_id": "ECM-FIND-04",
+      "severity": "insight",
+      "title": "RFM Repeat-Purchase Cadence & Average Order Value (AOV) Diagnostic",
+      "metric": "average_order_value_or_repeat_rate",
+      "value": "0.0"
+    },
+    {
+      "finding_id": "sota_stat_entropy_and_cardinality_audit",
+      "severity": "insight",
+      "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+      "metric": "normalized_shannon_entropy",
+      "value": "{'total_columns': 8, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': ['order_id', 'customer_id'], 'sample_normalized_entropies': {'order_i"
+    }
+  ],
+  "what_to_ignore_matched": [],
+  "agent_checklist_items": 7,
+  "source_url": "https://raw.githubusercontent.com/olist/work-at-olist-data/master/datasets/olist_orders_dataset.csv",
+  "local_path": "AgentML-Studio\\benchmark\\real_data\\ecommerce\\olist_orders_dataset.csv",
+  "member_file": "olist_orders_dataset.csv",
+  "rows_seen": 99441,
+  "rows_used": 99441,
+  "expected_industry": "ecommerce",
+  "expected_notes": [
+    "official Olist mirror, full 99,441 orders",
+    "order_status contains canceled (625) and unavailable (609)",
+    "2,965 orders missing order_delivered_customer_date (2.98% delivery date gap)",
+    "order_purchase_timestamp / estimated vs actual delivery funnel"
+  ]
+}

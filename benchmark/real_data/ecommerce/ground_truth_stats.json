@@ -1,0 +1,114 @@
+{
+  "superstore": {
+    "rows": 9994,
+    "ragged_rows_missing_fields": 0,
+    "unique_order_ids": 5009,
+    "orders_with_multiple_lines": 2471,
+    "max_lines_per_order": 14,
+    "duplicate_order_id_rows": 4985,
+    "negative_profit_rows": 1871,
+    "negative_sales_rows": 0,
+    "negative_quantity_rows": 0,
+    "zero_quantity_rows": 0,
+    "ship_date_before_order_date": 0,
+    "order_date_format_counts": {
+      "MM-DD-YYYY": 4042,
+      "M/D/YYYY": 5952
+    },
+    "discount_min_max": [
+      0.0,
+      0.8
+    ],
+    "profit_min": -6599.978,
+    "date_range": [
+      "2014-01-03T00:00:00",
+      "2017-12-30T00:00:00"
+    ]
+  },
+  "telco_churn": {
+    "rows": 7043,
+    "blank_total_charges": 11,
+    "total_charges_unparseable": 11,
+    "churn_counts": {
+      "No": 5174,
+      "Yes": 1869
+    },
+    "churn_rate": 0.2654,
+    "missing_values_per_col": {
+      "customerID": 0,
+      "gender": 0,
+      "SeniorCitizen": 0,
+      "Partner": 0,
+      "Dependents": 0,
+      "tenure": 0,
+      "PhoneService": 0,
+      "MultipleLines": 0,
+      "InternetService": 0,
+      "OnlineSecurity": 0,
+      "OnlineBackup": 0,
+      "DeviceProtection": 0,
+      "TechSupport": 0,
+      "StreamingTV": 0,
+      "StreamingMovies": 0,
+      "Contract": 0,
+      "PaperlessBilling": 0,
+      "PaymentMethod": 0,
+      "MonthlyCharges": 0,
+      "TotalCharges": 11,
+      "Churn": 0
+    },
+    "tenure_zero_rows": 11,
+    "monthly_charges_min": 18.25,
+    "monthly_charges_max": 118.75
+  },
+  "olist_orders": {
+    "rows": 99441,
+    "unique_order_ids": 99441,
+    "status_counts": {
+      "delivered": 96478,
+      "invoiced": 314,
+      "shipped": 1107,
+      "processing": 301,
+      "unavailable": 609,
+      "canceled": 625,
+      "created": 5,
+      "approved": 2
+    },
+    "canceled": 625,
+    "unavailable": 609,
+    "missing_delivered_customer_date": 2965,
+    "missing_delivered_by_status": {
+      "invoiced": 314,
+      "shipped": 1107,
+      "processing": 301,
+      "unavailable": 609,
+      "canceled": 619,
+      "delivered": 8,
+      "created": 5,
+      "approved": 2
+    },
+    "missing_approved_at": 160,
+    "missing_estimated_delivery": 0,
+    "date_range": [
+      "2016-09-04 21:15:19",
+      "2018-10-17 17:30:18"
+    ]
+  },
+  "online_retail": {
+    "rows": 541909,
+    "unique_invoices": 25900,
+    "negative_quantity_rows": 10624,
+    "cancellations_invoice_c": 9288,
+    "zero_unit_price_rows": 2519,
+    "negative_unit_price_rows": 2,
+    "missing_customer_id": 135080,
+    "missing_customer_id_pct": 0.2493,
+    "missing_description": 1454,
+    "exact_duplicate_rows_total": 10147,
+    "countries": 38,
+    "date_range": [
+      "1/10/2011 10:04",
+      "9/9/2011 9:52"
+    ]
+  }
+}

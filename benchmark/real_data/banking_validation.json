@@ -1,0 +1,1105 @@
+{
+  "domain": "banking",
+  "agent": "real-banking-agent",
+  "datasets": [
+    {
+      "name": "German Credit (UCI 144, StatLog) — 1000 rows x 21 attrs, headerless",
+      "source_url": "https://archive.ics.uci.edu/static/public/144/statlog+german+credit+data.zip",
+      "rows_seen": 1000,
+      "rows_used": 1000,
+      "expected_industry": "banking",
+      "routed_industry": {
+        "raw_auto_named": {
+          "industry": "general",
+          "confidence": 0.156
+        },
+        "documented_schema": {
+          "industry": "banking",
+          "confidence": 1.0
+        }
+      },
+      "routing_correct": {
+        "raw_auto_named": false,
+        "documented_schema": true
+      },
+      "expected_quirks": [
+        "Target coded 1=good / 2=bad (no zeros) — is the coding detected and decoded?",
+        "Fair lending: personal_status_sex AND foreign_worker are protected/proxy columns (ECOA/Reg B)",
+        "WoE non-monotonicity on real credit features (duration, age)",
+        "70/30 class split (700 good / 300 bad)"
+      ],
+      "quirks_caught": [
+        {
+          "quirk": "target_coding_1_good_2_bad",
+          "evidence": "BNK-GATE-07 decodes the StatLog coding to compute Adverse Impact Ratio on 'class': AIR=0.8179 with group favorable rates A93=0.734/A92=0.648/A91=0.600/A94=0.728 (1=good decoded as favorable); BNK-FIND-04 reports 'Empirical default/fraud rate=30.00%' (=300 bad/1000)"
+        },
+        {
+          "quirk": "fair_lending personal_status_sex",
+          "evidence": "BNK-GATE-07 [warning]: direct protected ['personal_status_sex'] + proxy ['age_years']; AIR=0.8179 (above the 0.80 four-fifths bar but gate still fails on presence of protected class)"
+        },
+        {
+          "quirk": "woe_non_monotonicity",
+          "evidence": "BNK-FIND-09 [warning]: STRONGLY NON-MONOTONE WoE on duration_months (4 reversals, cumulative wrong-direction 1.86) and age_years (5 reversals, 1.44); supplies monotone_constraints vector {duration_months:0, credit_amount:1, age_years:0, installment_rate:1, existing_credits:-1}"
+        },
+        {
+          "quirk": "70_30_class_split",
+          "evidence": "BNK-FIND-04: empirical event rate 30.00% matches ground truth (700 good / 300 bad); BNK-GATE-05 correctly passes — 30% is real but below the <5% 'severe' definition"
+        }
+      ],
+      "quirks_missed": [
+        {
+          "quirk": "fair_lending foreign_worker",
+          "what_was_missed": "foreign_worker (A201=963 / A202=37) is a national-origin-related protected proxy in the StatLog schema but is NOT in BNK-GATE-07's protected/proxy token lists; the gate fired without it",
+          "note": "half of the fair-lending quirk caught (sex/marital via personal_status_sex), nationality proxy missed"
+        }
+      ],
+      "seconds": {
+        "raw_auto_named": 0.758,
+        "documented_schema": 0.432
+      },
+      "notable_findings": [
+        "Raw auto-named variant (col_1..col_21, identical bytes) routes general conf 0.156: 0 banking gates, only 4 generic findings — full name-dependence demonstration",
+        "BNK-GATE-06 misfire: proposes duration_months as a GroupKFold/OOT 'entity/temporal key' — it is neither an ID nor a timestamp",
+        "BNK-FIND-01 [critical] flags checking_status (IV=0.661) as 'suspiciously high IV / post-event leakage' — it is a legitimate application-time feature; the IV>0.5 heuristic escalates the strongest real predictor to critical",
+        "BNK-FIND-03 AML scan: max amount z=5.37, 30 hits in the $8k-$10k structuring band, 36.1% dollar-weighted event share",
+        "Shared-runner trap: load_rows' header sniffer (has_header=None) mistakes the first data row for a header on this file (999 vs 1000 rows) — has_header=False required"
+      ]
+    },
+    {
+      "name": "Bank Marketing (UCI 222) bank-additional-full.csv — 41,188 rows x 20 attrs + target y",
+      "source_url": "https://archive.ics.uci.edu/static/public/222/bank+marketing.zip",
+      "rows_seen": 41188,
+      "rows_used": 41188,
+      "expected_industry": "banking",
+      "routed_industry": {
+        "native_header": {
+          "industry": "banking",
+          "confidence": 0.716
+        }
+      },
+      "routing_correct": {
+        "native_header": true
+      },
+      "expected_quirks": [
+        "duration is POST-OUTCOME leakage (known only after the call ends; UCI docs say discard it for realistic models)",
+        "~11% yes/no target imbalance (4,640/41,188)",
+        "pdays=999 sentinel = 'not previously contacted' (96.3% of rows)",
+        "Routing: does a 'marketing' dataset route banking or ecommerce/marketing?"
+      ],
+      "quirks_caught": [
+        {
+          "quirk": "duration_post_outcome_leakage",
+          "evidence": "core_stat_target_leakage_auroc [critical]: 'duration' alone separates 'y' with AUROC 0.967 ('a single feature this discriminative almost always indicates post-outcome leakage'); sota_stat_collinearity reports top pair duration->y (Pearson 0.497). CAVEAT: the banking-specific BNK-GATE-01 PASSED (name-blind: 'no post-default recovery, collection, or charge-off leakage columns') — the catch came from the generic statistical layer, not the banking leakage gate"
+        },
+        {
+          "quirk": "11pct_yes_imbalance",
+          "evidence": "core_stat_class_imbalance [warning] fires on 'y' — but reports minority_share=3.34% (334/10,000) instead of the true 11.27% (4,640/41,188): the orchestrator's findings sample is the FIRST 10k rows and the file is chronologically sorted, so the earliest months (low yes-rate) dominate. Direction correct, magnitude order-biased"
+        },
+        {
+          "quirk": "routing banking not ecommerce/marketing",
+          "evidence": "Routed banking/credit_risk_and_default conf 0.716 via signals default->default, loan->loan, combo:credit_risk_indicators; ecommerce matched_signals EMPTY — 'marketing'/'campaign' tokens did not flip it"
+        }
+      ],
+      "quirks_missed": [
+        {
+          "quirk": "pdays_999_sentinel",
+          "what_was_missed": "39,673/41,188 rows (96.3%) carry pdays=999 ('not previously contacted'); no gate or finding mentions pdays — BNK-FIND-07's sentinel rules cover only -7/-8/-9, 96/98-named-counts, days_employed>100k, age<18, prob>1, util>150%",
+          "note": "the single most dominant sentinel value in the file is invisible"
+        }
+      ],
+      "seconds": {
+        "native_header": 8.204
+      },
+      "notable_findings": [
+        "BNK-FIND-01 [critical] TARGET MIS-PICK: it anchors on the credit-status FEATURE column 'default' (yes/no/unknown) instead of the real target 'y' — computes nonsense IV=13.18 for job->default and flags job/education/marital/loan/y/day_of_week/housing as 'suspiciously high IV / post-event leakage'",
+        "BNK-GATE-05 and BNK-GATE-07 also anchor on 'default': gate 7's AIR=1.0 with all-group favorable rates 1.0 (0 positives in the first-10k sample) is degenerate; BNK-FIND-04 reports event rate 0.00% instead of the true 11.27%",
+        "core_stat_zero_inflation flags 'previous' zero_share=1.0 (true full-file zero share 85.5% — first-10k artifact again)",
+        "sota collinearity correctly reports the macro-index block emp.var.rate/cons.price.idx/cons.conf.idx/nr.employed at |r|=1.000",
+        "Shared-runner gaps (recorded, not fixed): UCI 222 zip is a ZIP-OF-ZIPS that runner._open_maybe_zip cannot open (manual nested extraction needed); the semicolon delimiter is not sniffed (would parse as 1 whitespace column) — delimiter=';' passed explicitly"
+      ]
+    },
+    {
+      "name": "Taiwan Default of Credit Card Clients (UCI 350, GitHub CSV mirror) — 30,000 rows x 25 cols",
+      "source_url": "https://raw.githubusercontent.com/amirshnll/default-of-credit-card-clients-classification/master/dataset.csv",
+      "rows_seen": 30000,
+      "rows_used": 30000,
+      "expected_industry": "banking",
+      "routed_industry": {
+        "native_x_coded_header": {
+          "industry": "banking",
+          "confidence": 0.31
+        },
+        "documented_schema": {
+          "industry": "banking",
+          "confidence": 1.0
+        }
+      },
+      "routing_correct": {
+        "native_x_coded_header": true,
+        "documented_schema": true
+      },
+      "expected_quirks": [
+        "PAY_0..BILL_AMT6 coded schema (series PAY_0,PAY_2..PAY_6 with NO PAY_1; BILL_AMT can be negative credit balance)",
+        "22% default rate (6,636/30,000)",
+        "LIMIT_BAL credit-limit semantics",
+        "Fair lending: SEX / MARRIAGE / AGE",
+        "(discovered) undocumented category codes: EDUCATION 0/4/5/6 (468 rows), MARRIAGE 0 (54 rows), PAY_* -2/-1 pay-duly codes"
+      ],
+      "quirks_caught": [
+        {
+          "quirk": "22pct_default_rate",
+          "evidence": "BNK-FIND-04: empirical rate 22.59% on the first-10k sample vs true 22.12% full-file; ECL=168,622,874 with disclosed PD=22.59%/LGD=45%/EAD assumptions; BNK-GATE-05 correctly passes (22% is not <5% severe)"
+        },
+        {
+          "quirk": "limit_bal_credit_limit",
+          "evidence": "BNK-GATE-02 passes ('all inspected principal, credit limit, and loan amount values non-negative'); BNK-FIND-02 uses it: 16.34% distressed-borrower share, mean utilization 37.98% (BILL/LIMIT based)"
+        },
+        {
+          "quirk": "fair_lending_sex_marriage_age",
+          "evidence": "BNK-GATE-07 [warning]: direct protected ['SEX','MARRIAGE'] + proxy ['AGE'], AIR=0.9656 on default_payment_next_month (SEX=2 favorable 78.55% vs SEX=1 75.84%)"
+        },
+        {
+          "quirk": "PAY_0..PAY_AMT6 schema handled",
+          "evidence": "Router disambiguates consumer_credit_delinquency; BNK-FIND-01: PAY_0 IV=0.739 top feature; BNK-FIND-09: monotone PAY_0 WoE bins with the -2/-1 pay-duly codes pooled into a [-2,-1] bin; sota: PAY_0->default_payment_next_month r=0.3025 top pair"
+        },
+        {
+          "quirk": "negative_bill_amt_anomaly_surfaced",
+          "evidence": "BNK-FIND-07 [warning] fires on BILL_AMT1-6 (590 negative BILL_AMT1 values exist in the file)"
+        }
+      ],
+      "quirks_missed": [
+        {
+          "quirk": "bill_amt_interpretation",
+          "what_was_missed": "BNK-FIND-07 labels the negative BILL_AMT values 'sentinel-code -7/-8/-9' (FICO HELOC missing markers) when they are real NT$ credit balances (overpayment); the anomaly is surfaced but the interpretation is wrong for this dataset",
+          "note": "surfaced-but-mislabeled"
+        },
+        {
+          "quirk": "undocumented_category_codes",
+          "what_was_missed": "EDUCATION 0 (14), 4 (123), 5 (280), 6 (51), MARRIAGE 0 (54), PAY_* -2 (no consumption) / -1 (pay duly) semantics: no gate or finding mentions any of them; BNK-FIND-07 has no rules for coded categorical domains",
+          "note": ""
+        }
+      ],
+      "seconds": {
+        "native_x_coded_header": 8.979,
+        "documented_schema": 10.18
+      },
+      "notable_findings": [
+        "Native X1..X23/Y header STILL routes banking conf 0.31 — purely on dataset-name tokens (credit/default/card) plus a spurious timeseries signal 'Y->y'; but capability collapses: 5 findings vs 9, fair-lending silent, event rate misreported 5.00% (true 22.12%), ECL ~0 vs 168,622,874",
+        "BNK-GATE-06 fails to recognize the 'ID' column as entity key in BOTH variants ('No customer entity ID ... detected') although the entropy audit lists ID as a unique key — token list too narrow",
+        "BNK-FIND-01 flags PAY_0 (IV=0.739) as suspicious leakage [critical] — PAY_0 is the legitimate top predictor (repayment status)",
+        "BNK-FIND-03: max monetary z-score 6.41, 18.5% dollar-weighted event share"
+      ]
+    },
+    {
+      "name": "Give Me Some Credit (Kaggle 2011) cs-training.csv, GitHub mirror — 150,000 rows x 12 cols",
+      "source_url": "https://raw.githubusercontent.com/JLZml/Credit-Scoring-Data-Sets/master/3.%20Kaggle/Give%20Me%20Some%20Credit/cs-training.csv",
+      "rows_seen": 150000,
+      "rows_used": 100000,
+      "expected_industry": "banking",
+      "routed_industry": {
+        "native_header": {
+          "industry": "banking",
+          "confidence": 1.0
+        }
+      },
+      "routing_correct": {
+        "native_header": true
+      },
+      "expected_quirks": [
+        "96/98 delinquency-count sentinels in NumberOfTime30-59DaysPastDueNotWorse, NumberOfTimes90DaysLate, NumberOfTime60-89DaysPastDueNotWorse",
+        "~6.7% SeriousDlqin2yrs positive rate (10,026/150,000)",
+        "(mirror-verified) MonthlyIncome 19.8% 'NA' missing; NumberOfDependents 2.6% 'NA'",
+        "(discovered) extreme RevolvingUtilizationOfUnsecuredLines (max 50,708; 600 rows >150%) and DebtRatio (max 329,664)",
+        "(discovered) age=0 impossible value (1 row at row 65,696)"
+      ],
+      "quirks_caught": [
+        {
+          "quirk": "96_98_delinquency_sentinels",
+          "evidence": "BNK-FIND-07 [warning] flags all three delinquency columns: 'delinquency-count sentinel >= 90 (96/98) values=[98,98,98]'; interpretation explicitly names Give-Me-Some-Credit 96/98 structural missing markers (full-file: 264x98 + 5x96 rows per column)"
+        },
+        {
+          "quirk": "6_7pct_target_rate",
+          "evidence": "BNK-FIND-04 reports empirical event rate 6.40% (first-10k sample; true 6.68% full-file, 6.67% on the 100k used); core_stat_zero_inflation [warning] flags SeriousDlqin2yrs zero_share 93.6%; BNK-GATE-05 correctly passes (6.68% > 5% severe bar) — surfaced but not escalated, by design"
+        },
+        {
+          "quirk": "extreme_utilization_and_debtratio",
+          "evidence": "BNK-FIND-07: 'extreme utilization > 150%' values [2340, 2066, 1143] (600 rows >1.5, 223 rows >100 full-file, max 50,708); BNK-FIND-02 [warning]: 51.76% distressed share, mean utilization 492.73%, mean DTI/annuity burden 34,914.93%"
+        },
+        {
+          "quirk": "age_ecoa_restriction_caveat",
+          "evidence": "BNK-GATE-07 [info] flags 'age' as an ECOA permitted-but-restricted characteristic (12 CFR 1002.12) — appropriate caveat for a credit-scorecard age column"
+        }
+      ],
+      "quirks_missed": [
+        {
+          "quirk": "monthly_income_20pct_na",
+          "what_was_missed": "MonthlyIncome has 29,731/150,000 (19.8%) 'NA' (the profiler DOES parse 'na' as null) and NumberOfDependents 3,924 (2.6%): BNK-GATE-04 passes at its <=50% bureau threshold and no moderate-missingness finding exists on the banking route — 1-in-5 incomes missing goes unremarked",
+          "note": ""
+        },
+        {
+          "quirk": "age_0_impossible_value",
+          "what_was_missed": "1 row with age=0 at row 65,696 — inside the 100k profiled rows but outside the first-10k findings sample; BNK-FIND-07's underage check only scans the findings sample so it could not fire; no other impossible-age check exists",
+          "note": "partly a sampling-window artifact of the orchestrator's first-10k truncation"
+        }
+      ],
+      "seconds": {
+        "native_header": 13.332
+      },
+      "notable_findings": [
+        "sota_stat_collinearity is BLIND to SeriousDlqin2yrs as a target (top_feature_target_pair null, r=0.0) while banking BNK-FIND-01 sees it — generic-layer target tokens lack 'seriousdlqin2yrs'; same blindness for German 'class'. Token lists are inconsistent across layers",
+        "BNK-GATE-06 misfire: proposes NumberOfTime30-59DaysPastDueNotWorse, MonthlyIncome, NumberOfTimes90DaysLate, NumberOfTime60-89DaysPastDueNotWorse as GroupKFold/OOT entity keys — none is an entity or timestamp",
+        "BNK-FIND-09: age WoE strongly non-monotone (7 reversals, cumulative 2.02) — real quirk surfaced on GMSC",
+        "The unnamed first column (Kaggle row index) is profiled as column \"\" without crashing (entropy 1.0); not flagged as an identifier",
+        "sota skew screen recommends log1p/Box-Cox for SeriousDlqin2yrs (a 0/1 target) — transform advice misapplied to the target itself",
+        "Mirror verified: JLZml mirror preserves Kaggle NaN as literal 'NA' strings, so the missing-value quirk remains testable"
+      ]
+    }
+  ],
+  "summary": {
+    "routing_accuracy": 0.833,
+    "routing_note": "5/6 variant runs routed banking (German raw auto-named -> general 0.156); Taiwan native X-coded header routed banking at low conf 0.31 on dataset-name tokens alone",
+    "quirk_recall": 0.727,
+    "quirk_ledger": {
+      "caught": 16,
+      "missed": 6,
+      "total_atomic_checks": 22,
+      "definition": "each quirk split into atomic caught/missed claims; surfaced-but-mislabeled counts as both caught (anomaly surfaced) and missed (interpretation wrong)"
+    },
+    "avg_seconds": 6.981,
+    "seconds_range": {
+      "min": 0.432,
+      "max": 13.332
+    },
+    "throughput_note": "1k rows ~0.4-0.8s; 41,188 rows 8.2s (~5.0k rows/s); 30,000 rows 9.0-10.2s; 100,000 rows (of 150k seen) 13.3s (~7.5k rows/s) — profiling sees all submitted rows; findings computed on first 10k only",
+    "name_dependence_findings": [
+      "German Credit raw auto-named (col_1..col_21, identical bytes) -> general conf 0.156 with 0 banking gates and 4 generic findings; documented schema -> banking conf 1.0 with 7 gates + 8 findings. Routing is name-based, not content-based.",
+      "Taiwan native X1..X23/Y header -> banking conf 0.31 (dataset-name tokens credit/default/card alone; plus a spurious timeseries signal 'Y->y'); documented schema -> conf 1.0. Capability collapses with generic names: 5 vs 9 findings, fair-lending silent, event rate misreported 5.00% (true 22.12%), ECL ~0 vs 168.6M.",
+      "The router's banking keyword map contains the exact column names of these public benchmarks (checking_status, credit_amount, savings_status, installment_rate, seriousdlqin2yrs, revolvingutilizationofunsecuredlines, debtratio, numberoftimes90dayslate, default_payment_next_month, days_past_due aliases for the NumberOfTime*-DaysPastDue* family) — conf 1.0 on documented schemas is partly schema memorization.",
+      "'credit' in the dataset NAME contributes signals to BOTH banking and accounting (all four datasets matched accounting 'credit' as a secondary signal).",
+      "Runner-level trap for headerless files: load_rows' header sniffer treats the first data row as a header (non-numeric A11 etc.), silently dropping row 1 (German: 999 vs 1000 rows) — has_header=False must be passed explicitly."
+    ],
+    "surprises": [
+      "BNK-FIND-01 target mis-pick on Bank Marketing: it anchored on the credit-status FEATURE 'default' (yes/no/unknown) instead of target 'y', producing nonsense IV=13.18 (job->default) and falsely flagging job/education/marital/loan/y/day_of_week/housing as critical leakage-suspects; BNK-GATE-05/07 and BNK-FIND-04 also anchored on 'default' (degenerate AIR=1.0, event rate 0.00%).",
+      "Order-dependent sampling: the orchestrator truncates findings input to the FIRST 10k rows (not a random sample); bank-additional-full.csv is chronologically sorted, so core_stat_class_imbalance saw 3.34% positives (true 11.27%) and core_stat_zero_inflation saw 'previous' zero_share=1.0 (true 85.5%).",
+      "BNK-GATE-06 entity/temporal misfires on real data: duration_months (German) and delinquency counts + MonthlyIncome (GMSC) proposed as GroupKFold/OOT keys; Taiwan's actual 'ID' column is NOT recognized (token list lacks generic id).",
+      "Taiwan negative BILL_AMT credit balances mislabeled as FICO HELOC -7/-8/-9 sentinel codes (surfaced but wrong interpretation).",
+      "pdays=999 — 96.3% of the Bank Marketing file — is invisible to every gate and finding.",
+      "MonthlyIncome 19.8% 'NA' missing (GMSC) is parsed as nulls but never flagged: BNK-GATE-04's threshold is 50% and no moderate-missingness finding exists on the banking route.",
+      "Layer inconsistency: generic sota/core target-token lists lack 'class' and 'seriousdlqin2yrs', so their correlation/leakage scans report r=0.0 / pair=null on German and GMSC while the banking WoE engine correctly targets them.",
+      "foreign_worker (German) is absent from the fair-lending protected/proxy token lists.",
+      "The IV>0.5 'suspicious leakage' heuristic escalates the legitimately strongest predictor to [critical] on 3/4 datasets (checking_status IV=0.66, PAY_0 IV=0.74, RevolvingUtilization IV=1.06) — defensible as a caution, but on real data it fires on the best real feature, not on leakage.",
+      "BNK-FIND-04's ECL collapses to a rate-only report (EL=0, EAD=0) on datasets without amount columns (Bank 'y', GMSC) — disclosed, but the ECL number is meaningless there while the same engine produced 441,619.83 (German) and 168,622,874.28 (Taiwan documented).",
+      "Shared-runner gaps recorded (not fixed, per measurement-only mandate): UCI 222 is a zip-of-zips the runner cannot open; semicolon delimiters are not sniffed; headerless sniffing eats row 1.",
+      "Speed is not a problem: worst case 13.3s at 100k rows (stdlib pipeline)."
+    ],
+    "measurement_only_note": "No harness/service/lib/test code was modified. All downloads, scripts and outputs live under benchmark/real_data/banking/ plus the two deliverable files. Runner gaps were worked around inside the agent's own scripts and recorded, not fixed."
+  },
+  "ground_truth_and_raw_measurements": {
+    "german_credit": {
+      "dataset": "German Credit (UCI 144)",
+      "expected_industry": "banking",
+      "variants": [
+        {
+          "dataset_name": "German Credit Statlog UCI 144",
+          "rows_submitted": 1000,
+          "seconds": 0.758,
+          "routed_industry": "general",
+          "routing_decision_industry": "general",
+          "sub_domain": "general_tabular_eda",
+          "confidence": 0.156,
+          "row_count_in_profile": 1000,
+          "column_count": 21,
+          "findings_rows_used": null,
+          "gate_results_total": 2,
+          "gate_failures": [],
+          "findings": [
+            {
+              "finding_id": "gen_finding_numeric_summary",
+              "severity": "insight",
+              "title": "Quantitative Summary for Primary Metric `col_2`",
+              "metric": "mean(col_2)",
+              "value": "20.903"
+            },
+            {
+              "finding_id": "sota_stat_collinearity_and_target_leakage",
+              "severity": "insight",
+              "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+              "metric": "max_feature_correlations",
+              "value": "{'numeric_features_evaluated': 8, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'c"
+            },
+            {
+              "finding_id": "sota_stat_distribution_skew_and_transforms",
+              "severity": "warning",
+              "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+              "metric": "feature_distribution_moments",
+              "value": "{'columns_profiled': 8, 'transform_recommended_columns': ['col_5 (log1p / Box-Cox, skew=1.95)', 'col_16 (log1p / Box-Cox, skew=1.27)', 'col_18 (log1p / Box-Cox,"
+            },
+            {
+              "finding_id": "sota_stat_entropy_and_cardinality_audit",
+              "severity": "insight",
+              "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+              "metric": "normalized_shannon_entropy",
+              "value": "{'total_columns': 21, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'col_1': 0.1808, 'col_2': 0.3778"
+            }
+          ],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": 4,
+          "variant": "raw_auto_named",
+          "source_url": "https://archive.ics.uci.edu/static/public/144/statlog+german+credit+data.zip",
+          "member_file": "german.data",
+          "rows_seen": 1000,
+          "rows_used": 1000,
+          "expected_industry": "banking"
+        },
+        {
+          "dataset_name": "German Credit Statlog UCI 144",
+          "rows_submitted": 1000,
+          "seconds": 0.432,
+          "routed_industry": "banking",
+          "routing_decision_industry": "banking",
+          "sub_domain": "credit_risk_and_default",
+          "confidence": 1.0,
+          "row_count_in_profile": 1000,
+          "column_count": 21,
+          "findings_rows_used": null,
+          "gate_results_total": 7,
+          "gate_failures": [
+            {
+              "gate_id": "BNK-GATE-07",
+              "severity": "warning",
+              "details": "ECOA/Reg B protected-class columns present: ['personal_status_sex'] (age/geography proxies also detected: ['age_years']). Credit models must never consider race, sex, marital status, religion, or national origin (12 CFR 1002.5), and complexity is no defense: AI/ML models owe the same specific, accur",
+              "columns": [
+                "personal_status_sex",
+                "age_years"
+              ]
+            }
+          ],
+          "findings": [
+            {
+              "finding_id": "BNK-FIND-01",
+              "severity": "critical",
+              "title": "Quantitative Weight of Evidence (WoE) & Information Value (IV) Screening",
+              "metric": "max_information_value_iv",
+              "value": "0.6606"
+            },
+            {
+              "finding_id": "BNK-FIND-09",
+              "severity": "warning",
+              "title": "Monotone WoE Scorecard Binning & GBDT monotone_constraints Vector",
+              "metric": "monotone_woe_bins",
+              "value": "{'top_feature': 'duration_months', 'iv': 0.2436, 'bins': [{'bin': '[4, 9]', 'n': 143, 'goods': 119, 'bads': 24, 'woe': 0.7392}, {'bin': '[10, 12]', 'n': 216, 'g"
+            },
+            {
+              "finding_id": "BNK-FIND-02",
+              "severity": "insight",
+              "title": "Amex Utilization, LTV & Home Credit Payment-to-Income Distress Scan",
+              "metric": "distressed_borrower_share_pct",
+              "value": "13.6"
+            },
+            {
+              "finding_id": "BNK-FIND-03",
+              "severity": "warning",
+              "title": "IEEE-CIS Entity/UID Velocity, Amount Z-Score & AML Structuring Scan",
+              "metric": "max_amount_zscore_or_velocity",
+              "value": "5.371"
+            },
+            {
+              "finding_id": "BNK-FIND-04",
+              "severity": "warning",
+              "title": "Basel III / IFRS 9 Expected Credit Loss (EL = PD * LGD * EAD) & Event Rate",
+              "metric": "expected_credit_loss_or_event_rate",
+              "value": "441619.83"
+            },
+            {
+              "finding_id": "sota_stat_collinearity_and_target_leakage",
+              "severity": "insight",
+              "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+              "metric": "max_feature_correlations",
+              "value": "{'numeric_features_evaluated': 8, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'd"
+            },
+            {
+              "finding_id": "sota_stat_distribution_skew_and_transforms",
+              "severity": "warning",
+              "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+              "metric": "feature_distribution_moments",
+              "value": "{'columns_profiled': 8, 'transform_recommended_columns': ['credit_amount (log1p / Box-Cox, skew=1.95)', 'existing_credits (log1p / Box-Cox, skew=1.27)', 'num_de"
+            },
+            {
+              "finding_id": "sota_stat_entropy_and_cardinality_audit",
+              "severity": "insight",
+              "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+              "metric": "normalized_shannon_entropy",
+              "value": "{'total_columns': 21, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'checking_status': 0.1808, 'dura"
+            }
+          ],
+          "what_to_ignore_matched": [
+            "own_telephone"
+          ],
+          "agent_checklist_items": 9,
+          "variant": "documented_schema",
+          "source_url": "https://archive.ics.uci.edu/static/public/144/statlog+german+credit+data.zip",
+          "member_file": "german.data",
+          "rows_seen": 1000,
+          "rows_used": 1000,
+          "expected_industry": "banking"
+        }
+      ],
+      "ground_truth": {
+        "class_counts": {
+          "1": 700,
+          "2": 300
+        },
+        "bad_rate_if_2_is_bad": 0.3,
+        "personal_status_sex_counts": {
+          "A93": 548,
+          "A92": 310,
+          "A91": 50,
+          "A94": 92
+        },
+        "foreign_worker_counts": {
+          "A201": 963,
+          "A202": 37
+        },
+        "runner_sniffer_eats_first_data_row": true,
+        "runner_sniffer_rows_seen": 999
+      }
+    },
+    "bank_marketing": {
+      "dataset": "Bank Marketing (UCI 222) bank-additional-full.csv",
+      "expected_industry": "banking",
+      "variants": [
+        {
+          "dataset_name": "Bank Marketing UCI 222 bank-additional-full",
+          "rows_submitted": 41188,
+          "seconds": 8.204,
+          "routed_industry": "banking",
+          "routing_decision_industry": "banking",
+          "sub_domain": "credit_risk_and_default",
+          "confidence": 0.716,
+          "row_count_in_profile": 41188,
+          "column_count": 21,
+          "findings_rows_used": 10000,
+          "gate_results_total": 7,
+          "gate_failures": [
+            {
+              "gate_id": "BNK-GATE-07",
+              "severity": "warning",
+              "details": "ECOA/Reg B protected-class columns present: ['marital'] (age/geography proxies also detected: ['age']). Credit models must never consider race, sex, marital status, religion, or national origin (12 CFR 1002.5), and complexity is no defense: AI/ML models owe the same specific, accurate principal-reas",
+              "columns": [
+                "marital",
+                "age"
+              ]
+            }
+          ],
+          "findings": [
+            {
+              "finding_id": "BNK-FIND-01",
+              "severity": "critical",
+              "title": "Quantitative Weight of Evidence (WoE) & Information Value (IV) Screening",
+              "metric": "max_information_value_iv",
+              "value": "13.1764"
+            },
+            {
+              "finding_id": "BNK-FIND-09",
+              "severity": "insight",
+              "title": "Monotone WoE Scorecard Binning & GBDT monotone_constraints Vector",
+              "metric": "monotone_woe_bins",
+              "value": "{'top_feature': 'emp.var.rate', 'iv': 0.3466, 'bins': [{'bin': '= 1.1', 'n': 5310, 'goods': 5310, 'bads': 0, 'woe': 0.4412}, {'bin': '= 1.4', 'n': 1521, 'goods'"
+            },
+            {
+              "finding_id": "BNK-FIND-04",
+              "severity": "warning",
+              "title": "Basel III / IFRS 9 Expected Credit Loss (EL = PD * LGD * EAD) & Event Rate",
+              "metric": "expected_credit_loss_or_event_rate",
+              "value": "0.0"
+            },
+            {
+              "finding_id": "sota_stat_collinearity_and_target_leakage",
+              "severity": "warning",
+              "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+              "metric": "max_feature_correlations",
+              "value": "{'numeric_features_evaluated': 12, 'top_feature_target_pair': 'duration -> y', 'max_target_pearson_r': 0.4969, 'max_target_spearman_rho': 0.2906, 'top_feature_c"
+            },
+            {
+              "finding_id": "sota_stat_distribution_skew_and_transforms",
+              "severity": "warning",
+              "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+              "metric": "feature_distribution_moments",
+              "value": "{'columns_profiled': 10, 'transform_recommended_columns': ['duration (log1p / Box-Cox, skew=3.25)', 'campaign (log1p / Box-Cox, skew=5.03)', 'emp.var.rate (log1"
+            },
+            {
+              "finding_id": "sota_stat_entropy_and_cardinality_audit",
+              "severity": "insight",
+              "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+              "metric": "normalized_shannon_entropy",
+              "value": "{'total_columns': 21, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'age': 0.3836, 'job': 0.2189, 'm"
+            },
+            {
+              "finding_id": "core_stat_target_leakage_auroc",
+              "severity": "critical",
+              "title": "CORE Single-Feature AUROC Target Leakage Screen (Mann-Whitney U)",
+              "metric": "leakage_auroc",
+              "value": "{'top_offender': {'target': 'y', 'feature': 'duration', 'auroc': 0.967, 'direction': 'high_feature_values_predict_positive_class', 'rows_evaluated': 10000}, 'al"
+            },
+            {
+              "finding_id": "core_stat_class_imbalance",
+              "severity": "warning",
+              "title": "CORE Minority-Class Imbalance Screen",
+              "metric": "minority_class_share",
+              "value": "{'imbalanced_targets': [{'target': 'default', 'minority_share': 0.0, 'positives': 0, 'negatives': 6831, 'rows': 6831}, {'target': 'y', 'minority_share': 0.0334,"
+            },
+            {
+              "finding_id": "core_stat_zero_inflation",
+              "severity": "warning",
+              "title": "CORE Zero-Inflation Screen",
+              "metric": "zero_value_share",
+              "value": "{'zero_inflated_columns': [{'column': 'previous', 'zero_share': 1.0, 'rows': 10000}], 'threshold': 0.6}"
+            }
+          ],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": 10,
+          "source_url": "https://archive.ics.uci.edu/static/public/222/bank+marketing.zip",
+          "member_file": "bank-additional-full.csv (manually extracted from nested bank-additional.zip)",
+          "rows_seen": 41188,
+          "rows_used": 41188,
+          "expected_industry": "banking",
+          "runner_notes": [
+            "UCI 222 outer zip is a zip-of-zips (members: bank.zip, bank-additional.zip); runner._open_maybe_zip only opens one zip level and would raise 'zip has no csv/txt/data member' — nested extraction done manually in this script.",
+            "bank-additional-full.csv is semicolon-delimited; runner delimiter sniffing does not know ';' and would fall back to whitespace mode (1 giant column) — delimiter=';' passed explicitly."
+          ]
+        }
+      ],
+      "ground_truth": {
+        "y_counts": {
+          "no": 36548,
+          "yes": 4640
+        },
+        "yes_rate": 0.11265417111780131,
+        "pdays_999_count": 39673,
+        "pdays_999_share": 0.9632174419733903,
+        "pdays_distinct_real_values": 26,
+        "duration_min": 0.0,
+        "duration_max": 4918.0,
+        "duration_mean": 258.2850101971448,
+        "note_duration_leakage": "UCI documents: 'this attribute highly affects the output target; duration should be discarded if the intention is a realistic predictive model' - known only AFTER the call ends (post-outcome leakage)."
+      }
+    },
+    "taiwan_default": {
+      "dataset": "Taiwan Default of Credit Card Clients (UCI 350, GitHub CSV mirror)",
+      "expected_industry": "banking",
+      "variants": [
+        {
+          "dataset_name": "Taiwan Default of Credit Card Clients UCI 350",
+          "rows_submitted": 30000,
+          "seconds": 8.979,
+          "routed_industry": "banking",
+          "routing_decision_industry": "banking",
+          "sub_domain": "credit_risk_and_default",
+          "confidence": 0.31,
+          "row_count_in_profile": 30000,
+          "column_count": 25,
+          "findings_rows_used": 10000,
+          "gate_results_total": 7,
+          "gate_failures": [
+            {
+              "gate_id": "BNK-GATE-06",
+              "severity": "info",
+              "details": "No customer entity ID (`customer_id`, `SK_ID_CURR`, `card1`) or timestamp column detected to enforce GroupKFold or Out-of-Time validation split.",
+              "columns": []
+            }
+          ],
+          "findings": [
+            {
+              "finding_id": "BNK-FIND-04",
+              "severity": "insight",
+              "title": "Basel III / IFRS 9 Expected Credit Loss (EL = PD * LGD * EAD) & Event Rate",
+              "metric": "expected_credit_loss_or_event_rate",
+              "value": "5.0"
+            },
+            {
+              "finding_id": "BNK-FIND-07",
+              "severity": "warning",
+              "title": "Impossible Values, Sentinel Codes & Out-of-Bounds Audit",
+              "metric": "impossible_or_sentinel_columns",
+              "value": "{'columns': ['X12', 'X13', 'X14', 'X15', 'X16', 'X17'], 'issues': ['X12: sentinel-code -7/-8/-9 values=[-9.0, -8.0, -9.0]', 'X13: sentinel-code -7/-8/-9 values="
+            },
+            {
+              "finding_id": "sota_stat_collinearity_and_target_leakage",
+              "severity": "warning",
+              "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+              "metric": "max_feature_correlations",
+              "value": "{'numeric_features_evaluated': 24, 'top_feature_target_pair': 'X6 -> Y', 'max_target_pearson_r': 0.3025, 'max_target_spearman_rho': 0.2712, 'top_feature_colline"
+            },
+            {
+              "finding_id": "sota_stat_distribution_skew_and_transforms",
+              "severity": "warning",
+              "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+              "metric": "feature_distribution_moments",
+              "value": "{'columns_profiled': 23, 'transform_recommended_columns': ['X6 (Yeo-Johnson, skew=0.96)', 'X8 (Yeo-Johnson, skew=1.03)', 'X9 (Yeo-Johnson, skew=1.09)', 'X10 (Ye"
+            },
+            {
+              "finding_id": "sota_stat_entropy_and_cardinality_audit",
+              "severity": "insight",
+              "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+              "metric": "normalized_shannon_entropy",
+              "value": "{'total_columns': 25, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': ['ID'], 'sample_normalized_entropies': {'ID': 1.0, 'X1': 0.3853, 'X2"
+            }
+          ],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": 8,
+          "variant": "native_x_coded_header",
+          "source_url": "https://raw.githubusercontent.com/amirshnll/default-of-credit-card-clients-classification/master/dataset.csv",
+          "rows_seen": 30000,
+          "rows_used": 30000,
+          "expected_industry": "banking"
+        },
+        {
+          "dataset_name": "Taiwan Default of Credit Card Clients UCI 350",
+          "rows_submitted": 30000,
+          "seconds": 10.18,
+          "routed_industry": "banking",
+          "routing_decision_industry": "banking",
+          "sub_domain": "credit_risk_and_default",
+          "confidence": 1.0,
+          "row_count_in_profile": 30000,
+          "column_count": 25,
+          "findings_rows_used": 10000,
+          "gate_results_total": 7,
+          "gate_failures": [
+            {
+              "gate_id": "BNK-GATE-06",
+              "severity": "info",
+              "details": "No customer entity ID (`customer_id`, `SK_ID_CURR`, `card1`) or timestamp column detected to enforce GroupKFold or Out-of-Time validation split.",
+              "columns": []
+            },
+            {
+              "gate_id": "BNK-GATE-07",
+              "severity": "warning",
+              "details": "ECOA/Reg B protected-class columns present: ['SEX', 'MARRIAGE'] (age/geography proxies also detected: ['AGE']). Credit models must never consider race, sex, marital status, religion, or national origin (12 CFR 1002.5), and complexity is no defense: AI/ML models owe the same specific, accurate princi",
+              "columns": [
+                "SEX",
+                "MARRIAGE",
+                "AGE"
+              ]
+            }
+          ],
+          "findings": [
+            {
+              "finding_id": "BNK-FIND-01",
+              "severity": "critical",
+              "title": "Quantitative Weight of Evidence (WoE) & Information Value (IV) Screening",
+              "metric": "max_information_value_iv",
+              "value": "0.7385"
+            },
+            {
+              "finding_id": "BNK-FIND-09",
+              "severity": "insight",
+              "title": "Monotone WoE Scorecard Binning & GBDT monotone_constraints Vector",
+              "metric": "monotone_woe_bins",
+              "value": "{'top_feature': 'PAY_0', 'iv': 0.7385, 'bins': [{'bin': '[-2, -1]', 'n': 2844, 'goods': 2361, 'bads': 483, 'woe': 0.3547}, {'bin': '= 0', 'n': 4800, 'goods': 41"
+            },
+            {
+              "finding_id": "BNK-FIND-02",
+              "severity": "insight",
+              "title": "Amex Utilization, LTV & Home Credit Payment-to-Income Distress Scan",
+              "metric": "distressed_borrower_share_pct",
+              "value": "16.34"
+            },
+            {
+              "finding_id": "BNK-FIND-03",
+              "severity": "warning",
+              "title": "IEEE-CIS Entity/UID Velocity, Amount Z-Score & AML Structuring Scan",
+              "metric": "max_amount_zscore_or_velocity",
+              "value": "6.414"
+            },
+            {
+              "finding_id": "BNK-FIND-04",
+              "severity": "warning",
+              "title": "Basel III / IFRS 9 Expected Credit Loss (EL = PD * LGD * EAD) & Event Rate",
+              "metric": "expected_credit_loss_or_event_rate",
+              "value": "168622874.28"
+            },
+            {
+              "finding_id": "BNK-FIND-07",
+              "severity": "warning",
+              "title": "Impossible Values, Sentinel Codes & Out-of-Bounds Audit",
+              "metric": "impossible_or_sentinel_columns",
+              "value": "{'columns': ['BILL_AMT1', 'BILL_AMT2', 'BILL_AMT3', 'BILL_AMT4', 'BILL_AMT5', 'BILL_AMT6'], 'issues': ['BILL_AMT1: sentinel-code -7/-8/-9 values=[-9.0, -8.0, -9"
+            },
+            {
+              "finding_id": "sota_stat_collinearity_and_target_leakage",
+              "severity": "warning",
+              "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+              "metric": "max_feature_correlations",
+              "value": "{'numeric_features_evaluated': 24, 'top_feature_target_pair': 'PAY_0 -> default_payment_next_month', 'max_target_pearson_r': 0.3025, 'max_target_spearman_rho': "
+            },
+            {
+              "finding_id": "sota_stat_distribution_skew_and_transforms",
+              "severity": "warning",
+              "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+              "metric": "feature_distribution_moments",
+              "value": "{'columns_profiled': 23, 'transform_recommended_columns': ['PAY_0 (Yeo-Johnson, skew=0.96)', 'PAY_3 (Yeo-Johnson, skew=1.03)', 'PAY_4 (Yeo-Johnson, skew=1.09)',"
+            },
+            {
+              "finding_id": "sota_stat_entropy_and_cardinality_audit",
+              "severity": "insight",
+              "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+              "metric": "normalized_shannon_entropy",
+              "value": "{'total_columns': 25, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': ['ID'], 'sample_normalized_entropies': {'ID': 1.0, 'LIMIT_BAL': 0.38"
+            }
+          ],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": 10,
+          "variant": "documented_schema",
+          "source_url": "https://raw.githubusercontent.com/amirshnll/default-of-credit-card-clients-classification/master/dataset.csv",
+          "rows_seen": 30000,
+          "rows_used": 30000,
+          "expected_industry": "banking"
+        }
+      ],
+      "ground_truth": {
+        "rows": 30000,
+        "default_rate": 0.2212,
+        "default_counts": {
+          "1": 6636,
+          "0": 23364
+        },
+        "PAY_0_counts": {
+          "-1": 5686,
+          "-2": 2759,
+          "0": 14737,
+          "1": 3688,
+          "2": 2667,
+          "3": 322,
+          "4": 76,
+          "5": 26,
+          "6": 11,
+          "7": 9,
+          "8": 19
+        },
+        "EDUCATION_counts": {
+          "2": 14030,
+          "1": 10585,
+          "3": 4917,
+          "5": 280,
+          "4": 123,
+          "6": 51,
+          "0": 14
+        },
+        "MARRIAGE_0_count": 54,
+        "negative_BILL_AMT1_count": 590,
+        "LIMIT_BAL_min": 10000.0,
+        "LIMIT_BAL_max": 1000000.0,
+        "AGE_min": 21,
+        "AGE_max": 79,
+        "notes": [
+          "PAY_* columns use -2/-1 pay-duly/no-consumption codes and 1..8 delay months (PAY_0 naming quirk: series is PAY_0,PAY_2..PAY_6 with no PAY_1).",
+          "EDUCATION has undocumented codes 0,4,5,6; MARRIAGE has undocumented code 0 (UCI documents only 1..4 / 1..3).",
+          "BILL_AMT* can be negative (credit balance) - BNK-GATE-02 non-negative gate semantics under test."
+        ]
+      }
+    },
+    "gmsc": {
+      "dataset": "Give Me Some Credit (Kaggle 2011) cs-training.csv, GitHub mirror",
+      "expected_industry": "banking",
+      "variants": [
+        {
+          "dataset_name": "Give Me Some Credit Kaggle 2011 cs-training",
+          "rows_submitted": 100000,
+          "seconds": 13.332,
+          "routed_industry": "banking",
+          "routing_decision_industry": "banking",
+          "sub_domain": "credit_risk_and_default",
+          "confidence": 1.0,
+          "row_count_in_profile": 100000,
+          "column_count": 12,
+          "findings_rows_used": 10000,
+          "gate_results_total": 7,
+          "gate_failures": [],
+          "findings": [
+            {
+              "finding_id": "BNK-FIND-01",
+              "severity": "critical",
+              "title": "Quantitative Weight of Evidence (WoE) & Information Value (IV) Screening",
+              "metric": "max_information_value_iv",
+              "value": "1.0623"
+            },
+            {
+              "finding_id": "BNK-FIND-09",
+              "severity": "warning",
+              "title": "Monotone WoE Scorecard Binning & GBDT monotone_constraints Vector",
+              "metric": "monotone_woe_bins",
+              "value": "{'top_feature': 'RevolvingUtilizationOfUnsecuredLines', 'iv': 1.0623, 'bins': [{'bin': '[0, 0.00330217]', 'n': 1000, 'goods': 968, 'bads': 32, 'woe': 0.7132}, {"
+            },
+            {
+              "finding_id": "BNK-FIND-02",
+              "severity": "warning",
+              "title": "Amex Utilization, LTV & Home Credit Payment-to-Income Distress Scan",
+              "metric": "distressed_borrower_share_pct",
+              "value": "51.76"
+            },
+            {
+              "finding_id": "BNK-FIND-04",
+              "severity": "insight",
+              "title": "Basel III / IFRS 9 Expected Credit Loss (EL = PD * LGD * EAD) & Event Rate",
+              "metric": "expected_credit_loss_or_event_rate",
+              "value": "6.4"
+            },
+            {
+              "finding_id": "BNK-FIND-07",
+              "severity": "warning",
+              "title": "Impossible Values, Sentinel Codes & Out-of-Bounds Audit",
+              "metric": "impossible_or_sentinel_columns",
+              "value": "{'columns': ['RevolvingUtilizationOfUnsecuredLines', 'NumberOfTime30-59DaysPastDueNotWorse', 'NumberOfTimes90DaysLate', 'NumberOfTime60-89DaysPastDueNotWorse'],"
+            },
+            {
+              "finding_id": "sota_stat_collinearity_and_target_leakage",
+              "severity": "warning",
+              "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+              "metric": "max_feature_correlations",
+              "value": "{'numeric_features_evaluated': 12, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': '"
+            },
+            {
+              "finding_id": "sota_stat_distribution_skew_and_transforms",
+              "severity": "warning",
+              "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+              "metric": "feature_distribution_moments",
+              "value": "{'columns_profiled': 12, 'transform_recommended_columns': ['SeriousDlqin2yrs (log1p / Box-Cox, skew=3.56)', 'RevolvingUtilizationOfUnsecuredLines (log1p / Box-C"
+            },
+            {
+              "finding_id": "sota_stat_entropy_and_cardinality_audit",
+              "severity": "insight",
+              "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+              "metric": "normalized_shannon_entropy",
+              "value": "{'total_columns': 12, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'': 1.0, 'SeriousDlqin2yrs': 0.0"
+            },
+            {
+              "finding_id": "core_stat_zero_inflation",
+              "severity": "warning",
+              "title": "CORE Zero-Inflation Screen",
+              "metric": "zero_value_share",
+              "value": "{'zero_inflated_columns': [{'column': 'SeriousDlqin2yrs', 'zero_share': 0.936, 'rows': 10000}, {'column': 'NumberOfTime30-59DaysPastDueNotWorse', 'zero_share': "
+            }
+          ],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": 8,
+          "source_url": "https://raw.githubusercontent.com/JLZml/Credit-Scoring-Data-Sets/master/3.%20Kaggle/Give%20Me%20Some%20Credit/cs-training.csv",
+          "member_file": "gmsc_cs_training.csv",
+          "rows_seen": 150000,
+          "rows_used": 100000,
+          "expected_industry": "banking"
+        }
+      ],
+      "ground_truth": {
+        "rows_harness_saw": {
+          "used_rows": 100000,
+          "used_positive_rate": 0.06666,
+          "used_target_counts": {
+            "1": 6666,
+            "0": 93334
+          },
+          "used_sentinel_counts": {
+            "NumberOfTime30-59DaysPastDueNotWorse": 182,
+            "NumberOfTimes90DaysLate": 182,
+            "NumberOfTime60-89DaysPastDueNotWorse": 182
+          },
+          "used_monthly_income_nulls": 0,
+          "used_unnamed_first_column": true
+        },
+        "full_file": {
+          "full_rows": 150000,
+          "full_target_counts": {
+            "target_1": 10026,
+            "target_0": 139974
+          },
+          "full_positive_rate": 0.06684,
+          "full_sentinel_counts": {
+            "sentinel_NumberOfTime30-59DaysPastDueNotWorse_98": 264,
+            "sentinel_NumberOfTimes90DaysLate_98": 264,
+            "sentinel_NumberOfTime60-89DaysPastDueNotWorse_98": 264,
+            "sentinel_NumberOfTime30-59DaysPastDueNotWorse_96": 5,
+            "sentinel_NumberOfTimes90DaysLate_96": 5,
+            "sentinel_NumberOfTime60-89DaysPastDueNotWorse_96": 5
+          },
+          "full_monthly_income_nulls": 0,
+          "full_monthly_income_null_rate": 0.0,
+          "full_dependents_nulls": 0,
+          "full_age_under_18": 1,
+          "full_util_max": 50708.0,
+          "full_util_over_1_5": 600,
+          "full_util_over_100": 223,
+          "full_monthly_income_na": 29731,
+          "full_monthly_income_na_rate": 0.1982,
+          "full_dependents_na": 3924,
+          "full_dependents_na_rate": 0.0262,
+          "used_100k_monthly_income_na": 19812,
+          "used_100k_dependents_na": 2621,
+          "age_0_row_index": 65696,
+          "age_0_in_first_10k_findings_sample": false,
+          "age_0_in_first_100k_profiled_rows": true,
+          "mirror_note": "JLZml mirror preserves Kaggle NaN as literal 'NA' strings (verified); profiler _NULL_STRINGS includes 'na' so they parse as nulls."
+        }
+      }
+    }
+  },
+  "round5_revalidation": {
+    "agent": "banking-agent-r5",
+    "date": "2026-11-26",
+    "datasets_rerun": [
+      "German Credit (UCI 144): raw auto-named + documented schema",
+      "Bank Marketing (UCI 222) bank-additional-full.csv 41,188 rows",
+      "Taiwan Default (UCI 350) 30,000 rows: native X-coded + documented schema",
+      "Give Me Some Credit (Kaggle mirror) 150,000 rows (100k cap)"
+    ],
+    "core_dependency_status": "core resolved_target metadata: LANDED (profiler P0-4 disambiguation consumed by the banking engines); first-10k findings sampling (core P1 strided sampling): NOT landed — order-dependent numbers (Bank Marketing 3.34% first-10k vs 11.27% true) remain biased",
+    "fixes_shipped": [
+      "P0-4 engine target-guard: consume metadata resolved_target, veto leakage-named resolutions, refuse feature-like targets (BNK-FIND-10 'target ambiguous' insight), IV>3 contamination bound",
+      "BNK-FIND-07 day-offset sentinel family (-1/999/9999-style) for pdays/*_days counters",
+      "BNK-FIND-11 undocumented category code audit for coded-categorical columns",
+      "BNK-FIND-12 moderate missingness (5-50%) + string-NA tolerance screen"
+    ],
+    "routing": {
+      "unchanged_everywhere": true,
+      "per_variant": {
+        "german_raw_auto_named": {
+          "round4": {
+            "industry": "general",
+            "confidence": 0.156
+          },
+          "round5": {
+            "industry": "general",
+            "confidence": 0.156
+          },
+          "unchanged": true
+        },
+        "german_documented_schema": {
+          "round4": {
+            "industry": "banking",
+            "confidence": 1.0
+          },
+          "round5": {
+            "industry": "banking",
+            "confidence": 1.0
+          },
+          "unchanged": true
+        },
+        "bank_native_header": {
+          "round4": {
+            "industry": "banking",
+            "confidence": 0.716
+          },
+          "round5": {
+            "industry": "banking",
+            "confidence": 0.716
+          },
+          "unchanged": true
+        },
+        "taiwan_native_x_coded": {
+          "round4": {
+            "industry": "banking",
+            "confidence": 0.31
+          },
+          "round5": {
+            "industry": "banking",
+            "confidence": 0.31
+          },
+          "unchanged": true
+        },
+        "taiwan_documented_schema": {
+          "round4": {
+            "industry": "banking",
+            "confidence": 1.0
+          },
+          "round5": {
+            "industry": "banking",
+            "confidence": 1.0
+          },
+          "unchanged": true
+        },
+        "gmsc_native_header": {
+          "round4": {
+            "industry": "banking",
+            "confidence": 1.0
+          },
+          "round5": {
+            "industry": "banking",
+            "confidence": 1.0
+          },
+          "unchanged": true
+        }
+      }
+    },
+    "quirk_ledger_round5": [
+      {
+        "quirk": "pdays_999_sentinel",
+        "dataset": "bank_marketing",
+        "round4_status": "missed",
+        "round5_status": "caught",
+        "evidence": "BNK-FIND-07 day-offset sentinel family: pdays: day-offset sentinel -1/999/9999-style (pdays) values=[999.0, 999.0, 999.0]"
+      },
+      {
+        "quirk": "target_mis_pick_default_feature_p0_4",
+        "dataset": "bank_marketing",
+        "round4_status": "missed (cross-cutting P0-4: IV 13.18 nonsense, 7 false-criticals, degenerate AIR=1.0 / event rate 0.00%)",
+        "round5_status": "fixed",
+        "evidence": "core resolved_target='y' (candidates=['y', 'default']); BNK-FIND-01 anchors on 'y' with IV=1.84 (was IV=13.18 job->default); suspicious-IV columns now ['duration', 'nr.employed', 'euribor3m', 'cons.conf.idx', 'emp.var.rate', 'pdays', 'poutcome', 'month'] (was job/education/marital/loan/y/day_of_week/housing falsely critical vs the `default` feature); the IV>3 contamination bound stands guard for contamination-grade numbers instead of silently accepting them"
+      },
+      {
+        "quirk": "undocumented_category_codes",
+        "dataset": "taiwan_default",
+        "round4_status": "missed",
+        "round5_status": "caught",
+        "evidence": "BNK-FIND-11 undocumented_codes={'EDUCATION': [0, 5, 6], 'MARRIAGE': [0], 'PAY_0': [-2, -1], 'PAY_2': [-2, -1], 'PAY_3': [-2, -1], 'PAY_4': [-2, -1], 'PAY_5': [-2, -1], 'PAY_6': [-2, -1]} (documented ranges: EDUCATION 1..4, MARRIAGE 1..3, PAY_* delays 0..8; EDUCATION code 4 = 'others' is documented-and-rare, not flagged). Native X-coded variant catches the same codes: {'X3': [0, 5, 6], 'X4': [0], 'X6': [-2, -1], 'X7': [-2, -1], 'X8': [-2, -1], 'X9': [-2, -1], 'X10': [-2, -1], 'X11': [-2, -1]}"
+      },
+      {
+        "quirk": "monthly_income_20pct_na",
+        "dataset": "gmsc",
+        "round4_status": "missed",
+        "round5_status": "caught",
+        "evidence": "BNK-FIND-12 MonthlyIncome missing_share=19.8% (1953 literal 'NA' strings in the findings sample); BNK-GATE-04's 50% blocker still passes by design — the moderate band is the new voice"
+      },
+      {
+        "quirk": "fair_lending_foreign_worker",
+        "dataset": "german_credit",
+        "round4_status": "missed",
+        "round5_status": "still missed (out of Round-5 banking scope)",
+        "evidence": "BNK-GATE-07 affected_columns=['personal_status_sex', 'age_years'] — foreign_worker (A201=963/A202=37) still absent from the protected/proxy token lists"
+      },
+      {
+        "quirk": "bill_amt_interpretation",
+        "dataset": "taiwan_default",
+        "round4_status": "missed (surfaced but mislabeled as FICO HELOC sentinels)",
+        "round5_status": "still missed (mislabeled)",
+        "evidence": "BNK-FIND-07 BILL_AMT issues=['BILL_AMT1: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]', 'BILL_AMT2: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]'] — negative NT$ balances are real credit balances; the -7/-8/-9 label is still applied to the handful of literal -8/-9 cells"
+      },
+      {
+        "quirk": "age_0_impossible_value",
+        "dataset": "gmsc",
+        "round4_status": "missed (sampling-window artifact)",
+        "round5_status": "still missed (core P1 strided sampling not landed)",
+        "evidence": "BNK-FIND-07 affected_columns=['RevolvingUtilizationOfUnsecuredLines', 'NumberOfTime30-59DaysPastDueNotWorse', 'NumberOfTimes90DaysLate', 'NumberOfTime60-89DaysPastDueNotWorse'] — the single age=0 row sits at row 65,696, outside the first-10000 findings sample the orchestrator passes to gates/findings"
+      }
+    ],
+    "previously_missed_now_caught": 4,
+    "previously_missed_total": 7,
+    "atomic_quirk_recall": {
+      "round4": "16 caught / 6 missed / 22 total (72.7%)",
+      "round5_of_the_22": "19 caught / 3 missed / 22 total (86.4%) — pdays_999, undocumented_category_codes, monthly_income_20pct_na now caught; foreign_worker, bill_amt_interpretation, age_0 remain missed"
+    },
+    "improvements_beyond_ledger": [
+      "Bank Marketing BNK-FIND-01 now computes real WoE/IV against 'y' (top driver duration IV=1.84, flagged by the >0.5 suspicion band as the post-outcome leak it is); the 7 false-critical columns (job/education/marital/loan/day_of_week/housing) dropped out — suspicious list is now ['duration', 'nr.employed', 'euribor3m', 'cons.conf.idx', 'emp.var.rate', 'pdays', 'poutcome', 'month']. The IV>3 contamination bound stands guard for nonsense-grade numbers: the round-4 IV=13.18 would now be reported as target contamination ('verify the label'), not as separation.",
+      "Taiwan native X-coded header now resolves target 'Y' via core metadata: event rate no longer defaults to 5.00% (Empirical default/fraud rate=22.21%, severe delinquency/NPL count=0/10000, Total Positive EAD=0.00, Estimated Basel Expe...) and BNK-FIND-01 IV screening runs on the native variant.",
+      "Taiwan documented schema: resolved_target=default_payment_next_month (unchanged, correct)."
+    ],
+    "seconds_round5": {
+      "german_raw_auto_named": 0.469,
+      "german_documented_schema": 0.396,
+      "bank_native_header": 22.752,
+      "taiwan_native_x_coded": 16.172,
+      "taiwan_documented_schema": 16.96,
+      "gmsc_native_header": 12.653
+    },
+    "seconds_note": "Wall-clock rose on Bank (8.2s -> 23.6s) and Taiwan (9.0-10.2s -> 16.8s): profiling attributes the increase to the concurrently-updated TIMESERIES secondary-harness perspective (22.3s inside _parse_sortable_timestamp / 500k strptime calls on the 'month' string column), not to the banking engines — BankingHarness.compute_real_data_findings costs ~2.3s on the 10k findings sample (~0.6s of it the two new BNK-FIND-11/12 passes). GMSC got faster (13.3s -> 12.6s).",
+    "raw_runs": "benchmark/real_data/banking/results/round5_runs.json"
+  }
+}

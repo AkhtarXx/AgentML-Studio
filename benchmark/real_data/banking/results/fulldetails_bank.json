@@ -1,0 +1,1604 @@
+{
+  "dataset_name": "Bank Marketing UCI 222 bank-additional-full",
+  "routing_decision": {
+    "dataset_name": "Bank Marketing UCI 222 bank-additional-full",
+    "primary_industry": "banking",
+    "confidence": 0.716,
+    "secondary_industries": [],
+    "is_multi_perspective": false,
+    "scores": {
+      "banking": 0.716,
+      "accounting": 0.0,
+      "timeseries": 0.2,
+      "ecommerce": 0.0,
+      "healthcare": 0.0,
+      "supply_chain": 0.0,
+      "hr": 0.0
+    },
+    "matched_signals": {
+      "banking": [
+        "default->default",
+        "loan->loan",
+        "combo:credit_risk_indicators"
+      ],
+      "accounting": [],
+      "timeseries": [
+        "y->y"
+      ],
+      "ecommerce": [],
+      "healthcare": [],
+      "supply_chain": [],
+      "hr": []
+    },
+    "rationale": "Routed to primary industry 'banking' (confidence=0.72 via [default->default, loan->loan, combo:credit_risk_indicators]).",
+    "profile": {
+      "dataset_name": "Bank Marketing UCI 222 bank-additional-full",
+      "row_count": 41188,
+      "column_count": 21,
+      "columns": [
+        {
+          "name": "age",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 78,
+          "sample_values": [
+            "56",
+            "57",
+            "37",
+            "40",
+            "45"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "job",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 12,
+          "sample_values": [
+            "housemaid",
+            "services",
+            "admin.",
+            "blue-collar",
+            "technician"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "marital",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 4,
+          "sample_values": [
+            "married",
+            "single",
+            "divorced",
+            "unknown"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "education",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 8,
+          "sample_values": [
+            "basic.4y",
+            "high.school",
+            "basic.6y",
+            "basic.9y",
+            "professional.course"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "default",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 3,
+          "sample_values": [
+            "no",
+            "unknown",
+            "yes"
+          ],
+          "semantic_tags": [
+            "target"
+          ]
+        },
+        {
+          "name": "housing",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 3,
+          "sample_values": [
+            "no",
+            "yes",
+            "unknown"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "loan",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 3,
+          "sample_values": [
+            "no",
+            "yes",
+            "unknown"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "contact",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 2,
+          "sample_values": [
+            "telephone",
+            "cellular"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "month",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 10,
+          "sample_values": [
+            "may",
+            "jun",
+            "jul",
+            "aug",
+            "oct"
+          ],
+          "semantic_tags": [
+            "temporal"
+          ]
+        },
+        {
+          "name": "day_of_week",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 5,
+          "sample_values": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ],
+          "semantic_tags": [
+            "temporal"
+          ]
+        },
+        {
+          "name": "duration",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 1544,
+          "sample_values": [
+            "261",
+            "149",
+            "226",
+            "151",
+            "307"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "campaign",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 42,
+          "sample_values": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "pdays",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 27,
+          "sample_values": [
+            "999",
+            "6",
+            "4",
+            "3",
+            "5"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "previous",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 8,
+          "sample_values": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "poutcome",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 3,
+          "sample_values": [
+            "nonexistent",
+            "failure",
+            "success"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "emp.var.rate",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 10,
+          "sample_values": [
+            "1.1",
+            "1.4",
+            "-0.1",
+            "-0.2",
+            "-1.8"
+          ],
+          "semantic_tags": [
+            "rate_or_ratio"
+          ]
+        },
+        {
+          "name": "cons.price.idx",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 26,
+          "sample_values": [
+            "93.994",
+            "94.465",
+            "93.918",
+            "93.444",
+            "93.798"
+          ],
+          "semantic_tags": [
+            "monetary"
+          ]
+        },
+        {
+          "name": "cons.conf.idx",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 26,
+          "sample_values": [
+            "-36.4",
+            "-41.8",
+            "-42.7",
+            "-36.1",
+            "-40.4"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "euribor3m",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 316,
+          "sample_values": [
+            "4.857",
+            "4.856",
+            "4.855",
+            "4.859",
+            "4.86"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "nr.employed",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 11,
+          "sample_values": [
+            "5191",
+            "5228.1",
+            "5195.8",
+            "5176.3",
+            "5099.1"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "y",
+          "dtype": "boolean",
+          "null_ratio": 0.0,
+          "unique_count": 2,
+          "sample_values": [
+            "no",
+            "yes"
+          ],
+          "semantic_tags": [
+            "target"
+          ]
+        }
+      ],
+      "detected_industry": "banking",
+      "confidence": 0.716,
+      "metadata": {
+        "sample_rows_truncated_to": 10000,
+        "sample_rows_original_count": 41188
+      }
+    }
+  },
+  "primary_harness": {
+    "industry": "banking",
+    "sub_domain": "credit_risk_and_default",
+    "dataset_profile": {
+      "dataset_name": "Bank Marketing UCI 222 bank-additional-full",
+      "row_count": 41188,
+      "column_count": 21,
+      "columns": [
+        {
+          "name": "age",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 78,
+          "sample_values": [
+            "56",
+            "57",
+            "37",
+            "40",
+            "45"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "job",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 12,
+          "sample_values": [
+            "housemaid",
+            "services",
+            "admin.",
+            "blue-collar",
+            "technician"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "marital",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 4,
+          "sample_values": [
+            "married",
+            "single",
+            "divorced",
+            "unknown"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "education",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 8,
+          "sample_values": [
+            "basic.4y",
+            "high.school",
+            "basic.6y",
+            "basic.9y",
+            "professional.course"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "default",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 3,
+          "sample_values": [
+            "no",
+            "unknown",
+            "yes"
+          ],
+          "semantic_tags": [
+            "target"
+          ]
+        },
+        {
+          "name": "housing",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 3,
+          "sample_values": [
+            "no",
+            "yes",
+            "unknown"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "loan",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 3,
+          "sample_values": [
+            "no",
+            "yes",
+            "unknown"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "contact",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 2,
+          "sample_values": [
+            "telephone",
+            "cellular"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "month",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 10,
+          "sample_values": [
+            "may",
+            "jun",
+            "jul",
+            "aug",
+            "oct"
+          ],
+          "semantic_tags": [
+            "temporal"
+          ]
+        },
+        {
+          "name": "day_of_week",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 5,
+          "sample_values": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ],
+          "semantic_tags": [
+            "temporal"
+          ]
+        },
+        {
+          "name": "duration",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 1544,
+          "sample_values": [
+            "261",
+            "149",
+            "226",
+            "151",
+            "307"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "campaign",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 42,
+          "sample_values": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "pdays",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 27,
+          "sample_values": [
+            "999",
+            "6",
+            "4",
+            "3",
+            "5"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "previous",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 8,
+          "sample_values": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "poutcome",
+          "dtype": "categorical",
+          "null_ratio": 0.0,
+          "unique_count": 3,
+          "sample_values": [
+            "nonexistent",
+            "failure",
+            "success"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "emp.var.rate",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 10,
+          "sample_values": [
+            "1.1",
+            "1.4",
+            "-0.1",
+            "-0.2",
+            "-1.8"
+          ],
+          "semantic_tags": [
+            "rate_or_ratio"
+          ]
+        },
+        {
+          "name": "cons.price.idx",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 26,
+          "sample_values": [
+            "93.994",
+            "94.465",
+            "93.918",
+            "93.444",
+            "93.798"
+          ],
+          "semantic_tags": [
+            "monetary"
+          ]
+        },
+        {
+          "name": "cons.conf.idx",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 26,
+          "sample_values": [
+            "-36.4",
+            "-41.8",
+            "-42.7",
+            "-36.1",
+            "-40.4"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "euribor3m",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 316,
+          "sample_values": [
+            "4.857",
+            "4.856",
+            "4.855",
+            "4.859",
+            "4.86"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "nr.employed",
+          "dtype": "numeric",
+          "null_ratio": 0.0,
+          "unique_count": 11,
+          "sample_values": [
+            "5191",
+            "5228.1",
+            "5195.8",
+            "5176.3",
+            "5099.1"
+          ],
+          "semantic_tags": []
+        },
+        {
+          "name": "y",
+          "dtype": "boolean",
+          "null_ratio": 0.0,
+          "unique_count": 2,
+          "sample_values": [
+            "no",
+            "yes"
+          ],
+          "semantic_tags": [
+            "target"
+          ]
+        }
+      ],
+      "detected_industry": "banking",
+      "confidence": 0.716,
+      "metadata": {
+        "sample_rows_truncated_to": 10000,
+        "sample_rows_original_count": 41188
+      }
+    },
+    "what_is_critical": [
+      {
+        "field_pattern": "(default|is_default|target|is_fraud|isfraud|fraud|chargeback|npl_flag|bad_flag|class|loan_status|credit_risk|seriousdlqin2yrs|sar_filed|structuring_alert|application_denied|label)",
+        "matched_columns": [
+          "default"
+        ],
+        "criticality": "mandatory",
+        "reason": "Primary supervised learning target defining adverse credit default (typically 90+ DPD / charge-off within 12-month performance window) or confirmed fraudulent transaction.",
+        "handling_instruction": "Audit base event rate and class imbalance across vintage cohorts; optimize PR-AUC, Kolmogorov-Smirnov (KS) statistic, Gini coefficient (2*AUC - 1), or Amex top-4% default capture rate rather than raw accuracy.",
+        "pitfalls": [
+          "Using accuracy or unweighted threshold=0.5 on 0.1%-3% fraud/default event rates.",
+          "Computing target encoding or WoE tables on the full dataset before CV splitting."
+        ]
+      },
+      {
+        "field_pattern": "(dpd|days_past_due|delinquen|past_due|arrears|overdue|mob|months_on_book|d_39|days_entry_payment|days_instalment)",
+        "matched_columns": [],
+        "criticality": "mandatory",
+        "reason": "Delinquency and Days Past Due (DPD) trajectories are the strongest predictors of Probability of Default (PD), Basel III 90+ DPD default triggers, and roll-rate transition matrices.",
+        "handling_instruction": "Bucket into regulatory delinquency states (Current, 1-29, 30-59, 60-89, 90+ DPD), compute historical max DPD, velocity of delinquency deterioration (last statement vs 3/6-month rolling mean), and time since last 30+ DPD event.",
+        "pitfalls": [
+          "Treating right-censored immature loans (low Months-on-Book) as permanent non-defaults without vintage adjustment.",
+          "Ignoring structural NaNs where no prior delinquency exists (impute with -1 or explicit 'never delinquent' indicator)."
+        ]
+      },
+      {
+        "field_pattern": "(utilization|balance|limit|credit_limit|drawn|undrawn|ltv|loan_to_value|dti|debt_to_income|principal|installment|amt_credit|amt_annuity|amt_income_total|b_1|s_3)",
+        "matched_columns": [],
+        "criticality": "mandatory",
+        "reason": "Exposure at Default (EAD), credit utilization (balance / limit), and payment burden ratios (installment / income) capture borrower liquidity exhaustion and credit line run-up prior to default.",
+        "handling_instruction": "Engineer domain ratios: utilization = balance / NullIf(credit_limit, 0), payment-to-balance = payment / balance, installment-to-income (AMT_ANNUITY / AMT_INCOME_TOTAL), and Amex-style last-statement minus mean-statement utilization deltas.",
+        "pitfalls": [
+          "Dividing by zero credit limit or zero income without epsilon/clipping guards.",
+          "Allowing negative principal or credit limit corruption to invert ratio directions."
+        ]
+      },
+      {
+        "field_pattern": "(amount|txn_amt|transaction_amt|transactionamt|payment_amt|disbursed|timestamp|txn_date|transaction_dt|transactiondt|origination_date|statement_date|s_2)",
+        "matched_columns": [],
+        "criticality": "mandatory",
+        "reason": "Transaction timestamps and monetary amounts anchor velocity windows, payment lag calculations (actual payment date minus due date), AML structuring threshold proximity, and out-of-time validation splits.",
+        "handling_instruction": "Sort chronologically per entity; compute time-since-last-transaction delta, rolling 1h/24h/7d count and amount z-scores per card/customer, cents/fractional patterns (IEEE-CIS decimal analysis), and enforce strict Out-of-Time (OOT) train/validation splitting.",
+        "pitfalls": [
+          "Using standard random K-Fold across temporal transactions, causing future transaction velocity to leak into past predictions.",
+          "Ignoring log1p transformation or quantile binning on heavily right-skewed monetary amounts."
+        ]
+      },
+      {
+        "field_pattern": "(fico|credit_score|bureau|credit_history|ext_source|ext_source_1|ext_source_2|ext_source_3|p_2|risk_grade|rating|inquiry|inquiries)",
+        "matched_columns": [],
+        "criticality": "mandatory",
+        "reason": "External credit bureau scores and internal risk scores (e.g. Amex P_2, Home Credit EXT_SOURCE_1/2/3) provide orthogonal default visibility.",
+        "handling_instruction": "Preserve missingness indicator flags (missing bureau score is informative for thin-file borrowers), compute pairwise products/differences/means across external bureau sources, and apply monotonic Weight of Evidence (WoE) binning for scorecard interpretability.",
+        "pitfalls": [
+          "Mean-imputing missing bureau scores without an `is_thin_file_missing` indicator column.",
+          "Overfitting high-granularity raw score fluctuations without monotonicity constraints."
+        ]
+      }
+    ],
+    "what_to_ignore": [
+      {
+        "field_pattern": "(charge_off_date|charge_off_amt|chargeoff|recovery|recovery_amount|collection_fee|collection_status|write_off|foreclosure|settlement_amt|legal_action|post_default|chargeback_date|next_payment_status|next_statement_status|fraud_confirmed_after_review|post_outcome|post_disbursal)",
+        "matched_columns": [],
+        "criticality": "ignore_or_drop",
+        "reason": "SEVERE TARGET LEAKAGE: Post-default recovery, collection fees, charge-off dates, write-off fields, and next-window/post-outcome columns (next_payment_status, fraud_confirmed_after_review) are only populated AFTER a default or fraud event has already occurred.",
+        "handling_instruction": "DROP IMMEDIATELY from all PD/Fraud predictive feature matrices. Isolate strictly for post-default Loss Given Default (LGD) workout modeling on the defaulted sub-population only.",
+        "pitfalls": [
+          "Including `recovery_amount` or `collection_fee` in PD models yields fake 0.999+ AUC in offline CV and complete production failure.",
+          "Keeping `next_payment_status` or `fraud_confirmed_after_review` as features trains on the very outcome you must predict."
+        ]
+      },
+      {
+        "field_pattern": "(uuid|guid|tx_hash|transaction_id|row_id|record_id|id_code|ssn|tax_id|national_id|iban|swift|routing_number)",
+        "matched_columns": [],
+        "criticality": "ignore_or_drop",
+        "reason": "High-cardinality unique row surrogates (UUIDs, transaction hashes) and sensitive government/bank identifiers (SSN, IBAN) carry zero generalizable signal and introduce severe overfitting and regulatory PII risk.",
+        "handling_instruction": "Drop row-level UUIDs/hashes before modeling; mask or drop SSN/tax_id/IBAN after any upstream deduplication.",
+        "pitfalls": [
+          "Label-encoding unique transaction IDs, which leaks chronological ordering or database shard creation artifacts."
+        ]
+      },
+      {
+        "field_pattern": "(full_name|first_name|last_name|email|phone|mobile|street_address|raw_narrative| internal_memo|etl_batch|ingest_ts|sys_created)",
+        "matched_columns": [],
+        "criticality": "ignore_or_drop",
+        "reason": "Unmasked customer PII and internal ETL ingestion metadata violate fair-lending / GDPR governance and add non-stationary batch artifacts.",
+        "handling_instruction": "Strip raw PII names/contacts (extract domain-level email provider or area-code match flags if permitted in fraud use cases, then drop raw strings) and drop all ETL pipeline audit columns.",
+        "pitfalls": [
+          "Retaining ETL batch IDs when positive/negative classes were backfilled in separate database loads."
+        ]
+      }
+    ],
+    "analysis_angles": [
+      {
+        "angle_id": "BNK-ANG-01",
+        "title": "Portfolio Delinquency & Roll-Rate Cohort Analysis",
+        "business_question": "How are loans migrating across delinquency buckets (Current -> 30 -> 60 -> 90+ DPD) and how does cumulative default risk evolve by origination vintage and Months-on-Book (MOB)?",
+        "methodology": "Construct a Markov roll-rate transition matrix weighted by both account count and EAD principal balance; align accounts by origination vintage and MOB to separate credit underwriting quality from portfolio maturation effects.",
+        "statistical_or_domain_checks": [
+          "Verify 90+ DPD align with regulatory Non-Performing Loan (NPL) / default flags.",
+          "Check right-censoring bias in recent origination cohorts (< 6-12 MOB).",
+          "Compute cure rates from 30/60 DPD back to Current versus roll-forward rates to 90+ DPD."
+        ],
+        "key_metrics": [
+          "30+/60+/90+ DPD Delinquency Rate (% Count & % Balance)",
+          "Net Roll-Rate Transition Probability Matrix",
+          "Vintage Cumulative Default Rate @ MOB 6, 12, 24",
+          "Non-Performing Loan (NPL) Ratio"
+        ],
+        "priority": 1
+      },
+      {
+        "angle_id": "BNK-ANG-02",
+        "title": "Feature Predictive Power via WoE/IV & Monotonic Binning",
+        "business_question": "Which credit, bureau, and behavioral ratios possess strong, monotonic predictive power for default/fraud without violating regulatory interpretability or concealing target leakage?",
+        "methodology": "Perform quantile/decision-tree optimal binning with monotonicity constraints on continuous risk drivers, assigning missing values (`NaN`) to an explicit bin; compute Weight of Evidence `WoE_i = ln((%Good_i) / (%Bad_i))` and Information Value `IV = sum((%Good_i - %Bad_i) * WoE_i)`.",
+        "statistical_or_domain_checks": [
+          "Classify predictors by IV: <0.02 uninformative, 0.02-0.10 weak, 0.10-0.30 medium, 0.30-0.50 strong.",
+          "Flag any feature with IV > 0.50 or single-bin 100% bad rate for immediate target leakage inspection.",
+          "Verify economic directionality (e.g., higher FICO must yield lower bad rate; higher utilization must yield higher bad rate)."
+        ],
+        "key_metrics": [
+          "Information Value (IV) Ranking",
+          "Weight of Evidence (WoE) Monotonicity Compliance",
+          "Univariate Gini & KS per Feature",
+          "Missing-Bin Event Rate Lift"
+        ],
+        "priority": 1
+      },
+      {
+        "angle_id": "BNK-ANG-04",
+        "title": "Velocity & Entity-Graph Aggregation for Fraud/Default",
+        "business_question": "Do longitudinal statement trajectories (last vs historical mean), payment lags, or rapid transaction velocity bursts across shared cards/devices/addresses signal imminent default or fraud?",
+        "methodology": "Aggregate panel records by customer or reconstructed UID (`card1 + addr1 + D1 offset`): compute statement aggregates (`last`, `mean`, `std`, `min`, `max`, `last - mean`, `last / mean`), installment payment delays (`payment_date - due_date`), and rolling 1h/24h/7d transaction velocity and amount z-scores.",
+        "statistical_or_domain_checks": [
+          "Ensure all rolling velocity features are strictly time-causal (computed only over `t_prior <= t_current`).",
+          "Test AML structuring concentration in the [80%, 99.9%] band below statutory reporting thresholds (e.g., $8,000-$9,999).",
+          "Check entity sharing density (number of distinct cards per device/IP/address)."
+        ],
+        "key_metrics": [
+          "Last-to-Mean Utilization & Balance Velocity Ratio",
+          "1h / 24h / 7d Transaction Count & Amount Z-Score",
+          "Installment Days-Past-Due Lag Delta",
+          "Shared Device/Address Entity Degree"
+        ],
+        "priority": 1
+      },
+      {
+        "angle_id": "BNK-ANG-05",
+        "title": "Leakage & Post-Event Column Audit",
+        "business_question": "Does the dataset contain post-default collection, recovery, charge-off, or administrative status columns that leak future target outcomes into training?",
+        "methodology": "Cross-check column names against post-event banking lexicon (`recovery`, `charge_off`, `collection_fee`, `write_off`, `foreclosure`), inspect conditional null rates (`P(null | target=0)` vs `P(null | target=1)`), and verify feature availability timestamp relative to prediction observation point.",
+        "statistical_or_domain_checks": [
+          "Check if non-zero or non-null values occur almost exclusively when `target == 1`.",
+          "Verify that `customer_id` / entity keys are excluded from raw model inputs and used to enforce `GroupKFold`."
+        ],
+        "key_metrics": [
+          "Leaked Column Count & Names",
+          "Conditional Non-Null Ratio by Target Class",
+          "Single-Feature Suspicious AUC (> 0.95) Flag"
+        ],
+        "priority": 1
+      },
+      {
+        "angle_id": "BNK-ANG-03",
+        "title": "Population Stability Index (PSI) & Out-of-Time Drift",
+        "business_question": "Are input feature distributions and risk score distributions stable across chronological periods (train vs out-of-time validation / recent origination cohorts)?",
+        "methodology": "Partition data chronologically into reference (baseline/train) and recent (OOT) windows; bin continuous features into 10 reference deciles and compute `PSI = sum((Actual% - Expected%) * ln(Actual% / Expected%))`.",
+        "statistical_or_domain_checks": [
+          "Apply standard Basel/SR 11-7 PSI thresholds: PSI < 0.10 (no significant shift), 0.10 <= PSI < 0.25 (moderate shift, investigate), PSI >= 0.25 (critical drift, recalibrate/drop).",
+          "Inspect bad-rate calibration drift per score decile across time windows."
+        ],
+        "key_metrics": [
+          "Population Stability Index (PSI) per Feature & Model Score",
+          "Characteristic Stability Index (CSI)",
+          "Out-of-Time ROC-AUC / PR-AUC Degradation Delta"
+        ],
+        "priority": 2
+      },
+      {
+        "angle_id": "BNK-ANG-06",
+        "title": "Decile Lift, Kolmogorov-Smirnov (KS) Separation & Basel ECL Impact",
+        "business_question": "How effectively does the risk ranking concentrate defaults/fraud into the top risk deciles, and what is the resulting Expected Credit Loss (`ECL = PD * LGD * EAD`) across portfolio segments?",
+        "methodology": "Rank out-of-fold predictions into 10 equal-sized deciles (and top 1%/4% tails); compute cumulative % of bads captured vs cumulative % of goods, locate maximum Kolmogorov-Smirnov separation `KS = max|CumBad% - CumGood%|`, and weight predicted PD by EAD and LGD.",
+        "statistical_or_domain_checks": [
+          "Verify strict monotonic decrease of observed bad rate from Decile 1 (highest risk) to Decile 10 (lowest risk).",
+          "Evaluate Precision-Recall AUC (PR-AUC) and top-K% capture rate for imbalanced fraud/default portfolios."
+        ],
+        "key_metrics": [
+          "Kolmogorov-Smirnov (KS) Statistic",
+          "Top-Decile & Top-4% Default/Fraud Capture Rate (Lift)",
+          "PR-AUC & Gini Coefficient",
+          "Portfolio Expected Credit Loss (ECL) & Loss Rate %"
+        ],
+        "priority": 2
+      }
+    ],
+    "quality_gates": [
+      {
+        "gate_id": "BNK-GATE-01",
+        "name": "Target Leakage & Post-Default Column Gate",
+        "severity": "blocker",
+        "check_description": "Scans dataset schema for post-default or post-fraud workout columns (e.g., `charge_off_date`, `recovery_amount`, `collection_fee`, `write_off`, `foreclosure`, `settlement_amt`, `next_payment_status`, `fraud_confirmed_after_review`) that leak target outcomes.",
+        "validation_logic": "Fail if any column name matches post-event recovery/collection/charge-off/next-window tokens.",
+        "remediation": "Drop all post-default collection and recovery columns from PD/Fraud training features immediately; only permit them in conditional Stage-3 LGD workout models on already-defaulted accounts."
+      },
+      {
+        "gate_id": "BNK-GATE-02",
+        "name": "Non-Negative Principal, Credit Limit & Loan Amount Gate",
+        "severity": "blocker",
+        "check_description": "Verifies that loan principal, credit limit, EAD, or disbursement amount columns do not contain impossible negative values in sample rows or column samples.",
+        "validation_logic": "Inspect numeric values in `principal`, `credit_limit`, `loan_amount`, `limit`, `ead`, `disbursed` columns; fail if any observed value < 0.",
+        "remediation": "Quarantine or correct records with negative principal or credit limits; verify sign conventions for reversals/refunds before computing utilization (`balance / credit_limit`)."
+      },
+      {
+        "gate_id": "BNK-GATE-03",
+        "name": "Interest Rate & APR Bounds Sanity Gate",
+        "severity": "warning",
+        "check_description": "Checks whether interest rate / APR columns contain out-of-bounds values (< 0% or > 100% APR, or mixed decimal vs percentage scale).",
+        "validation_logic": "Inspect numeric values in `interest_rate`, `apr`, `coupon`, `rate` columns; warn if values < 0 or > 100.",
+        "remediation": "Standardize all interest rates to a single unit (e.g., decimal 0.0-1.0 or percentage 0-100%) and cap/audit usury or data-entry outliers."
+      },
+      {
+        "gate_id": "BNK-GATE-04",
+        "name": "Key Risk & Bureau Field Completeness Gate",
+        "severity": "warning",
+        "check_description": "Audits null ratios across mandatory risk columns (DPD, utilization/balance, credit score/bureau, amount); flags high missingness (> 50% null_ratio).",
+        "validation_logic": "Check `col.null_ratio > 0.50` across columns matching core banking risk drivers.",
+        "remediation": "Do not blindly drop or mean-impute thin-file bureau missingness: create explicit `_is_missing` binary flags, use separate missing bins in WoE, and leverage native GBDT NaN handling."
+      },
+      {
+        "gate_id": "BNK-GATE-05",
+        "name": "Severe Class Imbalance & Metric Alignment Gate",
+        "severity": "warning",
+        "check_description": "Inspects target/default/fraud indicator columns in sample data or metadata for severe class imbalance (minority event rate < 5% or all-zero sample) where ROC-AUC and accuracy can be misleading.",
+        "validation_logic": "Compute positive rate in target/default/fraud columns from `sample_rows` or `sample_values`; warn if event rate < 0.05 or > 0.95.",
+        "remediation": "Use StratifiedGroupKFold, optimize Precision-Recall AUC (PR-AUC), KS, or Top-4% Capture Rate (Amex metric), and calibrate probability thresholds via cost-sensitive expected loss matrices instead of 0.50 threshold."
+      },
+      {
+        "gate_id": "BNK-GATE-06",
+        "name": "Customer Entity GroupKFold & Out-of-Time Split Enforcement Gate",
+        "severity": "info",
+        "check_description": "Checks for customer/account entity identifiers and timestamps to enforce entity-grouped (`GroupKFold`) and chronologically ordered (`Out-of-Time`) validation splits.",
+        "validation_logic": "Verify presence of entity grouping key (`customer_id`, `account_id`, `card1`) and/or temporal index; detect duplicate entity IDs in `sample_rows` indicating longitudinal panel data.",
+        "remediation": "Mandate `StratifiedGroupKFold(groups=customer_id)` so multiple statements or transactions from the same customer never cross train/test boundaries, paired with an Out-of-Time (OOT) validation holdout."
+      },
+      {
+        "gate_id": "BNK-GATE-07",
+        "name": "ECOA / Regulation B Fair-Lending Protected-Class Gate",
+        "severity": "warning",
+        "check_description": "Detects ECOA/Reg B protected-class columns (race, sex/gender, marital status, religion, national origin) and their proxies (borrower age, zip/zip3/geography per the BISG methodology), then runs the adverse-impact-ratio (four-fifths) check when a protected attribute coexists with a binary target.",
+        "validation_logic": "Token-match schema columns against the ECOA prohibited-bases lexicon; compute per-group favorable-outcome rates and AIR = min(rate)/max(rate); fail when a prohibited-basis column is present, flag AIR < 0.80.",
+        "remediation": "Never feed prohibited-basis columns to credit models (12 CFR 1002.5); for age/geography proxies document business necessity and run AIR/standardized-mean-difference testing plus a less-discriminatory-alternative search; whatever the model architecture, adverse-action notices must state specific, accurate principal reasons (12 CFR 1002.9(b)(2); CFPB Circulars 2022-03 & 2023-03)."
+      }
+    ],
+    "gate_results": [
+      {
+        "gate_id": "BNK-GATE-01",
+        "passed": true,
+        "severity": "blocker",
+        "details": "No post-default recovery, collection, or charge-off leakage columns detected in schema.",
+        "affected_columns": [],
+        "evidence": null
+      },
+      {
+        "gate_id": "BNK-GATE-02",
+        "passed": true,
+        "severity": "blocker",
+        "details": "All inspected principal, credit limit, and loan amount values are non-negative.",
+        "affected_columns": [],
+        "evidence": null
+      },
+      {
+        "gate_id": "BNK-GATE-03",
+        "passed": true,
+        "severity": "warning",
+        "details": "Interest rate and APR columns are within valid [0%, 100%] bounds.",
+        "affected_columns": [],
+        "evidence": null
+      },
+      {
+        "gate_id": "BNK-GATE-04",
+        "passed": true,
+        "severity": "warning",
+        "details": "All primary risk, bureau, and delinquency columns satisfy <= 50% null ratio threshold.",
+        "affected_columns": [],
+        "evidence": null
+      },
+      {
+        "gate_id": "BNK-GATE-05",
+        "passed": true,
+        "severity": "warning",
+        "details": "Target event rate in sample does not exhibit extreme imbalance (<5%), or no binary target sample skew detected.",
+        "affected_columns": [
+          "default"
+        ],
+        "evidence": null
+      },
+      {
+        "gate_id": "BNK-GATE-06",
+        "passed": true,
+        "severity": "info",
+        "details": "Entity/temporal keys available for GroupKFold and Out-of-Time (OOT) validation on columns ['month', 'day_of_week']; exclude raw entity IDs from model features.",
+        "affected_columns": [
+          "month",
+          "day_of_week"
+        ],
+        "evidence": null
+      },
+      {
+        "gate_id": "BNK-GATE-07",
+        "passed": false,
+        "severity": "warning",
+        "details": "ECOA/Reg B protected-class columns present: ['marital'] (age/geography proxies also detected: ['age']). Credit models must never consider race, sex, marital status, religion, or national origin (12 CFR 1002.5), and complexity is no defense: AI/ML models owe the same specific, accurate principal-reason adverse-action notices as any other method (12 CFR 1002.9(b)(2); CFPB Circulars 2022-03 & 2023-03). Adverse-impact ratio (four-fifths rule) on 'default': AIR=1.00 - above the 0.80 threshold; still run standard AIR/SMD testing each monitoring cycle.",
+        "affected_columns": [
+          "marital",
+          "age"
+        ],
+        "evidence": {
+          "direct_protected": [
+            "marital"
+          ],
+          "proxies": [
+            "age"
+          ],
+          "adverse_impact_ratio": 1.0,
+          "group_favorable_rates": {
+            "marital=married": 1.0,
+            "marital=single": 1.0,
+            "marital=divorced": 1.0,
+            "marital=unknown": 1.0
+          },
+          "four_fifths_threshold": 0.8
+        }
+      }
+    ],
+    "competition_insights": [
+      {
+        "source_competition_or_benchmark": "Kaggle American Express (Amex) Default Prediction (1st Place & Grandmaster Solutions)",
+        "winning_technique": "Group longitudinal monthly customer statements by `customer_id` and compute `last`, `first`, `mean`, `std`, `min`, `max` aggregations, supplemented by `last - mean` deltas, `last / mean` trajectory ratios, and 'after-pay' features (`balance - payment`, `payment / balance_lag1`), plus integer-recovered normalized features.",
+        "when_to_apply": "Any panel credit card, revolving line, or commercial loan dataset with multiple historical statements per borrower.",
+        "anti_pattern_to_avoid": "Training solely on the final snapshot statement (loses balance run-up velocity) or splitting statements randomly without grouping by `customer_id`."
+      },
+      {
+        "source_competition_or_benchmark": "Kaggle Home Credit Default Risk (1st-5th Place Winning Solutions)",
+        "winning_technique": "Engineer installment repayment behavior lags (`DAYS_ENTRY_PAYMENT - DAYS_INSTALMENT` for days past due and early payment habits), underpayment differences (`AMT_PAYMENT - AMT_INSTALMENT`), cross-bureau composite ratios/products of external credit scores (`EXT_SOURCE_1/2/3`), credit-to-annuity ratio (`AMT_CREDIT / AMT_ANNUITY` = implied loan tenure), and annuity-to-income payment burden.",
+        "when_to_apply": "Consumer mortgage, auto, BNPL, and personal loan underwriting with external credit bureau and historical installment tables.",
+        "anti_pattern_to_avoid": "Blindly mean-imputing missing `EXT_SOURCE` bureau scores or flattening relational bureau histories with simple unweighted averages instead of recency-weighted (last 6m/12m/24m) aggregations."
+      },
+      {
+        "source_competition_or_benchmark": "Kaggle IEEE-CIS Fraud Detection (1st Place Solution by Chris Deotte & Konstantin Yakovlev)",
+        "winning_technique": "Reconstruct latent client/cardholder `UID` across transactions using `card1 + addr1 + floor(TransactionDay - D1)`, then compute UID-level aggregations (`mean`/`std` of `TransactionAmt`, `C1-C14`, `D1-D15`), frequency encoding, time-since-last-transaction velocity, cents precision extraction, and strict time-block validation (`GroupKFold` by month).",
+        "when_to_apply": "Card-not-present payment fraud, account takeover (ATO), wire fraud, and AML transaction monitoring where fraudsters rotate cards or session tokens.",
+        "anti_pattern_to_avoid": "Treating each transaction row as independent or encoding raw `TransactionDT` / `card1` directly, which causes severe temporal overfitting and fails on unseen cards in production."
+      },
+      {
+        "source_competition_or_benchmark": "Basel III / SR 26-2 Regulatory Scorecard & IFRS 9 Expected Credit Loss Standard (supersedes SR 11-7)",
+        "winning_technique": "Monotonic Weight of Evidence (WoE) binning with explicit missing-value buckets, Information Value (IV) feature selection (0.02 <= IV <= 0.50), Population Stability Index (PSI < 0.10) drift gating, Brier/reliability PD calibration testing, and Expected Credit Loss decomposition (`ECL = PD * LGD * EAD`).",
+        "when_to_apply": "Regulated banking credit risk scorecards, capital adequacy stress testing, and production model monitoring.",
+        "anti_pattern_to_avoid": "Deploying uncalibrated raw GBDT logits as PD probabilities or keeping features with IV > 0.50 without auditing for post-default collection leakage."
+      },
+      {
+        "source_competition_or_benchmark": "CFPB Circulars 2022-03 / 2023-03 & ECOA Regulation B (fair-lending enforcement)",
+        "winning_technique": "Treat adverse-action explainability as a hard model requirement: every denial must surface specific, accurate principal-reason codes (top adverse features per applicant); test models with the adverse-impact ratio (four-fifths rule, AIR < 0.80 flags) and standardized mean difference (SMD > 0.30), using BISG proxies where demographics are absent, and search for less-discriminatory alternatives.",
+        "when_to_apply": "Any regulated credit decisioning model - complexity or AI architecture is explicitly no exemption.",
+        "anti_pattern_to_avoid": "Feeding zip/geography or age columns into credit models without documented business necessity, or emitting boilerplate sample-form reason codes that do not match the model's actual principal reasons."
+      },
+      {
+        "source_competition_or_benchmark": "FinCEN SAR FAQs (Oct 2025) & Everest Group AML Transaction-Monitoring Benchmarks",
+        "winning_technique": "Aggregate per-originator rolling 7-day (and multi-institution) sums to catch structuring in ANY amounts - not just single rows in the [$8k, $10k) CTR-proximity band - and evaluate monitoring at fixed alert budgets: top-K% capture, value detection rate (dollar-weighted recall), and alert-to-SAR conversion, backtested out-of-time.",
+        "when_to_apply": "Wire/card AML surveillance, smurfing typologies, and any alert-generation model facing investigation-capacity limits.",
+        "anti_pattern_to_avoid": "Tuning to row-level threshold proximity alone (misses 3x$4k multi-day smurfing) or optimizing accuracy on 85-95%-false-positive alert streams instead of capture at the operating alert budget."
+      }
+    ],
+    "real_data_findings": [
+      {
+        "finding_id": "BNK-FIND-01",
+        "title": "Quantitative Weight of Evidence (WoE) & Information Value (IV) Screening",
+        "severity": "critical",
+        "metric_name": "max_information_value_iv",
+        "metric_value": 13.1764,
+        "interpretation": "Top feature predictive separation against 'default': job (IV=13.176), education (IV=3.987), marital (IV=3.634), loan (IV=1.973). Suspiciously high IV (>0.50) or post-event leakage detected on ['job', 'education', 'marital', 'loan', 'y', 'day_of_week', 'housing']!",
+        "recommended_action": "Drop leaked/suspicious columns ['job', 'education', 'marital', 'loan', 'y', 'day_of_week', 'housing'] before fitting PD/Fraud models and apply monotonic WoE binning.",
+        "affected_columns": [
+          "job",
+          "education",
+          "marital",
+          "loan",
+          "y",
+          "day_of_week",
+          "housing"
+        ]
+      },
+      {
+        "finding_id": "BNK-FIND-09",
+        "title": "Monotone WoE Scorecard Binning & GBDT monotone_constraints Vector",
+        "severity": "insight",
+        "metric_name": "monotone_woe_bins",
+        "metric_value": {
+          "top_feature": "emp.var.rate",
+          "iv": 0.3466,
+          "bins": [
+            {
+              "bin": "= 1.1",
+              "n": 5310,
+              "goods": 5310,
+              "bads": 0,
+              "woe": 0.4412
+            },
+            {
+              "bin": "= 1.4",
+              "n": 1521,
+              "goods": 1521,
+              "bads": 0,
+              "woe": -0.8088
+            }
+          ],
+          "strongly_non_monotone": [],
+          "non_monotone_detail": {},
+          "monotone_constraints": {
+            "emp.var.rate": 1,
+            "cons.price.idx": 1,
+            "nr.employed": 1,
+            "euribor3m": 0,
+            "campaign": 0
+          }
+        },
+        "interpretation": "Coarse-classed monotone WoE table for the top-IV numeric feature 'emp.var.rate' (IV=0.347 across 2 quantile bins; per-bin WoE: = 1.1: 0.4412, = 1.4: -0.8088). All top-IV features are monotone after adjacent-violator pooling (Moody's/Siddiqi scorecard practice; SR 26-2 model governance).",
+        "recommended_action": "Feed the suggested monotone_constraints vector {'emp.var.rate': 1, 'cons.price.idx': 1, 'nr.employed': 1, 'euribor3m': 0, 'campaign': 0} to LightGBM/XGBoost (+1 = predicted PD/fraud rises with the feature, -1 = falls, 0 = leave free); for strongly non-monotone features merge adjacent bins via pool-adjacent-violators or document the U-shaped business rationale and keep the constraint at 0.",
+        "affected_columns": [
+          "emp.var.rate",
+          "cons.price.idx",
+          "nr.employed",
+          "euribor3m",
+          "campaign"
+        ]
+      },
+      {
+        "finding_id": "BNK-FIND-04",
+        "title": "Basel III / IFRS 9 Expected Credit Loss (EL = PD * LGD * EAD) & Event Rate",
+        "severity": "warning",
+        "metric_name": "expected_credit_loss_or_event_rate",
+        "metric_value": 0.0,
+        "interpretation": "Empirical default/fraud rate=0.00%, severe delinquency/NPL count=0/10000, Total Positive EAD=0.00, Estimated Basel Expected Loss (EL = PD * LGD * EAD)=0.00. Parameter assumptions disclosed: no PD column -> PD=0.00% (empirical sample event rate) assumed on ALL rows; LGD=45% assumed (supervisory-style downturn default; no lgd column present).",
+        "recommended_action": "Calibrate predicted PD probabilities via Platt/Isotonic scaling before multiplying by EAD and LGD for IFRS 9 Stage 1/2/3 Expected Credit Loss provisioning; echo all assumed PD/LGD/CCF parameters in every EL report (EBA GL 2017/16 margin-of-consistency) and re-test Brier/reliability out-of-time.",
+        "affected_columns": [
+          "default"
+        ]
+      },
+      {
+        "finding_id": "sota_stat_collinearity_and_target_leakage",
+        "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+        "severity": "warning",
+        "metric_name": "max_feature_correlations",
+        "metric_value": {
+          "numeric_features_evaluated": 12,
+          "top_feature_target_pair": "duration -> y",
+          "max_target_pearson_r": 0.4969,
+          "max_target_spearman_rho": 0.2906,
+          "top_feature_collinear_pair": "emp.var.rate <-> cons.price.idx",
+          "max_inter_feature_pearson_r": 1.0,
+          "collinear_pairs_gt_095": [
+            "emp.var.rate<->cons.price.idx (r=1.000)",
+            "emp.var.rate<->cons.conf.idx (r=-1.000)",
+            "emp.var.rate<->nr.employed (r=1.000)",
+            "cons.price.idx<->cons.conf.idx (r=-1.000)",
+            "cons.price.idx<->nr.employed (r=1.000)"
+          ],
+          "target_leakage_suspects_gt_092": []
+        },
+        "interpretation": "Evaluated 12 quantitative series: max feature-target Pearson r=0.4969 (Spearman rho=0.2906), max inter-feature collinearity r=1.0000.",
+        "recommended_action": "Audit near-perfect target correlations (|r|>0.92) for post-outcome target leakage and prune or orthogonalize collinear pairs (|r|>0.95) via VIF / L1 regularization.",
+        "affected_columns": [
+          "duration",
+          "y",
+          "emp.var.rate",
+          "cons.price.idx"
+        ]
+      },
+      {
+        "finding_id": "sota_stat_distribution_skew_and_transforms",
+        "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+        "severity": "warning",
+        "metric_name": "feature_distribution_moments",
+        "metric_value": {
+          "columns_profiled": 10,
+          "transform_recommended_columns": [
+            "duration (log1p / Box-Cox, skew=3.25)",
+            "campaign (log1p / Box-Cox, skew=5.03)",
+            "emp.var.rate (log1p / Box-Cox, skew=1.33)",
+            "cons.price.idx (log1p / Box-Cox, skew=1.33)",
+            "cons.conf.idx (Yeo-Johnson, skew=-1.33)"
+          ],
+          "summary_moments": {
+            "age": {
+              "mean": 40.2766,
+              "std": 8.8813,
+              "median": 39.0,
+              "iqr": 14.0,
+              "skewness": 0.3195,
+              "excess_kurtosis": -0.7413
+            },
+            "duration": {
+              "mean": 261.0976,
+              "std": 247.5471,
+              "median": 190.0,
+              "iqr": 209.0,
+              "skewness": 3.2507,
+              "excess_kurtosis": 19.5488
+            },
+            "campaign": {
+              "mean": 2.6134,
+              "std": 2.8397,
+              "median": 2.0,
+              "iqr": 2.0,
+              "skewness": 5.0311,
+              "excess_kurtosis": 43.5119
+            },
+            "pdays": {
+              "mean": 999.0,
+              "std": 0.0,
+              "median": 999.0,
+              "iqr": 0.0,
+              "skewness": 0.0,
+              "excess_kurtosis": 0.0
+            },
+            "previous": {
+              "mean": 0.0,
+              "std": 0.0,
+              "median": 0.0,
+              "iqr": 0.0,
+              "skewness": 0.0,
+              "excess_kurtosis": 0.0
+            }
+          }
+        },
+        "interpretation": "Computed parametric (mean/std/skewness/kurtosis) and non-parametric (median/IQR) moments across 10 quantitative columns; 7 column(s) exhibit right-skew or heavy tail dispersion.",
+        "recommended_action": "Apply variance-stabilizing transforms (duration (log1p / Box-Cox, skew=3.25); campaign (log1p / Box-Cox, skew=5.03); emp.var.rate (log1p / Box-Cox, skew=1.33); cons.price.idx (log1p / Box-Cox, skew=1.33)) inside CV folds before linear/neural modeling.",
+        "affected_columns": [
+          "age",
+          "duration",
+          "campaign",
+          "pdays",
+          "previous"
+        ]
+      },
+      {
+        "finding_id": "sota_stat_entropy_and_cardinality_audit",
+        "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+        "severity": "insight",
+        "metric_name": "normalized_shannon_entropy",
+        "metric_value": {
+          "total_columns": 21,
+          "zero_entropy_constant_columns": [],
+          "unique_key_identifier_columns": [],
+          "sample_normalized_entropies": {
+            "age": 0.3836,
+            "job": 0.2189,
+            "marital": 0.0927,
+            "education": 0.1995,
+            "default": 0.0678,
+            "housing": 0.087
+          }
+        },
+        "interpretation": "Audited information entropy across 21 columns: 0 zero-entropy constant column(s) and 0 unique entity/row identifier key(s) detected.",
+        "recommended_action": "All profiled features carry non-trivial Shannon entropy; proceed with domain-guided feature engineering.",
+        "affected_columns": [
+          "age",
+          "job",
+          "marital",
+          "education"
+        ]
+      },
+      {
+        "finding_id": "core_stat_target_leakage_auroc",
+        "title": "CORE Single-Feature AUROC Target Leakage Screen (Mann-Whitney U)",
+        "severity": "critical",
+        "metric_name": "leakage_auroc",
+        "metric_value": {
+          "top_offender": {
+            "target": "y",
+            "feature": "duration",
+            "auroc": 0.967,
+            "direction": "high_feature_values_predict_positive_class",
+            "rows_evaluated": 10000
+          },
+          "all_offenders": [
+            {
+              "target": "y",
+              "feature": "duration",
+              "auroc": 0.967,
+              "direction": "high_feature_values_predict_positive_class",
+              "rows_evaluated": 10000
+            }
+          ],
+          "deviation_threshold": 0.45
+        },
+        "interpretation": "Feature 'duration' alone separates the binary target 'y' with rank-AUROC 0.9670 (high_feature_values_predict_positive_class); a single feature this discriminative almost always indicates post-outcome leakage or target proxying.",
+        "recommended_action": "Drop 'duration' (or benign-exclusion it from modeling) and re-baseline; audit its upstream collection timing — it is likely computed after the label exists.",
+        "affected_columns": [
+          "duration",
+          "y"
+        ]
+      },
+      {
+        "finding_id": "core_stat_class_imbalance",
+        "title": "CORE Minority-Class Imbalance Screen",
+        "severity": "warning",
+        "metric_name": "minority_class_share",
+        "metric_value": {
+          "imbalanced_targets": [
+            {
+              "target": "default",
+              "minority_share": 0.0,
+              "positives": 0,
+              "negatives": 6831,
+              "rows": 6831
+            },
+            {
+              "target": "y",
+              "minority_share": 0.0334,
+              "positives": 334,
+              "negatives": 9666,
+              "rows": 10000
+            }
+          ],
+          "threshold": 0.05
+        },
+        "interpretation": "2 binary target(s) have a minority class below 5% of labeled rows; accuracy and AUC will be misleading without imbalance-aware training and metrics.",
+        "recommended_action": "Use stratified CV, class weights / focal loss / SMOTE inside CV folds, and report PR-AUC, recall@precision and Brier score instead of raw accuracy.",
+        "affected_columns": [
+          "default",
+          "y"
+        ]
+      },
+      {
+        "finding_id": "core_stat_zero_inflation",
+        "title": "CORE Zero-Inflation Screen",
+        "severity": "warning",
+        "metric_name": "zero_value_share",
+        "metric_value": {
+          "zero_inflated_columns": [
+            {
+              "column": "previous",
+              "zero_share": 1.0,
+              "rows": 10000
+            }
+          ],
+          "threshold": 0.6
+        },
+        "interpretation": "1 quantitative column(s) exceed 60% exact zeros; zero-inflated targets need two-stage (hurdle/Tweedie) or ZIP modeling rather than plain OLS/GBDT.",
+        "recommended_action": "Model the zero-generating process explicitly (hurdle / Tweedie / zero-inflated models), add an explicit is_zero indicator, and evaluate with MAE by zero/non-zero strata.",
+        "affected_columns": [
+          "previous"
+        ]
+      }
+    ],
+    "step_by_step_workflow": [
+      "Target & Vintage Definition Audit: Confirm default horizon (e.g., 90+ DPD within 12 months), check right-censoring on recent originations, and audit class balance.",
+      "Leakage & Post-Event Quarantine: Scan and drop post-default columns (`charge_off_date`, `recovery_amount`, `collection_fee`, `write_off`).",
+      "Longitudinal Customer Statement & Bureau Aggregation: Group by `customer_id` to compute `last`, `first`, `mean`, `std`, `min`, `max`, `last - mean` delta, and `last / mean` ratio features across statement cycles and bureau installment histories.",
+      "Domain Ratio Engineering: Compute credit utilization (`balance / credit_limit`), debt-to-income (`DTI`), payment-to-minimum-due ratio, installment payment lag (`days_entry_payment - days_instalment`), and external bureau composite scores.",
+      "Weight of Evidence (WoE) & Information Value (IV) Screening: Apply 5-10-bin quantile monotonic optimal binning (treating missing values as a separate bin), rank features by IV (0.02-0.1 weak, 0.1-0.3 medium, 0.3-0.5 strong, >0.5 audit for leakage), check WoE sign consistency, and carry the inferred directions into GBDT `monotone_constraints`.",
+      "Fair-Lending & Adverse-Action Testing: Exclude ECOA prohibited-basis columns, document business necessity for age/zip proxies, compute AIR (four-fifths) and SMD by protected group, and verify the model can emit specific principal-reason codes for every adverse action.",
+      "Leak-Free Validation & Calibration: Validate with `StratifiedGroupKFold(groups=customer_id)` plus an Out-of-Time (OOT) holdout window; evaluate KS, Gini, Decile Lift, Brier/reliability calibration, and PSI across time."
+    ],
+    "agent_checklist": [
+      {
+        "item_id": "chk_gate_BNK-GATE-07",
+        "directive": "Remediate failed quality gate BNK-GATE-07 (ECOA / Regulation B Fair-Lending Protected-Class Gate) and re-run it before reporting results: Never feed prohibited-basis columns to credit models (12 CFR 1002.5); for age/geography proxies document business necessity and run AIR/standardized-mean-difference testing plus a less-discriminatory-alternative search; whatever the model architecture, adverse-action notices must state specific, accurate principal reasons (12 CFR 1002.9(b)(2); CFPB Circulars 2022-03 & 2023-03).",
+        "satisfied": false,
+        "severity": "warning",
+        "gate_id": "BNK-GATE-07",
+        "evidence": {
+          "details": "ECOA/Reg B protected-class columns present: ['marital'] (age/geography proxies also detected: ['age']). Credit models must never consider race, sex, marital status, religion, or national origin (12 CFR 1002.5), and complexity is no defense: AI/ML models owe the same specific, accurate principal-reason adverse-action notices as any other method (12 CFR 1002.9(b)(2); CFPB Circulars 2022-03 & 2023-03). Adverse-impact ratio (four-fifths rule) on 'default': AIR=1.00 - above the 0.80 threshold; still run standard AIR/SMD testing each monitoring cycle.",
+          "affected_columns": [
+            "marital",
+            "age"
+          ],
+          "direct_protected": [
+            "marital"
+          ],
+          "proxies": [
+            "age"
+          ],
+          "adverse_impact_ratio": 1.0,
+          "group_favorable_rates": {
+            "marital=married": 1.0,
+            "marital=single": 1.0,
+            "marital=divorced": 1.0,
+            "marital=unknown": 1.0
+          },
+          "four_fifths_threshold": 0.8
+        }
+      },
+      {
+        "item_id": "chk_finding_BNK-FIND-01",
+        "directive": "Resolve critical finding 'Quantitative Weight of Evidence (WoE) & Information Value (IV) Screening' (BNK-FIND-01): Drop leaked/suspicious columns ['job', 'education', 'marital', 'loan', 'y', 'day_of_week', 'housing'] before fitting PD/Fraud models and apply monotonic WoE binning.",
+        "satisfied": false,
+        "severity": "critical",
+        "gate_id": null,
+        "evidence": {
+          "metric_name": "max_information_value_iv",
+          "metric_value": 13.1764,
+          "affected_columns": [
+            "job",
+            "education",
+            "marital",
+            "loan",
+            "y",
+            "day_of_week",
+            "housing"
+          ]
+        }
+      },
+      {
+        "item_id": "chk_finding_core_stat_target_leakage_auroc",
+        "directive": "Resolve critical finding 'CORE Single-Feature AUROC Target Leakage Screen (Mann-Whitney U)' (core_stat_target_leakage_auroc): Drop 'duration' (or benign-exclusion it from modeling) and re-baseline; audit its upstream collection timing — it is likely computed after the label exists.",
+        "satisfied": false,
+        "severity": "critical",
+        "gate_id": null,
+        "evidence": {
+          "metric_name": "leakage_auroc",
+          "metric_value": {
+            "top_offender": {
+              "target": "y",
+              "feature": "duration",
+              "auroc": 0.967,
+              "direction": "high_feature_values_predict_positive_class",
+              "rows_evaluated": 10000
+            },
+            "all_offenders": [
+              {
+                "target": "y",
+                "feature": "duration",
+                "auroc": 0.967,
+                "direction": "high_feature_values_predict_positive_class",
+                "rows_evaluated": 10000
+              }
+            ],
+            "deviation_threshold": 0.45
+          },
+          "affected_columns": [
+            "duration",
+            "y"
+          ]
+        }
+      },
+      {
+        "item_id": "chk_wf_01_banking",
+        "directive": "Always required (banking workflow step 1): Target & Vintage Definition Audit: Confirm default horizon (e.g., 90+ DPD within 12 months), check right-censoring on recent originations, and audit class balance.",
+        "satisfied": true,
+        "severity": "required",
+        "gate_id": null,
+        "evidence": {
+          "workflow_step": "Target & Vintage Definition Audit: Confirm default horizon (e.g., 90+ DPD within 12 months), check right-censoring on recent originations, and audit class balance.",
+          "corresponding_gate_ids": [
+            "BNK-GATE-04",
+            "BNK-GATE-05"
+          ]
+        }
+      },
+      {
+        "item_id": "chk_wf_02_banking",
+        "directive": "Always required (banking workflow step 2): Leakage & Post-Event Quarantine: Scan and drop post-default columns (`charge_off_date`, `recovery_amount`, `collection_fee`, `write_off`).",
+        "satisfied": true,
+        "severity": "required",
+        "gate_id": null,
+        "evidence": {
+          "workflow_step": "Leakage & Post-Event Quarantine: Scan and drop post-default columns (`charge_off_date`, `recovery_amount`, `collection_fee`, `write_off`).",
+          "corresponding_gate_ids": [
+            "BNK-GATE-01"
+          ]
+        }
+      },
+      {
+        "item_id": "chk_wf_03_banking",
+        "directive": "Always required (banking workflow step 3): Longitudinal Customer Statement & Bureau Aggregation: Group by `customer_id` to compute `last`, `first`, `mean`, `std`, `min`, `max`, `last - mean` delta, and `last / mean` ratio features across statement cycles and bureau installment histories.",
+        "satisfied": false,
+        "severity": "required",
+        "gate_id": null,
+        "evidence": {
+          "workflow_step": "Longitudinal Customer Statement & Bureau Aggregation: Group by `customer_id` to compute `last`, `first`, `mean`, `std`, `min`, `max`, `last - mean` delta, and `last / mean` ratio features across statement cycles and bureau installment histories.",
+          "corresponding_gate_ids": []
+        }
+      },
+      {
+        "item_id": "chk_wf_04_banking",
+        "directive": "Always required (banking workflow step 4): Domain Ratio Engineering: Compute credit utilization (`balance / credit_limit`), debt-to-income (`DTI`), payment-to-minimum-due ratio, installment payment lag (`days_entry_payment - days_instalment`), and external bureau composite scores.",
+        "satisfied": false,
+        "severity": "required",
+        "gate_id": null,
+        "evidence": {
+          "workflow_step": "Domain Ratio Engineering: Compute credit utilization (`balance / credit_limit`), debt-to-income (`DTI`), payment-to-minimum-due ratio, installment payment lag (`days_entry_payment - days_instalment`), and external bureau composite scores.",
+          "corresponding_gate_ids": []
+        }
+      },
+      {
+        "item_id": "chk_wf_05_banking",
+        "directive": "Always required (banking workflow step 5): Weight of Evidence (WoE) & Information Value (IV) Screening: Apply 5-10-bin quantile monotonic optimal binning (treating missing values as a separate bin), rank features by IV (0.02-0.1 weak, 0.1-0.3 medium, 0.3-0.5 strong, >0.5 audit for leakage), check WoE sign consistency, and carry the inferred directions into GBDT `monotone_constraints`.",
+        "satisfied": true,
+        "severity": "required",
+        "gate_id": null,
+        "evidence": {
+          "workflow_step": "Weight of Evidence (WoE) & Information Value (IV) Screening: Apply 5-10-bin quantile monotonic optimal binning (treating missing values as a separate bin), rank features by IV (0.02-0.1 weak, 0.1-0.3 medium, 0.3-0.5 strong, >0.5 audit for leakage), check WoE sign consistency, and carry the inferred directions into GBDT `monotone_constraints`.",
+          "corresponding_gate_ids": [
+            "BNK-GATE-04",
+            "BNK-GATE-01"
+          ]
+        }
+      },
+      {
+        "item_id": "chk_wf_06_banking",
+        "directive": "Always required (banking workflow step 6): Fair-Lending & Adverse-Action Testing: Exclude ECOA prohibited-basis columns, document business necessity for age/zip proxies, compute AIR (four-fifths) and SMD by protected group, and verify the model can emit specific principal-reason codes for every adverse action.",
+        "satisfied": false,
+        "severity": "required",
+        "gate_id": null,
+        "evidence": {
+          "workflow_step": "Fair-Lending & Adverse-Action Testing: Exclude ECOA prohibited-basis columns, document business necessity for age/zip proxies, compute AIR (four-fifths) and SMD by protected group, and verify the model can emit specific principal-reason codes for every adverse action.",
+          "corresponding_gate_ids": []
+        }
+      },
+      {
+        "item_id": "chk_wf_07_banking",
+        "directive": "Always required (banking workflow step 7): Leak-Free Validation & Calibration: Validate with `StratifiedGroupKFold(groups=customer_id)` plus an Out-of-Time (OOT) holdout window; evaluate KS, Gini, Decile Lift, Brier/reliability calibration, and PSI across time.",
+        "satisfied": true,
+        "severity": "required",
+        "gate_id": null,
+        "evidence": {
+          "workflow_step": "Leak-Free Validation & Calibration: Validate with `StratifiedGroupKFold(groups=customer_id)` plus an Out-of-Time (OOT) holdout window; evaluate KS, Gini, Decile Lift, Brier/reliability calibration, and PSI across time.",
+          "corresponding_gate_ids": [
+            "BNK-GATE-01",
+            "BNK-GATE-06"
+          ]
+        }
+      }
+    ],
+    "system_prompt_directive": "# AI Agent Data Analysis Harness Directive: BANKING (credit_risk_and_default)\n\n## 1. Dataset Overview\n- **Dataset Name**: `Bank Marketing UCI 222 bank-additional-full`\n- **Detected Industry**: `banking` (Confidence: `0.72`)\n- **Sub-Domain**: `credit_risk_and_default`\n- **Shape**: `41188` rows x `21` columns\n\n## 2. What Is Critical (Focus & Prioritize)\n- **[MANDATORY] Pattern `(default|is_default|target|is_fraud|isfraud|fraud|chargeback|npl_flag|bad_flag|class|loan_status|credit_risk|seriousdlqin2yrs|sar_filed|structuring_alert|application_denied|label)`** (Matched: `default`)\n  - **Why Critical**: Primary supervised learning target defining adverse credit default (typically 90+ DPD / charge-off within 12-month performance window) or confirmed fraudulent transaction.\n  - **Handling Instruction**: Audit base event rate and class imbalance across vintage cohorts; optimize PR-AUC, Kolmogorov-Smirnov (KS) statistic, Gini coefficient (2*AUC - 1), or Amex top-4% default capture rate rather than raw accuracy.\n  - **Pitfalls to Avoid**: Using accuracy or unweighted threshold=0.5 on 0.1%-3% fraud/default event rates.; Computing target encoding or WoE tables on the full dataset before CV splitting.\n- **[MANDATORY] Pattern `(dpd|days_past_due|delinquen|past_due|arrears|overdue|mob|months_on_book|d_39|days_entry_payment|days_instalment)`** (Matched: _(pattern match)_)\n  - **Why Critical**: Delinquency and Days Past Due (DPD) trajectories are the strongest predictors of Probability of Default (PD), Basel III 90+ DPD default triggers, and roll-rate transition matrices.\n  - **Handling Instruction**: Bucket into regulatory delinquency states (Current, 1-29, 30-59, 60-89, 90+ DPD), compute historical max DPD, velocity of delinquency deterioration (last statement vs 3/6-month rolling mean), and time since last 30+ DPD event.\n  - **Pitfalls to Avoid**: Treating right-censored immature loans (low Months-on-Book) as permanent non-defaults without vintage adjustment.; Ignoring structural NaNs where no prior delinquency exists (impute with -1 or explicit 'never delinquent' indicator).\n- **[MANDATORY] Pattern `(utilization|balance|limit|credit_limit|drawn|undrawn|ltv|loan_to_value|dti|debt_to_income|principal|installment|amt_credit|amt_annuity|amt_income_total|b_1|s_3)`** (Matched: _(pattern match)_)\n  - **Why Critical**: Exposure at Default (EAD), credit utilization (balance / limit), and payment burden ratios (installment / income) capture borrower liquidity exhaustion and credit line run-up prior to default.\n  - **Handling Instruction**: Engineer domain ratios: utilization = balance / NullIf(credit_limit, 0), payment-to-balance = payment / balance, installment-to-income (AMT_ANNUITY / AMT_INCOME_TOTAL), and Amex-style last-statement minus mean-statement utilization deltas.\n  - **Pitfalls to Avoid**: Dividing by zero credit limit or zero income without epsilon/clipping guards.; Allowing negative principal or credit limit corruption to invert ratio directions.\n- **[MANDATORY] Pattern `(amount|txn_amt|transaction_amt|transactionamt|payment_amt|disbursed|timestamp|txn_date|transaction_dt|transactiondt|origination_date|statement_date|s_2)`** (Matched: _(pattern match)_)\n  - **Why Critical**: Transaction timestamps and monetary amounts anchor velocity windows, payment lag calculations (actual payment date minus due date), AML structuring threshold proximity, and out-of-time validation splits.\n  - **Handling Instruction**: Sort chronologically per entity; compute time-since-last-transaction delta, rolling 1h/24h/7d count and amount z-scores per card/customer, cents/fractional patterns (IEEE-CIS decimal analysis), and enforce strict Out-of-Time (OOT) train/validation splitting.\n  - **Pitfalls to Avoid**: Using standard random K-Fold across temporal transactions, causing future transaction velocity to leak into past predictions.; Ignoring log1p transformation or quantile binning on heavily right-skewed monetary amounts.\n- **[MANDATORY] Pattern `(fico|credit...[truncated 35024 chars]"
+  },
+  "secondary_harnesses": [],
+  "combined_system_prompt": "<!-- ROUTING RATIONALE: Routed to primary industry 'banking' (confidence=0.72 via [default->default, loan->loan, combo:credit_risk_indicators]). -->\n# AI Agent Data Analysis Harness Directive: BANKING (credit_risk_and_default)\n\n## 1. Dataset Overview\n- **Dataset Name**: `Bank Marketing UCI 222 bank-additional-full`\n- **Detected Industry**: `banking` (Confidence: `0.72`)\n- **Sub-Domain**: `credit_risk_and_default`\n- **Shape**: `41188` rows x `21` columns\n\n## 2. What Is Critical (Focus & Prioritize)\n- **[MANDATORY] Pattern `(default|is_default|target|is_fraud|isfraud|fraud|chargeback|npl_flag|bad_flag|class|loan_status|credit_risk|seriousdlqin2yrs|sar_filed|structuring_alert|application_denied|label)`** (Matched: `default`)\n  - **Why Critical**: Primary supervised learning target defining adverse credit default (typically 90+ DPD / charge-off within 12-month performance window) or confirmed fraudulent transaction.\n  - **Handling Instruction**: Audit base event rate and class imbalance across vintage cohorts; optimize PR-AUC, Kolmogorov-Smirnov (KS) statistic, Gini coefficient (2*AUC - 1), or Amex top-4% default capture rate rather than raw accuracy.\n  - **Pitfalls to Avoid**: Using accuracy or unweighted threshold=0.5 on 0.1%-3% fraud/default event rates.; Computing target encoding or WoE tables on the full dataset before CV splitting.\n- **[MANDATORY] Pattern `(dpd|days_past_due|delinquen|past_due|arrears|overdue|mob|months_on_book|d_39|days_entry_payment|days_instalment)`** (Matched: _(pattern match)_)\n  - **Why Critical**: Delinquency and Days Past Due (DPD) trajectories are the strongest predictors of Probability of Default (PD), Basel III 90+ DPD default triggers, and roll-rate transition matrices.\n  - **Handling Instruction**: Bucket into regulatory delinquency states (Current, 1-29, 30-59, 60-89, 90+ DPD), compute historical max DPD, velocity of delinquency deterioration (last statement vs 3/6-month rolling mean), and time since last 30+ DPD event.\n  - **Pitfalls to Avoid**: Treating right-censored immature loans (low Months-on-Book) as permanent non-defaults without vintage adjustment.; Ignoring structural NaNs where no prior delinquency exists (impute with -1 or explicit 'never delinquent' indicator).\n- **[MANDATORY] Pattern `(utilization|balance|limit|credit_limit|drawn|undrawn|ltv|loan_to_value|dti|debt_to_income|principal|installment|amt_credit|amt_annuity|amt_income_total|b_1|s_3)`** (Matched: _(pattern match)_)\n  - **Why Critical**: Exposure at Default (EAD), credit utilization (balance / limit), and payment burden ratios (installment / income) capture borrower liquidity exhaustion and credit line run-up prior to default.\n  - **Handling Instruction**: Engineer domain ratios: utilization = balance / NullIf(credit_limit, 0), payment-to-balance = payment / balance, installment-to-income (AMT_ANNUITY / AMT_INCOME_TOTAL), and Amex-style last-statement minus mean-statement utilization deltas.\n  - **Pitfalls to Avoid**: Dividing by zero credit limit or zero income without epsilon/clipping guards.; Allowing negative principal or credit limit corruption to invert ratio directions.\n- **[MANDATORY] Pattern `(amount|txn_amt|transaction_amt|transactionamt|payment_amt|disbursed|timestamp|txn_date|transaction_dt|transactiondt|origination_date|statement_date|s_2)`** (Matched: _(pattern match)_)\n  - **Why Critical**: Transaction timestamps and monetary amounts anchor velocity windows, payment lag calculations (actual payment date minus due date), AML structuring threshold proximity, and out-of-time validation splits.\n  - **Handling Instruction**: Sort chronologically per entity; compute time-since-last-transaction delta, rolling 1h/24h/7d count and amount z-scores per card/customer, cents/fractional patterns (IEEE-CIS decimal analysis), and enforce strict Out-of-Time (OOT) train/validation splitting.\n  - **Pitfalls to Avoid**: Using standard random K-Fold across temporal transactions, causing future transaction velocity to leak into...[truncated 35173 chars]",
+  "report_json_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:agent-harness:agent-report-contract:banking:v1.0.0",
+    "title": "Agent Final Analysis Report Contract — banking",
+    "type": "object",
+    "description": "Strict output contract for the downstream AI analysis agent working a banking dataset. Every field is required. The orchestrator's POST /verify endpoint re-runs the deterministic harness on the submitted sample_rows and cross-checks each claim; claims that cannot be verified deterministically are reported as 'unverifiable' and are never accepted as verified. Banking/credit contract: post-default recovery/collection columns and high-cardinality entity identifiers flagged by the harness MUST appear in leakage_columns_avoided; entity-grouped (GroupKFold/OOT) split discipline must be claimed in checklist_item_ids.",
+    "x-industry": "banking",
+    "x-contract-version": "1.0.0",
+    "x-verification-endpoint": "/verify",
+    "x-verifiable-metrics": [
+      "row_count",
+      "column_count",
+      "mean:<column>",
+      "null_ratio:<column>",
+      "positive_class_count:<column>",
+      "class_distribution:<column>"
+    ],
+    "additionalProperties": false,
+    "required": [
+      "declared_metrics",
+      "gates_acknowledged",
+      "checklist_item_ids",
+      "assumptions_made",
+      "leakage_columns_avoided"
+    ],
+    "properties": {
+      "declared_metrics": {
+        "type": "array",
+        "description": "Every quantitative claim in the final report. Names matching the x-verifiable-metrics patterns are recomputed by POST /verify from sample_rows (row_count, column_count, mean:<col>, null_ratio:<col>, positive_class_count:<col>, class_distribution:<col>); other metrics are recorded but unverifiable.",
+        "items": {
+          "$ref": "#/$defs/declared_metric"
+        }
+      },
+      "gates_acknowledged": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "gate_id list for every gate in the compiled harness payload's quality_gates that the agent reviewed. Every FAILED gate_id MUST be included; unknown ids and omitted failed gates are rejected by POST /verify."
+      },
+      "checklist_item_ids": {
+        "type": "array",
+        "description": "Satisfaction claims for the payload's agent_checklist items — one {item_id, satisfied} claim per checklist item. Contradicting a deterministic harness result (e.g. claiming a still-failing gate item satisfied) is rejected.",
+        "items": {
+          "$ref": "#/$defs/checklist_satisfaction_claim"
+        }
+      },
+      "assumptions_made": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Explicit analytical assumptions (imputations, exclusions, unit conversions). Recorded for audit; not machine-verifiable."
+      },
+      "leakage_columns_avoided": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Columns excluded from modeling because the harness listed them in what_to_ignore (leakage / quarantine / surrogate IDs). Cross-checked against the harness's matched what_to_ignore columns — claiming none while the harness matched any is rejected."
+      }
+    },
+    "$defs": {
+      "declared_metric": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "value"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Metric identifier, e.g. 'row_count', 'mean:loan_amnt', 'positive_class_count:is_default'."
+          },
+          "value": {
+            "description": "The reported metric value (numeric, categorical, or distribution dict)."
+          },
+          "computation": {
+            "type": "string",
+            "description": "How the metric was computed (formula / window / filter)."
+          }
+        }
+      },
+      "checklist_satisfaction_claim": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "item_id",
+          "satisfied"
+        ],
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "item_id from the payload's agent_checklist."
+          },
+          "satisfied": {
+            "type": "boolean",
+            "description": "The agent's claim that this checklist item is satisfied."
+          }
+        }
+      }
+    },
+    "x-gate-ids": [
+      "BNK-GATE-01",
+      "BNK-GATE-02",
+      "BNK-GATE-03",
+      "BNK-GATE-04",
+      "BNK-GATE-05",
+      "BNK-GATE-06",
+      "BNK-GATE-07"
+    ],
+    "x-default-sub-domain": "credit_risk_and_default"
+  },
+  "_elapsed_seconds": 9.557,
+  "_rows_submitted": 41188,
+  "_dataset_name": "Bank Marketing UCI 222 bank-additional-full"
+}

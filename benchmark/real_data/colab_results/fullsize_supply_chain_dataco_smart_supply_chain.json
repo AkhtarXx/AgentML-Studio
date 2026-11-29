@@ -1,0 +1,91 @@
+{
+ "dataset_name": "fullsize_dataco_smart_supply_chain",
+ "rows_submitted": 180519,
+ "seconds": 34.48,
+ "routed_industry": "ecommerce",
+ "routing_decision_industry": "ecommerce",
+ "sub_domain": "merchandising_basket_and_conversion_funnel",
+ "confidence": 1.0,
+ "row_count_in_profile": 180519,
+ "column_count": 53,
+ "findings_rows_used": 10000,
+ "gate_results_total": 6,
+ "gate_failures": [
+  {
+   "gate_id": "ECM-GATE-02",
+   "severity": "blocker",
+   "details": "Non-positive price, quantity, or GMV values detected: Order Item Profit Ratio (min=-2.75), Order Profit Per Order (min=-2184.0). Isolate credit-memo/return adjustments and zero-price promos before computing AOV or basket GMV.",
+   "columns": [
+    "Order Item Profit Ratio",
+    "Order Profit Per Order"
+   ]
+  },
+  {
+   "gate_id": "ECM-GATE-04",
+   "severity": "warning",
+   "details": "GMV inflation or funnel invariant issue detected: Order Status contains ['canceled'] orders. Filter out cancelled/returned orders before aggregating Net GMV and AOV.",
+   "columns": [
+    "Order Status"
+   ]
+  }
+ ],
+ "findings": [
+  {
+   "finding_id": "ECM-FIND-02",
+   "severity": "warning",
+   "title": "Gross-to-Net GMV Bridge & Return/Cancellation Erosion",
+   "metric": "gmv_erosion_pct",
+   "value": "21.2"
+  },
+  {
+   "finding_id": "ECM-FIND-04",
+   "severity": "insight",
+   "title": "RFM Repeat-Purchase Cadence & Average Order Value (AOV) Diagnostic",
+   "metric": "average_order_value_or_repeat_rate",
+   "value": "194.13"
+  },
+  {
+   "finding_id": "sota_stat_collinearity_and_target_leakage",
+   "severity": "warning",
+   "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+   "metric": "max_feature_correlations",
+   "value": "{'numeric_features_evaluated': 19, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': '"
+  },
+  {
+   "finding_id": "sota_stat_distribution_skew_and_transforms",
+   "severity": "warning",
+   "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+   "metric": "feature_distribution_moments",
+   "value": "{'columns_profiled': 19, 'transform_recommended_columns': ['Benefit per order (Yeo-Johnson, skew=-4.26)', 'Sales per customer (log1p / Box-Cox, skew=3.05)', 'Or"
+  },
+  {
+   "finding_id": "sota_stat_entropy_and_cardinality_audit",
+   "severity": "warning",
+   "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+   "metric": "normalized_shannon_entropy",
+   "value": "{'total_columns': 53, 'zero_entropy_constant_columns': ['Customer Email', 'Customer Password', 'Product Status'], 'unique_key_identifier_columns': ['Order Item "
+  },
+  {
+   "finding_id": "core_stat_zero_inflation",
+   "severity": "warning",
+   "title": "CORE Zero-Inflation Screen",
+   "metric": "zero_value_share",
+   "value": "{'zero_inflated_columns': [{'column': 'Product Status', 'zero_share': 1.0, 'rows': 9501}], 'threshold': 0.6}"
+  },
+  {
+   "finding_id": "core_stat_missing_value_columns",
+   "severity": "warning",
+   "title": "CORE High-Missingness Column Screen",
+   "metric": "null_ratio",
+   "value": "{'columns': [{'column': 'Order Zipcode', 'null_ratio': 0.8624}, {'column': 'Product Description', 'null_ratio': 1.0}], 'threshold': 0.2}"
+  }
+ ],
+ "what_to_ignore_matched": [],
+ "agent_checklist_items": 8,
+ "domain": "supply_chain",
+ "source_url": "https://raw.githubusercontent.com/ashishpatel26/DataCo-SMART-SUPPLY-CHAIN-FOR-BIG-DATA-ANALYSIS/main/DataCoSupplyChainDataset.csv",
+ "rows_seen_full": 180519,
+ "rows_used_full": 180519,
+ "rows_used_local": 100000,
+ "peak_rss_mb": 1115.5
+}

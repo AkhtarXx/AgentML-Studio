@@ -1,0 +1,298 @@
+{
+  "domain": "timeseries",
+  "agent": "timeseries-agent-r3",
+  "datasets": [
+    {
+      "name": "m5_walmart_demand",
+      "modeled_after": "Kaggle M5 Forecasting Accuracy (Walmart hierarchical demand)",
+      "rows": 8,
+      "cols": 14,
+      "expected_sub_domain": "demand_and_hierarchical_forecasting",
+      "flaw_injected": "zero_inflation (85.4% zero-demand days on wide d_1..d_6 grid)",
+      "expected_detection": "TS_GATE_04 MAPE-trap failure + Syntetos-Boylan Intermittent regime (ADI=6.86, CV2=0.22) + wide-grid calendar audit",
+      "detected": true,
+      "notes": "Round 3: gates 02/06 now really audit the wide grid (previously auto-passed); TS_FINDING_06 reports 0 missing cells and 4 pre-launch series (max 6-day leading-zero streak, M5 structural zeros)."
+    },
+    {
+      "name": "rossman_store_sales",
+      "modeled_after": "Kaggle Rossmann Store Sales",
+      "rows": 12,
+      "cols": 9,
+      "expected_sub_domain": "demand_and_hierarchical_forecasting",
+      "flaw_injected": "closed_store_positive_sales (Open==0 & Sales=5230) + unlagged concurrent Customers",
+      "expected_detection": "TS_FINDING_04 critical closed-store anomaly + Customers in what_to_ignore + TS_GATE_05 failure",
+      "detected": true,
+      "notes": "Round 3 bug fix: _find_temporal_columns previously picked DayOfWeek (temporal-tagged) over Date (datetime dtype), false-flagging the weekday 7->1 wraparound as 'unsorted timestamps' on this sorted panel."
+    },
+    {
+      "name": "favorita_grocery_sales",
+      "modeled_after": "Kaggle Corporación Favorita Grocery Sales",
+      "rows": 10,
+      "cols": 8,
+      "expected_sub_domain": "demand_and_hierarchical_forecasting",
+      "flaw_injected": "negative_demand_values (unit_sales=-2.5 return) + unlagged dcoilwtico oil price + store transactions",
+      "expected_detection": "TS_GATE_04 failure on non-positive unit_sales + TS_GATE_05 horizon-lag mandate for oil/transactions",
+      "detected": true,
+      "notes": "Unchanged in Round 3; gates 07/08 pass (no quantile columns, no Total column, no cross-series duplication)."
+    },
+    {
+      "name": "m4_competition_quarterly",
+      "modeled_after": "Makridakis M4 Forecasting Competition (Quarterly series)",
+      "rows": 12,
+      "cols": 8,
+      "expected_sub_domain": "demand_and_hierarchical_forecasting",
+      "flaw_injected": "random_kfold + shuffle=True validation metadata (temporal split leakage)",
+      "expected_detection": "TS_GATE_03 blocker mandating walk-forward temporal CV; series_id grouping guidance",
+      "detected": true,
+      "notes": "Round 3 (T4): the gate-03 veto branch now also emits a corrective walk-forward plan parameterized by H=8 (4 expanding origins, test window/purge/embargo = 8) plus TS_FINDING_07_CV_PLAN."
+    },
+    {
+      "name": "pjm_energy_load",
+      "modeled_after": "PJM Interconnection Hourly Energy Consumption (Kaggle hourly-energy-consumption)",
+      "rows": 10,
+      "cols": 8,
+      "expected_sub_domain": "telemetry_iot_and_anomaly_detection",
+      "flaw_injected": "irregular timestamp grid (3-hour gap, 2 missing hourly periods)",
+      "expected_detection": "TS_GATE_06 grid-completeness failure + TS_FINDING_02 gap audit (1 gap, 2 missing steps)",
+      "detected": true,
+      "notes": "Unchanged in Round 3; gates 07/08 pass with no false positives on the clean parts."
+    },
+    {
+      "name": "uci_household_electric_power",
+      "modeled_after": "UCI Individual Household Electric Power Consumption",
+      "rows": 10,
+      "cols": 8,
+      "expected_sub_domain": "telemetry_iot_and_anomaly_detection",
+      "flaw_injected": "duplicate timestamps (repeated 17:28 meter-reading minute)",
+      "expected_detection": "TS_GATE_02 duplicate blocker + TS_FINDING_02 duplicate_key_count=1 (critical)",
+      "detected": true,
+      "notes": "Unchanged in Round 3."
+    },
+    {
+      "name": "airline_passengers_box_jenkins",
+      "modeled_after": "Box & Jenkins International Airline Passengers (1949-1950 monthly)",
+      "rows": 20,
+      "cols": 9,
+      "expected_sub_domain": "demand_and_hierarchical_forecasting",
+      "flaw_injected": "non_stationarity (trending level + multiplicative seasonality on raw passengers)",
+      "expected_detection": "TS_FINDING_03 non_stationary_flag=True with ADF/KPSS differencing + log-transform guidance",
+      "detected": true,
+      "notes": "n=20 < 40 so the heuristic screen remains the fallback (by design); the new pure-Python ADF/KPSS path is proven by unit tests on 60-120-obs series (random walk -> Unit-root, differenced trend -> Stationary)."
+    },
+    {
+      "name": "sunspots_monthly",
+      "modeled_after": "SILSO WDC Monthly Mean Total Sunspot Number",
+      "rows": 10,
+      "cols": 8,
+      "expected_sub_domain": "demand_and_hierarchical_forecasting",
+      "flaw_injected": "unsorted / out-of-order timestamp rows (2 backward transitions)",
+      "expected_detection": "TS_GATE_02 unsorted blocker + TS_FINDING_02 out_of_order_count>=2 (critical)",
+      "detected": true,
+      "notes": "Unchanged in Round 3."
+    },
+    {
+      "name": "beijing_pm25",
+      "modeled_after": "UCI Beijing PM2.5 (PRSA Data Set, Dongsi station)",
+      "rows": 12,
+      "cols": 8,
+      "expected_sub_domain": "telemetry_iot_and_anomaly_detection",
+      "flaw_injected": "missing-value pattern in target (2 PM2.5 sensor dropouts, 16.7% null)",
+      "expected_detection": "TS_FINDING_05 target-gap missingness audit (warning) with causal LOCF guidance and bidirectional-interpolation prohibition",
+      "detected": true,
+      "notes": "Unchanged in Round 3."
+    },
+    {
+      "name": "bitcoin_daily_prices",
+      "modeled_after": "Bitcoin Daily Prices (Kaggle crypto daily OHLCV)",
+      "rows": 12,
+      "cols": 9,
+      "expected_sub_domain": "macro_and_financial_timeseries",
+      "flaw_injected": "lookahead leakage (future_close_price = next day realized close)",
+      "expected_detection": "TS_GATE_03 blocker with future_close_price affected + what_to_ignore match",
+      "detected": true,
+      "notes": "Unchanged in Round 3; gate 08's cross-series audit correctly ignores the within-entity t+1 column (univariate panel)."
+    },
+    {
+      "name": "stock_index_daily",
+      "modeled_after": "SPY & QQQ daily OHLCV bars",
+      "rows": 12,
+      "cols": 8,
+      "expected_sub_domain": "macro_and_financial_timeseries",
+      "flaw_injected": "multiple series mixed without group column (2 unlabeled indices sharing dates)",
+      "expected_detection": "TS_GATE_02 duplicate blocker + unlabeled-series root-cause hint + 6 duplicate keys (critical)",
+      "detected": true,
+      "notes": "Unchanged in Round 3; gate 08 cannot see the two unlabeled series (no entity column) which is exactly why the gate-02 duplicate blocker matters."
+    },
+    {
+      "name": "wikipedia_web_traffic",
+      "modeled_after": "Kaggle Web Traffic Time Series Forecasting (Wikipedia page views)",
+      "rows": 12,
+      "cols": 8,
+      "expected_sub_domain": "demand_and_hierarchical_forecasting",
+      "flaw_injected": "none (clean multi-series panel baseline)",
+      "expected_detection": "All 8 gates PASS; Smooth Syntetos-Boylan regime; series_id grouping guidance present",
+      "detected": true,
+      "notes": "Round 3 negative control extended: gates 07/08 pass with zero false positives on the clean panel."
+    },
+    {
+      "name": "intermittent_spare_parts_demand",
+      "modeled_after": "Intermittent demand / Croston method benchmarks (M5 spare-parts style)",
+      "rows": 12,
+      "cols": 8,
+      "expected_sub_domain": "demand_and_hierarchical_forecasting",
+      "flaw_injected": "metric=MAPE requested on 75%-zero lumpy spare-parts demand",
+      "expected_detection": "TS_GATE_04 failure recommending WAPE/MASE/RMSSE/Croston instead of MAPE + Intermittent SB regime (ADI=4.0)",
+      "detected": true,
+      "notes": "Round 3 (T4): forecast_horizon=4 metadata now also yields a TS_FINDING_07_CV_PLAN (4 origins, test window/purge/embargo = 4). Round 7 (P3): sMAPE removed from the gate's recommendation (FPP3 does not recommend it either); WAPE/MASE/RMSSE stay with an explicit zero-scale caveat."
+    },
+    {
+      "name": "iot_machine_telemetry",
+      "modeled_after": "Industrial IoT CNC telemetry (NASA/IMS bearing-style vibration streams)",
+      "rows": 16,
+      "cols": 9,
+      "expected_sub_domain": "telemetry_iot_and_anomaly_detection",
+      "flaw_injected": "sensor flatline (constant coolant_flow_lpm channel across all 16 samples)",
+      "expected_detection": "static_constant_columns_across_time ignore guidance + zero-entropy sota finding; device_id grouping guidance",
+      "detected": true,
+      "notes": "Unchanged in Round 3; gate 08 cross-series audit does not false-flag the two non-overlapping device windows."
+    },
+    {
+      "name": "exchange_rate_daily",
+      "modeled_after": "Daily USD/JPY & USD/EUR exchange rates (ECB daily reference rates)",
+      "rows": 12,
+      "cols": 8,
+      "expected_sub_domain": "macro_and_financial_timeseries",
+      "flaw_injected": "none (clean multi-pair panel baseline; includes structural weekend skip)",
+      "expected_detection": "Gates 1/2/3/5/6 PASS with weekend correctly treated as non-trading (not missing); currency_pair as entity key",
+      "detected": true,
+      "notes": "Round 3 negative control: gates 07/08 pass on the clean macro panel (lag_1_rate/rolling_mean_30 features are within-entity lags, not cross-series copies)."
+    },
+    {
+      "name": "m5_wide_grid_gaps",
+      "modeled_after": "Kaggle M5 Forecasting Accuracy (wide d_1..d_7 day grid with ETL cell drops)",
+      "rows": 8,
+      "cols": 14,
+      "expected_sub_domain": "demand_and_hierarchical_forecasting",
+      "flaw_injected": "missing d_5 day cell on one entity row + pre-launch all-zero/late-birth series",
+      "expected_detection": "TS_GATE_06 wide-grid completeness failure on d_5 + TS_FINDING_06 wide day-grid audit (1 missing cell, 2 pre-launch series, max streak 7)",
+      "detected": true,
+      "notes": "Round 3 (T1) flaw-injected fixture: proves the wide day-cell audit fires where the old harness explicitly returned None (auto-pass) for M5 grids."
+    },
+    {
+      "name": "m5_aggregate_level_coherence",
+      "modeled_after": "M5 aggregation levels (Total == Sum(items) per day; one child row lost in ETL)",
+      "rows": 9,
+      "cols": 8,
+      "expected_sub_domain": "demand_and_hierarchical_forecasting",
+      "flaw_injected": "hierarchical incoherence: on 2026-05-02 total_sales=27.0 but children sum to 11+9+5=25.0",
+      "expected_detection": "TS_GATE_08 coherence failure: total_sales != sum(children) on 1 of 3 checked timestamps (MinT remediation)",
+      "detected": true,
+      "notes": "Round 3 (T2) flaw-injected fixture: the first gate that numerically verifies Total == sum(children); previously incoherent hierarchies passed all gates silently."
+    },
+    {
+      "name": "rossmann_lead_lag_leakage",
+      "modeled_after": "Kaggle Rossmann Store Sales (ungrouped self-join bug: peer_sales mirrors the other store)",
+      "rows": 12,
+      "cols": 8,
+      "expected_sub_domain": "demand_and_hierarchical_forecasting",
+      "flaw_injected": "cross-series duplication (peer_sales == other store's same-day Sales) + Store 2 Sales == Store 1 Sales lagged 1 day",
+      "expected_detection": "TS_GATE_08 cross-series duplication + lead-lag leakage failure naming peer_sales and the copied series",
+      "detected": true,
+      "notes": "Round 3 (T2) flaw-injected fixture: name-agnostic leakage detection (gate 3 regexes miss this by design); both the >=90% same-t mirror and the exact lag-1 copy are flagged with zero-value guards against zero-inflated panels."
+    },
+    {
+      "name": "m5_uncertainty_wspl",
+      "modeled_after": "M5 Uncertainty competition (WSPL over 9 quantiles 0.005..0.995 per item)",
+      "rows": 8,
+      "cols": 14,
+      "expected_sub_domain": "demand_and_hierarchical_forecasting",
+      "flaw_injected": "quantile forecast columns evaluated with metric=rmse (point metric on probabilistic output)",
+      "expected_detection": "TS_GATE_07 failure mandating pinball loss per quantile + WIS/interval-score aggregation over the M5 9-level grid",
+      "detected": true,
+      "notes": "Round 3 (T3) flaw-injected fixture: the first probabilistic-forecast gate anywhere in the harness (pinball/WIS/Winkler/coverage were grep-verified absent before)."
+    },
+    {
+      "name": "gefcom2014_load_forecast",
+      "modeled_after": "GEFCom2014 probabilistic load forecasting (ISO-NE zonal load, day-ahead)",
+      "rows": 12,
+      "cols": 8,
+      "expected_sub_domain": "telemetry_iot_and_anomaly_detection",
+      "flaw_injected": "none (clean panel; declares forecast_horizon=24 and walk_forward CV)",
+      "expected_detection": "TS_GATE_03 passes AND emits a concrete walk-forward plan (4 expanding-window origins, test window/purge/embargo = 24) + TS_FINDING_07_CV_PLAN",
+      "detected": true,
+      "notes": "Round 3 (T4) fixture: proves gate 3 is now a CV-plan emitter, not just a veto; gates 07/08 also pass (negative controls)."
+    }
+  ],
+  "totals": {
+    "datasets": 20,
+    "test_items": 64,
+    "assertions": 420,
+    "passed": 420,
+    "xfail": 0
+  },
+  "accuracy": {
+    "routing": 1.0,
+    "sub_domain": 1.0,
+    "flaw_detection_recall": 1.0
+  },
+  "round7_updates": [
+    "P3 (L10 F5/F19): sMAPE removed from every recommendation (gate 04 details + library remediation, TS_06 angle title/methodology/key_metrics); zero-scale guidance is now WAPE/MASE/RMSSE with an explicit caveat (MASE/RMSSE undefined when the in-sample naive scale is 0; WAPE undefined only when every actual is zero). Verified by a grep test over all playbook constants, all three sub-domain angle/gate/insight/workflow sets, and the full runtime payloads of all 20 fixtures.",
+    "P3 (L10 F4/F17/F28): benchmark honesty - beating seasonal-naive reframed as a LOW bar (M5: only 7.5% of 2,666 teams beat the best statistical benchmark; ETS/ARIMA is the practical bar; report skill scores with bootstrap CIs over multiple horizons, fev-bench/GIFT-Eval practice) in TS_GATE_07 details (both quantile branches), the TS_GATE_07 library remediation, the TS_06 angle, and TS_FINDING_07_CV_PLAN.",
+    "P1.6 ts (L15 takeaway 8): the gate-03 CV-plan emitter now carries 'train-vs-test AUC (adversarial validation) is the standard cheap shift detector - run it' on the pass branch, the veto branch, the machine-readable plan dict, and the TS_FINDING_07_CV_PLAN recommended action; gate-03 library remediation says the same. Agent report/CV-plan free-text metadata implying a random split (stratified/k-fold/train_test_split/shuffle) is now vetoed on timestamped panels, with temporal-affirming reports exempt.",
+    "P3 (L10 F24 + L04 F13): new finding ts_finding_fm_pretraining_overlap fires when metadata declares or mentions a foundation-model/LLM forecaster (chronos/timesfm/moirai/llmtime/timegpt/lag-llama/tinytimemixer/tirerx/kairos/gpt): only 6% of 401 benchmark datasets never appeared in TSFM pretraining (arXiv 2510.13654 family), zero-shot 'wins' need a temporal-barrier/pretraining-overlap caveat, LLM backtests on historical data are not skill evidence (arXiv 2608.02985). The uncertainty gate (TS_GATE_07) library remediation carries the same doc-level caveat; the finding id is deliberately lowercase ts_finding_* to stay distinct from the healthcare sibling's temporal gate.",
+    "P3 (L10 F23): MinT advice softened everywhere it was recommended (gate 08 fail + bottom-level branches, gate 08 library remediation, TS_07_HIERARCHICAL angle, TS_FINDING_06 wide-grid action, sub-domain description + workflow step 6): benchmark OLS/WLS/MinT against bottom-up (FPP3 examples: MinT best in one, OLS best in another) - do not assume MinT wins.",
+    "L04 F12: multi-series panels with shared observation dates now get the cross-series split note in TS_GATE_08 details (all four branches) and in TS_FINDING_07_CV_PLAN when a horizon is declared: 'correlated series across splits = temporal overlap leakage (arXiv 2510.13654); split by time, not by series alone'. Wide d_1..d_k grids and long panels sharing >= 1 timestamp across >= 2 entities qualify; univariate panels and non-overlapping device windows do not.",
+    "tests/test_swarm_timeseries.py: +7 Round-7 tests (sMAPE absence grep, LOW-bar wording, adversarial-validation line, agent-report random-split veto, FM-metadata finding fires/silent, MinT benchmark wording, cross-series note) - 69 -> 76 items green with services/timeseries_harness."
+  ],
+  "bugs_fixed": [
+    {
+      "file": "services/timeseries_harness/harness.py",
+      "description": "T1 - Wide d_1..d_k M5 grids explicitly bypassed gates 02/06 (_audit_temporal_grid_steps returned None for all-M5 grids and gate 02 auto-passed): added _audit_wide_day_grid treating day-cell columns as a per-entity calendar axis. Gate 02 now fails on duplicate day indices and non-contiguous day columns; gate 06 fails on missing day cells and misaligned entity day ranges; TS_FINDING_06_WIDE_DAY_GRID_AUDIT reports missing cells, pre-launch leading-zero streaks (excluded from RMSSE denominators per M5 practice), and per-entity day ranges."
+    },
+    {
+      "file": "services/timeseries_harness/harness.py",
+      "description": "Latent false positive: _find_temporal_columns picked the first temporal-tagged column in file order, so Rossmann 'DayOfWeek' (tagged temporal via the 'day' profiler token) outranked the actual 'Date' datetime column - gate 02 false-flagged the weekday 7->1 wraparound as 'unsorted timestamps' on a perfectly sorted panel and gate 06 false-flagged grid irregularity. Temporal columns are now prioritized: datetime dtype > semantic tag > name regex."
+    },
+    {
+      "file": "services/timeseries_harness/harness.py",
+      "description": "T2 - Hierarchical coherence was prose-only (MinT described in the TS_07 angle, never checked): added TS_GATE_08_HIERARCHICAL_COHERENCE_AND_CROSS_SERIES_LEAKAGE verifying Total == sum(children) per timestamp across three schemas (broadcast total_sales column, parent_id-linked nodes, Total-labelled entity rows) within 0.5% tolerance, plus cross-series lead-lag leakage detection (feature columns mirroring another series' target at the same t on >=90% of rows, and target series that are exact lag-k copies) with non-zero match guards so zero-inflated panels do not false-positive."
+    },
+    {
+      "file": "services/timeseries_harness/harness.py",
+      "description": "T3 - Zero probabilistic-forecast evaluation coverage (pinball/WIS/Winkler grep-verified absent despite the M5 Uncertainty track): added TS_GATE_07_PROBABILISTIC_EVALUATION detecting quantile level columns (q_0.005..q_0.995/p50/pred_q0.5), interval bounds (lower_/upper_), and uncertainty metadata; fails with the M5 9-quantile grid + pinball/WIS/interval-score/coverage mandate when the declared metric is not quantile-aware."
+    },
+    {
+      "file": "services/timeseries_harness/harness.py",
+      "description": "T4 - TS_GATE_03 was veto-only ('Enforce strict walk-forward' with no numbers): the harness now reads the forecast horizon from metadata (forecast_horizon/horizon/target_horizon) or a horizon column and emits a concrete plan (4 rolling origins, test window = H, purge = H, embargo >= H, boundary assertion max(train_ts)+embargo <= min(val_ts), expanding vs sliding by sub-domain) on both the pass and fail branches, plus TS_FINDING_07_CV_PLAN with the machine-readable plan."
+    },
+    {
+      "file": "services/timeseries_harness/stationarity.py",
+      "description": "T5 - Stationarity was heuristic-only (split-half mean/variance shift + rho_1): added a pure-stdlib ADF (OLS via normal equations + Gauss-Jordan, AIC lag selection, MacKinnon critical values, Newey-West HAC t-stat reported alongside) and KPSS (Newey-West long-run variance on demeaned levels, Kwiatkowski criticals), wired into TS_FINDING_03 for contiguous series with 40 <= n <= 2000; pooled wide-grid day cells are excluded (not one series) and short samples keep the heuristic fallback."
+    },
+    {
+      "file": "services/timeseries_harness/playbooks.py",
+      "description": "Gate library extended from 6 to 8 typed gates: TS_GATE_07_PROBABILISTIC_EVALUATION and TS_GATE_08_HIERARCHICAL_COHERENCE_AND_CROSS_SERIES_LEAKAGE with validation logic + remediation text (MinT/OLS/WLS-shrink, pinball/WSPL); gate 06 remediation now covers wide-grid reindexing."
+    }
+  ],
+  "core_change_requests": [
+    "router_service/classifier.py: _TIMESERIES_KEYWORDS and _DEDICATED_TS_MARKERS do not know famous-dataset tokens (pm25, sunspots, global_active_power, exchange_rate, sub_metering). Routing currently succeeds only because the final score is max(harness_affinity, heuristic); mirroring the new tokens router-side would keep TS routing robust if the timeseries service were unavailable.",
+    "libs/harness_core/profiler.py: quarterly period strings ('2024Q1') are typed as datetime but _parse_sortable_timestamp in the domain harnesses cannot sort them, so temporal grid audits silently skip quarterly panels (M4); a period-frequency parser in core would enable grid checks on quarterly/annual data.",
+    "libs/harness_core/base_harness.py: payloads carry no machine-readable gate 'evidence' rows (failing-row samples) - gate details are strings, so downstream /verify tooling must parse prose. A2 (evidence field on GateCheckResult) would benefit all 8 domains.",
+    "libs/harness_core/profiler.py: _TEMPORAL_TOKENS lacks standalone 'hour'/'minute' columns (real UCI Beijing PM2.5 layout) - the timeseries harness worked around it, but the core tagger still misses combined-format edge cases."
+  ],
+  "remaining_gaps": [
+    "Cross-series lead-lag detection is exact-copy only at lags 1-2; a statistical cross-correlation envelope (CCF significance bands per entity pair) is not computed, so near-copies (rounded, scaled, or lag-7 weekly copies) evade gate 8.",
+    "The wired ADF/KPSS path requires 40 <= n <= 2000 contiguous observations; all benchmark fixtures are <= 20 rows (hygiene cap), so the real unit-root tests are proven by unit tests on synthetic 48-120-obs series rather than end-to-end fixtures, and pooled wide-grid day cells deliberately stay on the heuristic screen.",
+    "Hierarchical coherence needs evidence rows (Total column, parent_id linkage, or Total-labelled entity rows); M5-style bottom-level wide grids ship no aggregate rows, so gate 8 passes with a 'verify after aggregation' note rather than checking numerically.",
+    "TS_GATE_07 mandates pinball/WIS evaluation but computes no scores (the harness deliberately computes no forecasts); empirical coverage calibration and naive-quantile benchmarks remain execution-pipeline responsibilities.",
+    "Mixed timezone / DST-discontinuity detection is described in guidance text but still never tested numerically on timestamps.",
+    "Pre-launch leading-zero masking is reported (TS_FINDING_06) but not enforced; RMSSE denominators still need the execution pipeline to honor the exclusion."
+  ],
+  "sota_recommendations": [
+    "Upgrade gate 8's cross-series audit from exact-copy matching to cross-correlation envelopes (CCF +/- 1.96/sqrt(T) bands per entity pair, per research rec on cross-series lead-lag leakage) once panel fixtures exceed ~30 observations per series.",
+    "Extend the wide-grid audit's structural-calendar logic from weekends to holiday calendars (exchange calendars for FX/equities, SNAP/state calendars for retail) so public-holiday skips stop being flagged as missing periods on long grids.",
+    "Add SBA/ADIDA to the intermittent-demand ladder (TS_FINDING_01 currently recommends Croston/TSB/Tweedie; SBA debiasing and temporal aggregation are the documented next rungs), and add an M4 combination insight ('12 of top-17 were combinations; pure ML lost') for many-short-series datasets.",
+    "Wire the FVA framing into angle TS_06 ('every modeling step must beat seasonal naive or it destroys value', Gilliland) and a production monitoring checklist (per-horizon error tracking, PSI/KS drift, bias alarms) into the sub-domain workflows.",
+    "Once core A2 (gate evidence rows) lands, attach failing-entity/failing-timestamp samples to gates 02/06/08 so the execution pipeline can auto-fix (reindex, dedupe, re-aggregate) without parsing details strings."
+  ]
+}

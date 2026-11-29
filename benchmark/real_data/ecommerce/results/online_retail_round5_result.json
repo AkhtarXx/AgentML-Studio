@@ -1,0 +1,87 @@
+{
+  "dataset_name": "UCI Online Retail (UK giftstore invoices 2010-2011)",
+  "rows_submitted": 100000,
+  "seconds": 5.505,
+  "routed_industry": "ecommerce",
+  "routing_decision_industry": "ecommerce",
+  "sub_domain": "customer_retention_clv_and_rfm",
+  "confidence": 1.0,
+  "row_count_in_profile": 100000,
+  "column_count": 8,
+  "findings_rows_used": 10000,
+  "gate_results_total": 6,
+  "gate_failures": [
+    {
+      "gate_id": "ECM-GATE-02",
+      "severity": "blocker",
+      "details": "Non-positive price, quantity, or GMV values detected: Quantity (min=-200.0), UnitPrice (min=0.0). Isolate credit-memo/return adjustments and zero-price promos before computing AOV or basket GMV.",
+      "columns": [
+        "Quantity",
+        "UnitPrice"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "ECM-FIND-02",
+      "severity": "insight",
+      "title": "Gross-to-Net GMV Bridge & Return/Cancellation Erosion",
+      "metric": "gmv_erosion_pct",
+      "value": "3.12"
+    },
+    {
+      "finding_id": "ECM-FIND-04",
+      "severity": "insight",
+      "title": "RFM Repeat-Purchase Cadence & Average Order Value (AOV) Diagnostic",
+      "metric": "average_order_value_or_repeat_rate",
+      "value": "64.49"
+    },
+    {
+      "finding_id": "ECM-FIND-07",
+      "severity": "warning",
+      "title": "Duplicate Row / Double-Ingested Order Records",
+      "metric": "duplicate_row_count",
+      "value": "6"
+    },
+    {
+      "finding_id": "ECM-FIND-17",
+      "severity": "warning",
+      "title": "Mandatory E-Commerce Field Missingness (Any-Ratio Scan)",
+      "metric": "mandatory_field_missing_counts",
+      "value": "{'gaps': [{'column': 'CustomerID', 'missing_rows': 3486, 'missing_ratio': 0.3486}], 'rows_scanned': 10000}"
+    },
+    {
+      "finding_id": "sota_stat_collinearity_and_target_leakage",
+      "severity": "insight",
+      "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+      "metric": "max_feature_correlations",
+      "value": "{'numeric_features_evaluated': 2, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'Q"
+    },
+    {
+      "finding_id": "sota_stat_distribution_skew_and_transforms",
+      "severity": "warning",
+      "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+      "metric": "feature_distribution_moments",
+      "value": "{'columns_profiled': 2, 'transform_recommended_columns': ['Quantity (Yeo-Johnson, skew=28.28)', 'UnitPrice (log1p / Box-Cox, skew=40.44)'], 'summary_moments': {"
+    },
+    {
+      "finding_id": "sota_stat_entropy_and_cardinality_audit",
+      "severity": "insight",
+      "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+      "metric": "normalized_shannon_entropy",
+      "value": "{'total_columns': 8, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'InvoiceNo': 0.7997, 'StockCode':"
+    },
+    {
+      "finding_id": "core_stat_missing_value_columns",
+      "severity": "info",
+      "title": "CORE High-Missingness Column Screen",
+      "metric": "null_ratio",
+      "value": "{'columns': [{'column': 'CustomerID', 'null_ratio': 0.3492}], 'threshold': 0.2}"
+    }
+  ],
+  "what_to_ignore_matched": [],
+  "agent_checklist_items": 7,
+  "source": "local cached mirror (benchmark/real_data/ecommerce/)",
+  "rows_seen": 541909,
+  "rows_used": 100000
+}

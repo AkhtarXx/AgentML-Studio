@@ -1,0 +1,678 @@
+{
+  "cmapss_fd001_raw": {
+    "dataset_name": "nasa_cmapss_fd001_train_raw",
+    "rows_submitted": 20631,
+    "seconds": 9.126,
+    "routed_industry": "supply_chain",
+    "routing_decision_industry": "supply_chain",
+    "sub_domain": "inventory_optimization_and_replenishment",
+    "confidence": 0.339,
+    "row_count_in_profile": 20631,
+    "column_count": 26,
+    "findings_rows_used": 10000,
+    "gate_results_total": 6,
+    "gate_failures": [],
+    "findings": [
+      {
+        "finding_id": "SC_FINDING_00_SCHEMA_READINESS",
+        "severity": "insight",
+        "title": "Supply Chain Node & Mass-Balance Invariant Profile",
+        "metric": "profiled_column_count",
+        "value": "{'column_count': 26, 'row_count': 20631}"
+      },
+      {
+        "finding_id": "sota_stat_collinearity_and_target_leakage",
+        "severity": "warning",
+        "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+        "metric": "max_feature_correlations",
+        "value": "{'numeric_features_evaluated': 26, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': '"
+      },
+      {
+        "finding_id": "sota_stat_distribution_skew_and_transforms",
+        "severity": "warning",
+        "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+        "metric": "feature_distribution_moments",
+        "value": "{'columns_profiled': 26, 'transform_recommended_columns': ['col_3 (Yeo-Johnson, skew=-0.06)', 'col_4 (Yeo-Johnson, skew=-0.00)', 'col_11 (log1p / Box-Cox, skew="
+      },
+      {
+        "finding_id": "sota_stat_entropy_and_cardinality_audit",
+        "severity": "warning",
+        "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+        "metric": "normalized_shannon_entropy",
+        "value": "{'total_columns': 26, 'zero_entropy_constant_columns': ['col_5', 'col_6', 'col_10', 'col_15', 'col_21', 'col_23', 'col_24'], 'unique_key_identifier_columns': []"
+      }
+    ],
+    "what_to_ignore_matched": [],
+    "agent_checklist_items": 7,
+    "source_url": "https://raw.githubusercontent.com/ericlrf/rul/main/CMAPSSData/train_FD001.txt",
+    "official_zip": "https://data.nasa.gov/docs/legacy/CMAPSSData.zip",
+    "rows_seen": 20631,
+    "rows_used": 20631,
+    "member_file": "cmapss_train_FD001.txt",
+    "variant": "raw (col_1..col_26)",
+    "introspection": {
+      "matched_signals": {
+        "banking": [],
+        "accounting": [],
+        "timeseries": [],
+        "ecommerce": [],
+        "healthcare": [],
+        "supply_chain": [],
+        "hr": []
+      },
+      "secondary_industries": [],
+      "sub_domain": "inventory_optimization_and_replenishment",
+      "analysis_angles": [
+        "ABC-XYZ Segmentation & Stochastic Safety Stock / Reorder Point (ROP) Optimization",
+        "Stockout Demand Censorship Recovery & Lost-Sales Opportunity Audit",
+        "OTIF Root-Cause Decomposition & Supplier Lead-Time Tail Variability (p95 vs Promised)",
+        "Manufacturing OEE Six-Big-Losses & Bosch-Style Station-Path Defect Forensics",
+        "Multi-Echelon Bullwhip Ratio & Order Batching Amplification Audit",
+        "Predictive Maintenance Remaining Useful Life (RUL) & Regime-Normalized Sensor Degradation"
+      ],
+      "checklist": [
+        "chk_wf_01_supply_chain: Always required (supply_chain workflow step 1): Audit Unit-of-Measure (UoM) & Bill-of-Materials (BoM) Consistency: Normalize all on-hand, order, and demand quantities into a single base UoM (e.g. EA vs CASE vs PALLET) before aggregating across SKUs or distribution centers.",
+        "chk_wf_02_supply_chain: Always required (supply_chain workflow step 2): Uncensor Stockout-Constrained Demand: Identify periods where `on_hand_inventory == 0` or `stockout_flag == 1`; impute true unconstrained latent demand rather than treating zero-inventory sales caps as true customer demand.",
+        "chk_wf_03_supply_chain: Always required (supply_chain workflow step 3): Execute Dual ABC-XYZ Matrix Segmentation: Classify SKUs along Value/Volume contribution (Pareto ABC: Top 80% / 15% / 5%) and Demand Coefficient of Variation `CV = sigma_D / mu_D` (XYZ: Smooth, Erratic, Lumpy/Intermittent).",
+        "chk_wf_04_supply_chain: Always required (supply_chain workflow step 4): Compute Joint-Variance Dynamic Safety Stock & ROP: Calculate `Safety_Stock = Z_alpha * sqrt(L * sigma_D^2 + mu_D^2 * sigma_L^2)` and `ROP = mu_D * L + Safety_Stock` explicitly incorporating both demand variance (`sigma_D^2`) and supplier lead-time variance (`sigma_L^2`).",
+        "chk_wf_05_supply_chain: Always required (supply_chain workflow step 5): Quantify Multi-Echelon Bullwhip Ratio: Compare the MEAN-NORMALIZED replenishment order amplification against customer sell-through (`BWR = (Var(Order)/Mean(Order)^2) / (Var(Demand)/Mean(Demand)^2)`) grouped by echelon and SKU, diagnosing batching (zero-order share), promotional forward-buying, forecast updating, and shortage gaming; a pure order mean-shift must NOT be counted as amplification.",
+        "chk_wf_06_supply_chain: Always required (supply_chain workflow step 6): Differentiate Service Levels by ABC-XYZ Class: Key the safety-stock z-score off `abc_class` (A: 99% CSL / z=2.33, B: 97.5% / 1.96, C: 95% / 1.65), track per-SKU fill rate `beta = sum(delivered_qty)/sum(ordered_qty)`, and steer lumpy/intermittent SKUs (zero-demand share >= 40%, ADI >= 1.32 on the Syntetos-Boylan grid) to Croston/SBA forecasts instead of the normal-approximation formula.",
+        "chk_wf_07_supply_chain: Always required (supply_chain workflow step 7): Optimize Working Capital vs Fill-Rate Frontier: Simulate cycle service level (CSL) and item fill rate against inventory holding cost, dead/obsolete stock exposure (SLOB), and minimum order quantity (MOQ) constraints."
+      ],
+      "what_to_ignore": [
+        {
+          "pattern": "(post_inspection_scrap|recall_flag|erp_print_seq|row_id)",
+          "reason": "Post-inspection scrap disposition tags, warranty/recall flags, and ERP print sequence numbers introduce severe target leakage or non-causal noise.",
+          "matched": []
+        }
+      ],
+      "directive_head": "# AI Agent Data Analysis Harness Directive: SUPPLY_CHAIN (inventory_optimization_and_replenishment)\n\n## 1. Dataset Overview\n- **Dataset Name**: `nasa_cmapss_fd001_train_raw`\n- **Detected Industry**: `supply_chain` (Confidence: `0.34`)\n- **Sub-Domain**: `inventory_optimization_and_replenishment`\n- **Shape**: `20631` rows x `26` columns\n\n## 2. What Is Critical (Focus & Prioritize)\n- **[MANDATORY] Pattern `(sku_id|warehouse_id|on_hand_inventory|lead_time)`** (Matched: `col_1`, `col_2`, `col_3`)\n  - **Why Critical**: Core supply chain entity keys, inventory quantities, and lead-time metrics.\n  - *"
+    },
+    "ground_truth": {
+      "n_units": 100,
+      "min_cycles_per_unit": 128,
+      "max_cycles_per_unit": 362,
+      "constant_columns": [
+        "col_10",
+        "col_15",
+        "col_21",
+        "col_23",
+        "col_24",
+        "col_5",
+        "col_6"
+      ],
+      "degradation_note": "sensor_2/sensor_3 etc. trend monotonically near end-of-life (run-to-failure)"
+    }
+  },
+  "cmapss_fd001_named": {
+    "dataset_name": "nasa_cmapss_fd001_train_named",
+    "rows_submitted": 20631,
+    "seconds": 10.121,
+    "routed_industry": "supply_chain",
+    "routing_decision_industry": "supply_chain",
+    "sub_domain": "manufacturing_quality_oee_and_predictive_maintenance",
+    "confidence": 1.0,
+    "row_count_in_profile": 20631,
+    "column_count": 26,
+    "findings_rows_used": 10000,
+    "gate_results_total": 6,
+    "gate_failures": [],
+    "findings": [
+      {
+        "finding_id": "SC_FINDING_04_MANUFACTURING_YIELD_AND_RUL_CAP",
+        "severity": "warning",
+        "title": "Manufacturing Scrap/Defect Rate & NASA C-MAPSS Piecewise-Linear RUL (>125) Audit",
+        "metric": "manufacturing_yield_and_rul_cap",
+        "value": "{'scrap_or_defect_rate_pct': 0.0, 'first_pass_yield_pct': 100.0, 'uncapped_rul_over_125_count': 3659, 'max_observed_rul_or_cycle': 287.0, 'recommended_rul_cap':"
+      },
+      {
+        "finding_id": "SC_FINDING_05_OEE_TELEMETRY_AND_LOGISTICS_EXECUTION",
+        "severity": "insight",
+        "title": "OEE Availability, Process Telemetry Dispersion & Logistics Execution Audit",
+        "metric": "oee_telemetry_and_logistics_kpi",
+        "value": "{'mean_oee': None, 'line_availability_pct': None, 'max_telemetry_channel_cv': 105.654, 'mean_freight_cost': None, 'total_demurrage_days': 0.0, 'monitored_teleme"
+      },
+      {
+        "finding_id": "sota_stat_collinearity_and_target_leakage",
+        "severity": "warning",
+        "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+        "metric": "max_feature_correlations",
+        "value": "{'numeric_features_evaluated': 26, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': '"
+      },
+      {
+        "finding_id": "sota_stat_distribution_skew_and_transforms",
+        "severity": "warning",
+        "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+        "metric": "feature_distribution_moments",
+        "value": "{'columns_profiled': 26, 'transform_recommended_columns': ['op_setting_1 (Yeo-Johnson, skew=-0.06)', 'op_setting_2 (Yeo-Johnson, skew=-0.00)', 'sensor_6 (log1p "
+      },
+      {
+        "finding_id": "sota_stat_entropy_and_cardinality_audit",
+        "severity": "warning",
+        "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+        "metric": "normalized_shannon_entropy",
+        "value": "{'total_columns': 26, 'zero_entropy_constant_columns': ['op_setting_3', 'sensor_1', 'sensor_5', 'sensor_10', 'sensor_16', 'sensor_18', 'sensor_19'], 'unique_key"
+      }
+    ],
+    "what_to_ignore_matched": [],
+    "agent_checklist_items": 7,
+    "source_url": "https://raw.githubusercontent.com/ericlrf/rul/main/CMAPSSData/train_FD001.txt",
+    "official_zip": "https://data.nasa.gov/docs/legacy/CMAPSSData.zip",
+    "rows_seen": 20631,
+    "rows_used": 20631,
+    "member_file": "cmapss_train_FD001.txt",
+    "variant": "named (unit,cycle,op_setting_*,sensor_*)",
+    "introspection": {
+      "matched_signals": {
+        "banking": [],
+        "accounting": [],
+        "timeseries": [
+          "sensor_1->sensor",
+          "sensor_2->sensor",
+          "sensor_3->sensor",
+          "sensor_4->sensor",
+          "sensor_5->sensor",
+          "sensor_6->sensor",
+          "sensor_7->sensor",
+          "sensor_8->sensor",
+          "sensor_9->sensor",
+          "sensor_10->sensor",
+          "sensor_11->sensor",
+          "sensor_12->sensor",
+          "sensor_13->sensor",
+          "sensor_14->sensor",
+          "sensor_15->sensor",
+          "sensor_16->sensor",
+          "sensor_17->sensor",
+          "sensor_18->sensor",
+          "sensor_19->sensor",
+          "sensor_20->sensor",
+          "sensor_21->sensor",
+          "dampened:transactional_timestamp_disambiguation"
+        ],
+        "ecommerce": [],
+        "healthcare": [],
+        "supply_chain": [
+          "op_setting_1->op_setting_1",
+          "op_setting_2->op_setting_2",
+          "op_setting_3->op_setting_3"
+        ],
+        "hr": []
+      },
+      "secondary_industries": [],
+      "sub_domain": "manufacturing_quality_oee_and_predictive_maintenance",
+      "analysis_angles": [
+        "ABC-XYZ Segmentation & Stochastic Safety Stock / Reorder Point (ROP) Optimization",
+        "Stockout Demand Censorship Recovery & Lost-Sales Opportunity Audit",
+        "OTIF Root-Cause Decomposition & Supplier Lead-Time Tail Variability (p95 vs Promised)",
+        "Manufacturing OEE Six-Big-Losses & Bosch-Style Station-Path Defect Forensics",
+        "Predictive Maintenance Remaining Useful Life (RUL) & Regime-Normalized Sensor Degradation",
+        "Multi-Echelon Bullwhip Ratio & Order Batching Amplification Audit"
+      ],
+      "checklist": [
+        "chk_wf_01_supply_chain: Always required (supply_chain workflow step 1): Enforce Unit / Machine / Lot GroupKFold Isolation: Group all run-to-failure trajectories by `unit_id`, `machine_id`, or `batch_id` so degradation cycles from the same physical asset never span train and validation splits.",
+        "chk_wf_02_supply_chain: Always required (supply_chain workflow step 2): Quarantine Post-Inspection & Post-Failure Leakage: Remove ex-post quality disposition codes (`scrap_reason_code`, `warranty_claim_date`, `post_failure_repair_cost`, `recall_batch_flag`) when predicting in-line defect probability or RUL.",
+        "chk_wf_03_supply_chain: Always required (supply_chain workflow step 3): Reconstruct Station-Path Topology & Cycle-Time Deltas: Following Bosch winning playbooks, encode the exact sequence of manufacturing stations visited (`station_path_hash`), entry/exit timestamp deltas, and same-station sequential part runs.",
+        "chk_wf_04_supply_chain: Always required (supply_chain workflow step 4): Normalize Sensor Telemetry by Operating Regime: Following NASA C-MAPSS winning playbooks, cluster operational settings (speed, load, ambient pressure/temp) and z-score normalize sensor channels within each operating regime before computing degradation slopes.",
+        "chk_wf_05_supply_chain: Always required (supply_chain workflow step 5): Apply Piecewise-Linear RUL Target Capping: Cap early-life Remaining Useful Life targets at an upper plateau (`RUL_capped = min(RUL, 125)`) so models focus capacity on active degradation phases rather than healthy baseline noise.",
+        "chk_wf_06_supply_chain: Always required (supply_chain workflow step 6): Audit Process Capability Against Spec Limits: Recompute `Cpk = min(USL - mu, mu - LSL) / (3 * sigma)` from USL/LSL columns rather than trusting reported indices; flag Cpk < 1.33 (critical below 1.0, NIST) and cross-check every `within_spec_flag` against recomputation (out-of-spec rows passed as within-spec are integrity violations).",
+        "chk_wf_07_supply_chain: Always required (supply_chain workflow step 7): Decompose OEE Six Big Losses: Quantify `OEE = Availability * Performance * Quality`, isolating unplanned breakdown downtime, setup/changeover losses, minor micro-stops, reduced speed, startup scrap, and in-process rework."
+      ],
+      "what_to_ignore": [
+        {
+          "pattern": "(post_inspection_scrap|recall_flag|erp_print_seq|row_id)",
+          "reason": "Post-inspection scrap disposition tags, warranty/recall flags, and ERP print sequence numbers introduce severe target leakage or non-causal noise.",
+          "matched": []
+        }
+      ],
+      "directive_head": "# AI Agent Data Analysis Harness Directive: SUPPLY_CHAIN (manufacturing_quality_oee_and_predictive_maintenance)\n\n## 1. Dataset Overview\n- **Dataset Name**: `nasa_cmapss_fd001_train_named`\n- **Detected Industry**: `supply_chain` (Confidence: `1.00`)\n- **Sub-Domain**: `manufacturing_quality_oee_and_predictive_maintenance`\n- **Shape**: `20631` rows x `26` columns\n\n## 2. What Is Critical (Focus & Prioritize)\n- **[MANDATORY] Pattern `(lead_time|transit_time|cycle_time|downtime|mtbf|mttr|rul|remaining_useful_life|promised_date|delivery_date|ship_date|order_date|receipt_date|cycle|cycles)`** (Matched"
+    },
+    "ground_truth": {
+      "n_units": 100,
+      "min_cycles_per_unit": 128,
+      "max_cycles_per_unit": 362,
+      "constant_columns": [
+        "op_setting_3",
+        "sensor_1",
+        "sensor_10",
+        "sensor_16",
+        "sensor_18",
+        "sensor_19",
+        "sensor_5"
+      ],
+      "degradation_note": "sensor_2/sensor_3 etc. trend monotonically near end-of-life (run-to-failure)"
+    }
+  },
+  "scms_delivery_history": {
+    "dataset_name": "scms_delivery_history",
+    "rows_submitted": 10324,
+    "seconds": 2.951,
+    "routed_industry": "accounting",
+    "routing_decision_industry": "accounting",
+    "sub_domain": "accounts_receivable_payable_and_reconciliation",
+    "confidence": 0.6,
+    "row_count_in_profile": 10324,
+    "column_count": 33,
+    "findings_rows_used": 10000,
+    "gate_results_total": 9,
+    "gate_failures": [
+      {
+        "gate_id": "missing_gl_or_voucher_id",
+        "severity": "blocker",
+        "details": "Dataset lacks any recognizable GL Account code, Voucher/JE ID (BELNR), or Invoice identifier column.",
+        "columns": []
+      }
+    ],
+    "findings": [
+      {
+        "finding_id": "sota_stat_collinearity_and_target_leakage",
+        "severity": "warning",
+        "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+        "metric": "max_feature_correlations",
+        "value": "{'numeric_features_evaluated': 7, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'L"
+      },
+      {
+        "finding_id": "sota_stat_distribution_skew_and_transforms",
+        "severity": "warning",
+        "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+        "metric": "feature_distribution_moments",
+        "value": "{'columns_profiled': 7, 'transform_recommended_columns': ['Unit of Measure (Per Pack) (log1p / Box-Cox, skew=4.30)', 'Line Item Quantity (log1p / Box-Cox, skew="
+      },
+      {
+        "finding_id": "sota_stat_entropy_and_cardinality_audit",
+        "severity": "insight",
+        "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+        "metric": "normalized_shannon_entropy",
+        "value": "{'total_columns': 33, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': ['\\ufeffID'], 'sample_normalized_entropies': {'\\ufeffID': 1.0, 'Proj"
+      }
+    ],
+    "what_to_ignore_matched": [],
+    "agent_checklist_items": 7,
+    "source_url": "https://raw.githubusercontent.com/jrcinco/supply-chain-shipment-price-data/master/SCMS_Delivery_History_Dataset.csv",
+    "official_source": "USAID Socrata data.usaid.gov (DNS-blocked here; GitHub mirror used)",
+    "rows_seen": 10324,
+    "rows_used": 10324,
+    "member_file": "SCMS_Delivery_History_Dataset.csv",
+    "introspection": {
+      "matched_signals": {
+        "banking": [],
+        "accounting": [
+          "Vendor INCO Term->vendor",
+          "PO Sent to Vendor Date->vendor",
+          "Vendor->vendor"
+        ],
+        "timeseries": [
+          "PQ First Sent to Client Date->date",
+          "PO Sent to Vendor Date->date",
+          "Scheduled Delivery Date->date",
+          "Delivered to Client Date->date",
+          "Delivery Recorded Date->date",
+          "dampened:transactional_timestamp_disambiguation"
+        ],
+        "ecommerce": [
+          "Line Item Quantity->quantity",
+          "Unit Price->unit_price"
+        ],
+        "healthcare": [],
+        "supply_chain": [],
+        "hr": []
+      },
+      "secondary_industries": [],
+      "sub_domain": "accounts_receivable_payable_and_reconciliation",
+      "analysis_angles": [
+        "Duplicate Invoice & Vendor Master Anomaly Detection",
+        "AR/AP Aging & Working Capital Liquidity Bridge",
+        "Double-Entry & Trial Balance Completeness Tie-Out",
+        "Forensic Journal Entry Testing (Benford's Law, Round Numbers, Threshold Splitting)",
+        "Segregation of Duties (SoD) & Off-Hours / Backdated Posting Audit",
+        "Accrual-to-Cash Quality & Period-End Cut-Off Analysis"
+      ],
+      "checklist": [
+        "chk_gate_missing_gl_or_voucher_id: Remediate failed quality gate missing_gl_or_voucher_id (Mandatory GL Account & Voucher Identifier Completeness Gate) and re-run it before reporting results: Quarantine unmapped ledger lines into a suspense audit table and trace back to source ERP sub-ledger headers.",
+        "chk_wf_01_accounting: Always required (accounting workflow step 1): Reconcile AR/AP sub-ledger total open balances against General Ledger control accounts and verify currency normalization.",
+        "chk_wf_02_accounting: Always required (accounting workflow step 2): Stratify open items into standard aging buckets (Current, 0-30, 31-60, 61-90, 90+ days) based on Due Date and Document Date.",
+        "chk_wf_03_accounting: Always required (accounting workflow step 3): Compute working capital velocity metrics: Days Sales Outstanding (DSO), Days Payable Outstanding (DPO), and customer/vendor concentration (Top 10 share).",
+        "chk_wf_04_accounting: Always required (accounting workflow step 4): Run Duplicate Invoice & Disbursement Forensics: check exact and fuzzy matches on (vendor_id, abs(amount), invoice_date window, normalized invoice_number).",
+        "chk_wf_05_accounting: Always required (accounting workflow step 5): Audit Three-Way Match (PO vs Goods Receipt vs Invoice) and Bank-to-Book clearing items for stale or unmatched exceptions.",
+        "chk_wf_06_accounting: Always required (accounting workflow step 6): Evaluate bad-debt allowance adequacy (IFRS 9 / ASC 326 CECL) against historical roll rates in 60+ and 90+ day buckets."
+      ],
+      "what_to_ignore": [
+        {
+          "pattern": "(ui_layout|display_color|row_style|grid_pos|screen_id|form_version|icon_code|theme|css_class)",
+          "reason": "Internal ERP UI presentation metadata has zero bearing on accounting balances or audit controls.",
+          "matched": []
+        },
+        {
+          "pattern": "(print_date|printed_at|print_timestamp|export_ts|etl_batch_id|report_run_date|last_viewed_at)",
+          "reason": "Redundant print/export timestamps record when the file was extracted, not when the accounting entry was posted or became effective.",
+          "matched": []
+        },
+        {
+          "pattern": "(row_num|row_id|surrogate_id|auto_inc_id|tmp_row_idx|record_uuid|export_seq)",
+          "reason": "Auto-generated row surrogates obscure multi-line journal voucher grouping (je_id/voucher_id/BELNR) and distort duplicate line detection.",
+          "matched": []
+        },
+        {
+          "pattern": "(formatting_whitespace|raw_html_memo|memo_padding|legacy_filler|blank_spacer)",
+          "reason": "Unstandardized free-text formatting whitespace and ERP fixed-width filler padding.",
+          "matched": []
+        }
+      ],
+      "directive_head": "# AI Agent Data Analysis Harness Directive: ACCOUNTING (accounts_receivable_payable_and_reconciliation)\n\n## 1. Dataset Overview\n- **Dataset Name**: `scms_delivery_history`\n- **Detected Industry**: `accounting` (Confidence: `0.60`)\n- **Sub-Domain**: `accounts_receivable_payable_and_reconciliation`\n- **Shape**: `10324` rows x `33` columns\n\n## 2. What Is Critical (Focus & Prioritize)\n- **[MANDATORY] Pattern `(debit|credit|dr_amount|cr_amount|dmbtr|wrbtr|shkzg|amount|net_amount|invoice_amount|balance|book_value|sampling_interval|projected_misstatement|revenue|cogs|ebitda|assets|liabilities|equity)"
+    },
+    "ground_truth": {
+      "rows": 10324,
+      "late_vs_scheduled_pct": 11.49,
+      "early_vs_scheduled_pct": 27.26,
+      "undeliverable_dates_pct": 0.0,
+      "freight_cost_non_numeric_rows": 4126,
+      "utf8_bom_in_header": true
+    }
+  },
+  "olist_orders_items_merged": {
+    "dataset_name": "olist_orders_items_merged",
+    "rows_submitted": 100000,
+    "seconds": 8.18,
+    "routed_industry": "ecommerce",
+    "routing_decision_industry": "ecommerce",
+    "sub_domain": "customer_retention_clv_and_rfm",
+    "confidence": 1.0,
+    "row_count_in_profile": 100000,
+    "column_count": 14,
+    "findings_rows_used": 10000,
+    "gate_results_total": 6,
+    "gate_failures": [
+      {
+        "gate_id": "ECM-GATE-04",
+        "severity": "warning",
+        "details": "GMV inflation or funnel invariant issue detected: order_status contains ['canceled'] orders. Filter out cancelled/returned orders before aggregating Net GMV and AOV.",
+        "columns": [
+          "order_status"
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "finding_id": "ECM-FIND-02",
+        "severity": "insight",
+        "title": "Gross-to-Net GMV Bridge & Return/Cancellation Erosion",
+        "metric": "gmv_erosion_pct",
+        "value": "0.78"
+      },
+      {
+        "finding_id": "ECM-FIND-03",
+        "severity": "warning",
+        "title": "Olist SLA Delivery Delay vs Review Score Cliff Analysis",
+        "metric": "review_score_cliff_delta",
+        "value": "7.73"
+      },
+      {
+        "finding_id": "ECM-FIND-04",
+        "severity": "insight",
+        "title": "RFM Repeat-Purchase Cadence & Average Order Value (AOV) Diagnostic",
+        "metric": "average_order_value_or_repeat_rate",
+        "value": "136.96"
+      },
+      {
+        "finding_id": "sota_stat_collinearity_and_target_leakage",
+        "severity": "insight",
+        "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+        "metric": "max_feature_correlations",
+        "value": "{'numeric_features_evaluated': 2, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'p"
+      },
+      {
+        "finding_id": "sota_stat_distribution_skew_and_transforms",
+        "severity": "warning",
+        "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+        "metric": "feature_distribution_moments",
+        "value": "{'columns_profiled': 2, 'transform_recommended_columns': ['price (log1p / Box-Cox, skew=9.55)', 'freight_value (log1p / Box-Cox, skew=6.70)'], 'summary_moments'"
+      },
+      {
+        "finding_id": "sota_stat_entropy_and_cardinality_audit",
+        "severity": "insight",
+        "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+        "metric": "normalized_shannon_entropy",
+        "value": "{'total_columns': 14, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'order_id': 0.9791, 'order_item_"
+      }
+    ],
+    "what_to_ignore_matched": [],
+    "agent_checklist_items": 7,
+    "source_url": "https://raw.githubusercontent.com/olist/work-at-olist-data/master/datasets/olist_orders_dataset.csv",
+    "items_url": "https://raw.githubusercontent.com/olist/work-at-olist-data/master/datasets/olist_order_items_dataset.csv",
+    "rows_seen": 100000,
+    "rows_used": 100000,
+    "orders_seen": 99441,
+    "items_seen": 112650,
+    "member_file": "olist_orders_dataset.csv + olist_order_items_dataset.csv (inner join on order_id)",
+    "introspection": {
+      "matched_signals": {
+        "banking": [],
+        "accounting": [],
+        "timeseries": [
+          "order_item_id->item_id",
+          "shipping_limit_date->date",
+          "order_purchase_timestamp->timestamp",
+          "order_delivered_carrier_date->date",
+          "order_delivered_customer_date->date",
+          "order_estimated_delivery_date->date"
+        ],
+        "ecommerce": [
+          "order_id->order_id",
+          "product_id->product_id",
+          "seller_id->seller_id",
+          "order_purchase_timestamp->order_purchase_timestamp",
+          "order_delivered_customer_date->order_delivered_customer_date",
+          "order_estimated_delivery_date->order_estimated_delivery_date",
+          "combo:ecommerce_order_merchandising"
+        ],
+        "healthcare": [],
+        "supply_chain": [],
+        "hr": []
+      },
+      "secondary_industries": [
+        "timeseries"
+      ],
+      "sub_domain": "customer_retention_clv_and_rfm",
+      "analysis_angles": [
+        "RFM Segmentation & Probabilistic Customer Lifetime Value (BG/NBD + Gamma-Gamma)",
+        "Cohort Retention Decay & Repeat-Purchase Survival Analysis",
+        "Conversion Funnel Drop-Off & Cart Abandonment Diagnostics",
+        "Market Basket Co-Purchase Lift & User-x-Item Reorder Affinity",
+        "Gross-to-Net Revenue Bridge & Return/Refund Abuse Audit",
+        "A/B Experiment Sample Ratio Mismatch (SRM), CUPED Uplift & Promo Elasticity"
+      ],
+      "checklist": [
+        "chk_gate_ECM-GATE-04: Remediate failed quality gate ECM-GATE-04 (Cancelled/Returned Order GMV Inflation & Funnel Invariant Gate) and re-run it before reporting results: Filter to `order_status == 'delivered'/'completed'` before computing Realized Net GMV and AOV, and ensure session funnel events follow monotonic stage counts.",
+        "chk_wf_01_ecommerce: Always required (ecommerce workflow step 1): Temporal Cutoff & Bot/Return Hygiene: Separate completed orders from cancellations/returns, filter out bot/QA accounts, and establish observation cutoff `T_0`.",
+        "chk_wf_02_ecommerce: Always required (ecommerce workflow step 2): Customer-Level RFM & Cadence Aggregation: Group by `customer_id` up to `T_0` to compute Recency (`T_0 - max(order_date)`), Frequency (distinct orders), Monetary (total & mean net spend), and inter-purchase interval std/trend.",
+        "chk_wf_03_ecommerce: Always required (ecommerce workflow step 3): Acquisition Cohort Retention Matrix: Group users by first-purchase calendar month and compute M+1..M+12 active buyer retention and cumulative GMV per cohort.",
+        "chk_wf_04_ecommerce: Always required (ecommerce workflow step 4): Probabilistic & GBDT CLV Modeling: Fit BG/NBD (or Pareto/NBD) for expected future transaction count plus Gamma-Gamma for expected basket value, alongside a `log1p(future_revenue)` LightGBM hurdle model.",
+        "chk_wf_05_ecommerce: Always required (ecommerce workflow step 5): At-Risk & Churn Trigger Identification: Flag high-value buyers whose current recency exceeds `mean_ipt + 2 * std_ipt` for proactive win-back intervention.",
+        "chk_wf_06_ecommerce: Always required (ecommerce workflow step 6): Out-of-Time & GroupKFold Validation: Validate predictions across rolling temporal cutoff dates and evaluate Root Mean Squared Logarithmic Error (RMSLE) and Top-Decile Whale Capture Rate."
+      ],
+      "what_to_ignore": [
+        {
+          "pattern": "(refund_date|refund_amount|refund_flag|refund_status|return_reason|return_status|return_flag|is_returned|cancellation_reason|cancellation_status|cancel_date|cancel_reason|chargeback_flag|post_checkout_status|delivery_actual_date)",
+          "reason": "SEVERE POST-CHECKOUT TARGET LEAKAGE: Refund dates, return reasons, cancellation codes, and actual delivery timestamps are only populated AFTER an order is completed and fulfilled.",
+          "matched": []
+        },
+        {
+          "pattern": "(cart_token|checkout_token|csrf_token|raw_cookie|session_hash|click_uuid|impression_uuid|row_id)",
+          "reason": "Ephemeral session tokens, checkout hashes, and event UUIDs have ~100% cardinality and zero predictive generalization across future sessions.",
+          "matched": []
+        },
+        {
+          "pattern": "(bot_flag|crawler_ua|is_bot|internal_qa_user|test_account|user_agent|shipping_street|billing_address_raw|credit_card_last4|email_raw|phone_raw)",
+          "reason": "Automated scraper/bot traffic, internal QA test orders, and raw browser user-agent strings severely distort conversion rates and AOV, while raw customer contact PII introduces privacy risk.",
+          "matched": []
+        }
+      ],
+      "directive_head": "# AI Agent Data Analysis Harness Directive: ECOMMERCE (customer_retention_clv_and_rfm)\n\n## 1. Dataset Overview\n- **Dataset Name**: `olist_orders_items_merged`\n- **Detected Industry**: `ecommerce` (Confidence: `1.00`)\n- **Sub-Domain**: `customer_retention_clv_and_rfm`\n- **Shape**: `100000` rows x `14` columns\n\n## 2. What Is Critical (Focus & Prioritize)\n- **[MANDATORY] Pattern `(customer_id|customer_unique_id|user_id|buyer_id|shopper_id|visitor_id|member_id|client_id)`** (Matched: `customer_id`)\n  - **Why Critical**: Customer entity identifier anchors RFM (Recency, Frequency, Monetary) scoring,"
+    },
+    "ground_truth": {
+      "rows": 100000,
+      "late_vs_estimate_pct": 6.43,
+      "on_time_pct": 91.4,
+      "missing_delivered_date_pct": 2.17,
+      "order_statuses": {
+        "delivered": 97834,
+        "shipped": 1040,
+        "canceled": 492,
+        "invoiced": 321,
+        "processing": 303,
+        "unavailable": 7,
+        "approved": 3
+      }
+    }
+  },
+  "dataco_smart_supply_chain": {
+    "dataset_name": "dataco_smart_supply_chain",
+    "rows_submitted": 100000,
+    "seconds": 43.556,
+    "routed_industry": "ecommerce",
+    "routing_decision_industry": "ecommerce",
+    "sub_domain": "merchandising_basket_and_conversion_funnel",
+    "confidence": 1.0,
+    "row_count_in_profile": 100000,
+    "column_count": 53,
+    "findings_rows_used": 10000,
+    "gate_results_total": 6,
+    "gate_failures": [
+      {
+        "gate_id": "ECM-GATE-04",
+        "severity": "warning",
+        "details": "GMV inflation or funnel invariant issue detected: Order Status contains ['canceled'] orders. Filter out cancelled/returned orders before aggregating Net GMV and AOV.",
+        "columns": [
+          "Order Status"
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "finding_id": "ECM-FIND-02",
+        "severity": "insight",
+        "title": "Gross-to-Net GMV Bridge & Return/Cancellation Erosion",
+        "metric": "gmv_erosion_pct",
+        "value": "1.56"
+      },
+      {
+        "finding_id": "ECM-FIND-04",
+        "severity": "insight",
+        "title": "RFM Repeat-Purchase Cadence & Average Order Value (AOV) Diagnostic",
+        "metric": "average_order_value_or_repeat_rate",
+        "value": "280.12"
+      },
+      {
+        "finding_id": "sota_stat_collinearity_and_target_leakage",
+        "severity": "warning",
+        "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+        "metric": "max_feature_correlations",
+        "value": "{'numeric_features_evaluated': 19, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': '"
+      },
+      {
+        "finding_id": "sota_stat_distribution_skew_and_transforms",
+        "severity": "warning",
+        "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+        "metric": "feature_distribution_moments",
+        "value": "{'columns_profiled': 19, 'transform_recommended_columns': ['Benefit per order (Yeo-Johnson, skew=-6.47)', 'Sales per customer (log1p / Box-Cox, skew=2.34)', 'Lo"
+      },
+      {
+        "finding_id": "sota_stat_entropy_and_cardinality_audit",
+        "severity": "warning",
+        "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+        "metric": "normalized_shannon_entropy",
+        "value": "{'total_columns': 53, 'zero_entropy_constant_columns': ['Customer Email', 'Customer Password', 'Product Status'], 'unique_key_identifier_columns': ['Order Item "
+      },
+      {
+        "finding_id": "core_stat_zero_inflation",
+        "severity": "warning",
+        "title": "CORE Zero-Inflation Screen",
+        "metric": "zero_value_share",
+        "value": "{'zero_inflated_columns': [{'column': 'Product Status', 'zero_share': 1.0, 'rows': 10000}], 'threshold': 0.6}"
+      },
+      {
+        "finding_id": "core_stat_missing_value_columns",
+        "severity": "warning",
+        "title": "CORE High-Missingness Column Screen",
+        "metric": "null_ratio",
+        "value": "{'columns': [{'column': 'Order Zipcode', 'null_ratio': 0.8621}, {'column': 'Product Description', 'null_ratio': 1.0}], 'threshold': 0.2}"
+      }
+    ],
+    "what_to_ignore_matched": [],
+    "agent_checklist_items": 7,
+    "source_url": "https://raw.githubusercontent.com/ashishpatel26/DataCo-SMART-SUPPLY-CHAIN-FOR-BIG-DATA-ANALYSIS/main/DataCoSupplyChainDataset.csv",
+    "rows_seen": 180519,
+    "rows_used": 100000,
+    "member_file": "DataCoSupplyChainDataset.csv",
+    "load_seconds": 4.2,
+    "introspection": {
+      "matched_signals": {
+        "banking": [
+          "Product Card Id->card"
+        ],
+        "accounting": [],
+        "timeseries": [
+          "order date (DateOrders)->date",
+          "Order Item Id->item_id",
+          "shipping date (DateOrders)->date"
+        ],
+        "ecommerce": [
+          "Order Id->order_id",
+          "Order Item Quantity->quantity"
+        ],
+        "healthcare": [],
+        "supply_chain": [],
+        "hr": [
+          "Department Id->department",
+          "Department Name->department"
+        ]
+      },
+      "secondary_industries": [],
+      "sub_domain": "merchandising_basket_and_conversion_funnel",
+      "analysis_angles": [
+        "Cohort Retention Decay & Repeat-Purchase Survival Analysis",
+        "Conversion Funnel Drop-Off & Cart Abandonment Diagnostics",
+        "Market Basket Co-Purchase Lift & User-x-Item Reorder Affinity",
+        "Gross-to-Net Revenue Bridge & Return/Refund Abuse Audit",
+        "RFM Segmentation & Probabilistic Customer Lifetime Value (BG/NBD + Gamma-Gamma)",
+        "A/B Experiment Sample Ratio Mismatch (SRM), CUPED Uplift & Promo Elasticity"
+      ],
+      "checklist": [
+        "chk_gate_ECM-GATE-04: Remediate failed quality gate ECM-GATE-04 (Cancelled/Returned Order GMV Inflation & Funnel Invariant Gate) and re-run it before reporting results: Filter to `order_status == 'delivered'/'completed'` before computing Realized Net GMV and AOV, and ensure session funnel events follow monotonic stage counts.",
+        "chk_wf_01_ecommerce: Always required (ecommerce workflow step 1): Line-Item & Session Integrity Audit: Quarantine negative price/quantity adjustments, deduplicate event logs, and exclude high-frequency bot crawlers.",
+        "chk_wf_02_ecommerce: Always required (ecommerce workflow step 2): Funnel Stage Drop-Off Attribution: Compute stage-to-stage transition rates (`Impression -> Click -> Add-to-Cart -> Checkout -> Purchase`) segmented by device, channel, and shipping fee threshold.",
+        "chk_wf_03_ecommerce: Always required (ecommerce workflow step 3): User-x-Item Interaction & Time-Decay Features (Instacart/H&M Pattern): Compute user-item reorder probability, days since user last purchased item, purchase streak, and exponential time-decayed item popularity (last 7d vs 28d).",
+        "chk_wf_04_ecommerce: Always required (ecommerce workflow step 4): Market Basket Co-Purchase Graph: Calculate pairwise SKU Support, Confidence, and Lift with minimum support pruning to identify anchor products and cross-sell bundles.",
+        "chk_wf_05_ecommerce: Always required (ecommerce workflow step 5): Price & Return Drag Audit: Contrast Gross GMV vs Net Revenue after returns/refunds per SKU to expose high-return 'illusion bestsellers'.",
+        "chk_wf_06_ecommerce: Always required (ecommerce workflow step 6): Temporal Holdout Validation: Evaluate next-basket ranking (`MAP@12` / `NDCG@K`) on the final 7-day or 28-day out-of-time transaction window."
+      ],
+      "what_to_ignore": [
+        {
+          "pattern": "(refund_date|refund_amount|refund_flag|refund_status|return_reason|return_status|return_flag|is_returned|cancellation_reason|cancellation_status|cancel_date|cancel_reason|chargeback_flag|post_checkout_status|delivery_actual_date)",
+          "reason": "SEVERE POST-CHECKOUT TARGET LEAKAGE: Refund dates, return reasons, cancellation codes, and actual delivery timestamps are only populated AFTER an order is completed and fulfilled.",
+          "matched": []
+        },
+        {
+          "pattern": "(cart_token|checkout_token|csrf_token|raw_cookie|session_hash|click_uuid|impression_uuid|row_id)",
+          "reason": "Ephemeral session tokens, checkout hashes, and event UUIDs have ~100% cardinality and zero predictive generalization across future sessions.",
+          "matched": []
+        },
+        {
+          "pattern": "(bot_flag|crawler_ua|is_bot|internal_qa_user|test_account|user_agent|shipping_street|billing_address_raw|credit_card_last4|email_raw|phone_raw)",
+          "reason": "Automated scraper/bot traffic, internal QA test orders, and raw browser user-agent strings severely distort conversion rates and AOV, while raw customer contact PII introduces privacy risk.",
+          "matched": []
+        }
+      ],
+      "directive_head": "# AI Agent Data Analysis Harness Directive: ECOMMERCE (merchandising_basket_and_conversion_funnel)\n\n## 1. Dataset Overview\n- **Dataset Name**: `dataco_smart_supply_chain`\n- **Detected Industry**: `ecommerce` (Confidence: `1.00`)\n- **Sub-Domain**: `merchandising_basket_and_conversion_funnel`\n- **Shape**: `100000` rows x `53` columns\n\n## 2. What Is Critical (Focus & Prioritize)\n- **[MANDATORY] Pattern `(customer_id|customer_unique_id|user_id|buyer_id|shopper_id|visitor_id|member_id|client_id)`** (Matched: `Customer Id`, `Order Customer Id`)\n  - **Why Critical**: Customer entity identifier anchor"
+    },
+    "ground_truth": {
+      "rows": 100000,
+      "late_delivery_risk_pct": 56.64,
+      "negative_benefit_per_order": 18648,
+      "negative_benefit_pct": 18.65,
+      "avg_days_shipping_real": 3.49,
+      "avg_days_shipment_scheduled": 2.89,
+      "mojibake_rows_in_first_2000": 786
+    }
+  }
+}

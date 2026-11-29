@@ -1,0 +1,92 @@
+{
+ "dataset_name": "fullsize_chicago_payments",
+ "rows_submitted": 100000,
+ "seconds": 2.35,
+ "routed_industry": "accounting",
+ "routing_decision_industry": "accounting",
+ "sub_domain": "general_ledger_and_journal_audit",
+ "confidence": 0.71,
+ "row_count_in_profile": 100000,
+ "column_count": 6,
+ "findings_rows_used": 10000,
+ "gate_results_total": 9,
+ "gate_failures": [
+  {
+   "gate_id": "missing_gl_or_voucher_id",
+   "severity": "blocker",
+   "details": "Missing/null accounting identifiers detected in: voucher_number (null_ratio=24.7%).",
+   "columns": [
+    "voucher_number"
+   ]
+  },
+  {
+   "gate_id": "duplicate_invoice_or_payment",
+   "severity": "warning",
+   "details": "Detected 165 suspected duplicate payment cluster(s) across the layered exact + fuzzy scan (vendor_name, amount): exposure=$6,122,411.35. Clusters: SDI PRESENCE LLC:$1,589,221.58 (PVCI25CI101543, PVCI24CI104647, PVCI26CI103075); COMPUTER AID INC:$546,702.46 (PVCI26CI102470, PVCI25CI103986); SOMERCOR ",
+   "columns": [
+    "vendor_name",
+    "amount",
+    "voucher_number"
+   ]
+  }
+ ],
+ "findings": [
+  {
+   "finding_id": "acct_finding_benford_and_thresholds",
+   "severity": "warning",
+   "title": "Benford's Law First-Digit & First-Two-Digit MAD, Round-Number & Threshold-Splitting Audit",
+   "metric": "benford_first_digit_mad",
+   "value": "{'sample_size': 10000, 'benford_mad': 0.009715, 'benford_chi_square': 174.0588, 'chi_square_role': 'reported_only_never_trigger', 'first_two_digit_mad': 0.00254"
+  },
+  {
+   "finding_id": "acct_finding_duplicate_invoices_and_reversals",
+   "severity": "warning",
+   "title": "Layered Duplicate Invoice (Exact + Fuzzy OCR) & Credit-Memo Reversal Forensic Scan",
+   "metric": "duplicate_invoice_exposure",
+   "value": "{'duplicate_cluster_count': 165, 'duplicate_exposure_amount': 6122411.35, 'duplicate_clusters': ['SDI PRESENCE LLC:$1,589,221.58 (PVCI25CI101543, PVCI24CI104647"
+  },
+  {
+   "finding_id": "acct_finding_voucher_sequence_gaps",
+   "severity": "insight",
+   "title": "Sequential Voucher / Document Number Gap Audit (Population Completeness)",
+   "metric": "voucher_sequence_gap_count",
+   "value": "{'voucher_column': 'voucher_number', 'evaluated_group_count': 1, 'gap_group_count': 0, 'total_gap_count': 0, 'sequence_gap_groups': [], 'sample_like_group_count"
+  },
+  {
+   "finding_id": "sota_stat_collinearity_and_target_leakage",
+   "severity": "insight",
+   "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+   "metric": "max_feature_correlations",
+   "value": "{'numeric_features_evaluated': 1, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': No"
+  },
+  {
+   "finding_id": "sota_stat_distribution_skew_and_transforms",
+   "severity": "warning",
+   "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+   "metric": "feature_distribution_moments",
+   "value": "{'columns_profiled': 1, 'transform_recommended_columns': ['amount (Yeo-Johnson, skew=53.35)'], 'summary_moments': {'amount': {'mean': 254991.3625, 'std': 494390"
+  },
+  {
+   "finding_id": "sota_stat_entropy_and_cardinality_audit",
+   "severity": "insight",
+   "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+   "metric": "normalized_shannon_entropy",
+   "value": "{'total_columns': 6, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'voucher_number': 0.9903, 'amount"
+  },
+  {
+   "finding_id": "core_stat_missing_value_columns",
+   "severity": "warning",
+   "title": "CORE High-Missingness Column Screen",
+   "metric": "null_ratio",
+   "value": "{'columns': [{'column': 'voucher_number', 'null_ratio': 0.2473}, {'column': 'department_name', 'null_ratio': 0.6092}], 'threshold': 0.2}"
+  }
+ ],
+ "what_to_ignore_matched": [],
+ "agent_checklist_items": 8,
+ "domain": "accounting",
+ "source_url": "https://data.cityofchicago.org/resource/s4vu-giwb.csv?$limit=100000",
+ "rows_seen_full": 100000,
+ "rows_used_full": 100000,
+ "rows_used_local": 30000,
+ "peak_rss_mb": 152.4
+}

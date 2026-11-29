@@ -1,0 +1,130 @@
+{
+  "dataset_name": "ibm_hr_employee_attrition",
+  "rows_submitted": 1470,
+  "seconds": 1.768,
+  "routed_industry": "hr",
+  "routing_decision_industry": "hr",
+  "sub_domain": "attrition_retention_and_survival",
+  "confidence": 1.0,
+  "row_count_in_profile": 1470,
+  "column_count": 35,
+  "findings_rows_used": null,
+  "gate_results_total": 7,
+  "gate_failures": [
+    {
+      "gate_id": "HR-GATE-02",
+      "severity": "warning",
+      "details": "Protected demographic attributes present (['Age', 'Gender', 'MaritalStatus']): quarantine from direct model features `X` and use strictly for EEOC Four-Fifths (80%) & Oaxaca-Blinder fairness auditing.",
+      "columns": [
+        "Age",
+        "Gender",
+        "MaritalStatus"
+      ]
+    },
+    {
+      "gate_id": "HR-GATE-03",
+      "severity": "warning",
+      "details": "Tenure columns ['YearsAtCompany', 'YearsInCurrentRole'] paired with attrition indicator ['Attrition'] containing active (event=0) employees. Active employees have right-censored tenure; use Kaplan-Meier / Cox Proportional Hazards survival modeling rather than treating current tenure as completed ten",
+      "columns": [
+        "YearsAtCompany",
+        "YearsInCurrentRole",
+        "Attrition"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "HR-FIND-EEOC-DIR-GENDER-ATTRITION",
+      "severity": "insight",
+      "title": "EEOC Four-Fifths (80%) Disparate Impact Audit (Gender -> Attrition)",
+      "metric": "disparate_impact_ratio",
+      "value": "0.87"
+    },
+    {
+      "finding_id": "HR-FIND-TARGET-IMBALANCE-ATTRITION",
+      "severity": "info",
+      "title": "Tiered Outcome Class-Imbalance Ladder on `Attrition`",
+      "metric": "minority_class_share",
+      "value": "0.1612"
+    },
+    {
+      "finding_id": "HR-FIND-STAGNATION-OVERTIME-BURNOUT",
+      "severity": "warning",
+      "title": "Career Stagnation Ratio & Overtime Burnout Attrition Lift",
+      "metric": "mean_stagnation_ratio",
+      "value": "0.5961"
+    },
+    {
+      "finding_id": "HR-FIND-COMPA-PAY-SPAN-AUDIT",
+      "severity": "insight",
+      "title": "Compa-Ratio Band Alignment, Group Pay Gap & Manager Span-of-Control Audit",
+      "metric": "unadjusted_pay_gap_pct",
+      "value": "0.13"
+    },
+    {
+      "finding_id": "HR-FIND-PAY-EQUITY-DEPTH",
+      "severity": "insight",
+      "title": "Pay-Equity Depth: Median Gender Gap, Quartile Bands & Stratified ln-Pay Gaps (EU 2023/970 / OFCCP framing)",
+      "metric": "median_gender_pay_gap_pct",
+      "value": "0.0"
+    },
+    {
+      "finding_id": "HR-FIND-TALENT-COMPRESSION-AND-REWARDS",
+      "severity": "insight",
+      "title": "High-Performer Pay Compression, Subgroup Compa Parity & Rewards Diagnostic",
+      "metric": "underpaid_high_performer_count",
+      "value": "0.0"
+    },
+    {
+      "finding_id": "HR-FIND-RATER-BIAS",
+      "severity": "warning",
+      "title": "Manager Rater Leniency/Severity Bias in Performance Ratings",
+      "metric": "top_box_rating_share",
+      "value": "0.1537"
+    },
+    {
+      "finding_id": "sota_stat_collinearity_and_target_leakage",
+      "severity": "warning",
+      "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+      "metric": "max_feature_correlations",
+      "value": "{'numeric_features_evaluated': 25, 'top_feature_target_pair': 'TotalWorkingYears -> Attrition', 'max_target_pearson_r': -0.1711, 'max_target_spearman_rho': -0.1"
+    },
+    {
+      "finding_id": "sota_stat_distribution_skew_and_transforms",
+      "severity": "warning",
+      "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+      "metric": "feature_distribution_moments",
+      "value": "{'columns_profiled': 24, 'transform_recommended_columns': ['MonthlyIncome (log1p / Box-Cox, skew=1.37)', 'PerformanceRating (log1p / Box-Cox, skew=1.92)', 'Year"
+    },
+    {
+      "finding_id": "sota_stat_entropy_and_cardinality_audit",
+      "severity": "warning",
+      "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+      "metric": "normalized_shannon_entropy",
+      "value": "{'total_columns': 35, 'zero_entropy_constant_columns': ['EmployeeCount', 'Over18', 'StandardHours'], 'unique_key_identifier_columns': ['EmployeeNumber'], 'sampl"
+    }
+  ],
+  "what_to_ignore_matched": [
+    "Age",
+    "EmployeeCount",
+    "Gender",
+    "MaritalStatus",
+    "Over18",
+    "StandardHours"
+  ],
+  "agent_checklist_items": 8,
+  "source_url": "https://raw.githubusercontent.com/dasarpai/DAI-Datasets/main/WA_Fn-UseC_-HR-Employee-Attrition.csv",
+  "local_path": "benchmark/real_data/hr/ibm_attrition.csv",
+  "member_file": "ibm_attrition.csv",
+  "rows_seen": 1470,
+  "rows_used": 1470,
+  "expected_industry": "hr",
+  "expected_notes": [
+    "Attrition binary target ~16.1% positive (237/1470)",
+    "Constant columns EmployeeCount=1, StandardHours=80, Over18=Y",
+    "EmployeeNumber surrogate ID (1470 unique of 1470)",
+    "OverTime key attrition driver",
+    "Age protected attribute (fairness guidance)",
+    "UTF-8 BOM glued onto first header name (\\ufeffAge)"
+  ]
+}

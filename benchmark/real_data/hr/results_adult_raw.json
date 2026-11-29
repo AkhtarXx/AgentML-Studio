@@ -1,0 +1,68 @@
+{
+  "dataset_name": "uci_adult_income_raw",
+  "rows_submitted": 32562,
+  "seconds": 4.542,
+  "routed_industry": "general",
+  "routing_decision_industry": "general",
+  "sub_domain": "general_tabular_eda",
+  "confidence": 0.15,
+  "row_count_in_profile": 32562,
+  "column_count": 15,
+  "findings_rows_used": 10000,
+  "gate_results_total": 2,
+  "gate_failures": [],
+  "findings": [
+    {
+      "finding_id": "gen_finding_numeric_summary",
+      "severity": "insight",
+      "title": "Quantitative Summary for Primary Metric `col_1`",
+      "metric": "mean(col_1)",
+      "value": "38.6208"
+    },
+    {
+      "finding_id": "sota_stat_collinearity_and_target_leakage",
+      "severity": "insight",
+      "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+      "metric": "max_feature_correlations",
+      "value": "{'numeric_features_evaluated': 6, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'c"
+    },
+    {
+      "finding_id": "sota_stat_distribution_skew_and_transforms",
+      "severity": "warning",
+      "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+      "metric": "feature_distribution_moments",
+      "value": "{'columns_profiled': 6, 'transform_recommended_columns': ['col_3 (log1p / Box-Cox, skew=1.31)', 'col_11 (log1p / Box-Cox, skew=12.06)', 'col_12 (log1p / Box-Cox"
+    },
+    {
+      "finding_id": "sota_stat_entropy_and_cardinality_audit",
+      "severity": "insight",
+      "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+      "metric": "normalized_shannon_entropy",
+      "value": "{'total_columns': 15, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'col_1': 0.4378, 'col_2': 0.128,"
+    },
+    {
+      "finding_id": "core_stat_zero_inflation",
+      "severity": "warning",
+      "title": "CORE Zero-Inflation Screen",
+      "metric": "zero_value_share",
+      "value": "{'zero_inflated_columns': [{'column': 'col_11', 'zero_share': 0.9118, 'rows': 8141}, {'column': 'col_12', 'zero_share': 0.953, 'rows': 8141}], 'threshold': 0.6}"
+    }
+  ],
+  "what_to_ignore_matched": [],
+  "agent_checklist_items": 5,
+  "source_url": "https://archive.ics.uci.edu/static/public/2/adult.zip",
+  "local_path": "benchmark/real_data/hr/adult.zip",
+  "member_file": "adult.data",
+  "rows_seen": 32562,
+  "rows_used": 32562,
+  "expected_industry": "hr|banking|general (record honestly)",
+  "expected_notes": [
+    "32,561 data rows + trailing blank line (loader emits empty artifact row)",
+    "'?' missing strings in workclass/occupation/native_country",
+    "income binary target ~24.1% >50K",
+    "race/sex protected attributes",
+    "fnlwgt population-weight oddity column",
+    "capital_gain/loss ~92-95% zeros",
+    "leading-space tokens (' >50K', ' Male')"
+  ]
+}

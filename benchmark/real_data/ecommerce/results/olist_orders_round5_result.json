@@ -1,0 +1,58 @@
+{
+  "dataset_name": "Olist Brazilian E-commerce Orders",
+  "rows_submitted": 99441,
+  "seconds": 4.318,
+  "routed_industry": "ecommerce",
+  "routing_decision_industry": "ecommerce",
+  "sub_domain": "customer_retention_clv_and_rfm",
+  "confidence": 1.0,
+  "row_count_in_profile": 99441,
+  "column_count": 8,
+  "findings_rows_used": 10000,
+  "gate_results_total": 6,
+  "gate_failures": [
+    {
+      "gate_id": "ECM-GATE-04",
+      "severity": "warning",
+      "details": "GMV inflation or funnel invariant issue detected: order_status contains ['canceled', 'unavailable'] orders. Filter out cancelled/returned orders before aggregating Net GMV and AOV.",
+      "columns": [
+        "order_status"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "ECM-FIND-03",
+      "severity": "warning",
+      "title": "Olist SLA Delivery Delay vs Review Score Cliff Analysis",
+      "metric": "review_score_cliff_delta",
+      "value": "8.24"
+    },
+    {
+      "finding_id": "ECM-FIND-16",
+      "severity": "insight",
+      "title": "Missing Delivery Confirmation vs Order Status",
+      "metric": "missing_delivery_date_rows",
+      "value": "287"
+    },
+    {
+      "finding_id": "ECM-FIND-17",
+      "severity": "info",
+      "title": "Mandatory E-Commerce Field Missingness (Any-Ratio Scan)",
+      "metric": "mandatory_field_missing_counts",
+      "value": "{'gaps': [{'column': 'order_approved_at', 'missing_rows': 19, 'missing_ratio': 0.0019}], 'rows_scanned': 9945}"
+    },
+    {
+      "finding_id": "sota_stat_entropy_and_cardinality_audit",
+      "severity": "insight",
+      "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+      "metric": "normalized_shannon_entropy",
+      "value": "{'total_columns': 8, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': ['order_id', 'customer_id'], 'sample_normalized_entropies': {'order_i"
+    }
+  ],
+  "what_to_ignore_matched": [],
+  "agent_checklist_items": 7,
+  "source": "local cached mirror (benchmark/real_data/ecommerce/)",
+  "rows_seen": 99441,
+  "rows_used": 99441
+}

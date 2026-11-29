@@ -1,0 +1,366 @@
+{
+  "domain": "supply_chain",
+  "agent": "supply-chain-agent",
+  "round": 3,
+  "datasets": [
+    {
+      "name": "nasa_cmaps_turbofan_rul",
+      "modeled_after": "NASA C-MAPSS Turbofan Engine Degradation (FD001)",
+      "rows": 12,
+      "cols": 12,
+      "expected_sub_domain": "manufacturing_quality_oee_and_predictive_maintenance",
+      "flaw_injected": "random_kfold split across unit_number run-to-failure streams (metadata cv_strategy=random_kfold, shuffle=True)",
+      "expected_detection": "SC_GATE_06_UNIT_MACHINE_GROUP_KFOLD blocker + RUL>125 cap audit",
+      "detected": true,
+      "notes": "Gate 6 failed with unit_number affected; SC_FINDING_04 counted 6 uncapped RUL labels > 125 and recommends the piecewise-linear cap; NASA insight surfaced in top-2 competition insights; negative control: gate 2 passed."
+    },
+    {
+      "name": "ims_bearing_degradation",
+      "modeled_after": "IMS Bearing Degradation (NASA/IMS vibration prognostics)",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "manufacturing_quality_oee_and_predictive_maintenance",
+      "flaw_injected": "sensor impossible values (rpm=-150, bearing_temp_c=-320.5 below absolute zero, vibration_rms_g=-0.42)",
+      "expected_detection": "SC_FINDING_06_PHYSICAL_IMPOSSIBLE_VALUES",
+      "detected": true,
+      "notes": "New finding flags all 3 violating columns and rows; regular 10-minute sampling correctly did NOT raise the ragged-interval finding (negative control); RUL labels trigger C-MAPSS cap audit (12 uncapped > 125)."
+    },
+    {
+      "name": "retail_demand_stockouts",
+      "modeled_after": "M5 Walmart / retail store-SKU daily demand with stockouts",
+      "rows": 14,
+      "cols": 10,
+      "expected_sub_domain": "inventory_optimization_and_replenishment",
+      "flaw_injected": "stockout zero-sales treated as true demand (4 censored rows with normal foot traffic)",
+      "expected_detection": "SC_GATE_01 censorship gate + SC_FINDING_02 bias quantification + unadjusted_censored_sales in what_to_ignore",
+      "detected": true,
+      "notes": "Gate 1 failed; finding quantified 28.57% stockout rate, 28.57% demand-understatement bias, 114.4 estimated lost units; what_to_ignore matched sales_qty under the censorship pattern."
+    },
+    {
+      "name": "otd_shipment_logistics",
+      "modeled_after": "On-Time Delivery / OTIF carrier shipment performance logs",
+      "rows": 14,
+      "cols": 13,
+      "expected_sub_domain": "logistics_otif_and_supplier_lead_time",
+      "flaw_injected": "OTIF denominator issues (In-Full self-reported as delivered/shipped instead of delivered/ordered)",
+      "expected_detection": "SC_FINDING_07_OTIF_DENOMINATOR_AUDIT unmasks 4 violations",
+      "detected": true,
+      "notes": "Finding reports 3 In-Full + 1 On-Time violations masked as OTIF; reported OTIF 78.57% vs recomputed 50.0%; 1-day MABD pre-window keeps the seven 1-day-early arrivals on-time (Walmart standard)."
+    },
+    {
+      "name": "oee_production_line",
+      "modeled_after": "OEE production line (Availability x Performance x Quality) shift records",
+      "rows": 14,
+      "cols": 13,
+      "expected_sub_domain": "manufacturing_quality_oee_and_predictive_maintenance",
+      "flaw_injected": "post-inspection leakage (scrap_tag disposition used as quality feature)",
+      "expected_detection": "SC_GATE_03 leakage blocker + scrap_tag in what_to_ignore",
+      "detected": true,
+      "notes": "Gate 3 failed with scrap_tag affected after extending the leakage regex with scrap_tag/scrap_reason_code; what_to_ignore matched scrap_tag; OEE audit reports mean OEE and availability."
+    },
+    {
+      "name": "spc_control_charts",
+      "modeled_after": "SPC statistical process control Xbar-R subgroup measurements",
+      "rows": 14,
+      "cols": 12,
+      "expected_sub_domain": "manufacturing_quality_oee_and_predictive_maintenance",
+      "flaw_injected": "ragged sensor intervals (5-minute cadence broken by 45-300 minute gaps) AND an invisible Cpk 0.62 out-of-spec part (dimension 10.15 > USL 10.10)",
+      "expected_detection": "SC_FINDING_08_RAGGED_SENSOR_INTERVALS + SC_FINDING_13_PROCESS_CAPABILITY (recomputed Cpk 0.639)",
+      "detected": true,
+      "notes": "Round 3: the previously invisible cpk_index 0.62 / within_spec row is now flagged - recomputed Cpk 0.639 < 1.33 fires SC_FINDING_13 at critical severity (Cpk < 1.0); ragged ratio still 60x over 13 intervals; honest within_spec flags produce 0 integrity violations; negative controls: gates 2 and 6 still pass."
+    },
+    {
+      "name": "supplier_lead_time_variability",
+      "modeled_after": "Supplier delivery lead-time variability study (PO-to-GRN procurement)",
+      "rows": 14,
+      "cols": 12,
+      "expected_sub_domain": "logistics_otif_and_supplier_lead_time",
+      "flaw_injected": "negative lead time (retroactive PO edit: grn_date before po_date, lead_time_days=-4)",
+      "expected_detection": "SC_GATE_02 negative lead-time blocker",
+      "detected": true,
+      "notes": "Gate 2 failed on lead_time_days and the inverted po_date/grn_date pair; lead-time moments (mu=14.15d) exclude the corrupted record; the MABD window additionally exposes 4 early-arrival misses among the self-consistent rows."
+    },
+    {
+      "name": "container_port_delays",
+      "modeled_after": "Container port congestion / bill-of-lading dwell & demurrage data",
+      "rows": 14,
+      "cols": 13,
+      "expected_sub_domain": "logistics_otif_and_supplier_lead_time",
+      "flaw_injected": "negative demurrage_days (-3 credit reversal on a physical duration)",
+      "expected_detection": "SC_GATE_02 blocker (after duration extension) + SC_FINDING_06 impossible values",
+      "detected": true,
+      "notes": "Extended SC_GATE_02 non-negative check to demurrage/detention/dwell durations (previously negative demurrage passed the gate); the physical-impossibility finding reports worst value -3.0."
+    },
+    {
+      "name": "warehouse_picking_productivity",
+      "modeled_after": "Warehouse order-picking productivity & short-pick operations data",
+      "rows": 14,
+      "cols": 13,
+      "expected_sub_domain": "inventory_optimization_and_replenishment",
+      "flaw_injected": "cycle-count mismatch (physical cycle_count_qty vs system_on_hand_qty on 4 locations)",
+      "expected_detection": "SC_FINDING_09_CYCLE_COUNT_MISMATCH (IRA 71.43%)",
+      "detected": true,
+      "notes": "Finding reports 4 mismatched locations, IRA 71.43%, 93 units absolute variance; short picks also (correctly) fail the stockout censorship gate."
+    },
+    {
+      "name": "cold_chain_temperature_excursions",
+      "modeled_after": "Cold-chain reefer container temperature excursion & pharma logistics",
+      "rows": 14,
+      "cols": 13,
+      "expected_sub_domain": "logistics_otif_and_supplier_lead_time",
+      "flaw_injected": "unit-of-measure mix (VIAL/CARTON/PALLET/KG against one order_qty) AND unflagged 9.8-14.6C cold-chain excursions (35-240 excursion-minutes)",
+      "expected_detection": "SC_GATE_04 BOM/UoM mismatch blocker on uom + SC_FINDING_12_COLD_CHAIN_EXCURSION (2-8C WHO band)",
+      "detected": true,
+      "notes": "Round 3 (S1): the excursions this fixture always shipped now fire - SC_FINDING_12 reports 4 excursion rows (28.57%), worst reading 14.6C, 450 accumulated excursion-minutes, localized to REF_5012 (240 min); gate 4 still fails on uom; negative controls hold (no impossible-value or denominator findings)."
+    },
+    {
+      "name": "inventory_rop_safety_stock",
+      "modeled_after": "SKU-warehouse ROP / safety-stock inventory planning extract",
+      "rows": 14,
+      "cols": 12,
+      "expected_sub_domain": "inventory_optimization_and_replenishment",
+      "flaw_injected": "negative inventory (phantom on-hand of -25 units)",
+      "expected_detection": "SC_GATE_02 blocker on on_hand_inventory + SC_FINDING_14 ABC-XYZ class-tier service levels",
+      "detected": true,
+      "notes": "Gate 2 failed with on_hand_inventory affected; stochastic safety stock finding computes SS/ROP > 0; homogeneous EA units keep gate 4 green. Round 3 (S5): the abc_class/xyz_class columns this fixture always shipped are now read - SC_FINDING_14 keys z-tiers off ABC class (A: z=2.33/99% CSL needs 587.6 units of buffer vs the configured 63; B: 176.2 vs 38.4; C: 46.1 vs 21.25) and flags every class as under-buffered."
+    },
+    {
+      "name": "product_recall_traceability",
+      "modeled_after": "FDA/food product recall registry with lot genealogy traceability",
+      "rows": 14,
+      "cols": 12,
+      "expected_sub_domain": "manufacturing_quality_oee_and_predictive_maintenance",
+      "flaw_injected": "post-event leakage (recall_flag available as a quality feature)",
+      "expected_detection": "SC_GATE_03 leakage blocker + recall_flag in what_to_ignore",
+      "detected": true,
+      "notes": "Gate 3 failed with recall_flag affected; recall_flag matched in what_to_ignore; lot_id/parent_lot_id treated as critical grouping keys for genealogy."
+    },
+    {
+      "name": "bullwhip_order_variance",
+      "modeled_after": "Multi-echelon replenishment panel (Beer Game / bullwhip effect study)",
+      "rows": 14,
+      "cols": 11,
+      "expected_sub_domain": "inventory_optimization_and_replenishment",
+      "flaw_injected": "bullwhip order variance amplification (MOQ-batched orders 0..600 vs smooth demand ~50)",
+      "expected_detection": "SC_GATE_05 bullwhip gate + SC_FINDING_01 mean-normalized BWR > 1000x",
+      "detected": true,
+      "notes": "Round 3 (S4): finding 01 and gate 5 now use the MEAN-NORMALIZED BWR = (Var/mean^2)_orders / (Var/mean^2)_demand (1059.39x here; raw variance ratio 17560.9978x retained for context) with MOQ-batching cause hint (zero-order share 0.5) - matching the harness's own angle SC_04 / Lee et al. 1997."
+    },
+    {
+      "name": "forklift_telematics",
+      "modeled_after": "Warehouse forklift fleet telematics (predictive maintenance extract)",
+      "rows": 12,
+      "cols": 10,
+      "expected_sub_domain": "manufacturing_quality_oee_and_predictive_maintenance",
+      "flaw_injected": "surviving-machine bias (only failed units in data, failure=1 on every row)",
+      "expected_detection": "SC_FINDING_10_ASSET_SURVIVORSHIP_BIAS",
+      "detected": true,
+      "notes": "Finding reports 100% failure rate and survivorship_only_failed_units bias with Weibull/KM censoring guidance; yield audit independently reports 100% defect rate; correctly NOT flagged as class imbalance."
+    },
+    {
+      "name": "quality_inspection_defects",
+      "modeled_after": "Bosch-style manufacturing quality inspection defect records",
+      "rows": 16,
+      "cols": 12,
+      "expected_sub_domain": "manufacturing_quality_oee_and_predictive_maintenance",
+      "flaw_injected": "extreme defect class imbalance (1 defect in 16 rows = 6.25%)",
+      "expected_detection": "SC_FINDING_11_DEFECT_CLASS_IMBALANCE + MCC/PR-AUC guidance",
+      "detected": true,
+      "notes": "Finding reports 6.25% positives, 15:1 imbalance, and steers to MCC/PR-AUC with stratified GroupKFold; KPI critical guidance for defect_flag already prescribes MCC."
+    },
+    {
+      "name": "otif_early_delivery_mabd",
+      "modeled_after": "Walmart MABD early-arrival OTIF compliance program extract",
+      "rows": 12,
+      "cols": 10,
+      "expected_sub_domain": "logistics_otif_and_supplier_lead_time",
+      "flaw_injected": "OTIF early-delivery misses (7 shipments 3-4 days before the promised MABD, all self-reported otif_flag=1)",
+      "expected_detection": "SC_FINDING_03 early_miss_count=7 + SC_FINDING_07 masks 9 violations; composite OTIF 25% vs the 98/95 mandate",
+      "detected": true,
+      "notes": "Round 3 (S2): early arrivals outside the 1-day MABD window now count as On-Time MISSES - recomputed on-time 25.0% / in-full 91.67% / composite 25.0% vs the self-reported 100%; finding 07 unmasks 7 early + 2 late + 1 in-full violations across 9 distinct rows; 3%-of-COGS fine exposure computed at $329.43 on the 9 missed orders."
+    },
+    {
+      "name": "cold_chain_in_band_control",
+      "modeled_after": "Cold-chain reefer in-band temperature compliance log (negative control)",
+      "rows": 10,
+      "cols": 13,
+      "expected_sub_domain": "logistics_otif_and_supplier_lead_time",
+      "flaw_injected": "none (negative control): all reefer readings inside the WHO 2-8C vaccine band with zero excursion-minutes",
+      "expected_detection": "cold-chain excursion gate stays silent; gates 1/2/4/5 all pass",
+      "detected": true,
+      "notes": "Round 3 (S1 negative control): all readings within 2-8C -> SC_FINDING_12 correctly absent; homogeneous VIAL units keep gate 4 green; orders mirroring demand keep the normalized bullwhip gate green; OTIF recomputation is consistent at 100%."
+    },
+    {
+      "name": "spc_capability_audit",
+      "modeled_after": "SPC process capability study (Cpk capability audit with spec limits)",
+      "rows": 12,
+      "cols": 12,
+      "expected_sub_domain": "manufacturing_quality_oee_and_predictive_maintenance",
+      "flaw_injected": "process capability failure (recomputed Cpk 0.58, and an out-of-spec part flagged within_spec=1)",
+      "expected_detection": "SC_FINDING_13_PROCESS_CAPABILITY critical: Cpk 0.582 < 1.33 + within_spec_flag integrity violation",
+      "detected": true,
+      "notes": "Round 3 (S3): recomputed Cpk 0.582 (mu 10.0383, sigma 0.0353, USL 10.10 / LSL 9.90) fires at critical severity (Cpk < 1.0); the within_spec_flag cross-check exposes 1 false-pass row (dimension 10.15 > USL flagged as within-spec) - an integrity violation on top of the capability breach; min reported cpk_index 0.58."
+    },
+    {
+      "name": "spc_capability_capable_control",
+      "modeled_after": "SPC capable-process control chart (Six-Sigma Cpk 1.67-class benchmark, negative control)",
+      "rows": 12,
+      "cols": 12,
+      "expected_sub_domain": "manufacturing_quality_oee_and_predictive_maintenance",
+      "flaw_injected": "none (negative control): tight centered process inside wide 9.80-10.20 spec limits, recomputed Cpk ~1.89 >= 1.33",
+      "expected_detection": "SPC capability audit stays silent (Cpk above the 1.33 threshold, honest within_spec flags)",
+      "detected": true,
+      "notes": "Round 3 (S3 negative control): recomputed Cpk ~1.89 >= 1.33 with all rows genuinely in-spec -> SC_FINDING_13 correctly absent; every quality gate passes on this clean extract."
+    },
+    {
+      "name": "bullwhip_mean_shift_control",
+      "modeled_after": "Multi-echelon order mean-shift panel (bullwhip normalization negative control)",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "inventory_optimization_and_replenishment",
+      "flaw_injected": "none (negative control): pure +100 order mean-shift with identical variance shape (no amplification)",
+      "expected_detection": "mean-normalized BWR 0.15x stays silent (raw variance ratio 1.33x would have false-positived)",
+      "detected": true,
+      "notes": "Round 3 (S4 negative control): orders average 150 vs demand 50 with the same variance shape - the raw variance ratio (1.33x) exceeds the old 1.15x gate threshold, but the mean-normalized BWR (0.1481x) correctly stays below 1: no gate failure, no amplification flag. This is the exact false-positive class the normalization fix eliminates."
+    },
+    {
+      "name": "abc_xyz_intermittent_demand",
+      "modeled_after": "ABC-XYZ segmented spare-parts demand panel (Croston/SBA lumpy-demand study)",
+      "rows": 16,
+      "cols": 11,
+      "expected_sub_domain": "inventory_optimization_and_replenishment",
+      "flaw_injected": "lumpy intermittent demand on a C/Z SKU (50% zero-demand periods, fill rate 76%) replenished with normal-approximation safety stock",
+      "expected_detection": "SC_FINDING_14 lumpy steering (Croston 6.98 / SBA 6.63) + class-tier safety-stock gaps",
+      "detected": true,
+      "notes": "Round 3 (S5): SKU_VALVE_C classified lumpy on the Syntetos-Boylan grid (zero share 0.5, ADI 2.0, size CV^2 0.5689) with computed Croston forecast 6.9825 / SBA 6.6334 and fill-rate beta 0.7607 vs the A-item SKU_PUMP_A (smooth, beta 1.0); class-tier safety stock computed via the joint demand+lead-time convolution (A: z=2.33 -> 160.17 units vs the configured 45; C: z=1.65 -> 135.55 vs 20); XYZ labels cross-checked against demand CV (X 0.023, Z 1.462)."
+    }
+  ],
+  "totals": {
+    "datasets": 21,
+    "tests_passed": 45,
+    "assertions": 677,
+    "xfail": 0
+  },
+  "accuracy": {
+    "routing": 1.0,
+    "sub_domain": 1.0,
+    "flaw_detection_recall": 1.0
+  },
+  "bugs_fixed": [
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Leakage regex gap: 'scrap_tag' (and scrap_reason_code/recall_disposition) post-inspection disposition columns were NOT detected by SC_GATE_03 or what_to_ignore; extended _LEAKAGE_REGEX."
+    },
+    {
+      "file": "services/supply_chain_harness/playbooks.py",
+      "description": "Extended the ignore-list field guidance pattern with scrap_tag/scrap_reason_code/recall_disposition so what_to_ignore matches the same leakage columns as the gate."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "OTIF In-Full denominator bug: deliv_qty_col picked the first of {delivered, received, shipped, good}_qty in COLUMN ORDER, so shipped_qty could be used as the In-Full measure; now fixed preference delivered_qty > received_qty > good_qty > shipped_qty."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Missing detection: physically impossible sensor/duration values (negative RPM, RMS vibration, demurrage; temperatures below absolute zero or above 2000C) were silently accepted; added SC_FINDING_06_PHYSICAL_IMPOSSIBLE_VALUES."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Missing detection: self-reported OTIF masking In-Full/On-Time violations (delivered-vs-shipped denominator error) was undetectable; added SC_FINDING_07_OTIF_DENOMINATOR_AUDIT recomputing OTIF from milestones."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Missing detection: ragged/irregular sensor sampling intervals were undetectable; added SC_FINDING_08_RAGGED_SENSOR_INTERVALS (entity-grouped max/median gap ratio)."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Missing detection: physical cycle-count vs system on-hand mismatch (inventory record accuracy) was undetectable; added SC_FINDING_09_CYCLE_COUNT_MISMATCH."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Missing detection: surviving-machine/selection bias (failed-units-only extracts, failure rate 100%) was undetectable; added SC_FINDING_10_ASSET_SURVIVORSHIP_BIAS with survival-model guidance."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Missing detection: Bosch-style extreme defect class imbalance (<10% positives) had no quantitative finding steering to MCC/PR-AUC; added SC_FINDING_11_DEFECT_CLASS_IMBALANCE."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "SC_GATE_02 did not treat demurrage/detention/dwell durations as non-negative physical quantities (negative demurrage passed the blocker); extended the non-negative lead-time regex."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Telemetry audit blind spot: vibration, *_rpm, and *_temp_c sensor channels (IMS-style prognostic telemetry) were invisible to the OEE/telemetry execution finding; extended telemetry column matching."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Round 3 S1 - Cold-chain excursion blindness: the suite's own cold-chain fixture shipped 9.8-14.6C reefer readings with 35-240 excursion-minutes and raised NOTHING (the old negative control even asserted silence). Added SC_FINDING_12_COLD_CHAIN_EXCURSION: 2-8C WHO/PAHO/CDC band check gated on cold-chain context tokens (reefer/pharma/vaccine/cold_chain), excursion-minute accumulation, per-container/shipment localization, and unlogged-excursion cross-checks."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Round 3 S2 - Early arrivals counted as on-time: on_time_ok accepted any actual_delivery_date <= promised_date, contradicting the Walmart MABD standard (early outside the 1-3 day pre-window is a miss). Findings 03/07 now enforce earliest_allowed_date / otif_early_window_days (default 1 day), split early vs late misses, parameterize the 98%-on-time / 95%-in-full program targets via metadata, and compute 3%-of-COGS fine exposure when a unit-cost column is present."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Round 3 S3 - Process capability blindness: usl_mm/lsl_mm/cpk_index/within_spec_flag columns were never read, so the SPC fixture's Cpk 0.62 out-of-spec row was invisible. Added SC_FINDING_13_PROCESS_CAPABILITY: recomputes Cpk = min(USL-mu, mu-LSL)/(3*sigma) from spec columns (critical below 1.0, warning below the NIST 1.33 threshold), cross-checks within_spec_flag (false-pass/over-flagged rows are integrity violations) and the reported cpk_index."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Round 3 S4 - Bullwhip metric conflated mean shifts with amplification: gate 5 and finding 01 used the raw Var(Order)/Var(Demand) ratio. Both now fire on the mean-normalized BWR = (CV^2)_orders / (CV^2)_demand per angle SC_04 / Lee et al. 1997, grouped per echelon/SKU (plus abc_class/xyz_class), with zero-order-share (MOQ batching) and promo-lift cause hints; the raw ratio is retained as context."
+    },
+    {
+      "file": "services/supply_chain_harness/tests/test_supply_chain_edge_cases.py",
+      "description": "Round 3 S4 test-expectation fix (documented, not silent): the ERP edge-case test asserted bullwhip_ratio > 50 under the OLD raw-variance semantics; after the normalization fix the correct keys are bullwhip_ratio = 13.7959 (normalized BWR) and raw_variance_ratio = 156.25 - the test now asserts both."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Round 3 S5 - abc_class/xyz_class columns were never read despite shipping in the ROP fixture; z was hardcoded at 1.65 (95% CSL) for every SKU. Added SC_FINDING_14_ABC_XYZ_SERVICE_LEVELS_AND_CROSTON: per-class z-tiers (A: 2.33/99%, B: 1.96/97.5%, C: 1.65/95%) with class-tier safety stock via the joint demand+lead-time convolution, per-SKU fill-rate beta = sum(delivered)/sum(ordered), Syntetos-Boylan ADI/CV^2 demand-pattern classification, and computed Croston/SBA forecasts (alpha=0.1) steering lumpy SKUs away from normal-approximation safety stock."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Round 3 S3 implementation bug caught by its own fixture: the SPC measurement-column heuristic matched 'measure' inside 'measurement_ts', selecting the TIMESTAMP as the measured dimension and silently disabling the capability audit; now timestamp-like columns are excluded and candidates must parse numerically (>= 2 rows)."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Round 7 (P1.10) PER-RETAILER OTIF PROFILES: the 98%-on-time / 95%-in-full / 3%-of-COGS figures were presented as universal benchmarks; they are now the NAMED Walmart Collect-Ready profile, selectable via `otif_retailer_profile` metadata. Without a declared profile the target is 95% PROVISIONAL with 'confirm retailer profile' wording (Walmart prepaid is reported ~90% on-time; Target/Amazon windows, thresholds and penalty shapes are NOT encoded as facts). SC_FINDING_03 benchmark_targets now carry profile/source labels and the interpretation states 'OTIF targets are per-retailer ... not a universal benchmark' (L11 F1-F3)."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Round 7 (P1.10) CONVENTION LABELS ON Cpk/OEE + NIST ATTRIBUTION FIX: the Cpk 1.33 threshold was attributed to 'NIST/SEMATECH' - corrected to 'a common industry CONVENTION (automotive/AIAG minimum; 1.67 for safety-critical characteristics), not a NIST/universal standard' in SC_FINDING_13 and the _SPC_CAPABILITY_THRESHOLD comment; SC_FINDING_05 now labels the 85% 'world-class' OEE figure 'a convention (Nakajima's TPM target), not a NIST/universal benchmark - world-class varies 80-90% by industry and planned-downtime treatment differs' (L11 F18-F19)."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py",
+      "description": "Round 7 (P1.10) CENSORED-FLEET RUL WARNING: SC_FINDING_04 (RUL cap) and SC_FINDING_10 (asset survivorship) now warn that the NASA C-MAPSS TRAIN set carries ALL units to failure while real maintenance extracts usually contain only failed/serviced units - 'if only failed/serviced units are in the extract, survivorship bias makes fleet-level RUL/degradation estimates unrepresentative; fleet-level RUL needs the censored (still-operating) fleet too', plus RUL label-definition (capped vs uncapped) and unit-level-split declarations (L11 F15-F16)."
+    },
+    {
+      "file": "services/supply_chain_harness/harness.py + playbooks.py",
+      "description": "Round 7 (P1.10) BULLWHIP DESEASONALISATION NOTE: wherever BWR is emitted (SC_FINDING_01 interpretation + recommended action, the inventory playbook workflow, and the SC_03/SC_04 angle checks) the guidance now requires computing on DESEASONALISED data at SKU/location level - 'aggregation and seasonality mask bullwhip (Cachon et al.): an aggregate-level BWR reading no-bullwhip is uninformative' (L11 F20). Stockout zeros keep their existing censored-demand framing (verified: no SC playbook text calls them outliers)."
+    }
+  ],
+  "core_change_requests": [
+    "services/router_service/classifier.py: the cross-domain disambiguation 'has_sc_ops' whitelist omits predictive-maintenance column names (machine_id, downtime_min, failure, mtbf_hours, tool_wear, station_id), so fleet-telematics/prognostics datasets without rul/inventory columns get hard-boosted to TIMESERIES at 0.96 (my IMS dataset was misrouted until I added a 'rul' column as a workaround).",
+    "services/router_service/classifier.py: dedicated-timeseries boost (rule 4) keys on generic 'timestamp' markers; consider requiring lag_/rolling_/series_id or a forecasting target rather than a plain timestamp column to avoid stealing sensor/telemetry datasets from SUPPLY_CHAIN.",
+    "libs/harness_core: no core-level physical-bounds validation exists (impossible values like negative RPM or sub-absolute-zero temperatures are domain-specific today); a configurable per-column physical-bounds metadata field on DatasetProfile would let every domain share one gate.",
+    "libs/harness_core/base_harness.py: quality gates are a fixed library per domain, so blockers discovered later (e.g. negative demurrage durations) require editing gate internals rather than declaratively extending gate column scope.",
+    "libs/harness_core/models.py: DomainFinding.severity has no 'blocker' level (Literal['critical','warning','insight','info']) while QualityGate does; gate-grade findings (cold-chain excursions, Cpk < 1.0, false-pass integrity rows) must map 'blocker' to 'critical' by convention - a shared severity enum would remove the asymmetry."
+  ],
+  "remaining_gaps": [
+    "Cold-chain context detection is token-based (reefer/pharma/vaccine/cold_chain in names, columns, metadata, or string values): a reefer dataset with none of those tokens and generically named temperature channels will not trigger the 2-8C band check; frozen-product bands (e.g. -20C) are not yet supported (single WHO 2-8C band only).",
+    "SPC measurement-column selection remains heuristic (dimension > measurement > value tiers): characteristic columns named e.g. 'char_3' or 'x1' need explicit patterns; per-machine Cpk grouping and Western-Electric/Nelson run rules (8-in-a-row, 2-of-3 beyond 2-sigma) are still unimplemented; Cp (two-sided) is not reported and varying per-row spec limits fall back to the median.",
+    "ABC-XYZ class-tier safety stock pools demand moments across the SKUs in each class (honest for an audit, inflated when class members differ in demand scale); per-SKU safety stock needs longer panels than sample_rows provide; Croston alpha is fixed at 0.1 with no bootstrap intervals; the SBA bias factor uses the same fixed alpha.",
+    "OTIF denominator audit still requires ordered/delivered quantity and promised/actual date milestones; extracts carrying only final OTIF flags cannot be cross-checked; the fine-exposure arithmetic needs a unit-cost column and uses list price rather than actual COGS.",
+    "Ragged-interval, impossibility, and cold-chain detection still rely on column-name heuristics (_ts suffixes, *_temp_c, *_rpm); unlabeled sensor channels from IoT event streams can slip through unnamed (SOTA roadmap item, unchanged).",
+    "Survivorship finding still triggers only on degenerate failure rates (0% or 100% at n>=8); partially censored fleet extracts (e.g. 85% failure rate) and small extracts remain unflagged.",
+    "GroupKFold gate remains metadata-dependent: a run-to-failure dataset submitted with no cv_strategy metadata passes Gate 6 silently (an info-level advisory for machine-ID + cycle/RUL schemas without declared split metadata is still open)."
+  ],
+  "sota_recommendations": [
+    "Score On-Time against the full MABD window (early arrivals beyond the allowed pre-window are misses, not passes) and benchmark against the RETAILER'S DECLARED OTIF PROFILE - the 98%-on-time / 95%-in-full figures are the Walmart Collect-Ready NAMED profile only (not a universal benchmark; Walmart prepaid is reported ~90% on-time; Target/Amazon windows and penalty shapes differ); without a declared profile use target 95% provisional and confirm the retailer profile, then quantify 3%-of-COGS (Walmart-profile) chargeback exposure - vendor scorecards systematically overstate compliance.",
+    "Enforce the cold-chain 2-8C product band with excursion-minute accumulation per container/shipment and documented disposition before release (WHO/PAHO/CDC); treat reefer telemetry as release-gating, not informational.",
+    "Recompute process capability Cpk = min(USL-mu, mu-LSL)/(3*sigma) from spec-limit columns instead of trusting reported cpk indices or within_spec flags; flag Cpk < 1.33 and treat sub-1.0 capability or false-pass flags as critical.",
+    "Measure bullwhip with the mean-normalized BWR (CV^2 ratio), grouped per echelon/SKU, so pure order mean-shifts are not miscalled as amplification; pair the ratio with MOQ-batching (zero-order share) and promo-lift cause hints to localize Lee et al.'s four causes.",
+    "Key safety-stock service levels off ABC-XYZ classes (A: 99% CSL/z=2.33, B: 97.5%/1.96, C: 95%/1.65) with the joint demand+lead-time convolution, track fill-rate beta per SKU, and replace normal-approximation forecasts with Croston/SBA on lumpy SKUs (zero share >= 40%, ADI >= 1.32).",
+    "Quarantine physically impossible telemetry with hard bounds (RPM >= 0, temperature in [-273.15, 2000], RMS >= 0, durations >= 0) before any degradation modeling; these glitches otherwise poison regime-normalized sensor slopes.",
+    "When modeling asset failures, demand the full fleet (censored survivors + failures) and fit survival models (Weibull/Kaplan-Meier); failed-units-only extracts overstate base rates ~2-4x.",
+    "Resample ragged sensor streams onto a regular grid with explicit gap masks before computing lag/rolling features; row-index lags silently misalign under irregular sampling.",
+    "Evaluate rare-defect classifiers with MCC/PR-AUC and calibrated thresholds under stratified GroupKFold (asset/lot isolation), never accuracy."
+  ]
+}

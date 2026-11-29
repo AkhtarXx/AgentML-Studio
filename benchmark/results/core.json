@@ -1,0 +1,760 @@
+{
+  "domain": "core",
+  "agent": "core-agent",
+  "datasets": [
+    {
+      "name": "edge_empty_rows",
+      "modeled_after": "edge_case",
+      "rows": 0,
+      "cols": 0,
+      "flaw_injected": "rows list completely empty",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed GENERAL (confidence 0.00); general-fallback blocker gate correctly flags the empty dataset; full payload still compiles."
+    },
+    {
+      "name": "edge_single_row_minimal",
+      "modeled_after": "edge_case",
+      "rows": 1,
+      "cols": 1,
+      "flaw_injected": "single row, single non-domain column",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed GENERAL (0.00); single-row statistics path (skew/corr skipped) does not raise."
+    },
+    {
+      "name": "edge_single_row_banking",
+      "modeled_after": "edge_case",
+      "rows": 1,
+      "cols": 3,
+      "flaw_injected": "single row only, banking schema",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed BANKING (1.00) on 1 row; payload compiles with correlation scan correctly skipped (needs >=2 points)."
+    },
+    {
+      "name": "edge_single_column",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 1,
+      "flaw_injected": "single column dataset",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed GENERAL (0.00); column typed numeric."
+    },
+    {
+      "name": "edge_all_null_columns",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 3,
+      "flaw_injected": "every value None in every column",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed GENERAL; null_ratio 1.0 and unique_count 0 for all columns; name-only dtype inference handles empty value lists."
+    },
+    {
+      "name": "edge_duplicate_case_columns",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 4,
+      "flaw_injected": "duplicate column names differing only by case (ID/id, Amount/amount)",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed GENERAL; both variants kept as distinct columns; exact-name (case-sensitive) lookup still returns the right column."
+    },
+    {
+      "name": "edge_camelcase_banking",
+      "modeled_after": "edge_case",
+      "rows": 10,
+      "cols": 4,
+      "flaw_injected": "camelCase keyword spellings (LoanAmnt, IntRate, FicoRangeLow)",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed BANKING (1.00); tokenizer normalizes camelCase to snake_case keyword tokens."
+    },
+    {
+      "name": "edge_unicode_columns",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 4,
+      "flaw_injected": "unicode column names (CJK, Cyrillic, accented Latin)",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed GENERAL (0.00); names preserved byte-exact through profiling and payload."
+    },
+    {
+      "name": "edge_mixed_types_column",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 2,
+      "flaw_injected": "int/str/None mixed within a single column",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed GENERAL; null_ratio 0.375 (None + '' + 'N/A' sentinels); column degrades to categorical without raising."
+    },
+    {
+      "name": "edge_constant_columns_banking",
+      "modeled_after": "edge_case",
+      "rows": 10,
+      "cols": 6,
+      "flaw_injected": "zero-variance constant columns inside a banking dataset",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed BANKING (1.00); SOTA entropy audit flags int_rate/state_code as zero-entropy constants in real_data_findings."
+    },
+    {
+      "name": "edge_wide_60_columns",
+      "modeled_after": "edge_case",
+      "rows": 10,
+      "cols": 60,
+      "flaw_injected": "60-column wide dataset (40 generic + 20 banking columns)",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed BANKING (1.00); column_count exactly 60; no slowdown from keyword/collinearity scans."
+    },
+    {
+      "name": "edge_high_cardinality_id",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 5,
+      "flaw_injected": "high-cardinality ID column where every value is unique",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed BANKING (0.85); transaction_id typed identifier and listed under unique_key_identifier_columns in the entropy finding."
+    },
+    {
+      "name": "edge_datetime_multiformat",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 4,
+      "flaw_injected": "datetime strings in 5+ formats (ISO, slash, datetime objects, quarters, tz-suffixed)",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed TIMESERIES (1.00); ds column typed datetime with temporal tag across mixed formats."
+    },
+    {
+      "name": "edge_sentinel_strings_vs_none",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 3,
+      "flaw_injected": "'NaN'/'N/A'/'null'/'-' string sentinels interleaved with real None",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed BANKING (1.00); loan_amnt null_ratio 0.625 computed correctly; column stays numeric."
+    },
+    {
+      "name": "edge_boolean_encodings",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 5,
+      "flaw_injected": "booleans encoded as 0/1, 'True'/'False', 'yes'/'no', and native bools",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed GENERAL; string/bool columns typed boolean, 0/1 columns stay numeric (documented behavior)."
+    },
+    {
+      "name": "edge_ambiguous_banking_ecommerce",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 6,
+      "flaw_injected": "columns suggestive of banking AND ecommerce (is_fraud + order_id + refund_amount)",
+      "expected_detection": "no crash + sane routing (stronger affinity wins)",
+      "detected": true,
+      "notes": "Routed BANKING (0.93) deterministically with ECOMMERCE (0.80) as multi-perspective secondary; both affinities >= 0.45."
+    },
+    {
+      "name": "edge_ambiguous_healthcare_hr",
+      "modeled_after": "edge_case",
+      "rows": 10,
+      "cols": 6,
+      "flaw_injected": "occupational-health columns suggestive of HR AND healthcare (employee_id + heart_rate + sbp)",
+      "expected_detection": "no crash + sane routing (stronger affinity wins)",
+      "detected": true,
+      "notes": "Routed HR (1.00) deterministically with HEALTHCARE (0.85) secondary; no tie crash."
+    },
+    {
+      "name": "edge_ambiguous_accounting_supply_chain",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 6,
+      "flaw_injected": "AP three-way-match columns suggestive of accounting AND supply chain (voucher + po_amount + grn_amount + warehouse_id)",
+      "expected_detection": "no crash + sane routing (stronger affinity wins)",
+      "detected": true,
+      "notes": "Routed ACCOUNTING (1.00) via the ap_three_way_match disambiguation, SUPPLY_CHAIN (0.86) secondary."
+    },
+    {
+      "name": "edge_ambiguous_ecommerce_supply_chain",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 6,
+      "flaw_injected": "columns suggestive of ecommerce AND supply chain (order_id + sku_id + warehouse_id + on_hand_inventory)",
+      "expected_detection": "no crash + sane routing (stronger affinity wins)",
+      "detected": true,
+      "notes": "Routed SUPPLY_CHAIN (1.00) with ECOMMERCE (0.89) secondary; deterministic across repeated runs."
+    },
+    {
+      "name": "edge_near_miss_spellings",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 6,
+      "flaw_injected": "near-miss keyword spellings (laon_amnt, emploee_id, tranaction_id, credut_score, hert_rate)",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed GENERAL (0.00) after round-1 fix of the 'oee'-in-'emploee_id' false positive; previously mis-routed to SUPPLY_CHAIN (0.28) purely on the accidental acronym substring."
+    },
+    {
+      "name": "edge_very_long_strings",
+      "modeled_after": "edge_case",
+      "rows": 6,
+      "cols": 3,
+      "flaw_injected": "2000+ character string values in a text column",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed GENERAL; column correctly typed text; long values do not blow up entropy/repr scans."
+    },
+    {
+      "name": "edge_negative_values",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 5,
+      "flaw_injected": "negative numbers where unexpected (unitprice/quantity below zero)",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed ECOMMERCE (1.00); accounting-parentheses and minus parsing keep columns numeric; negatives flow through gates without raising."
+    },
+    {
+      "name": "edge_extreme_magnitudes",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 3,
+      "flaw_injected": "extreme numeric magnitudes (1e300 / 5e299 / 1e-300) that overflow float pow()",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed BANKING (1.00); previously raised OverflowError in skew/kurtosis/collinearity (Python ** raises on float overflow); now degrades to inf/None safely and payload stays JSON-serializable."
+    },
+    {
+      "name": "edge_metadata_columns_only",
+      "modeled_after": "edge_case",
+      "rows": 0,
+      "cols": 3,
+      "flaw_injected": "no rows at all; schema supplied only via metadata.columns",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed GENERAL; profiler reconstructs amount/date/customer_id columns from metadata with name-based dtype inference (numeric/datetime/identifier)."
+    },
+    {
+      "name": "edge_single_datetime_column",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 1,
+      "flaw_injected": "single datetime column",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed GENERAL; timeseries evidence (0.16) correctly stays below the 0.20 confidence threshold."
+    },
+    {
+      "name": "edge_ragged_rows",
+      "modeled_after": "edge_case",
+      "rows": 4,
+      "cols": 5,
+      "flaw_injected": "ragged rows with heterogeneous keys per row",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed BANKING (1.00); per-column null ratios (0.25/0.75) computed correctly across union of keys."
+    },
+    {
+      "name": "edge_non_string_keys",
+      "modeled_after": "edge_case",
+      "rows": 2,
+      "cols": 2,
+      "flaw_injected": "non-string (integer) dict keys in rows",
+      "expected_detection": "no crash + sane routing",
+      "detected": true,
+      "notes": "Routed GENERAL; previously a hard TypeError crash in the column tokenizer; keys now coerced to display names while values stay reachable via the raw key."
+    },
+    {
+      "name": "edge_perf_2000_rows",
+      "modeled_after": "edge_case",
+      "rows": 2000,
+      "cols": 8,
+      "flaw_injected": "2000-row performance sanity check (profile + route + full payload compile)",
+      "expected_detection": "no crash + sane routing under 10 seconds",
+      "detected": true,
+      "notes": "Routed ECOMMERCE (1.00); full pipeline measured ~1s on the dev machine, comfortably inside the 10s budget."
+    },
+    {
+      "name": "auroc_leakage_probe",
+      "modeled_after": "edge_case",
+      "rows": 200,
+      "cols": 4,
+      "flaw_injected": "target leakage: feature = 10*target + noise (single-feature AUROC ~1.0)",
+      "expected_detection": "core_stat_target_leakage_auroc finding fires at severity critical with feature/auroc/direction",
+      "detected": true,
+      "notes": "Round 2: Mann-Whitney U AUROC screen fires (auroc 1.0, direction high, feature leaky_score); finding reaches the compiled payload end-to-end; drop/benign-exclusion recommended."
+    },
+    {
+      "name": "auroc_clean_probe",
+      "modeled_after": "edge_case",
+      "rows": 200,
+      "cols": 3,
+      "flaw_injected": "clean independent features vs balanced binary target (no leakage)",
+      "expected_detection": "AUROC screen stays silent (|AUROC-0.5| <= 0.45); 20-row leaky dataset also silent (n>=30 guard)",
+      "detected": true,
+      "notes": "Round 2: no false positive on clean 200-row data and none on swarm-scale 20-row data."
+    },
+    {
+      "name": "imbalance_probe",
+      "modeled_after": "edge_case",
+      "rows": 50,
+      "cols": 2,
+      "flaw_injected": "class imbalance: binary target with 2% minority share",
+      "expected_detection": "core_stat_class_imbalance fires (warning) with minority share 0.04",
+      "detected": true,
+      "notes": "Round 2: fires below 5% minority share at n>=40; balanced 50-row and 30-row (n<40 guard) datasets stay silent."
+    },
+    {
+      "name": "zero_inflation_probe",
+      "modeled_after": "edge_case",
+      "rows": 30,
+      "cols": 2,
+      "flaw_injected": "zero-inflated spend column (70% exact zeros)",
+      "expected_detection": "core_stat_zero_inflation fires (warning) with zero_share > 0.60",
+      "detected": true,
+      "notes": "Round 2: hurdle/Tweedie recommendation emitted; 12-row dataset (n<25 guard) stays silent."
+    },
+    {
+      "name": "missing_probe",
+      "modeled_after": "edge_case",
+      "rows": 30,
+      "cols": 2,
+      "flaw_injected": "moderate (27%) and extreme (67%) column missingness",
+      "expected_detection": "core_stat_missing_value_columns fires: 'info' severity at 27%, 'warning' at 67%",
+      "detected": true,
+      "notes": "Round 2: uses the new 'info' severity tier; 12-row dataset (n<25 guard) stays silent."
+    },
+    {
+      "name": "duplicate_probe",
+      "modeled_after": "edge_case",
+      "rows": 50,
+      "cols": 2,
+      "flaw_injected": "exact duplicate rows (80% of the dataset duplicated)",
+      "expected_detection": "core_stat_duplicate_rows fires (warning) with ratio 0.8",
+      "detected": true,
+      "notes": "Round 2: all-constant-column datasets and 12-row datasets correctly exempted (degenerate + n<25 guard)."
+    },
+    {
+      "name": "round2_token_probe",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 15,
+      "flaw_injected": "token gaps: loan_amnt without monetary tag, target-with-month-token, quarterly strings, new identifier/target columns",
+      "expected_detection": "profiler tags: loan_amnt monetary; default_payment_next_month target WITHOUT temporal; hour/minute temporal; journal_entry_id/control_id/sample_item_id/close_task_id identifier; DEATH_EVENT/censored_flag/course_completed/certification_passed/attrition_label target; 2024Q1 datetime",
+      "detected": true,
+      "notes": "Round 2: all profiler token fixes verified in one 15-column dataset; training_hours stays non-temporal."
+    },
+    {
+      "name": "eu_iso_currency_probe",
+      "modeled_after": "edge_case",
+      "rows": 0,
+      "cols": 0,
+      "flaw_injected": "EU decimal-comma, R$ Real, and ISO currency-code formatted numerics",
+      "expected_detection": "parse_dirty_numeric handles '1.234,56', 'R$ 1.234,56', 'USD 1,250.50', 'EUR 1.234,56' with US behavior unchanged",
+      "detected": true,
+      "notes": "Round 2: last-separator-wins rule mirrors banking's parser; lone-comma values stay thousands-interpreted for cross-domain consistency; non-ISO prefixes never stripped."
+    },
+    {
+      "name": "round2_router_keyword_probe",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 5,
+      "flaw_injected": "datasets relying solely on the new router keywords (gig/contractor/hourly_rate/layoff/worker_id, nps/churn/cohort/user_agent, sox/icfr/mus/sampling_interval/journal_entry_id, pm25, exchange_rate)",
+      "expected_detection": "each probeset routes to its intended industry (HR, ECOMMERCE, ACCOUNTING, TIMESERIES)",
+      "detected": true,
+      "notes": "Round 2: all new keywords are token-based (word-boundary anchored by construction); enps_score never collides with nps; the accounting exchange_rate dataset keeps ACCOUNTING primary (TS 0.28 < 0.45 secondary threshold)."
+    },
+    {
+      "name": "condition_monitoring_probe",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 5,
+      "flaw_injected": "condition-monitoring columns (bearing/vibration/rpm/dwell/reefer) with NO rul/time_in_cycles present",
+      "expected_detection": "routes SUPPLY_CHAIN; the dedicated-timeseries boost must NOT steal it despite vibration_rms being a TS marker",
+      "detected": true,
+      "notes": "Round 2: has_cm_ops now counts as supply-chain operations evidence in the disambiguation; regression test would fail without this fix."
+    },
+    {
+      "name": "famous_timeseries_names_probe",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 3,
+      "flaw_injected": "generic daily series named after famous TS datasets (m5, rossmann, favorita, pjm) plus airline/sunspots/wikipedia marker columns",
+      "expected_detection": "all route/score TIMESERIES",
+      "detected": true,
+      "notes": "Round 2: dataset-name and column markers give TS >= 0.44 and >= 0.20 respectively."
+    },
+    {
+      "name": "plain_timestamp_boost_probe",
+      "modeled_after": "edge_case",
+      "rows": 8,
+      "cols": 5,
+      "flaw_injected": "banking dataset whose only temporal column is a plain 'timestamp'",
+      "expected_detection": "routes BANKING; plain timestamp never triggers the dedicated-TS boost",
+      "detected": true,
+      "notes": "Round 2 (P2 #11): verified 'timestamp' is not a dedicated TS marker and locked the behavior with a test."
+    },
+    {
+      "name": "orchestrator_metadata_probe",
+      "modeled_after": "edge_case",
+      "rows": 2,
+      "cols": 2,
+      "flaw_injected": "request metadata supplied together with a pre-built profile",
+      "expected_detection": "metadata preserved (merged, nothing dropped) into the compiled payload profile",
+      "detected": true,
+      "notes": "Round 2 (P0 #9): previously request.metadata was silently discarded when profile was provided."
+    },
+    {
+      "name": "finding_rows_cap_probe",
+      "modeled_after": "edge_case",
+      "rows": 10050,
+      "cols": 3,
+      "flaw_injected": "10,050-row submission exceeding the findings cap",
+      "expected_detection": "findings consume at most 10,000 rows; profile row_count stays truthful (10,050) and truncation is noted in profile metadata",
+      "detected": true,
+      "notes": "Round 2 (P2 #10): sample_rows_truncated_to=10000 and sample_rows_original_count=10050 recorded in payload profile metadata."
+    },
+    {
+      "name": "agent_checklist_derivation_probe",
+      "modeled_after": "agent_contract",
+      "rows": 200,
+      "cols": 4,
+      "flaw_injected": "failed blocker gate (empty dataset) plus a critical AUROC target-leakage finding",
+      "expected_detection": "checklist/verify contract works: failed gate -> satisfied=false chk_gate_* item; critical finding -> chk_finding_* item; fixed always-required workflow items per domain satisfied=true only when corresponding gates passed",
+      "detected": true,
+      "notes": "Round 3 (A1): AgentChecklistItem + AgentHarnessPayload.agent_checklist auto-derived in BaseIndustryHarness.build_harness_payload; mirrored as '## Agent Compliance Checklist' in the system prompt; structural invariants (unique ids, failed-gate coverage) locked for all 27 edge datasets via assert_payload_sane."
+    },
+    {
+      "name": "agent_report_contract_probe",
+      "modeled_after": "agent_contract",
+      "rows": 6,
+      "cols": 3,
+      "flaw_injected": "n/a (capability probe: strict report-contract export)",
+      "expected_detection": "GET /contract/{industry} returns a strict JSON Schema (required: declared_metrics with $defs, gates_acknowledged, checklist_item_ids with satisfaction claims, assumptions_made, leakage_columns_avoided) and OrchestrationResponse.report_json_schema embeds the per-dataset contract",
+      "detected": true,
+      "notes": "Round 3 (A1): schema is industry-parameterized and enriched with the authoritative gate catalog; unknown industry -> 422; a guarded harness probe means concurrent domain edits can never 500 the endpoint."
+    },
+    {
+      "name": "verify_truthful_report_probe",
+      "modeled_after": "agent_contract",
+      "rows": 8,
+      "cols": 3,
+      "flaw_injected": "truthful agent final report mirrored from the harness's own deterministic output",
+      "expected_detection": "POST /verify accepts it: leakage-avoidance claim verified against what_to_ignore matched columns; row/class-count metrics recomputed and verified; zero claims rejected",
+      "detected": true,
+      "notes": "Round 3 (A1): deterministic re-run via force_industry on the submitted sample_rows; verifiable metric registry: row_count, column_count, mean:<col>, null_ratio:<col>, positive_class_count:<col>, class_distribution:<col>."
+    },
+    {
+      "name": "verify_lying_report_probe",
+      "modeled_after": "agent_contract",
+      "rows": 8,
+      "cols": 3,
+      "flaw_injected": "lying agent report: claims no leakage columns used while the harness flagged transaction_id; row_count=999; fabricated gate id; satisfaction claim on a still-failing gate; and a no-rows variant",
+      "expected_detection": "POST /verify rejects each lie with evidence (harness_matched_columns/missing_from_claim, recomputed_value=8, unknown_claimed_ids, gate_passed=false); without sample_rows every claim is 'unverifiable', never 'verified'",
+      "detected": true,
+      "notes": "Round 3 (A1): conservative verification semantics locked by tests; workflow-process claims the harness can neither confirm nor contradict stay unverifiable instead of rejected."
+    },
+    {
+      "name": "evidence_redaction_probe",
+      "modeled_after": "agent_contract",
+      "rows": 2,
+      "cols": 6,
+      "flaw_injected": "PHI/PII rows (patient names, SSNs, emails, age>89) passed through the failing-row evidence capture helper",
+      "expected_detection": "capture_evidence_rows redacts name-matched PHI columns, aggregates HIPAA age>89 to [AGE_90+], and redacts value-pattern identifiers (SSN/email/phone/IPv4) in ANY column, while clinical values survive; GateSpec resolves column scopes fail-safe (invalid regex -> empty scope)",
+      "detected": true,
+      "notes": "Round 3 (A2-lite): libs/harness_core/gate_spec.py landed (GateSpec, resolve_spec_columns, redact_value, capture_evidence_rows, build_gate_evidence) — deliberately NOT wired into any domain harness; migration design in docs/swarm/declarative_gates_spec.md."
+    },
+    {
+      "name": "r5_bank_marketing_target_disambiguation",
+      "modeled_after": "real_data_fix",
+      "rows": 45,
+      "cols": 4,
+      "flaw_injected": "Bank-Marketing shape: 'default' (categorical credit-history FEATURE carrying the target name token) + 'y' (binary outcome)",
+      "expected_detection": "resolved_target == 'y'; target_candidates ranked ['y', 'default'] (binary outcome-name beats feature-named categorical); legacy 'target' semantic tag unchanged on both",
+      "detected": true,
+      "notes": "Round 5 (P0-4): profiler resolves the target from name tokens + VALUE evidence and publishes resolved_target / target_candidates / target_resolution in DatasetProfile.metadata."
+    },
+    {
+      "name": "r5_absenteeism_hit_target_rejection",
+      "modeled_after": "real_data_fix",
+      "rows": 40,
+      "cols": 4,
+      "flaw_injected": "UCI-Absenteeism shape: 'Hit target' (dense continuous performance feature) + 'Absenteeism time in hours' (zero-inflated count outcome)",
+      "expected_detection": "resolved_target == 'Absenteeism time in hours'; 'Hit target' (predominantly non-sparse numeric-like feature) rejected from target_candidates",
+      "detected": true,
+      "notes": "Round 5 (P0-4): the real-data hijack (IV 13.18 nonsense, 7 columns falsely critical) — dense numeric features can never be resolved as targets."
+    },
+    {
+      "name": "r5_resolved_target_end_to_end_flow",
+      "modeled_after": "real_data_fix",
+      "rows": 45,
+      "cols": 4,
+      "flaw_injected": "disambiguated target must survive routing + payload compilation deterministically",
+      "expected_detection": "payload.dataset_profile.metadata.resolved_target == 'y' on repeated orchestrations",
+      "detected": true,
+      "notes": "Round 5 (P0-4): metadata flows profile -> routing_decision.profile -> compiled payload; domain engines can consult it."
+    },
+    {
+      "name": "r5_explicit_target_metadata_override",
+      "modeled_after": "real_data_fix",
+      "rows": 45,
+      "cols": 4,
+      "flaw_injected": "caller supplies metadata {'target_column': 'default'} against inferred 'y'",
+      "expected_detection": "explicit metadata wins: resolved_target == 'default', source == 'explicit_metadata', inferred candidates still reported",
+      "detected": true,
+      "notes": "Round 5 (P0-4): never auto-pick against explicit evidence; 'target_column'/'target'/'resolved_target' metadata keys all honored (matches the timeseries harness's existing convention)."
+    },
+    {
+      "name": "r5_sota_screens_resolved_target",
+      "modeled_after": "real_data_fix",
+      "rows": 50,
+      "cols": 3,
+      "flaw_injected": "two legacy-target-tagged columns ('default', 'y') both with 4% minority share; hand-built profile with a target-tagged column but no profiler metadata",
+      "expected_detection": "core_stat_class_imbalance fires for the resolved 'y' ONLY (not the hijackable 'default'); hand-built profile still drives the screens via the deprecated tag path",
+      "detected": true,
+      "notes": "Round 5 (P0-4): sota_stats consumes metadata['resolved_target'] via _select_target_columns; the name-only 'target' tag path carries a deprecation note and stays only as a hand-built-profile fallback."
+    },
+    {
+      "name": "r5_gate_input_coercion_fail_loud",
+      "modeled_after": "real_data_fix",
+      "rows": 9,
+      "cols": 1,
+      "flaw_injected": "CKD-style age column: '?' strings interleaved with real ages (90/45/52) — the input that silently disabled the age>89 PHI screen on real data",
+      "expected_detection": "coerce_numeric_values returns ([90.0, 45.0, 52.0], 6); majority-unparseable input (>50%) is detectable so gates can fail loud; policy text ('input column unparseable — cannot certify compliance') documented in BaseIndustryHarness",
+      "detected": true,
+      "notes": "Round 5 (P0-3): helper landed in libs/harness_core (profiler.py, re-exported in __init__); nulls are neither parsed nor counted unparsable (missingness is a separate gate concern). Healthcare agent wires the actual gate."
+    },
+    {
+      "name": "r5_strided_sampling_chronological",
+      "modeled_after": "real_data_fix",
+      "rows": 30000,
+      "cols": 2,
+      "flaw_injected": "chronologically sorted 30k rows whose positives ('is_default') live ONLY in the final 2% — the head-10k slice saw zero positives (real Bank Marketing: 3.34% vs true 11.27%)",
+      "expected_detection": "findings input is a systematic strided sample (stride 3, 10k rows spanning the full range); sampling_method='sampled_strided' + sampling_stride + sample_rows_used recorded in metadata; imbalance screen sees the true 2% minority; deterministic on re-run",
+      "detected": true,
+      "notes": "Round 5 (P1-5): orchestrator MAX_FINDING_ROWS guard now uses every-Nth-row selection instead of the head slice; legacy truncation metadata keys preserved for backward compatibility."
+    },
+    {
+      "name": "r5_sentinel_string_missingness",
+      "modeled_after": "real_data_fix",
+      "rows": 30,
+      "cols": 3,
+      "flaw_injected": "Diabetes-130-style 'weight' column 80% '?' (invisible to null_ratio) + ' ?' leading-space variants; plus a 24-row guard probe",
+      "expected_detection": "core_stat_sentinel_string_columns fires (warning) with sentinel_ratio 0.8, dominant '?', question_mark_count 24; ' ?' tokens normalized and counted; '? count per column' reported; 24-row probe stays silent (n>=25 guard)",
+      "detected": true,
+      "notes": "Round 5 (P1-6): universal sentinel screen for '?/NA/N/A/none/null/-'; '?' is NOT null in the profiler (documented separate missingness channel), so this finding is the only core signal for '?'-coded missingness."
+    },
+    {
+      "name": "r5_bom_column_name_hygiene",
+      "modeled_after": "real_data_fix",
+      "rows": 8,
+      "cols": 2,
+      "flaw_injected": "leading UTF-8 BOM in column names ('\\ufeffamount') from Excel/Windows CSV writers, in both rows and metadata-only schemas",
+      "expected_detection": "BOM stripped exactly once: profile.column_names == ['amount', 'regular']; metadata-columns path cleaned too",
+      "detected": true,
+      "notes": "Round 5 (P1-6): names are cleaned at profiling time; tokenization then matches domain keywords through the clean name."
+    },
+    {
+      "name": "r5_canonical_token_pm25_consistency",
+      "modeled_after": "real_data_fix",
+      "rows": 8,
+      "cols": 3,
+      "flaw_injected": "cross-layer token disagreement: router tokenized pm2.5 -> pm2_5-adjacent tokens while harness regexes expect 'pm25' (Beijing PM2.5 finding audited the WRONG column)",
+      "expected_detection": "canonical_token('pm2.5'/'PM2_5'/'Pm25'/'PM2.5') == 'pm25'; 'pm25' present in BOTH the router and profiler token sets; a domain-style regex matches the canonical token for every variant; ordinary snake_case names gain no squashed alias",
+      "detected": true,
+      "notes": "Round 5 (P1-7): one canonical rule for dotted numerics in libs/harness_core (canonical_token + dotted_numeric_aliases), consumed by both tokenizers; timeseries agent consumes canonical_token."
+    },
+    {
+      "name": "r5_yyyy_month_and_composite_temporal_axis",
+      "modeled_after": "real_data_fix",
+      "rows": 30,
+      "cols": 2,
+      "flaw_injected": "sunspots-style 'YYYY-MM' Month strings (ISO 8601 reduced precision) + Beijing-PM2.5-style year/month/day/hour split timestamp columns",
+      "expected_detection": "'1749-01' strings typed datetime + temporal (unpadded 'YYYY-M' too); composite_temporal_axis metadata {parts: year/month/day/hour} recorded when the date-part SET coexists; no axis for Month-only or DayOfWeek schemas",
+      "detected": true,
+      "notes": "Round 5 (P1-8): explicit _YEAR_MONTH_RE plus composite date-part axis detection in the profiler; timeseries agent consumes the axis metadata to assemble timestamps."
+    },
+    {
+      "name": "r5_low_evidence_directive",
+      "modeled_after": "real_data_fix",
+      "rows": 10,
+      "cols": 3,
+      "flaw_injected": "UCI-Adult-like anonymous schema (col_1..col_3) scoring 0.0 across all industries — previously fell back to GENERAL silently",
+      "expected_detection": "combined prompt carries a prominent 'LOW DOMAIN EVIDENCE — READ FIRST' section with the exact 'Insufficient domain evidence — provide a data dictionary or semantic column names; analysis will be generic' wording + a chk_core_low_evidence_directive checklist item (satisfied=false, mirrored in the prompt checklist); high-evidence banking dataset gets neither",
+      "detected": true,
+      "notes": "Round 5 (P2): honest signal, not a new industry; injected in HarnessOrchestrator when max cross-industry affinity < 0.20 (computed pre-force_industry)."
+    },
+    {
+      "name": "r5_usaid_shipment_hijack_guard",
+      "modeled_after": "real_data_fix",
+      "rows": 8,
+      "cols": 9,
+      "flaw_injected": "USAID-SCMS-style shipment data (Vendor/Vendor ID/Fiscal Year + Shipment Mode + Scheduled Delivery Date) that accounting 'vendor' tokens hijacked (0.60 vs supply_chain 0.38 on real data)",
+      "expected_detection": "routes SUPPLY_CHAIN; combo:shipment_logistics_context signal fires for >=2 markers across >=2 columns; with a weak SC score, vendor-only accounting evidence (no debit/credit/GL structure) is dampened below SC; structural GL evidence is never dampened; Olist-style e-commerce freight/carrier/delivery data stays ECOMMERCE",
+      "detected": true,
+      "notes": "Round 5 (P2): router-level guard in classifier.py (per-industry +0.30 combo + _apply_cross_domain_disambiguation dampen); accounting/healthcare sota files verified green."
+    }
+  ],
+  "totals": {
+    "datasets": 60,
+    "assertions": 456,
+    "passed": 84,
+    "xfail": 0
+  },
+  "accuracy": {
+    "routing": 1.0,
+    "sub_domain": 1.0,
+    "flaw_detection_recall": 1.0
+  },
+  "bugs_fixed": [
+    {
+      "file": "libs/harness_core/profiler.py",
+      "description": "Non-string dict keys (e.g. integer keys) crashed profile_tabular_data with TypeError in the column tokenizer; keys are now coerced to string display names while values stay reachable via the original raw key (metadata['columns'] names coerced the same way)."
+    },
+    {
+      "file": "libs/harness_core/profiler.py",
+      "description": "parse_dirty_numeric/_is_null only accepted int/float; numpy int64/float32, Decimal and Fraction scalars (numbers.Real) are now parsed as numerics, with NaN/Inf null detection extended to those types."
+    },
+    {
+      "file": "libs/harness_core/sota_stats.py",
+      "description": "OverflowError crash on extreme magnitudes (+-1e300) in _pearson_corr and the skew/kurtosis scan: **-based reductions replaced with multiplication chains and isfinite guards (Python float ** raises on overflow while multiplication degrades to inf)."
+    },
+    {
+      "file": "services/router_service/classifier.py",
+      "description": "False-positive domain combos from unanchored acronym substrings ('oee' in 'emploee_id', 'ead' in 'head_count', 'rop' in 'europe_region', 'hr' in 'throughput'): short tokens (<=4 chars) are now left-anchored to word boundaries in all combo checks (_col_contains_token)."
+    },
+    {
+      "file": "libs/harness_core/profiler.py",
+      "description": "Bare substring 'oee' in the rate_or_ratio semantic-tag rule false-tagged 'emploee_id'; removed from the substring list (token-set matching still covers real OEE columns)."
+    },
+    {
+      "file": "services/orchestrator_service/orchestrator.py",
+      "description": "The documented OrchestrationRequest 'sample_rows' alias was silently ignored; it is now an explicit optional field honored end-to-end, and non-dict rows are filtered before sample_rows reach harnesses."
+    },
+    {
+      "file": "services/orchestrator_service/orchestrator.py",
+      "description": "Non-dict entries in sample_rows crashed GeneralFallbackHarness.compute_real_data_findings; harness now guards with isinstance checks."
+    },
+    {
+      "file": "services/orchestrator_service/app.py",
+      "description": "The /orchestrate 400 guard ignored the sample_rows alias, rejecting alias-only requests; guard updated."
+    },
+    {
+      "file": "services/orchestrator_service/orchestrator.py + services/router_service/app.py",
+      "description": "Explicit JSON null metadata ('metadata': null) was rejected with 422 by both request models; both now accept null as 'no metadata'."
+    },
+    {
+      "file": "libs/harness_core/sota_stats.py",
+      "description": "ROUND 2 P0-1: new single-feature rank-based AUROC target-leakage screen (Mann-Whitney U formulation, tie-aware, pure Python) firing critical-severity core_stat_target_leakage_auroc only at n>=30, both classes >=5, >=3 distinct feature values, and |AUROC-0.5|>0.45, with feature/auroc/direction and a drop/benign-exclusion recommendation."
+    },
+    {
+      "file": "libs/harness_core/sota_stats.py",
+      "description": "ROUND 2 P0-2: four universal CORE findings with row guards so 4-20 row domain fixtures are unaffected: core_stat_class_imbalance (minority <5%, n>=40, warning), core_stat_zero_inflation (>60% exact zeros, n>=25, warning), core_stat_missing_value_columns (null_ratio >0.2, n>=25, info/warning tiered at 50%), core_stat_duplicate_rows (duplicate ratio >2%, n>=25, all-constant columns exempt)."
+    },
+    {
+      "file": "libs/harness_core/profiler.py",
+      "description": "ROUND 2 P0-3: target tokens added: certification_passed, course_completed, death_event (DEATH_EVENT), censored_flag, attrition_label."
+    },
+    {
+      "file": "services/router_service/classifier.py",
+      "description": "ROUND 2 P0-4: word-boundary-anchored keyword additions: HR (gig, contractor, hourly_rate, layoff, worker_id), TS (m5, rossmann, favorita, pjm, airline_passengers, sunspots, pm25/pm2_5, wikipedia, exchange_rate), EC (churn, cohort, nps, user_agent), ACCOUNTING (sox, icfr, mus, sampling_interval, journal_entry_id), SUPPLY_CHAIN (bearing, vibration, rpm, dwell, reefer, demurrage; rul already present)."
+    },
+    {
+      "file": "libs/harness_core/profiler.py",
+      "description": "ROUND 2 P0-5: hour/minute added to temporal tokens; quarterly strings (2024Q1) verified as datetime/temporal (locked by test); journal_entry_id/control_id/sample_item_id/close_task_id added to identifier tokens; loan_amnt now tagged monetary via new 'amnt' monetary token; target columns no longer also receive the temporal tag (default_payment_next_month 'month'-token trap)."
+    },
+    {
+      "file": "libs/harness_core/profiler.py",
+      "description": "ROUND 2 P0-6: parse_dirty_numeric now handles R$ (prefix/suffix, case-insensitive), ISO currency codes as prefix/suffix (USD/EUR/BRL/... whitelist), and European decimal-comma via the last-separator-wins rule (mirrors banking's parser); US behavior unchanged."
+    },
+    {
+      "file": "libs/harness_core/models.py",
+      "description": "ROUND 2 P0-7: DomainFinding.severity Literal extended with 'info'; P0-8: GateCheckResult gained optional typed evidence field (dict[str, Any] | None)."
+    },
+    {
+      "file": "services/orchestrator_service/orchestrator.py",
+      "description": "ROUND 2 P0-9: request metadata is now preserved (merged, profile wins conflicts) when a pre-built profile is supplied; P2-10: findings/gates consume at most 10,000 rows with the truncation noted in profile metadata (row_count stays truthful); P2-11: condition-monitoring columns count as supply-chain ops evidence in the combo and the TS-boost disambiguation, and a plain 'timestamp' column alone was verified never to trigger the dedicated-TS boost."
+    },
+    {
+      "file": "libs/harness_core/profiler.py",
+      "description": "ROUND 5 P0-4: target disambiguation — the profiler now combines name tokens with VALUE evidence (binary / low-cardinality categorical / sparse-count outcomes only; predominantly non-sparse numeric-like features are rejected outright) and publishes resolved_target + target_candidates + target_resolution in DatasetProfile.metadata. Explicit caller metadata (target_column/target/resolved_target) always wins. Multiple name-token candidates are ranked: explicit outcome-ish names (y/target/label/class/status/attrition) and binary-valued columns beat feature-named ones (banking 'default' loses to 'y'; HR 'Hit target' rejected, 'Absenteeism time in hours' resolved). The legacy name-only 'target' semantic tag is intentionally unchanged for backward compatibility."
+    },
+    {
+      "file": "libs/harness_core/sota_stats.py",
+      "description": "ROUND 5 P0-4: the AUROC leakage / class-imbalance / target-correlation / zero-inflation screens now consume the disambiguated target via _select_target_columns (metadata['resolved_target'] first, ranked candidates second); the name-only 'target' semantic tag path carries a deprecation note and remains only as a fallback for hand-built profiles without profiler metadata — the exact path that let feature columns hijack three engines on real data."
+    },
+    {
+      "file": "libs/harness_core/profiler.py + libs/harness_core/base_harness.py",
+      "description": "ROUND 5 P0-3: new coerce_numeric_values(values) -> (numeric_list, unparsable_count) gate-input helper (nulls are neither parsed nor counted unparsable) plus the fail-loud gate policy documented in BaseIndustryHarness: a domain gate whose input column exists but is majority-unparseable must FAIL ('input column unparseable — cannot certify compliance') rather than skip silently — the CKD '?'-age defect that quietly disabled the age>89 PHI screen."
+    },
+    {
+      "file": "services/orchestrator_service/orchestrator.py",
+      "description": "ROUND 5 P1-5: the MAX_FINDING_ROWS guard now uses systematic strided selection (every Nth row across the full range, deterministic from index 0) instead of a head slice; metadata records sampling_method='sampled_strided' + sampling_stride + sample_rows_used alongside the legacy truncation keys. Chronologically sorted files (Bank Marketing: head-10k event rate 3.34% vs true 11.27%) no longer bias findings/gates inputs."
+    },
+    {
+      "file": "libs/harness_core/sota_stats.py",
+      "description": "ROUND 5 P1-6: new universal core_stat_sentinel_string_columns finding — per-column sentinel ratio ('?', 'NA', 'N/A', 'none', 'null', '-', compared stripped so ' ?' normalizes) > 20% fires a warning with a per-column '?' count report; n>=25 row guard as usual. '?' is documented as NOT null in the profiler, so this screen is the only core signal for '?'-coded missingness (Diabetes-130 'weight' 96.9% '?')."
+    },
+    {
+      "file": "libs/harness_core/profiler.py",
+      "description": "ROUND 5 P1-6: column-name hygiene — a single leading UTF-8 BOM (\\ufeff) is stripped from column names exactly once (rows path and metadata-columns path), and the string-value whitespace normalization policy (all classification compares stripped values) is documented in the module docstring."
+    },
+    {
+      "file": "libs/harness_core/profiler.py + services/router_service/classifier.py",
+      "description": "ROUND 5 P1-7: ONE canonical token rule for dotted numerics — canonical_token(name) (pm2.5/PM2_5/Pm25 -> 'pm25') and dotted_numeric_aliases(name) landed in harness_core and are consumed by BOTH the profiler's _tokenize_column_name and the router's _normalize_tokens, so router tokens, harness tokens, and domain regexes agree (the Beijing PM2.5 finding audited the wrong column because the layers disagreed). Aliases fire only for digit-separator-digit names; ordinary snake_case names are untouched."
+    },
+    {
+      "file": "libs/harness_core/profiler.py",
+      "description": "ROUND 5 P1-8: temporal parsing — explicit YYYY-MM (and unpadded YYYY-M) recognition in _is_datetime_value (sunspots 'Month' strings), plus composite date-part axis detection: coexisting year+month+day(+hour)(+minute) columns are recorded in metadata['composite_temporal_axis'] (exact canonical part names; 'DayOfWeek' is not 'day')."
+    },
+    {
+      "file": "services/orchestrator_service/orchestrator.py",
+      "description": "ROUND 5 P2: low-evidence directive — when max cross-industry affinity < 0.20 the compiled payload gains a prominent 'LOW DOMAIN EVIDENCE — READ FIRST' section with the exact wording 'Insufficient domain evidence — provide a data dictionary or semantic column names; analysis will be generic' plus a chk_core_low_evidence_directive checklist item (satisfied=false, mirrored in the prompt checklist), computed before any force_industry override (UCI Adult fell to GENERAL silently with all scores 0.0)."
+    },
+    {
+      "file": "services/router_service/classifier.py",
+      "description": "ROUND 5 P2: shipment-logistics hijack guard — >= 2 of (shipment/freight/carrier/delivery/scheduled_delivery/shipment_mode) coexisting across >= 2 columns give supply_chain a +0.30 combo:shipment_logistics_context boost, and in cross-domain disambiguation accounting evidence that carries NO double-entry/GL structure (bare vendor-family matches, score >= 0.20) is dampened below the boosted supply-chain score — USAID SCMS shipment data routed accounting 0.60 vs supply_chain 0.38 on real data. Structural GL evidence (debit/credit/journal/voucher/ledger tokens) is never dampened; verified no regression on the frozen accounting/healthcare and timeseries/supply-chain sota routing files."
+    }
+  ],
+  "core_change_requests": [
+    "Domain harness affinity functions should still mirror the router's _col_contains_token boundary rule for any remaining unanchored-substring matches (round-1 router fix; domain files are outside core ownership).",
+    "Typo-tolerant routing (damped Levenshtein-1 fallback for 'laon_amnt'-style names) is deferred to docs/swarm/SOTA_ROADMAP.md.",
+    "O(cols^2) collinearity scan chunking beyond ~500 numeric columns is deferred to the roadmap.",
+    "UCUM unit metadata on DatasetProfile and declarative column-scoped gate libraries are deferred to the roadmap."
+  ],
+  "remaining_gaps": [
+    "Sub-domain accuracy is not meaningful for degenerate edge datasets (empty/typo'd/unicode schemas route to GENERAL with the generic 'general_tabular_eda' sub-domain by design); the reported 1.0 reflects well-formedness assertions, not sub-domain correctness.",
+    "Extreme-magnitude correlations degrade to None (suppressed) rather than being computed with scaled/normalized algorithms.",
+    "Lone-comma EU values like '42,50' still parse as thousands (4250) to stay consistent with banking's parser; only both-separator strings use the last-separator-wins rule.",
+    "Dropped non-dict rows remain silent in the profile (roadmap item); the 10k findings cap is noted, but non-dict row drops are not counted anywhere.",
+    "'y'/'n'/'t'/'f' strings classify as categorical rather than boolean (kept for backward compatibility with the existing 105-dataset matrix).",
+    "POST /verify only recomputes a small deterministic metric registry (row/class counts, means, null ratios, class distributions); every other declared metric is honestly 'unverifiable' — verifying model-class metrics requires the sandboxed execution-verification service (research R3, P2).",
+    "POST /verify trusts that the submitted sample_rows are the rows the agent actually analyzed; there is no dataset-fingerprint binding between an orchestration and the report verified against it.",
+    "Checklist workflow-item pre-satisfaction depends on a heuristic workflow-to-gate topic regex map; domain agents editing workflow or gate wording can change which items are pre-satisfied (structural invariants are test-locked, satisfaction values intentionally are not).",
+    "Domain gates do not yet populate GateCheckResult.evidence with redacted offender rows: capture_evidence_rows/build_gate_evidence are landed in libs/harness_core/gate_spec.py but unwired (A2 migration phases 2-3, docs/swarm/declarative_gates_spec.md).",
+    "ROUND 5: resolved_target is a heuristic — 'status'/'class' candidate-name tokens can resolve feature-ish status columns when no stronger candidate exists (advisory metadata: engines get the full ranked candidate list with per-candidate evidence). Sparse-count evidence (zero_share >= 20% or concentrated integer counts) admits count outcomes like 'Absenteeism time in hours' but cannot semantically distinguish every count feature from a count target by values alone.",
+    "ROUND 5: '?' deliberately remains a non-null string value (backward compatibility — dtype/null_ratio semantics unchanged), so the sentinel screen is the ONLY core signal for '?'-coded missingness, and it only sees submitted sample rows (a profile-only call without rows cannot detect sentinels).",
+    "ROUND 5: strided sampling is a budget ceiling, not a target — a dataset barely over the cap yields ceil(n/cap)-strided subsampling (10,050 rows -> 5,025-row sample at stride 2), trading sample size for full-range coverage.",
+    "ROUND 5: BOM-stripped display names are not visible to raw row.get(col.name) consumers (sota screens) when the caller's rows still carry the BOM'd key — the same pre-existing limitation as non-string dict keys."
+  ],
+  "sota_recommendations": [
+    "The new CORE_* screens (AUROC leakage, imbalance, zero-inflation, missingness, duplicates) are row-guarded at n>=25-40; consider exposing the guards as orchestrator metadata so callers can request stricter screening on small samples.",
+    "Randomized fuzz smoke tests (stdlib random: mixed types, nulls, extremes) in CI to keep the profiler crash-free under mutation.",
+    "Cache per-column tokenization across the 7 industry scorers in _heuristic_score_and_signals (currently each industry re-tokenizes every column).",
+    "Capture exact per-archetype router scores as regression fixtures so keyword/combo edits surface as diffs instead of silent routing drift.",
+    "Promote the AUROC leakage screen to a typed GateCheckResult (blocker) with structured evidence once domain agents consume gates uniformly.",
+    "Wire capture_evidence_rows into the 3-4 highest-value gates per domain per the A2 phase-2 pilot plan (accounting + healthcare first, with redact_evidence=True everywhere in healthcare).",
+    "Bind a dataset fingerprint (name + column-set hash) into orchestration responses and /verify requests so reports must reference the exact payload they were compiled from.",
+    "Expose the agent_checklist (and POST /verify results) to the benchmark aggregator so downstream-agent compliance becomes a regression-gated artifact rather than a convention.",
+    "ROUND 5: domain engines should consume metadata['resolved_target'] / ['target_candidates'] instead of the name-only 'target' tag (deprecation path documented in sota_stats._select_target_columns); the timeseries agent should build its timestamp axis from canonical_token + metadata['composite_temporal_axis']; the healthcare agent should wire coerce_numeric_values into the age>89 gate per the fail-loud policy.",
+    "ROUND 5: re-run the 28 real-data validation datasets (benchmark/real_data/) — Bank Marketing should now show ~11.3% imbalance via strided sampling, Diabetes-130 'weight' should fire the sentinel screen, Beijing PM2.5 columns should be audited by their canonical token, and USAID SCMS should route supply_chain."
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "dataset_name": "IBM Telco Customer Churn (telecom CRM)",
+  "rows_submitted": 7043,
+  "seconds": 1.95,
+  "routed_industry": "ecommerce",
+  "routing_decision_industry": "ecommerce",
+  "sub_domain": "customer_retention_clv_and_rfm",
+  "confidence": 0.782,
+  "row_count_in_profile": 7043,
+  "column_count": 21,
+  "findings_rows_used": null,
+  "gate_results_total": 6,
+  "gate_failures": [],
+  "findings": [
+    {
+      "finding_id": "ECM-FIND-17",
+      "severity": "info",
+      "title": "Mandatory E-Commerce Field Missingness (Any-Ratio Scan)",
+      "metric": "mandatory_field_missing_counts",
+      "value": "{'gaps': [{'column': 'TotalCharges', 'missing_rows': 11, 'missing_ratio': 0.0016}], 'rows_scanned': 7043}"
+    },
+    {
+      "finding_id": "sota_stat_collinearity_and_target_leakage",
+      "severity": "insight",
+      "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+      "metric": "max_feature_correlations",
+      "value": "{'numeric_features_evaluated': 5, 'top_feature_target_pair': 'tenure -> Churn', 'max_target_pearson_r': -0.3522, 'max_target_spearman_rho': -0.3671, 'top_featur"
+    },
+    {
+      "finding_id": "sota_stat_distribution_skew_and_transforms",
+      "severity": "warning",
+      "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+      "metric": "feature_distribution_moments",
+      "value": "{'columns_profiled': 4, 'transform_recommended_columns': ['SeniorCitizen (log1p / Box-Cox, skew=1.83)'], 'summary_moments': {'SeniorCitizen': {'mean': 0.1621, '"
+    },
+    {
+      "finding_id": "sota_stat_entropy_and_cardinality_audit",
+      "severity": "insight",
+      "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+      "metric": "normalized_shannon_entropy",
+      "value": "{'total_columns': 21, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': ['customerID'], 'sample_normalized_entropies': {'customerID': 1.0, '"
+    },
+    {
+      "finding_id": "core_stat_zero_inflation",
+      "severity": "warning",
+      "title": "CORE Zero-Inflation Screen",
+      "metric": "zero_value_share",
+      "value": "{'zero_inflated_columns': [{'column': 'SeniorCitizen', 'zero_share': 0.8379, 'rows': 7043}], 'threshold': 0.6}"
+    }
+  ],
+  "what_to_ignore_matched": [],
+  "agent_checklist_items": 6,
+  "source": "local cached mirror (benchmark/real_data/ecommerce/)",
+  "rows_seen": 7043,
+  "rows_used": 7043
+}

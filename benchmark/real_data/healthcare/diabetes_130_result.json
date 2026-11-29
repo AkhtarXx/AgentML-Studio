@@ -1,0 +1,101 @@
+{
+  "dataset_name": "diabetes_130_us_hospitals",
+  "rows_submitted": 100000,
+  "seconds": 34.621,
+  "routed_industry": "healthcare",
+  "routing_decision_industry": "healthcare",
+  "sub_domain": "clinical_outcomes_and_readmission",
+  "confidence": 1.0,
+  "row_count_in_profile": 100000,
+  "column_count": 50,
+  "findings_rows_used": 10000,
+  "gate_results_total": 9,
+  "gate_failures": [
+    {
+      "gate_id": "discharge_post_outcome_leakage",
+      "severity": "blocker",
+      "details": "Post-outcome clinical target leakage detected in column(s): discharge_disposition_id. These fields are recorded at/after outcome determination and leak mortality or readmission.",
+      "columns": [
+        "discharge_disposition_id"
+      ]
+    },
+    {
+      "gate_id": "patient_level_group_kfold_enforcement",
+      "severity": "warning",
+      "details": "Repeated patient identifier `patient_nbr` detected across multiple encounters/timestamps. Random train/test splitting is prohibited; enforce GroupKFold(groups='patient_nbr').",
+      "columns": [
+        "patient_nbr"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "hc_finding_informative_missingness_labs",
+      "severity": "insight",
+      "title": "Informative Missingness & High-Acuity Lab Ordering Rate Analysis",
+      "metric": "lab_missingness_and_order_rate_pct",
+      "value": "{'lab_missing_pct': {'num_lab_procedures': 0.0}, 'outcome_positive_order_rate_pct': {}, 'outcome_negative_order_rate_pct': {}}"
+    },
+    {
+      "finding_id": "hc_finding_longitudinal_patient_overlap",
+      "severity": "warning",
+      "title": "Longitudinal Multi-Encounter Patient Overlap & Readmission Density Audit",
+      "metric": "patient_encounter_overlap_ratio",
+      "value": "{'total_rows': 10000, 'unique_patients': 8167, 'repeat_encounter_overlap_ratio': 0.1833, 'readmission_30d_rate_pct': None}"
+    },
+    {
+      "finding_id": "sota_stat_collinearity_and_target_leakage",
+      "severity": "insight",
+      "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+      "metric": "max_feature_correlations",
+      "value": "{'numeric_features_evaluated': 10, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': '"
+    },
+    {
+      "finding_id": "sota_stat_distribution_skew_and_transforms",
+      "severity": "warning",
+      "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+      "metric": "feature_distribution_moments",
+      "value": "{'columns_profiled': 9, 'transform_recommended_columns': ['patient_nbr (log1p / Box-Cox, skew=1.39)', 'num_medications (log1p / Box-Cox, skew=1.33)', 'number_ou"
+    },
+    {
+      "finding_id": "sota_stat_entropy_and_cardinality_audit",
+      "severity": "warning",
+      "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+      "metric": "normalized_shannon_entropy",
+      "value": "{'total_columns': 50, 'zero_entropy_constant_columns': ['examide', 'citoglipton'], 'unique_key_identifier_columns': ['encounter_id'], 'sample_normalized_entropi"
+    },
+    {
+      "finding_id": "core_stat_class_imbalance",
+      "severity": "warning",
+      "title": "CORE Minority-Class Imbalance Screen",
+      "metric": "minority_class_share",
+      "value": "{'imbalanced_targets': [{'target': 'readmitted', 'minority_share': 0.0, 'positives': 0, 'negatives': 5068, 'rows': 5068}], 'threshold': 0.05}"
+    },
+    {
+      "finding_id": "core_stat_zero_inflation",
+      "severity": "warning",
+      "title": "CORE Zero-Inflation Screen",
+      "metric": "zero_value_share",
+      "value": "{'zero_inflated_columns': [{'column': 'number_outpatient', 'zero_share': 0.9607, 'rows': 10000}, {'column': 'number_emergency', 'zero_share': 0.9723, 'rows': 10"
+    },
+    {
+      "finding_id": "core_stat_missing_value_columns",
+      "severity": "warning",
+      "title": "CORE High-Missingness Column Screen",
+      "metric": "null_ratio",
+      "value": "{'columns': [{'column': 'max_glu_serum', 'null_ratio': 0.9467}, {'column': 'A1Cresult', 'null_ratio': 0.8329}], 'threshold': 0.2}"
+    }
+  ],
+  "what_to_ignore_matched": [
+    "discharge_disposition_id"
+  ],
+  "agent_checklist_items": 8,
+  "source_url": "https://archive.ics.uci.edu/static/public/296/diabetes+130-us+hospitals+for+years+1999-2008.zip",
+  "member_file": "diabetic_data.csv",
+  "rows_seen": 101766,
+  "rows_used": 100000,
+  "load_seconds": 2.495,
+  "harness_seconds": 34.621,
+  "total_seconds": 34.621,
+  "expected_notes": []
+}

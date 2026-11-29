@@ -1,0 +1,668 @@
+[
+  {
+    "spec": {
+      "key": "airline",
+      "natural_name": "airline_passengers",
+      "url": "https://raw.githubusercontent.com/jbrownlee/Datasets/master/airline-passengers.csv"
+    },
+    "member_file": "airline-passengers.csv",
+    "rows_seen": 144,
+    "rows_used": 144,
+    "natural": {
+      "dataset_name": "airline_passengers",
+      "routed_industry": "timeseries",
+      "routing_correct_to_timeseries": true,
+      "sub_domain": "demand_and_hierarchical_forecasting",
+      "confidence": 0.3,
+      "seconds": 0.688,
+      "rows_used": 144,
+      "findings_rows_used": null,
+      "scores": {
+        "banking": 0.0,
+        "accounting": 0.0,
+        "timeseries": 0.3,
+        "ecommerce": 0.0,
+        "healthcare": 0.0,
+        "supply_chain": 0.0,
+        "hr": 0.0
+      },
+      "grid_finding_02": {
+        "severity": "insight",
+        "median_step_seconds": 2678400.0,
+        "sampling_stride": null,
+        "underlying_median_step_seconds": null,
+        "irregular_gap_intervals": 0,
+        "estimated_missing_grid_steps": 0,
+        "structural_non_trading_gaps_exempted": 0,
+        "exempted_missing_grid_steps": 0,
+        "inferred_frequency": "monthly",
+        "duplicate_key_count": 0,
+        "out_of_order_step_count": 0,
+        "unparseable_timestamp_rows": 0,
+        "composite_date_parts": null
+      },
+      "gate_06": {
+        "passed": true,
+        "details": "Temporal grid is regular: 143 consecutive step(s) at a stable median interval of 2678400.0s across 1 entity series with no missing period gaps. Inferred sampling frequency: monthly.",
+        "evidence": {
+          "median_step_seconds": 2678400.0,
+          "sampling_stride": 1,
+          "underlying_median_step_seconds": 2678400.0,
+          "irregular_gap_intervals": 0,
+          "estimated_missing_grid_steps": 0,
+          "structural_non_trading_gaps_exempted": 0,
+          "exempted_missing_grid_steps": 0,
+          "inferred_frequency": "monthly",
+          "observed_steps": 143,
+          "entity_series_count": 1
+        }
+      },
+      "gate_02": {
+        "passed": true,
+        "details": "Verified 144 sample rows: strictly monotonic timestamps and zero duplicate keys."
+      },
+      "target_missingness_05": {
+        "severity": "insight",
+        "target_column": "Passengers",
+        "missing_target_rows": 0,
+        "sample_rows": 144,
+        "sample_missing_ratio": 0.0,
+        "profile_null_ratio": 0.0
+      },
+      "stationarity_03": {
+        "severity": "warning",
+        "affected_columns": [
+          "Passengers"
+        ],
+        "first_half_mean": 182.9028,
+        "second_half_mean": 377.6944,
+        "lag1_autocorrelation_rho1": 0.9602,
+        "adf_t_stat": 0.8154,
+        "adf_used_lag": 13,
+        "kpss_eta_stat": 2.7395,
+        "stationarity_regime": "Unit-root (first-difference the series)",
+        "adf_kpss_note": null
+      },
+      "finding_gate_grid_consistent": true
+    },
+    "probe": {
+      "dataset_name": "uploaded_dataset",
+      "routed_industry": "timeseries",
+      "routing_correct_to_timeseries": true,
+      "sub_domain": "demand_and_hierarchical_forecasting",
+      "confidence": 0.3,
+      "seconds": 0.255,
+      "rows_used": 144,
+      "findings_rows_used": null,
+      "scores": {
+        "banking": 0.0,
+        "accounting": 0.0,
+        "timeseries": 0.3,
+        "ecommerce": 0.0,
+        "healthcare": 0.0,
+        "supply_chain": 0.0,
+        "hr": 0.0
+      },
+      "grid_finding_02": {
+        "severity": "insight",
+        "median_step_seconds": 2678400.0,
+        "sampling_stride": null,
+        "underlying_median_step_seconds": null,
+        "irregular_gap_intervals": 0,
+        "estimated_missing_grid_steps": 0,
+        "structural_non_trading_gaps_exempted": 0,
+        "exempted_missing_grid_steps": 0,
+        "inferred_frequency": "monthly",
+        "duplicate_key_count": 0,
+        "out_of_order_step_count": 0,
+        "unparseable_timestamp_rows": 0,
+        "composite_date_parts": null
+      },
+      "gate_06": {
+        "passed": true,
+        "details": "Temporal grid is regular: 143 consecutive step(s) at a stable median interval of 2678400.0s across 1 entity series with no missing period gaps. Inferred sampling frequency: monthly.",
+        "evidence": {
+          "median_step_seconds": 2678400.0,
+          "sampling_stride": 1,
+          "underlying_median_step_seconds": 2678400.0,
+          "irregular_gap_intervals": 0,
+          "estimated_missing_grid_steps": 0,
+          "structural_non_trading_gaps_exempted": 0,
+          "exempted_missing_grid_steps": 0,
+          "inferred_frequency": "monthly",
+          "observed_steps": 143,
+          "entity_series_count": 1
+        }
+      },
+      "gate_02": {
+        "passed": true,
+        "details": "Verified 144 sample rows: strictly monotonic timestamps and zero duplicate keys."
+      },
+      "target_missingness_05": {
+        "severity": "insight",
+        "target_column": "Passengers",
+        "missing_target_rows": 0,
+        "sample_rows": 144,
+        "sample_missing_ratio": 0.0,
+        "profile_null_ratio": 0.0
+      },
+      "stationarity_03": {
+        "severity": "warning",
+        "affected_columns": [
+          "Passengers"
+        ],
+        "first_half_mean": 182.9028,
+        "second_half_mean": 377.6944,
+        "lag1_autocorrelation_rho1": 0.9602,
+        "adf_t_stat": 0.8154,
+        "adf_used_lag": 13,
+        "kpss_eta_stat": 2.7395,
+        "stationarity_regime": "Unit-root (first-difference the series)",
+        "adf_kpss_note": null
+      },
+      "finding_gate_grid_consistent": true
+    }
+  },
+  {
+    "spec": {
+      "key": "sunspots",
+      "natural_name": "monthly_sunspots",
+      "url": "https://raw.githubusercontent.com/jbrownlee/Datasets/master/monthly-sunspots.csv"
+    },
+    "member_file": "monthly-sunspots.csv",
+    "rows_seen": 2820,
+    "rows_used": 2820,
+    "natural": {
+      "dataset_name": "monthly_sunspots",
+      "routed_industry": "timeseries",
+      "routing_correct_to_timeseries": true,
+      "sub_domain": "demand_and_hierarchical_forecasting",
+      "confidence": 0.4923,
+      "seconds": 3.932,
+      "rows_used": 2820,
+      "findings_rows_used": null,
+      "scores": {
+        "banking": 0.0,
+        "accounting": 0.0,
+        "timeseries": 0.4923,
+        "ecommerce": 0.0,
+        "healthcare": 0.0,
+        "supply_chain": 0.0,
+        "hr": 0.0
+      },
+      "grid_finding_02": {
+        "severity": "insight",
+        "median_step_seconds": 2678400.0,
+        "sampling_stride": null,
+        "underlying_median_step_seconds": null,
+        "irregular_gap_intervals": 0,
+        "estimated_missing_grid_steps": 0,
+        "structural_non_trading_gaps_exempted": 0,
+        "exempted_missing_grid_steps": 0,
+        "inferred_frequency": "monthly",
+        "duplicate_key_count": 0,
+        "out_of_order_step_count": 0,
+        "unparseable_timestamp_rows": 0,
+        "composite_date_parts": null
+      },
+      "gate_06": {
+        "passed": true,
+        "details": "Temporal grid is regular: 2819 consecutive step(s) at a stable median interval of 2678400.0s across 1 entity series with no missing period gaps. Inferred sampling frequency: monthly.",
+        "evidence": {
+          "median_step_seconds": 2678400.0,
+          "sampling_stride": 1,
+          "underlying_median_step_seconds": 2678400.0,
+          "irregular_gap_intervals": 0,
+          "estimated_missing_grid_steps": 0,
+          "structural_non_trading_gaps_exempted": 0,
+          "exempted_missing_grid_steps": 0,
+          "inferred_frequency": "monthly",
+          "observed_steps": 2819,
+          "entity_series_count": 1
+        }
+      },
+      "gate_02": {
+        "passed": true,
+        "details": "Verified 2820 sample rows: strictly monotonic timestamps and zero duplicate keys."
+      },
+      "target_missingness_05": {
+        "severity": "insight",
+        "target_column": "Sunspots",
+        "missing_target_rows": 0,
+        "sample_rows": 2820,
+        "sample_missing_ratio": 0.0,
+        "profile_null_ratio": 0.0
+      },
+      "stationarity_03": {
+        "severity": "warning",
+        "affected_columns": [
+          "Sunspots"
+        ],
+        "first_half_mean": 47.3983,
+        "second_half_mean": 55.1336,
+        "lag1_autocorrelation_rho1": 0.9217,
+        "adf_t_stat": -9.5938,
+        "adf_used_lag": 28,
+        "kpss_eta_stat": 1.1672,
+        "stationarity_regime": "Trend-stationary (detrend; do not difference)",
+        "adf_kpss_note": null
+      },
+      "finding_gate_grid_consistent": true
+    },
+    "probe": {
+      "dataset_name": "uploaded_dataset",
+      "routed_industry": "timeseries",
+      "routing_correct_to_timeseries": true,
+      "sub_domain": "demand_and_hierarchical_forecasting",
+      "confidence": 0.3,
+      "seconds": 4.796,
+      "rows_used": 2820,
+      "findings_rows_used": null,
+      "scores": {
+        "banking": 0.0,
+        "accounting": 0.0,
+        "timeseries": 0.3,
+        "ecommerce": 0.0,
+        "healthcare": 0.0,
+        "supply_chain": 0.0,
+        "hr": 0.0
+      },
+      "grid_finding_02": {
+        "severity": "insight",
+        "median_step_seconds": 2678400.0,
+        "sampling_stride": null,
+        "underlying_median_step_seconds": null,
+        "irregular_gap_intervals": 0,
+        "estimated_missing_grid_steps": 0,
+        "structural_non_trading_gaps_exempted": 0,
+        "exempted_missing_grid_steps": 0,
+        "inferred_frequency": "monthly",
+        "duplicate_key_count": 0,
+        "out_of_order_step_count": 0,
+        "unparseable_timestamp_rows": 0,
+        "composite_date_parts": null
+      },
+      "gate_06": {
+        "passed": true,
+        "details": "Temporal grid is regular: 2819 consecutive step(s) at a stable median interval of 2678400.0s across 1 entity series with no missing period gaps. Inferred sampling frequency: monthly.",
+        "evidence": {
+          "median_step_seconds": 2678400.0,
+          "sampling_stride": 1,
+          "underlying_median_step_seconds": 2678400.0,
+          "irregular_gap_intervals": 0,
+          "estimated_missing_grid_steps": 0,
+          "structural_non_trading_gaps_exempted": 0,
+          "exempted_missing_grid_steps": 0,
+          "inferred_frequency": "monthly",
+          "observed_steps": 2819,
+          "entity_series_count": 1
+        }
+      },
+      "gate_02": {
+        "passed": true,
+        "details": "Verified 2820 sample rows: strictly monotonic timestamps and zero duplicate keys."
+      },
+      "target_missingness_05": {
+        "severity": "insight",
+        "target_column": "Sunspots",
+        "missing_target_rows": 0,
+        "sample_rows": 2820,
+        "sample_missing_ratio": 0.0,
+        "profile_null_ratio": 0.0
+      },
+      "stationarity_03": {
+        "severity": "warning",
+        "affected_columns": [
+          "Sunspots"
+        ],
+        "first_half_mean": 47.3983,
+        "second_half_mean": 55.1336,
+        "lag1_autocorrelation_rho1": 0.9217,
+        "adf_t_stat": -9.5938,
+        "adf_used_lag": 28,
+        "kpss_eta_stat": 1.1672,
+        "stationarity_regime": "Trend-stationary (detrend; do not difference)",
+        "adf_kpss_note": null
+      },
+      "finding_gate_grid_consistent": true
+    }
+  },
+  {
+    "spec": {
+      "key": "beijing",
+      "natural_name": "beijing_pm25",
+      "url": "https://archive.ics.uci.edu/static/public/381/beijing+pm2+5+data.zip"
+    },
+    "member_file": "PRSA_data_2010.1.1-2014.12.31.csv",
+    "rows_seen": 43824,
+    "rows_used": 43824,
+    "natural": {
+      "dataset_name": "beijing_pm25",
+      "routed_industry": "timeseries",
+      "routing_correct_to_timeseries": true,
+      "sub_domain": "telemetry_iot_and_anomaly_detection",
+      "confidence": 0.5385,
+      "seconds": 8.402,
+      "rows_used": 43824,
+      "findings_rows_used": 10000,
+      "scores": {
+        "banking": 0.0,
+        "accounting": 0.0,
+        "timeseries": 0.5385,
+        "ecommerce": 0.0,
+        "healthcare": 0.2,
+        "supply_chain": 0.0,
+        "hr": 0.0
+      },
+      "grid_finding_02": {
+        "severity": "insight",
+        "median_step_seconds": 18000.0,
+        "sampling_stride": 5,
+        "underlying_median_step_seconds": 3600.0,
+        "irregular_gap_intervals": 0,
+        "estimated_missing_grid_steps": 0,
+        "structural_non_trading_gaps_exempted": 0,
+        "exempted_missing_grid_steps": 0,
+        "inferred_frequency": "hourly",
+        "duplicate_key_count": 0,
+        "out_of_order_step_count": 0,
+        "unparseable_timestamp_rows": 0,
+        "composite_date_parts": [
+          "year",
+          "month",
+          "day",
+          "hour"
+        ]
+      },
+      "gate_06": {
+        "passed": true,
+        "details": "Temporal grid is regular: 8764 consecutive step(s) at a stable median interval of 18000.0s across 1 entity series with no missing period gaps. Inferred sampling frequency: hourly. Timestamps were reconstructed by composing the (year, month, day, hour) date parts. Findings rows were decimated by the orchestrator (systematic stride 5): sampled median step 18000.0s = stride x 3600.0s underlying; gaps shorter than the stride are invisible in this sample.",
+        "evidence": {
+          "median_step_seconds": 18000.0,
+          "sampling_stride": 5,
+          "underlying_median_step_seconds": 3600.0,
+          "irregular_gap_intervals": 0,
+          "estimated_missing_grid_steps": 0,
+          "structural_non_trading_gaps_exempted": 0,
+          "exempted_missing_grid_steps": 0,
+          "inferred_frequency": "hourly",
+          "observed_steps": 8764,
+          "entity_series_count": 1
+        }
+      },
+      "gate_02": {
+        "passed": true,
+        "details": "Verified 8765 sample rows: strictly monotonic timestamps and zero duplicate keys. Timestamps were reconstructed by composing the (year, month, day, hour) date-part columns into a single axis."
+      },
+      "target_missingness_05": {
+        "severity": "warning",
+        "target_column": "pm2.5",
+        "missing_target_rows": 409,
+        "sample_rows": 8765,
+        "sample_missing_ratio": 0.0467,
+        "profile_null_ratio": 0.0472
+      },
+      "stationarity_03": {
+        "severity": "warning",
+        "affected_columns": [
+          "pm2.5"
+        ],
+        "first_half_mean": 99.7159,
+        "second_half_mean": 97.5551,
+        "lag1_autocorrelation_rho1": 0.7815,
+        "adf_t_stat": null,
+        "adf_used_lag": null,
+        "kpss_eta_stat": null,
+        "stationarity_regime": null,
+        "adf_kpss_note": "joint ADF/KPSS skipped: n=8356 exceeds the 5000-observation cap; heuristic split-half screen reported"
+      },
+      "finding_gate_grid_consistent": true
+    },
+    "probe": {
+      "dataset_name": "uploaded_dataset",
+      "routed_industry": "timeseries",
+      "routing_correct_to_timeseries": true,
+      "sub_domain": "telemetry_iot_and_anomaly_detection",
+      "confidence": 0.28,
+      "seconds": 8.418,
+      "rows_used": 43824,
+      "findings_rows_used": 10000,
+      "scores": {
+        "banking": 0.0,
+        "accounting": 0.0,
+        "timeseries": 0.28,
+        "ecommerce": 0.0,
+        "healthcare": 0.2,
+        "supply_chain": 0.0,
+        "hr": 0.0
+      },
+      "grid_finding_02": {
+        "severity": "insight",
+        "median_step_seconds": 18000.0,
+        "sampling_stride": 5,
+        "underlying_median_step_seconds": 3600.0,
+        "irregular_gap_intervals": 0,
+        "estimated_missing_grid_steps": 0,
+        "structural_non_trading_gaps_exempted": 0,
+        "exempted_missing_grid_steps": 0,
+        "inferred_frequency": "hourly",
+        "duplicate_key_count": 0,
+        "out_of_order_step_count": 0,
+        "unparseable_timestamp_rows": 0,
+        "composite_date_parts": [
+          "year",
+          "month",
+          "day",
+          "hour"
+        ]
+      },
+      "gate_06": {
+        "passed": true,
+        "details": "Temporal grid is regular: 8764 consecutive step(s) at a stable median interval of 18000.0s across 1 entity series with no missing period gaps. Inferred sampling frequency: hourly. Timestamps were reconstructed by composing the (year, month, day, hour) date parts. Findings rows were decimated by the orchestrator (systematic stride 5): sampled median step 18000.0s = stride x 3600.0s underlying; gaps shorter than the stride are invisible in this sample.",
+        "evidence": {
+          "median_step_seconds": 18000.0,
+          "sampling_stride": 5,
+          "underlying_median_step_seconds": 3600.0,
+          "irregular_gap_intervals": 0,
+          "estimated_missing_grid_steps": 0,
+          "structural_non_trading_gaps_exempted": 0,
+          "exempted_missing_grid_steps": 0,
+          "inferred_frequency": "hourly",
+          "observed_steps": 8764,
+          "entity_series_count": 1
+        }
+      },
+      "gate_02": {
+        "passed": true,
+        "details": "Verified 8765 sample rows: strictly monotonic timestamps and zero duplicate keys. Timestamps were reconstructed by composing the (year, month, day, hour) date-part columns into a single axis."
+      },
+      "target_missingness_05": {
+        "severity": "warning",
+        "target_column": "pm2.5",
+        "missing_target_rows": 409,
+        "sample_rows": 8765,
+        "sample_missing_ratio": 0.0467,
+        "profile_null_ratio": 0.0472
+      },
+      "stationarity_03": {
+        "severity": "warning",
+        "affected_columns": [
+          "pm2.5"
+        ],
+        "first_half_mean": 99.7159,
+        "second_half_mean": 97.5551,
+        "lag1_autocorrelation_rho1": 0.7815,
+        "adf_t_stat": null,
+        "adf_used_lag": null,
+        "kpss_eta_stat": null,
+        "stationarity_regime": null,
+        "adf_kpss_note": "joint ADF/KPSS skipped: n=8356 exceeds the 5000-observation cap; heuristic split-half screen reported"
+      },
+      "finding_gate_grid_consistent": true
+    }
+  },
+  {
+    "spec": {
+      "key": "aapl",
+      "natural_name": "appl_1980_2014",
+      "url": "https://raw.githubusercontent.com/guipsamora/pandas_exercises/master/09_Time_Series/Apple_Stock/appl_1980_2014.csv"
+    },
+    "member_file": "appl_1980_2014.csv",
+    "rows_seen": 8465,
+    "rows_used": 8465,
+    "natural": {
+      "dataset_name": "appl_1980_2014",
+      "routed_industry": "timeseries",
+      "routing_correct_to_timeseries": true,
+      "sub_domain": "macro_and_financial_timeseries",
+      "confidence": 1.0,
+      "seconds": 4.736,
+      "rows_used": 8465,
+      "findings_rows_used": null,
+      "scores": {
+        "banking": 0.0,
+        "accounting": 0.0,
+        "timeseries": 1.0,
+        "ecommerce": 0.0,
+        "healthcare": 0.0,
+        "supply_chain": 0.0,
+        "hr": 0.0
+      },
+      "grid_finding_02": {
+        "severity": "critical",
+        "median_step_seconds": 86400.0,
+        "sampling_stride": null,
+        "underlying_median_step_seconds": null,
+        "irregular_gap_intervals": 288,
+        "estimated_missing_grid_steps": 713,
+        "structural_non_trading_gaps_exempted": 1542,
+        "exempted_missing_grid_steps": 3084,
+        "inferred_frequency": "daily",
+        "duplicate_key_count": 0,
+        "out_of_order_step_count": 8464,
+        "unparseable_timestamp_rows": 0,
+        "composite_date_parts": null
+      },
+      "gate_06": {
+        "passed": false,
+        "details": "Temporal grid is IRREGULAR: 288 gap interval(s) exceed 1.5x the median sampling step of 86400.0s (~713 missing grid step(s) missing from the row set). 1542 pure-weekend/non-trading gap interval(s) (~3084 steps) were exempted as structural business-day series skips; the flagged intervals are weekday closures (exchange holidays) — grid on the trading (business-day) calendar rather than fabricating calendar-day bars. Implicit missing periods corrupt `.shift(k)` lag semantics and rolling-window alignment; reindex onto a complete regular frequency grid per entity (business-day frequency for trading-calendar series).",
+        "evidence": {
+          "median_step_seconds": 86400.0,
+          "sampling_stride": 1,
+          "underlying_median_step_seconds": 86400.0,
+          "irregular_gap_intervals": 288,
+          "estimated_missing_grid_steps": 713,
+          "structural_non_trading_gaps_exempted": 1542,
+          "exempted_missing_grid_steps": 3084,
+          "inferred_frequency": "daily",
+          "observed_steps": 8464,
+          "entity_series_count": 1
+        }
+      },
+      "gate_02": {
+        "passed": false,
+        "details": "Detected unsorted/out-of-order timestamps in series: __univariate__. Must deduplicate and sort chronologically before `.shift()`/`.rolling()`."
+      },
+      "target_missingness_05": {
+        "severity": "insight",
+        "target_column": "Close",
+        "missing_target_rows": 0,
+        "sample_rows": 8465,
+        "sample_missing_ratio": 0.0,
+        "profile_null_ratio": 0.0
+      },
+      "stationarity_03": {
+        "severity": "warning",
+        "affected_columns": [
+          "Close"
+        ],
+        "first_half_mean": 161.4654,
+        "second_half_mean": 35.6479,
+        "lag1_autocorrelation_rho1": 0.9988,
+        "adf_t_stat": null,
+        "adf_used_lag": null,
+        "kpss_eta_stat": null,
+        "stationarity_regime": null,
+        "adf_kpss_note": "joint ADF/KPSS skipped: n=8465 exceeds the 5000-observation cap; heuristic split-half screen reported"
+      },
+      "finding_gate_grid_consistent": true
+    },
+    "probe": {
+      "dataset_name": "uploaded_dataset",
+      "routed_industry": "timeseries",
+      "routing_correct_to_timeseries": true,
+      "sub_domain": "macro_and_financial_timeseries",
+      "confidence": 1.0,
+      "seconds": 4.755,
+      "rows_used": 8465,
+      "findings_rows_used": null,
+      "scores": {
+        "banking": 0.0,
+        "accounting": 0.0,
+        "timeseries": 1.0,
+        "ecommerce": 0.0,
+        "healthcare": 0.0,
+        "supply_chain": 0.0,
+        "hr": 0.0
+      },
+      "grid_finding_02": {
+        "severity": "critical",
+        "median_step_seconds": 86400.0,
+        "sampling_stride": null,
+        "underlying_median_step_seconds": null,
+        "irregular_gap_intervals": 288,
+        "estimated_missing_grid_steps": 713,
+        "structural_non_trading_gaps_exempted": 1542,
+        "exempted_missing_grid_steps": 3084,
+        "inferred_frequency": "daily",
+        "duplicate_key_count": 0,
+        "out_of_order_step_count": 8464,
+        "unparseable_timestamp_rows": 0,
+        "composite_date_parts": null
+      },
+      "gate_06": {
+        "passed": false,
+        "details": "Temporal grid is IRREGULAR: 288 gap interval(s) exceed 1.5x the median sampling step of 86400.0s (~713 missing grid step(s) missing from the row set). 1542 pure-weekend/non-trading gap interval(s) (~3084 steps) were exempted as structural business-day series skips; the flagged intervals are weekday closures (exchange holidays) — grid on the trading (business-day) calendar rather than fabricating calendar-day bars. Implicit missing periods corrupt `.shift(k)` lag semantics and rolling-window alignment; reindex onto a complete regular frequency grid per entity (business-day frequency for trading-calendar series).",
+        "evidence": {
+          "median_step_seconds": 86400.0,
+          "sampling_stride": 1,
+          "underlying_median_step_seconds": 86400.0,
+          "irregular_gap_intervals": 288,
+          "estimated_missing_grid_steps": 713,
+          "structural_non_trading_gaps_exempted": 1542,
+          "exempted_missing_grid_steps": 3084,
+          "inferred_frequency": "daily",
+          "observed_steps": 8464,
+          "entity_series_count": 1
+        }
+      },
+      "gate_02": {
+        "passed": false,
+        "details": "Detected unsorted/out-of-order timestamps in series: __univariate__. Must deduplicate and sort chronologically before `.shift()`/`.rolling()`."
+      },
+      "target_missingness_05": {
+        "severity": "insight",
+        "target_column": "Close",
+        "missing_target_rows": 0,
+        "sample_rows": 8465,
+        "sample_missing_ratio": 0.0,
+        "profile_null_ratio": 0.0
+      },
+      "stationarity_03": {
+        "severity": "warning",
+        "affected_columns": [
+          "Close"
+        ],
+        "first_half_mean": 161.4654,
+        "second_half_mean": 35.6479,
+        "lag1_autocorrelation_rho1": 0.9988,
+        "adf_t_stat": null,
+        "adf_used_lag": null,
+        "kpss_eta_stat": null,
+        "stationarity_regime": null,
+        "adf_kpss_note": "joint ADF/KPSS skipped: n=8465 exceeds the 5000-observation cap; heuristic split-half screen reported"
+      },
+      "finding_gate_grid_consistent": true
+    }
+  }
+]

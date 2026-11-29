@@ -1,0 +1,126 @@
+{
+  "dataset_name": "breast_cancer_wisconsin_diagnostic_raw",
+  "rows_submitted": 569,
+  "seconds": 0.589,
+  "routed_industry": "general",
+  "sub_domain": "general_tabular_eda",
+  "confidence": 0.15,
+  "findings_rows_used": null,
+  "gate_failures": [],
+  "findings": {
+    "gen_finding_numeric_summary": {
+      "severity": "insight",
+      "metric_value": 30371831.4323,
+      "affected_columns": [
+        "col_1"
+      ]
+    },
+    "sota_stat_collinearity_and_target_leakage": {
+      "severity": "warning",
+      "metric_value": {
+        "numeric_features_evaluated": 31,
+        "top_feature_target_pair": null,
+        "max_target_pearson_r": 0.0,
+        "max_target_spearman_rho": 0.0,
+        "top_feature_collinear_pair": "col_3 <-> col_5",
+        "max_inter_feature_pearson_r": 0.9979,
+        "collinear_pairs_gt_095": [
+          "col_3<->col_5 (r=0.998)",
+          "col_3<->col_6 (r=0.987)",
+          "col_3<->col_23 (r=0.970)",
+          "col_3<->col_25 (r=0.965)",
+          "col_5<->col_6 (r=0.987)"
+        ],
+        "target_leakage_suspects_gt_092": []
+      },
+      "affected_columns": [
+        "col_3",
+        "col_5"
+      ]
+    },
+    "sota_stat_distribution_skew_and_transforms": {
+      "severity": "warning",
+      "metric_value": {
+        "columns_profiled": 31,
+        "transform_recommended_columns": [
+          "col_1 (log1p / Box-Cox, skew=6.46)",
+          "col_6 (log1p / Box-Cox, skew=1.64)",
+          "col_9 (log1p / Box-Cox, skew=1.40)",
+          "col_12 (log1p / Box-Cox, skew=1.30)",
+          "col_13 (log1p / Box-Cox, skew=3.08)"
+        ],
+        "summary_moments": {
+          "col_1": {
+            "mean": 30371831.4323,
+            "std": 124910677.3838,
+            "median": 906024.0,
+            "iqr": 7943911.0,
+            "skewness": 6.4567,
+            "excess_kurtosis": 41.8128
+          },
+          "col_3": {
+            "mean": 14.1273,
+            "std": 3.521,
+            "median": 13.37,
+            "iqr": 4.08,
+            "skewness": 0.9399,
+            "excess_kurtosis": 0.8276
+          },
+          "col_4": {
+            "mean": 19.2896,
+            "std": 4.2973,
+            "median": 18.84,
+            "iqr": 5.63,
+            "skewness": 0.6487,
+            "excess_kurtosis": 0.7411
+          },
+          "col_5": {
+            "mean": 91.969,
+            "std": 24.2776,
+            "median": 86.24,
+            "iqr": 28.93,
+            "skewness": 0.988,
+            "excess_kurtosis": 0.9532
+          },
+          "col_6": {
+            "mean": 654.8891,
+            "std": 351.6048,
+            "median": 551.1,
+            "iqr": 362.4,
+            "skewness": 1.6414,
+            "excess_kurtosis": 3.6098
+          }
+        }
+      },
+      "affected_columns": [
+        "col_1",
+        "col_3",
+        "col_4",
+        "col_5",
+        "col_6"
+      ]
+    },
+    "sota_stat_entropy_and_cardinality_audit": {
+      "severity": "insight",
+      "metric_value": {
+        "total_columns": 32,
+        "zero_entropy_constant_columns": [],
+        "unique_key_identifier_columns": [],
+        "sample_normalized_entropies": {
+          "col_1": 1.0,
+          "col_2": 0.1041,
+          "col_3": 0.9542,
+          "col_4": 0.9641,
+          "col_5": 0.9815,
+          "col_6": 0.9883
+        }
+      },
+      "affected_columns": [
+        "col_1",
+        "col_2",
+        "col_3",
+        "col_4"
+      ]
+    }
+  }
+}

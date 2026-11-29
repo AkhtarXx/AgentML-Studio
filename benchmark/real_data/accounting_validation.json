@@ -1,0 +1,1582 @@
+{
+  "domain": "accounting",
+  "agent": "real-accounting-agent",
+  "datasets": [
+    {
+      "name": "chicago_payments",
+      "description": "City of Chicago vendor payments 1996-present (check date, voucher, department, contract, vendor, amount)",
+      "source_url": "https://data.cityofchicago.org/resource/s4vu-giwb.csv?$limit=100000",
+      "portal_total_rows": 490204,
+      "rows_seen": 100000,
+      "rows_used": 30000,
+      "expected_industry": "accounting",
+      "routed_industry": {
+        "raw": "accounting",
+        "headerless_auto": "general",
+        "headerless_named": null
+      },
+      "routing_correct": {
+        "raw": true,
+        "headerless_auto": false,
+        "headerless_named": false
+      },
+      "routing_evidence_for_skipped_or_crashed": {
+        "raw": "empirically measured: raw run crashed inside services/accounting_harness (voucher-gap gate) at full size — routing had selected accounting before the crash"
+      },
+      "expected_behaviors": [
+        "routes_to_accounting",
+        "duplicate_payment_scan_fires",
+        "benford_digit_test_fires",
+        "amount_parsed_as_monetary",
+        "vendor_department_dimension_visible"
+      ],
+      "behaviors_caught": [
+        "routes_to_accounting"
+      ],
+      "behaviors_missed": [
+        "duplicate_payment_scan_fires",
+        "benford_digit_test_fires",
+        "amount_parsed_as_monetary",
+        "vendor_department_dimension_visible"
+      ],
+      "behavior_detail_per_variant": {
+        "raw": {
+          "routes_to_accounting": true,
+          "duplicate_payment_scan_fires": false,
+          "benford_digit_test_fires": false,
+          "amount_parsed_as_monetary": false,
+          "vendor_department_dimension_visible": false
+        },
+        "headerless_auto": {
+          "routes_to_accounting": false,
+          "duplicate_payment_scan_fires": false,
+          "benford_digit_test_fires": false,
+          "amount_parsed_as_monetary": false,
+          "vendor_department_dimension_visible": false
+        },
+        "headerless_named": {
+          "routes_to_accounting": false,
+          "duplicate_payment_scan_fires": false,
+          "benford_digit_test_fires": false,
+          "amount_parsed_as_monetary": false,
+          "vendor_department_dimension_visible": false
+        }
+      },
+      "harness_runs_skipped": [
+        "raw",
+        "headerless_named"
+      ],
+      "voucher_gate_safety": {
+        "voucher_col": "voucher_number",
+        "entity_col": null,
+        "period_col": null,
+        "evaluated_groups": 1,
+        "worst_span": 2326252230810,
+        "worst_group": {
+          "entity": "ALL",
+          "period": "ALL",
+          "distinct_numbers": 7469,
+          "min": 70323,
+          "max": 2326252301133,
+          "span": 2326252230810
+        },
+        "safe_span_limit": 2000000,
+        "fatal": true
+      },
+      "voucher_span_analysis": [
+        {
+          "rows_submitted": 30000,
+          "rows_seen_by_gate": 10000,
+          "voucher_col": "voucher_number",
+          "worst_span": 2326252230810,
+          "predicted_fatal": true
+        },
+        {
+          "rows_submitted": 10000,
+          "rows_seen_by_gate": 10000,
+          "voucher_col": "voucher_number",
+          "worst_span": 2326252230810,
+          "predicted_fatal": true
+        },
+        {
+          "rows_submitted": 5000,
+          "rows_seen_by_gate": 5000,
+          "voucher_col": "voucher_number",
+          "worst_span": 2326252230810,
+          "predicted_fatal": true
+        },
+        {
+          "rows_submitted": 500,
+          "rows_seen_by_gate": 500,
+          "voucher_col": "voucher_number",
+          "worst_span": 91269020289,
+          "predicted_fatal": true
+        },
+        {
+          "rows_submitted": 100,
+          "rows_seen_by_gate": 100,
+          "voucher_col": "voucher_number",
+          "worst_span": 91248999401,
+          "predicted_fatal": true
+        },
+        {
+          "rows_submitted": 20,
+          "rows_seen_by_gate": 20,
+          "voucher_col": "voucher_number",
+          "worst_span": 84248340097,
+          "predicted_fatal": true
+        }
+      ],
+      "prior_fullsize_measurement": {
+        "fullsize_outcome": {
+          "crash_site": "services/accounting_harness/harness.py:1402 _voucher_sequence_gap_groups: set(range(lo + 1, hi)) materialized over real voucher-number formats",
+          "attempts_crashed": [
+            {
+              "rows": 100000,
+              "source": "validation run 1 (raw)"
+            },
+            {
+              "rows": 50000,
+              "source": "isolated repro"
+            },
+            {
+              "rows": 100000,
+              "source": "validation run 2 (raw)"
+            },
+            {
+              "rows": 5000,
+              "source": "crash probe"
+            },
+            {
+              "rows": 500,
+              "source": "crash probe"
+            },
+            {
+              "rows": 100,
+              "source": "crash probe"
+            },
+            {
+              "rows": 20,
+              "source": "crash probe"
+            }
+          ],
+          "exception": "MemoryError",
+          "peak_process_ram_gb": 7.4,
+          "machine_ram_gb": 15.4,
+          "note": "Crash is span-driven, not row-count-driven: Chicago voucher keys like PV27232762143 have trailing numbers ~10^11 apart, so ANY group with >=5 numbered vouchers triggers a giant range-set; even a 20-row sample crashed.",
+          "headerless_auto_100k_survivor": {
+            "routed_industry": "general",
+            "seconds": 1.807
+          },
+          "ground_truth_100k": {
+            "duplicate_vendor_amount_groups": 5293,
+            "benford_first_digit_mad": 0.008919,
+            "amount_parse_pct": 100.0,
+            "vendor_cardinality": 24767
+          }
+        },
+        "note": "full-size raw run crashed (MemoryError) in the accounting harness voucher-gap gate"
+      },
+      "seconds": {
+        "raw": null,
+        "headerless_auto": 1.801,
+        "headerless_named": null,
+        "total": 1.801
+      },
+      "notable_findings": [
+        "Portal reports 490,204 total rows; this run used the first 100,000 exported rows (harness measured on 30,000 of them per the 30k memory-budget directive).",
+        "Ground-truth Benford on 29,995 real amounts: first-digit MAD=0.009641 (Nigrini nonconformity >0.015: False), chi2(df8)=521.17 (>15.507 p<0.05: True), round-number share=33.32%.",
+        "Ground truth: 1,068 duplicate (vendor,|amount|) groups covering 2,664 rows (8.88% of parsed rows) across 28,404 distinct pairs — real registers contain many legit-looking repeats (recurring billings), the classic duplicate-payment scan surface.",
+        "Routing changes under headerless_auto: routed to general (raw: accounting) — column-name dependence.",
+        "Behaviors LOST under headerless_auto vs raw: routes_to_accounting.",
+        "Routing changes under headerless_named: routed to None (raw: accounting) — column-name dependence.",
+        "Behaviors LOST under headerless_named vs raw: routes_to_accounting.",
+        "HARNESS CANNOT PROCESS THIS DATASET via the accounting route: the voucher-sequence gate ('column voucher_number') materializes a range-set of ~2,326,252,230,810 elements on real voucher formats (worst group: {'entity': 'ALL', 'period': 'ALL', 'distinct_numbers': 7469, 'min': 70323, 'max': 2326252301133, 'span': 2326252230810}). Measured OOM peak 7.4GB on a 16GB machine; crashed empirically at 100k/50k/5k/500/100/20 rows — row-count-independent. Raw run skipped by prediction; see voucher_span_analysis for the analytic ladder."
+      ],
+      "ground_truth": {
+        "rows_used": 30000,
+        "amount_parse_rate_pct": 100.0,
+        "vendor_cardinality": 10639,
+        "department_cardinality": 53,
+        "date_parse_rate_pct": 0.0,
+        "benford_used_rows": {
+          "n": 29995,
+          "first_digit_mad": 0.009641,
+          "chi_square_df8": 521.17,
+          "chi_square_exceeds_p05_crit": true,
+          "nigrini_nonconformity_mad_gt_015": false,
+          "round_number_share_pct": 33.32,
+          "digit_distribution": {
+            "1": 0.2764,
+            "2": 0.1788,
+            "3": 0.1265,
+            "4": 0.1015,
+            "5": 0.1107,
+            "6": 0.0614,
+            "7": 0.061,
+            "8": 0.0426,
+            "9": 0.041
+          }
+        },
+        "benford_first10k": {
+          "n": 9999,
+          "first_digit_mad": 0.009337,
+          "chi_square_df8": 155.27,
+          "chi_square_exceeds_p05_crit": true,
+          "nigrini_nonconformity_mad_gt_015": false,
+          "round_number_share_pct": 32.98,
+          "digit_distribution": {
+            "1": 0.2805,
+            "2": 0.1724,
+            "3": 0.1299,
+            "4": 0.1017,
+            "5": 0.1089,
+            "6": 0.0626,
+            "7": 0.0605,
+            "8": 0.0419,
+            "9": 0.0415
+          }
+        },
+        "duplicates_used_rows": {
+          "rows_with_vendor_and_amount": 30000,
+          "distinct_vendor_amount_pairs": 28404,
+          "duplicate_group_count": 1068,
+          "rows_in_duplicate_groups": 2664,
+          "duplicate_row_share_pct": 8.88
+        },
+        "duplicates_first10k": {
+          "rows_with_vendor_and_amount": 10000,
+          "distinct_vendor_amount_pairs": 9667,
+          "duplicate_group_count": 235,
+          "rows_in_duplicate_groups": 568,
+          "duplicate_row_share_pct": 5.68
+        }
+      },
+      "variants": {
+        "raw": {
+          "routed_industry": "accounting",
+          "routed_industry_evidence": "empirically measured: raw run crashed inside services/accounting_harness (voucher-gap gate) at full size — routing had selected accounting before the crash",
+          "harness_crash": null,
+          "harness_skipped": {
+            "reason": "predicted_fatal_voucher_gap_allocation",
+            "simulation": {
+              "voucher_col": "voucher_number",
+              "entity_col": null,
+              "period_col": null,
+              "evaluated_groups": 1,
+              "worst_span": 2326252230810,
+              "worst_group": {
+                "entity": "ALL",
+                "period": "ALL",
+                "distinct_numbers": 7469,
+                "min": 70323,
+                "max": 2326252301133,
+                "span": 2326252230810
+              },
+              "safe_span_limit": 2000000,
+              "fatal": true
+            },
+            "explanation": "accounting harness voucher-sequence gate would materialize set(range(min,max)) of ~2,326,252,230,810 elements on real voucher formats; measured to OOM the machine (peak 7.4GB). Run skipped to protect the swarm host."
+          },
+          "sub_domain": null,
+          "confidence": null,
+          "seconds": null,
+          "row_count_in_profile": null,
+          "column_count": null,
+          "findings_rows_used": null,
+          "gate_failures": [],
+          "findings": [],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": null
+        },
+        "headerless_auto": {
+          "routed_industry": "general",
+          "routed_industry_evidence": null,
+          "harness_crash": null,
+          "harness_skipped": null,
+          "sub_domain": "general_tabular_eda",
+          "confidence": 0.15,
+          "seconds": 1.801,
+          "row_count_in_profile": 30000,
+          "column_count": 6,
+          "findings_rows_used": 10000,
+          "gate_failures": [
+            {
+              "gate_id": "gen_gate_high_missingness",
+              "severity": "warning",
+              "details": "Columns exceeding 50% null ratio: ['col_4']",
+              "columns": [
+                "col_4"
+              ]
+            }
+          ],
+          "findings": [
+            {
+              "finding_id": "gen_finding_numeric_summary",
+              "severity": "insight",
+              "title": "Quantitative Summary for Primary Metric `col_2`",
+              "metric": "mean(col_2)",
+              "value": "203808.7243"
+            },
+            {
+              "finding_id": "sota_stat_collinearity_and_target_leakage",
+              "severity": "insight",
+              "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+              "metric": "max_feature_correlations",
+              "value": "{'numeric_features_evaluated': 1, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': No"
+            },
+            {
+              "finding_id": "sota_stat_distribution_skew_and_transforms",
+              "severity": "warning",
+              "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+              "metric": "feature_distribution_moments",
+              "value": "{'columns_profiled': 1, 'transform_recommended_columns': ['col_2 (Yeo-Johnson, skew=74.47)'], 'summary_moments': {'col_2': {'mean': 203808.7243, 'std': 3276796."
+            },
+            {
+              "finding_id": "sota_stat_entropy_and_cardinality_audit",
+              "severity": "insight",
+              "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+              "metric": "normalized_shannon_entropy",
+              "value": "{'total_columns': 6, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'col_1': 0.9845, 'col_2': 0.9163,"
+            },
+            {
+              "finding_id": "core_stat_missing_value_columns",
+              "severity": "warning",
+              "title": "CORE High-Missingness Column Screen",
+              "metric": "null_ratio",
+              "value": "{'columns': [{'column': 'col_1', 'null_ratio': 0.2107}, {'column': 'col_4', 'null_ratio': 0.583}], 'threshold': 0.2}"
+            }
+          ],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": 5
+        },
+        "headerless_named": {
+          "routed_industry": null,
+          "routed_industry_evidence": null,
+          "harness_crash": null,
+          "harness_skipped": {
+            "reason": "predicted_fatal_voucher_gap_allocation",
+            "simulation": {
+              "voucher_col": "voucher_number",
+              "entity_col": null,
+              "period_col": null,
+              "evaluated_groups": 1,
+              "worst_span": 2326252230810,
+              "worst_group": {
+                "entity": "ALL",
+                "period": "ALL",
+                "distinct_numbers": 7469,
+                "min": 70323,
+                "max": 2326252301133,
+                "span": 2326252230810
+              },
+              "safe_span_limit": 2000000,
+              "fatal": true
+            }
+          },
+          "sub_domain": null,
+          "confidence": null,
+          "seconds": null,
+          "row_count_in_profile": null,
+          "column_count": null,
+          "findings_rows_used": null,
+          "gate_failures": [],
+          "findings": [],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": null
+        }
+      }
+    },
+    {
+      "name": "fulton_county_vendor_payments",
+      "description": "Fulton County GA vendor payments 2014-present (invoice no/date, check no/status, object/fund codes, amounts)",
+      "source_url": "https://data.fultoncountyga.gov/resource/mxhc-krcg.csv?$limit=30000",
+      "portal_total_rows": 235044,
+      "rows_seen": 30000,
+      "rows_used": 30000,
+      "expected_industry": "accounting",
+      "routed_industry": {
+        "raw": "accounting",
+        "headerless_auto": "general",
+        "headerless_named": "accounting"
+      },
+      "routing_correct": {
+        "raw": true,
+        "headerless_auto": false,
+        "headerless_named": true
+      },
+      "routing_evidence_for_skipped_or_crashed": {},
+      "expected_behaviors": [
+        "routes_to_accounting",
+        "duplicate_payment_scan_fires",
+        "benford_digit_test_fires",
+        "amount_parsed_as_monetary",
+        "vendor_department_dimension_visible"
+      ],
+      "behaviors_caught": [
+        "routes_to_accounting",
+        "duplicate_payment_scan_fires",
+        "benford_digit_test_fires",
+        "amount_parsed_as_monetary"
+      ],
+      "behaviors_missed": [
+        "vendor_department_dimension_visible"
+      ],
+      "behavior_detail_per_variant": {
+        "raw": {
+          "routes_to_accounting": true,
+          "duplicate_payment_scan_fires": true,
+          "benford_digit_test_fires": true,
+          "amount_parsed_as_monetary": true,
+          "vendor_department_dimension_visible": false
+        },
+        "headerless_auto": {
+          "routes_to_accounting": false,
+          "duplicate_payment_scan_fires": false,
+          "benford_digit_test_fires": false,
+          "amount_parsed_as_monetary": false,
+          "vendor_department_dimension_visible": false
+        },
+        "headerless_named": {
+          "routes_to_accounting": true,
+          "duplicate_payment_scan_fires": true,
+          "benford_digit_test_fires": true,
+          "amount_parsed_as_monetary": true,
+          "vendor_department_dimension_visible": false
+        }
+      },
+      "harness_runs_skipped": [],
+      "voucher_gate_safety": {
+        "voucher_col": null,
+        "fatal": false,
+        "evaluated_groups": 0,
+        "worst_span": 0,
+        "safe_span_limit": 2000000
+      },
+      "voucher_span_analysis": null,
+      "prior_fullsize_measurement": null,
+      "seconds": {
+        "raw": 24.508,
+        "headerless_auto": 5.508,
+        "headerless_named": 21.144,
+        "total": 51.16
+      },
+      "notable_findings": [
+        "Portal reports 235,044 total rows; this run used the first 30,000 exported rows (harness measured on 30,000 of them per the 30k memory-budget directive).",
+        "Ground-truth Benford on 29,810 real amounts: first-digit MAD=0.007775 (Nigrini nonconformity >0.015: False), chi2(df8)=182.33 (>15.507 p<0.05: True), round-number share=33.38%.",
+        "Ground truth: 3,003 duplicate (vendor,|amount|) groups covering 12,227 rows (40.76% of parsed rows) across 20,776 distinct pairs — real registers contain many legit-looking repeats (recurring billings), the classic duplicate-payment scan surface.",
+        "Stricter (vendor, invoice, |amount|) triple: 291 duplicate groups covering 802 rows — same vendor+invoice+amount paid twice.",
+        "Routing changes under headerless_auto: routed to general (raw: accounting) — column-name dependence.",
+        "Behaviors LOST under headerless_auto vs raw: routes_to_accounting, duplicate_payment_scan_fires, benford_digit_test_fires, amount_parsed_as_monetary.",
+        "No column matches the accounting harness's voucher-number tokens — the voucher-sequence gate/finding is skipped entirely for this dataset (gate blindness on real column naming)."
+      ],
+      "ground_truth": {
+        "rows_used": 30000,
+        "amount_parse_rate_pct": 100.0,
+        "vendor_cardinality": 1960,
+        "department_cardinality": 53,
+        "date_parse_rate_pct": 100.0,
+        "benford_used_rows": {
+          "n": 29810,
+          "first_digit_mad": 0.007775,
+          "chi_square_df8": 182.33,
+          "chi_square_exceeds_p05_crit": true,
+          "nigrini_nonconformity_mad_gt_015": false,
+          "round_number_share_pct": 33.38,
+          "digit_distribution": {
+            "1": 0.2808,
+            "2": 0.1905,
+            "3": 0.139,
+            "4": 0.1017,
+            "5": 0.0767,
+            "6": 0.0684,
+            "7": 0.0582,
+            "8": 0.0432,
+            "9": 0.0414
+          }
+        },
+        "benford_first10k": {
+          "n": 9979,
+          "first_digit_mad": 0.007843,
+          "chi_square_df8": 60.81,
+          "chi_square_exceeds_p05_crit": true,
+          "nigrini_nonconformity_mad_gt_015": false,
+          "round_number_share_pct": 37.19,
+          "digit_distribution": {
+            "1": 0.2832,
+            "2": 0.1925,
+            "3": 0.1284,
+            "4": 0.1086,
+            "5": 0.0739,
+            "6": 0.0693,
+            "7": 0.0593,
+            "8": 0.045,
+            "9": 0.0398
+          }
+        },
+        "duplicates_used_rows": {
+          "rows_with_vendor_and_amount": 30000,
+          "distinct_vendor_amount_pairs": 20776,
+          "duplicate_group_count": 3003,
+          "rows_in_duplicate_groups": 12227,
+          "duplicate_row_share_pct": 40.76
+        },
+        "duplicates_first10k": {
+          "rows_with_vendor_and_amount": 10000,
+          "distinct_vendor_amount_pairs": 7895,
+          "duplicate_group_count": 897,
+          "rows_in_duplicate_groups": 3002,
+          "duplicate_row_share_pct": 30.02
+        },
+        "duplicates_invoice_triple_used_rows": {
+          "rows_with_vendor_invoice_amount": 30000,
+          "duplicate_triple_group_count": 291,
+          "rows_in_duplicate_triples": 802
+        }
+      },
+      "variants": {
+        "raw": {
+          "routed_industry": "accounting",
+          "routed_industry_evidence": null,
+          "harness_crash": null,
+          "harness_skipped": null,
+          "sub_domain": "accounts_receivable_payable_and_reconciliation",
+          "confidence": 1.0,
+          "seconds": 24.508,
+          "row_count_in_profile": 30000,
+          "column_count": 26,
+          "findings_rows_used": 10000,
+          "gate_failures": [
+            {
+              "gate_id": "duplicate_invoice_or_payment",
+              "severity": "warning",
+              "details": "Detected 982 suspected duplicate payment cluster(s) across the layered exact + fuzzy scan (vendor_code, amount): exposure=$26,552,951.74. Clusters: 3B03AA51ABE6B7AB:$3,447,273.25 (2026-11-01T00:00:00.000, 2026-10-01T00:00:00.000, 2026-09-01T00:00:00.000); 3FDCB2964CEBEE83:$620,000.00 (2026-10-26T00:",
+              "columns": [
+                "vendor_code",
+                "amount",
+                "vendor_invoice_date"
+              ]
+            }
+          ],
+          "findings": [
+            {
+              "finding_id": "acct_finding_benford_and_thresholds",
+              "severity": "warning",
+              "title": "Benford's Law First-Digit & First-Two-Digit MAD, Round-Number & Threshold-Splitting Audit",
+              "metric": "benford_first_digit_mad",
+              "value": "{'sample_size': 9998, 'benford_mad': 0.007696, 'benford_chi_square': 58.3128, 'chi_square_role': 'reported_only_never_trigger', 'first_two_digit_mad': 0.002531,"
+            },
+            {
+              "finding_id": "acct_finding_duplicate_invoices_and_reversals",
+              "severity": "warning",
+              "title": "Layered Duplicate Invoice (Exact + Fuzzy OCR) & Credit-Memo Reversal Forensic Scan",
+              "metric": "duplicate_invoice_exposure",
+              "value": "{'duplicate_cluster_count': 982, 'duplicate_exposure_amount': 26552951.74, 'duplicate_clusters': ['3B03AA51ABE6B7AB:$3,447,273.25 (2026-11-01T00:00:00.000, 2026"
+            },
+            {
+              "finding_id": "sota_stat_collinearity_and_target_leakage",
+              "severity": "insight",
+              "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+              "metric": "max_feature_correlations",
+              "value": "{'numeric_features_evaluated': 6, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'f"
+            },
+            {
+              "finding_id": "sota_stat_distribution_skew_and_transforms",
+              "severity": "warning",
+              "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+              "metric": "feature_distribution_moments",
+              "value": "{'columns_profiled': 6, 'transform_recommended_columns': ['fund (log1p / Box-Cox, skew=2.00)', 'amount (Yeo-Johnson, skew=20.87)'], 'summary_moments': {'fiscal_"
+            },
+            {
+              "finding_id": "sota_stat_entropy_and_cardinality_audit",
+              "severity": "warning",
+              "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+              "metric": "normalized_shannon_entropy",
+              "value": "{'total_columns': 26, 'zero_entropy_constant_columns': ['fiscal_year'], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'fiscal_year': -0.0"
+            },
+            {
+              "finding_id": "core_stat_missing_value_columns",
+              "severity": "warning",
+              "title": "CORE High-Missingness Column Screen",
+              "metric": "null_ratio",
+              "value": "{'columns': [{'column': 'check_clearance_or_cancel_date', 'null_ratio': 0.4081}, {'column': 'city', 'null_ratio': 0.9963}, {'column': 'check_cc_week', 'null_rat"
+            }
+          ],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": 7
+        },
+        "headerless_auto": {
+          "routed_industry": "general",
+          "routed_industry_evidence": null,
+          "harness_crash": null,
+          "harness_skipped": null,
+          "sub_domain": "general_tabular_eda",
+          "confidence": 0.15,
+          "seconds": 5.508,
+          "row_count_in_profile": 30000,
+          "column_count": 26,
+          "findings_rows_used": 10000,
+          "gate_failures": [
+            {
+              "gate_id": "gen_gate_empty_or_constant",
+              "severity": "warning",
+              "details": "Row count=30000; constant columns=['col_1']",
+              "columns": [
+                "col_1"
+              ]
+            },
+            {
+              "gate_id": "gen_gate_high_missingness",
+              "severity": "warning",
+              "details": "Columns exceeding 50% null ratio: ['col_22']",
+              "columns": [
+                "col_22"
+              ]
+            }
+          ],
+          "findings": [
+            {
+              "finding_id": "gen_finding_numeric_summary",
+              "severity": "insight",
+              "title": "Quantitative Summary for Primary Metric `col_1`",
+              "metric": "mean(col_1)",
+              "value": "2026.0"
+            },
+            {
+              "finding_id": "sota_stat_collinearity_and_target_leakage",
+              "severity": "insight",
+              "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+              "metric": "max_feature_correlations",
+              "value": "{'numeric_features_evaluated': 6, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'c"
+            },
+            {
+              "finding_id": "sota_stat_distribution_skew_and_transforms",
+              "severity": "warning",
+              "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+              "metric": "feature_distribution_moments",
+              "value": "{'columns_profiled': 6, 'transform_recommended_columns': ['col_10 (log1p / Box-Cox, skew=2.00)', 'col_12 (Yeo-Johnson, skew=20.87)'], 'summary_moments': {'col_1"
+            },
+            {
+              "finding_id": "sota_stat_entropy_and_cardinality_audit",
+              "severity": "warning",
+              "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+              "metric": "normalized_shannon_entropy",
+              "value": "{'total_columns': 26, 'zero_entropy_constant_columns': ['col_1'], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'col_1': -0.0, 'col_2': 0"
+            },
+            {
+              "finding_id": "core_stat_missing_value_columns",
+              "severity": "warning",
+              "title": "CORE High-Missingness Column Screen",
+              "metric": "null_ratio",
+              "value": "{'columns': [{'column': 'col_17', 'null_ratio': 0.4081}, {'column': 'col_22', 'null_ratio': 0.9963}, {'column': 'col_26', 'null_ratio': 0.4081}], 'threshold': 0"
+            }
+          ],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": 6
+        },
+        "headerless_named": {
+          "routed_industry": "accounting",
+          "routed_industry_evidence": null,
+          "harness_crash": null,
+          "harness_skipped": null,
+          "sub_domain": "accounts_receivable_payable_and_reconciliation",
+          "confidence": 1.0,
+          "seconds": 21.144,
+          "row_count_in_profile": 30000,
+          "column_count": 26,
+          "findings_rows_used": 10000,
+          "gate_failures": [
+            {
+              "gate_id": "duplicate_invoice_or_payment",
+              "severity": "warning",
+              "details": "Detected 982 suspected duplicate payment cluster(s) across the layered exact + fuzzy scan (vendor_code, amount): exposure=$26,552,951.74. Clusters: 3B03AA51ABE6B7AB:$3,447,273.25 (2026-11-01T00:00:00.000, 2026-10-01T00:00:00.000, 2026-09-01T00:00:00.000); 3FDCB2964CEBEE83:$620,000.00 (2026-10-26T00:",
+              "columns": [
+                "vendor_code",
+                "amount",
+                "vendor_invoice_date"
+              ]
+            }
+          ],
+          "findings": [
+            {
+              "finding_id": "acct_finding_benford_and_thresholds",
+              "severity": "warning",
+              "title": "Benford's Law First-Digit & First-Two-Digit MAD, Round-Number & Threshold-Splitting Audit",
+              "metric": "benford_first_digit_mad",
+              "value": "{'sample_size': 9998, 'benford_mad': 0.007696, 'benford_chi_square': 58.3128, 'chi_square_role': 'reported_only_never_trigger', 'first_two_digit_mad': 0.002531,"
+            },
+            {
+              "finding_id": "acct_finding_duplicate_invoices_and_reversals",
+              "severity": "warning",
+              "title": "Layered Duplicate Invoice (Exact + Fuzzy OCR) & Credit-Memo Reversal Forensic Scan",
+              "metric": "duplicate_invoice_exposure",
+              "value": "{'duplicate_cluster_count': 982, 'duplicate_exposure_amount': 26552951.74, 'duplicate_clusters': ['3B03AA51ABE6B7AB:$3,447,273.25 (2026-11-01T00:00:00.000, 2026"
+            },
+            {
+              "finding_id": "sota_stat_collinearity_and_target_leakage",
+              "severity": "insight",
+              "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+              "metric": "max_feature_correlations",
+              "value": "{'numeric_features_evaluated': 6, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'f"
+            },
+            {
+              "finding_id": "sota_stat_distribution_skew_and_transforms",
+              "severity": "warning",
+              "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+              "metric": "feature_distribution_moments",
+              "value": "{'columns_profiled': 6, 'transform_recommended_columns': ['fund (log1p / Box-Cox, skew=2.00)', 'amount (Yeo-Johnson, skew=20.87)'], 'summary_moments': {'fiscal_"
+            },
+            {
+              "finding_id": "sota_stat_entropy_and_cardinality_audit",
+              "severity": "warning",
+              "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+              "metric": "normalized_shannon_entropy",
+              "value": "{'total_columns': 26, 'zero_entropy_constant_columns': ['fiscal_year'], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'fiscal_year': -0.0"
+            },
+            {
+              "finding_id": "core_stat_missing_value_columns",
+              "severity": "warning",
+              "title": "CORE High-Missingness Column Screen",
+              "metric": "null_ratio",
+              "value": "{'columns': [{'column': 'check_clearance_or_cancel_date', 'null_ratio': 0.4081}, {'column': 'city', 'null_ratio': 0.9963}, {'column': 'check_cc_week', 'null_rat"
+            }
+          ],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": 7
+        }
+      }
+    },
+    {
+      "name": "cincinnati_vendor_payments",
+      "description": "City of Cincinnati vendor payments FY2014-present (fund/account codes, check no, amounts)",
+      "source_url": "https://data.cincinnati-oh.gov/resource/qrj9-83t8.csv?$limit=100000",
+      "portal_total_rows": 1262298,
+      "rows_seen": 100000,
+      "rows_used": 30000,
+      "expected_industry": "accounting",
+      "routed_industry": {
+        "raw": "accounting",
+        "headerless_auto": "general",
+        "headerless_named": "accounting"
+      },
+      "routing_correct": {
+        "raw": true,
+        "headerless_auto": false,
+        "headerless_named": true
+      },
+      "routing_evidence_for_skipped_or_crashed": {},
+      "expected_behaviors": [
+        "routes_to_accounting",
+        "duplicate_payment_scan_fires",
+        "benford_digit_test_fires",
+        "amount_parsed_as_monetary",
+        "vendor_department_dimension_visible"
+      ],
+      "behaviors_caught": [
+        "routes_to_accounting",
+        "duplicate_payment_scan_fires",
+        "benford_digit_test_fires",
+        "amount_parsed_as_monetary",
+        "vendor_department_dimension_visible"
+      ],
+      "behaviors_missed": [],
+      "behavior_detail_per_variant": {
+        "raw": {
+          "routes_to_accounting": true,
+          "duplicate_payment_scan_fires": true,
+          "benford_digit_test_fires": true,
+          "amount_parsed_as_monetary": true,
+          "vendor_department_dimension_visible": true
+        },
+        "headerless_auto": {
+          "routes_to_accounting": false,
+          "duplicate_payment_scan_fires": false,
+          "benford_digit_test_fires": false,
+          "amount_parsed_as_monetary": false,
+          "vendor_department_dimension_visible": false
+        },
+        "headerless_named": {
+          "routes_to_accounting": true,
+          "duplicate_payment_scan_fires": true,
+          "benford_digit_test_fires": true,
+          "amount_parsed_as_monetary": true,
+          "vendor_department_dimension_visible": true
+        }
+      },
+      "harness_runs_skipped": [],
+      "voucher_gate_safety": {
+        "voucher_col": null,
+        "fatal": false,
+        "evaluated_groups": 0,
+        "worst_span": 0,
+        "safe_span_limit": 2000000
+      },
+      "voucher_span_analysis": null,
+      "prior_fullsize_measurement": {
+        "rows_seen": 100000,
+        "rows_used": 100000,
+        "routed_industry": {
+          "raw": "accounting",
+          "headerless_auto": "general",
+          "headerless_named": "accounting"
+        },
+        "seconds": {
+          "raw": 12.33,
+          "headerless_auto": 11.308,
+          "headerless_named": 12.982,
+          "total": 36.62
+        },
+        "behaviors_caught": [
+          "routes_to_accounting",
+          "duplicate_payment_scan_fires",
+          "benford_digit_test_fires",
+          "amount_parsed_as_monetary",
+          "vendor_department_dimension_visible"
+        ],
+        "behaviors_missed": [],
+        "ground_truth_highlights": {
+          "duplicate_vendor_amount_groups": null,
+          "benford_first_digit_mad": null,
+          "vendor_cardinality": 3057,
+          "amount_parse_pct": 100.0
+        },
+        "note": "full-size (100k-row) measurement taken 2026-11-25/26 before the 30k memory-budget directive"
+      },
+      "seconds": {
+        "raw": 3.947,
+        "headerless_auto": 4.227,
+        "headerless_named": 4.807,
+        "total": 12.981
+      },
+      "notable_findings": [
+        "Portal reports 1,262,298 total rows; this run used the first 100,000 exported rows (harness measured on 30,000 of them per the 30k memory-budget directive).",
+        "Ground-truth Benford on 29,958 real amounts: first-digit MAD=0.007116 (Nigrini nonconformity >0.015: False), chi2(df8)=143.12 (>15.507 p<0.05: True), round-number share=26.75%.",
+        "Ground truth: 2,166 duplicate (vendor,|amount|) groups covering 11,196 rows (37.32% of parsed rows) across 20,970 distinct pairs — real registers contain many legit-looking repeats (recurring billings), the classic duplicate-payment scan surface.",
+        "Routing changes under headerless_auto: routed to general (raw: accounting) — column-name dependence.",
+        "Behaviors LOST under headerless_auto vs raw: routes_to_accounting, duplicate_payment_scan_fires, benford_digit_test_fires, amount_parsed_as_monetary, vendor_department_dimension_visible.",
+        "No column matches the accounting harness's voucher-number tokens — the voucher-sequence gate/finding is skipped entirely for this dataset (gate blindness on real column naming)."
+      ],
+      "ground_truth": {
+        "rows_used": 30000,
+        "amount_parse_rate_pct": 100.0,
+        "vendor_cardinality": 2061,
+        "department_cardinality": 108,
+        "date_parse_rate_pct": 100.0,
+        "benford_used_rows": {
+          "n": 29958,
+          "first_digit_mad": 0.007116,
+          "chi_square_df8": 143.12,
+          "chi_square_exceeds_p05_crit": true,
+          "nigrini_nonconformity_mad_gt_015": false,
+          "round_number_share_pct": 26.75,
+          "digit_distribution": {
+            "1": 0.3245,
+            "2": 0.1676,
+            "3": 0.1233,
+            "4": 0.088,
+            "5": 0.0823,
+            "6": 0.061,
+            "7": 0.0635,
+            "8": 0.0466,
+            "9": 0.0433
+          }
+        },
+        "benford_first10k": {
+          "n": 9983,
+          "first_digit_mad": 0.008001,
+          "chi_square_df8": 60.96,
+          "chi_square_exceeds_p05_crit": true,
+          "nigrini_nonconformity_mad_gt_015": false,
+          "round_number_share_pct": 27.53,
+          "digit_distribution": {
+            "1": 0.3252,
+            "2": 0.1704,
+            "3": 0.1163,
+            "4": 0.0913,
+            "5": 0.0844,
+            "6": 0.0566,
+            "7": 0.0646,
+            "8": 0.0474,
+            "9": 0.0439
+          }
+        },
+        "duplicates_used_rows": {
+          "rows_with_vendor_and_amount": 30000,
+          "distinct_vendor_amount_pairs": 20970,
+          "duplicate_group_count": 2166,
+          "rows_in_duplicate_groups": 11196,
+          "duplicate_row_share_pct": 37.32
+        },
+        "duplicates_first10k": {
+          "rows_with_vendor_and_amount": 10000,
+          "distinct_vendor_amount_pairs": 7634,
+          "duplicate_group_count": 724,
+          "rows_in_duplicate_groups": 3090,
+          "duplicate_row_share_pct": 30.9
+        }
+      },
+      "variants": {
+        "raw": {
+          "routed_industry": "accounting",
+          "routed_industry_evidence": null,
+          "harness_crash": null,
+          "harness_skipped": null,
+          "sub_domain": "accounts_receivable_payable_and_reconciliation",
+          "confidence": 0.5,
+          "seconds": 3.947,
+          "row_count_in_profile": 30000,
+          "column_count": 14,
+          "findings_rows_used": 10000,
+          "gate_failures": [
+            {
+              "gate_id": "missing_gl_or_voucher_id",
+              "severity": "blocker",
+              "details": "Dataset lacks any recognizable GL Account code, Voucher/JE ID (BELNR), or Invoice identifier column.",
+              "columns": []
+            },
+            {
+              "gate_id": "duplicate_invoice_or_payment",
+              "severity": "warning",
+              "details": "Detected 721 suspected duplicate payment cluster(s) across the layered exact + fuzzy scan (vendor_name, amount): exposure=$1,779,515.64. Clusters: DRAME CORPORATION:$5,028.24 (row_7, row_73, row_121); DANIEL R. GERTZ & ASSOCIATES INC.:$2,750.00 (row_393, row_395, row_1579); ADS LLC:$86,018.22 (row_2",
+              "columns": [
+                "vendor_name",
+                "amount"
+              ]
+            }
+          ],
+          "findings": [
+            {
+              "finding_id": "acct_finding_benford_and_thresholds",
+              "severity": "warning",
+              "title": "Benford's Law First-Digit & First-Two-Digit MAD, Round-Number & Threshold-Splitting Audit",
+              "metric": "benford_first_digit_mad",
+              "value": "{'sample_size': 9999, 'benford_mad': 0.007899, 'benford_chi_square': 59.7066, 'chi_square_role': 'reported_only_never_trigger', 'first_two_digit_mad': 0.002238,"
+            },
+            {
+              "finding_id": "acct_finding_duplicate_invoices_and_reversals",
+              "severity": "warning",
+              "title": "Layered Duplicate Invoice (Exact + Fuzzy OCR) & Credit-Memo Reversal Forensic Scan",
+              "metric": "duplicate_invoice_exposure",
+              "value": "{'duplicate_cluster_count': 721, 'duplicate_exposure_amount': 1779515.64, 'duplicate_clusters': ['DRAME CORPORATION:$5,028.24 (row_7, row_73, row_121)', 'DANIEL"
+            },
+            {
+              "finding_id": "sota_stat_collinearity_and_target_leakage",
+              "severity": "insight",
+              "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+              "metric": "max_feature_correlations",
+              "value": "{'numeric_features_evaluated': 8, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'd"
+            },
+            {
+              "finding_id": "sota_stat_distribution_skew_and_transforms",
+              "severity": "warning",
+              "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+              "metric": "feature_distribution_moments",
+              "value": "{'columns_profiled': 8, 'transform_recommended_columns': ['acct_period (log1p / Box-Cox, skew=-2.33)', 'dept_code (log1p / Box-Cox, skew=1.91)', 'exp_acct_cat ("
+            },
+            {
+              "finding_id": "sota_stat_entropy_and_cardinality_audit",
+              "severity": "warning",
+              "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+              "metric": "normalized_shannon_entropy",
+              "value": "{'total_columns': 14, 'zero_entropy_constant_columns': ['fiscal_year'], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'fiscal_year': -0.0"
+            }
+          ],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": 8
+        },
+        "headerless_auto": {
+          "routed_industry": "general",
+          "routed_industry_evidence": null,
+          "harness_crash": null,
+          "harness_skipped": null,
+          "sub_domain": "general_tabular_eda",
+          "confidence": 0.15,
+          "seconds": 4.227,
+          "row_count_in_profile": 30000,
+          "column_count": 14,
+          "findings_rows_used": 10000,
+          "gate_failures": [
+            {
+              "gate_id": "gen_gate_empty_or_constant",
+              "severity": "warning",
+              "details": "Row count=30000; constant columns=['col_1']",
+              "columns": [
+                "col_1"
+              ]
+            }
+          ],
+          "findings": [
+            {
+              "finding_id": "gen_finding_numeric_summary",
+              "severity": "insight",
+              "title": "Quantitative Summary for Primary Metric `col_1`",
+              "metric": "mean(col_1)",
+              "value": "2027.0"
+            },
+            {
+              "finding_id": "sota_stat_collinearity_and_target_leakage",
+              "severity": "insight",
+              "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+              "metric": "max_feature_correlations",
+              "value": "{'numeric_features_evaluated': 8, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'c"
+            },
+            {
+              "finding_id": "sota_stat_distribution_skew_and_transforms",
+              "severity": "warning",
+              "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+              "metric": "feature_distribution_moments",
+              "value": "{'columns_profiled': 8, 'transform_recommended_columns': ['col_2 (log1p / Box-Cox, skew=-2.33)', 'col_3 (log1p / Box-Cox, skew=1.91)', 'col_7 (log1p / Box-Cox, "
+            },
+            {
+              "finding_id": "sota_stat_entropy_and_cardinality_audit",
+              "severity": "warning",
+              "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+              "metric": "normalized_shannon_entropy",
+              "value": "{'total_columns': 14, 'zero_entropy_constant_columns': ['col_1'], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'col_1': -0.0, 'col_2': 0"
+            }
+          ],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": 5
+        },
+        "headerless_named": {
+          "routed_industry": "accounting",
+          "routed_industry_evidence": null,
+          "harness_crash": null,
+          "harness_skipped": null,
+          "sub_domain": "accounts_receivable_payable_and_reconciliation",
+          "confidence": 0.5,
+          "seconds": 4.807,
+          "row_count_in_profile": 30000,
+          "column_count": 14,
+          "findings_rows_used": 10000,
+          "gate_failures": [
+            {
+              "gate_id": "missing_gl_or_voucher_id",
+              "severity": "blocker",
+              "details": "Dataset lacks any recognizable GL Account code, Voucher/JE ID (BELNR), or Invoice identifier column.",
+              "columns": []
+            },
+            {
+              "gate_id": "duplicate_invoice_or_payment",
+              "severity": "warning",
+              "details": "Detected 721 suspected duplicate payment cluster(s) across the layered exact + fuzzy scan (vendor_name, amount): exposure=$1,779,515.64. Clusters: DRAME CORPORATION:$5,028.24 (row_7, row_73, row_121); DANIEL R. GERTZ & ASSOCIATES INC.:$2,750.00 (row_393, row_395, row_1579); ADS LLC:$86,018.22 (row_2",
+              "columns": [
+                "vendor_name",
+                "amount"
+              ]
+            }
+          ],
+          "findings": [
+            {
+              "finding_id": "acct_finding_benford_and_thresholds",
+              "severity": "warning",
+              "title": "Benford's Law First-Digit & First-Two-Digit MAD, Round-Number & Threshold-Splitting Audit",
+              "metric": "benford_first_digit_mad",
+              "value": "{'sample_size': 9999, 'benford_mad': 0.007899, 'benford_chi_square': 59.7066, 'chi_square_role': 'reported_only_never_trigger', 'first_two_digit_mad': 0.002238,"
+            },
+            {
+              "finding_id": "acct_finding_duplicate_invoices_and_reversals",
+              "severity": "warning",
+              "title": "Layered Duplicate Invoice (Exact + Fuzzy OCR) & Credit-Memo Reversal Forensic Scan",
+              "metric": "duplicate_invoice_exposure",
+              "value": "{'duplicate_cluster_count': 721, 'duplicate_exposure_amount': 1779515.64, 'duplicate_clusters': ['DRAME CORPORATION:$5,028.24 (row_7, row_73, row_121)', 'DANIEL"
+            },
+            {
+              "finding_id": "sota_stat_collinearity_and_target_leakage",
+              "severity": "insight",
+              "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+              "metric": "max_feature_correlations",
+              "value": "{'numeric_features_evaluated': 8, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'd"
+            },
+            {
+              "finding_id": "sota_stat_distribution_skew_and_transforms",
+              "severity": "warning",
+              "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+              "metric": "feature_distribution_moments",
+              "value": "{'columns_profiled': 8, 'transform_recommended_columns': ['acct_period (log1p / Box-Cox, skew=-2.33)', 'dept_code (log1p / Box-Cox, skew=1.91)', 'exp_acct_cat ("
+            },
+            {
+              "finding_id": "sota_stat_entropy_and_cardinality_audit",
+              "severity": "warning",
+              "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+              "metric": "normalized_shannon_entropy",
+              "value": "{'total_columns': 14, 'zero_entropy_constant_columns': ['fiscal_year'], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'fiscal_year': -0.0"
+            }
+          ],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": 8
+        }
+      }
+    },
+    {
+      "name": "dallas_vendor_payments",
+      "description": "City of Dallas vendor payments FY2019-present (invoice no/date, object groups, check subtotal as 'chksubtot' — a deliberately NON-semantic amount column name)",
+      "source_url": "https://www.dallasopendata.com/resource/x5ih-idh7.csv?$limit=100000",
+      "portal_total_rows": 93790,
+      "rows_seen": 93790,
+      "rows_used": 30000,
+      "expected_industry": "accounting",
+      "routed_industry": {
+        "raw": "accounting",
+        "headerless_auto": "general",
+        "headerless_named": "accounting"
+      },
+      "routing_correct": {
+        "raw": true,
+        "headerless_auto": false,
+        "headerless_named": true
+      },
+      "routing_evidence_for_skipped_or_crashed": {},
+      "expected_behaviors": [
+        "routes_to_accounting",
+        "duplicate_payment_scan_fires",
+        "benford_digit_test_fires",
+        "amount_parsed_as_monetary",
+        "vendor_department_dimension_visible"
+      ],
+      "behaviors_caught": [
+        "routes_to_accounting",
+        "vendor_department_dimension_visible"
+      ],
+      "behaviors_missed": [
+        "duplicate_payment_scan_fires",
+        "benford_digit_test_fires",
+        "amount_parsed_as_monetary"
+      ],
+      "behavior_detail_per_variant": {
+        "raw": {
+          "routes_to_accounting": true,
+          "duplicate_payment_scan_fires": false,
+          "benford_digit_test_fires": false,
+          "amount_parsed_as_monetary": false,
+          "vendor_department_dimension_visible": true
+        },
+        "headerless_auto": {
+          "routes_to_accounting": false,
+          "duplicate_payment_scan_fires": false,
+          "benford_digit_test_fires": false,
+          "amount_parsed_as_monetary": false,
+          "vendor_department_dimension_visible": true
+        },
+        "headerless_named": {
+          "routes_to_accounting": true,
+          "duplicate_payment_scan_fires": false,
+          "benford_digit_test_fires": false,
+          "amount_parsed_as_monetary": false,
+          "vendor_department_dimension_visible": true
+        }
+      },
+      "harness_runs_skipped": [],
+      "voucher_gate_safety": {
+        "voucher_col": null,
+        "fatal": false,
+        "evaluated_groups": 0,
+        "worst_span": 0,
+        "safe_span_limit": 2000000
+      },
+      "voucher_span_analysis": null,
+      "prior_fullsize_measurement": {
+        "rows_seen": 93790,
+        "rows_used": 93790,
+        "routed_industry": {
+          "raw": "accounting",
+          "headerless_auto": "general",
+          "headerless_named": "accounting"
+        },
+        "seconds": {
+          "raw": 13.346,
+          "headerless_auto": 13.196,
+          "headerless_named": 13.446,
+          "total": 39.988
+        },
+        "behaviors_caught": [
+          "routes_to_accounting",
+          "vendor_department_dimension_visible"
+        ],
+        "behaviors_missed": [
+          "duplicate_payment_scan_fires",
+          "benford_digit_test_fires",
+          "amount_parsed_as_monetary"
+        ],
+        "ground_truth_highlights": {
+          "duplicate_vendor_amount_groups": null,
+          "benford_first_digit_mad": null,
+          "vendor_cardinality": 6462,
+          "amount_parse_pct": 100.0
+        },
+        "note": "full-size (100k-row) measurement taken 2026-11-25/26 before the 30k memory-budget directive"
+      },
+      "seconds": {
+        "raw": 4.197,
+        "headerless_auto": 3.074,
+        "headerless_named": 2.649,
+        "total": 9.92
+      },
+      "notable_findings": [
+        "Portal reports 93,790 total rows; this run used the first 93,790 exported rows (harness measured on 30,000 of them per the 30k memory-budget directive).",
+        "Ground-truth Benford on 29,889 real amounts: first-digit MAD=0.006743 (Nigrini nonconformity >0.015: False), chi2(df8)=184.77 (>15.507 p<0.05: True), round-number share=29.7%.",
+        "Ground truth: 1,976 duplicate (vendor,|amount|) groups covering 8,136 rows (27.12% of parsed rows) across 23,840 distinct pairs — real registers contain many legit-looking repeats (recurring billings), the classic duplicate-payment scan surface.",
+        "Stricter (vendor, invoice, |amount|) triple: 0 duplicate groups covering 0 rows — same vendor+invoice+amount paid twice.",
+        "Routing changes under headerless_auto: routed to general (raw: accounting) — column-name dependence.",
+        "Behaviors LOST under headerless_auto vs raw: routes_to_accounting.",
+        "No column matches the accounting harness's voucher-number tokens — the voucher-sequence gate/finding is skipped entirely for this dataset (gate blindness on real column naming)."
+      ],
+      "ground_truth": {
+        "rows_used": 30000,
+        "amount_parse_rate_pct": 100.0,
+        "vendor_cardinality": 3304,
+        "department_cardinality": 41,
+        "date_parse_rate_pct": 100.0,
+        "benford_used_rows": {
+          "n": 29889,
+          "first_digit_mad": 0.006743,
+          "chi_square_df8": 184.77,
+          "chi_square_exceeds_p05_crit": true,
+          "nigrini_nonconformity_mad_gt_015": false,
+          "round_number_share_pct": 29.7,
+          "digit_distribution": {
+            "1": 0.3073,
+            "2": 0.1732,
+            "3": 0.117,
+            "4": 0.0865,
+            "5": 0.0867,
+            "6": 0.0578,
+            "7": 0.0633,
+            "8": 0.0532,
+            "9": 0.055
+          }
+        },
+        "benford_first10k": {
+          "n": 9968,
+          "first_digit_mad": 0.00593,
+          "chi_square_df8": 53.35,
+          "chi_square_exceeds_p05_crit": true,
+          "nigrini_nonconformity_mad_gt_015": false,
+          "round_number_share_pct": 30.52,
+          "digit_distribution": {
+            "1": 0.3038,
+            "2": 0.1807,
+            "3": 0.1218,
+            "4": 0.089,
+            "5": 0.0697,
+            "6": 0.0608,
+            "7": 0.0639,
+            "8": 0.0555,
+            "9": 0.0549
+          }
+        },
+        "duplicates_used_rows": {
+          "rows_with_vendor_and_amount": 30000,
+          "distinct_vendor_amount_pairs": 23840,
+          "duplicate_group_count": 1976,
+          "rows_in_duplicate_groups": 8136,
+          "duplicate_row_share_pct": 27.12
+        },
+        "duplicates_first10k": {
+          "rows_with_vendor_and_amount": 10000,
+          "distinct_vendor_amount_pairs": 8532,
+          "duplicate_group_count": 677,
+          "rows_in_duplicate_groups": 2145,
+          "duplicate_row_share_pct": 21.45
+        },
+        "duplicates_invoice_triple_used_rows": {
+          "rows_with_vendor_invoice_amount": 0,
+          "duplicate_triple_group_count": 0,
+          "rows_in_duplicate_triples": 0
+        }
+      },
+      "variants": {
+        "raw": {
+          "routed_industry": "accounting",
+          "routed_industry_evidence": null,
+          "harness_crash": null,
+          "harness_skipped": null,
+          "sub_domain": "accounts_receivable_payable_and_reconciliation",
+          "confidence": 0.7,
+          "seconds": 4.197,
+          "row_count_in_profile": 30000,
+          "column_count": 22,
+          "findings_rows_used": 10000,
+          "gate_failures": [
+            {
+              "gate_id": "missing_gl_or_voucher_id",
+              "severity": "blocker",
+              "details": "Missing/null accounting identifiers detected in: invoicedate (null_ratio=100.0%), invoicenumber (null_ratio=100.0%).",
+              "columns": [
+                "invoicedate",
+                "invoicenumber"
+              ]
+            }
+          ],
+          "findings": [
+            {
+              "finding_id": "sota_stat_collinearity_and_target_leakage",
+              "severity": "warning",
+              "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+              "metric": "max_feature_correlations",
+              "value": "{'numeric_features_evaluated': 4, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'f"
+            },
+            {
+              "finding_id": "sota_stat_distribution_skew_and_transforms",
+              "severity": "warning",
+              "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+              "metric": "feature_distribution_moments",
+              "value": "{'columns_profiled': 4, 'transform_recommended_columns': ['fy (log1p / Box-Cox, skew=2.90)', 'fm (log1p / Box-Cox, skew=-2.82)', 'chksubtot (Yeo-Johnson, skew=3"
+            },
+            {
+              "finding_id": "sota_stat_entropy_and_cardinality_audit",
+              "severity": "insight",
+              "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+              "metric": "normalized_shannon_entropy",
+              "value": "{'total_columns': 22, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'rundate': 0.3568, 'fy': 0.0325,"
+            },
+            {
+              "finding_id": "core_stat_missing_value_columns",
+              "severity": "warning",
+              "title": "CORE High-Missingness Column Screen",
+              "metric": "null_ratio",
+              "value": "{'columns': [{'column': 'invoicedate', 'null_ratio': 1.0}, {'column': 'invoicenumber', 'null_ratio': 1.0}], 'threshold': 0.2}"
+            }
+          ],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": 7
+        },
+        "headerless_auto": {
+          "routed_industry": "general",
+          "routed_industry_evidence": null,
+          "harness_crash": null,
+          "harness_skipped": null,
+          "sub_domain": "general_tabular_eda",
+          "confidence": 0.15,
+          "seconds": 3.074,
+          "row_count_in_profile": 30000,
+          "column_count": 22,
+          "findings_rows_used": 10000,
+          "gate_failures": [
+            {
+              "gate_id": "gen_gate_empty_or_constant",
+              "severity": "warning",
+              "details": "Row count=30000; constant columns=['col_21', 'col_22']",
+              "columns": [
+                "col_21",
+                "col_22"
+              ]
+            },
+            {
+              "gate_id": "gen_gate_high_missingness",
+              "severity": "warning",
+              "details": "Columns exceeding 50% null ratio: ['col_21', 'col_22']",
+              "columns": [
+                "col_21",
+                "col_22"
+              ]
+            }
+          ],
+          "findings": [
+            {
+              "finding_id": "gen_finding_numeric_summary",
+              "severity": "insight",
+              "title": "Quantitative Summary for Primary Metric `col_2`",
+              "metric": "mean(col_2)",
+              "value": "2026.0886"
+            },
+            {
+              "finding_id": "sota_stat_collinearity_and_target_leakage",
+              "severity": "warning",
+              "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+              "metric": "max_feature_correlations",
+              "value": "{'numeric_features_evaluated': 4, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'c"
+            },
+            {
+              "finding_id": "sota_stat_distribution_skew_and_transforms",
+              "severity": "warning",
+              "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+              "metric": "feature_distribution_moments",
+              "value": "{'columns_profiled': 4, 'transform_recommended_columns': ['col_2 (log1p / Box-Cox, skew=2.90)', 'col_3 (log1p / Box-Cox, skew=-2.82)', 'col_5 (Yeo-Johnson, skew"
+            },
+            {
+              "finding_id": "sota_stat_entropy_and_cardinality_audit",
+              "severity": "insight",
+              "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+              "metric": "normalized_shannon_entropy",
+              "value": "{'total_columns': 22, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'col_1': 0.3568, 'col_2': 0.0325"
+            },
+            {
+              "finding_id": "core_stat_missing_value_columns",
+              "severity": "warning",
+              "title": "CORE High-Missingness Column Screen",
+              "metric": "null_ratio",
+              "value": "{'columns': [{'column': 'col_21', 'null_ratio': 1.0}, {'column': 'col_22', 'null_ratio': 1.0}], 'threshold': 0.2}"
+            }
+          ],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": 6
+        },
+        "headerless_named": {
+          "routed_industry": "accounting",
+          "routed_industry_evidence": null,
+          "harness_crash": null,
+          "harness_skipped": null,
+          "sub_domain": "accounts_receivable_payable_and_reconciliation",
+          "confidence": 0.7,
+          "seconds": 2.649,
+          "row_count_in_profile": 30000,
+          "column_count": 22,
+          "findings_rows_used": 10000,
+          "gate_failures": [
+            {
+              "gate_id": "missing_gl_or_voucher_id",
+              "severity": "blocker",
+              "details": "Missing/null accounting identifiers detected in: invoicedate (null_ratio=100.0%), invoicenumber (null_ratio=100.0%).",
+              "columns": [
+                "invoicedate",
+                "invoicenumber"
+              ]
+            }
+          ],
+          "findings": [
+            {
+              "finding_id": "sota_stat_collinearity_and_target_leakage",
+              "severity": "warning",
+              "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+              "metric": "max_feature_correlations",
+              "value": "{'numeric_features_evaluated': 4, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'f"
+            },
+            {
+              "finding_id": "sota_stat_distribution_skew_and_transforms",
+              "severity": "warning",
+              "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+              "metric": "feature_distribution_moments",
+              "value": "{'columns_profiled': 4, 'transform_recommended_columns': ['fy (log1p / Box-Cox, skew=2.90)', 'fm (log1p / Box-Cox, skew=-2.82)', 'chksubtot (Yeo-Johnson, skew=3"
+            },
+            {
+              "finding_id": "sota_stat_entropy_and_cardinality_audit",
+              "severity": "insight",
+              "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+              "metric": "normalized_shannon_entropy",
+              "value": "{'total_columns': 22, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'rundate': 0.3568, 'fy': 0.0325,"
+            },
+            {
+              "finding_id": "core_stat_missing_value_columns",
+              "severity": "warning",
+              "title": "CORE High-Missingness Column Screen",
+              "metric": "null_ratio",
+              "value": "{'columns': [{'column': 'invoicedate', 'null_ratio': 1.0}, {'column': 'invoicenumber', 'null_ratio': 1.0}], 'threshold': 0.2}"
+            }
+          ],
+          "what_to_ignore_matched": [],
+          "agent_checklist_items": 7
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "historical_errors": [
+    {
+      "name": "chicago_payments",
+      "source_url": "https://data.cityofchicago.org/resource/s4vu-giwb.csv?$limit=100000",
+      "error": "MemoryError: ",
+      "traceback_tail": "\\real_data\\runner.py\", line 211, in run_full\n    result = run_harness(dataset_name, rows)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"AgentML-Studio\\benchmark\\real_data\\runner.py\", line 145, in run_harness\n    resp = orch.orchestrate(OrchestrationRequest(dataset_name=dataset_name, rows=rows))\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"AgentML-Studio\\services\\orchestrator_service\\orchestrator.py\", line 327, in orchestrate\n    primary_payload = primary_harness_impl.build_harness_payload(\n                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"AgentML-Studio\\libs\\harness_core\\base_harness.py\", line 257, in build_harness_payload\n    gate_results = self.evaluate_quality_gates(updated_profile, sample_rows=sample_rows)\n                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"AgentML-Studio\\services\\accounting_harness\\harness.py\", line 2013, in evaluate_quality_gates\n    g_gap_groups, g_evaluated, g_sample_like, g_total_missing = self._voucher_sequence_gap_groups(\n                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"AgentML-Studio\\services\\accounting_harness\\harness.py\", line 1402, in _voucher_sequence_gap_groups\n    missing = sorted(set(range(lo + 1, hi)) - nums)\n                     ^^^^^^^^^^^^^^^^^^^^^^\nMemoryError\n"
+    },
+    {
+      "name": "fulton_county_vendor_payments",
+      "source_url": "https://data.fultoncountyga.gov/resource/mxhc-krcg.csv?$limit=100000",
+      "error": "IncompleteRead: IncompleteRead(809672 bytes read)",
+      "traceback_tail": "rams\\Python\\Python311\\Lib\\http\\client.py\", line 599, in _read_chunked\n    value.append(self._safe_read(chunk_left))\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\hp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\http\\client.py\", line 640, in _safe_read\n    raise IncompleteRead(data, amt-len(data))\nhttp.client.IncompleteRead: IncompleteRead(56207 bytes read, 74865 more expected)\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"AgentML-Studio\\benchmark\\real_data\\accounting\\run_validation.py\", line 509, in main\n    record = run_dataset(ds)\n             ^^^^^^^^^^^^^^^\n  File \"AgentML-Studio\\benchmark\\real_data\\accounting\\run_validation.py\", line 373, in run_dataset\n    raw = run_full(\n          ^^^^^^^^^\n  File \"AgentML-Studio\\benchmark\\real_data\\runner.py\", line 203, in run_full\n    download(url, local_path)\n  File \"AgentML-Studio\\benchmark\\real_data\\runner.py\", line 34, in download\n    chunk = resp.read(1 << 20)\n            ^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\hp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\http\\client.py\", line 467, in read\n    return self._read_chunked(amt)\n           ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\hp\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\http\\client.py\", line 605, in _read_chunked\n    raise IncompleteRead(b''.join(value)) from exc\nhttp.client.IncompleteRead: IncompleteRead(809672 bytes read)\n"
+    }
+  ],
+  "summary": {
+    "routing_accuracy_all_variants": 0.5833,
+    "routing_accuracy_raw": 1.0,
+    "behavior_recall_raw": 0.6,
+    "behaviors_caught_total": 12,
+    "behaviors_expected_total": 20,
+    "harness_variant_runs": 12,
+    "harness_runs_skipped_fatal": 2,
+    "avg_seconds_per_harness_run": 7.586,
+    "total_seconds_harness": 75.862,
+    "measured_oom_limit": {
+      "crash_site": "services/accounting_harness/harness.py:1402 _voucher_sequence_gap_groups: set(range(lo + 1, hi)) materialized over real voucher-number formats",
+      "attempts_crashed": [
+        {
+          "rows": 100000,
+          "source": "validation run 1 (raw)"
+        },
+        {
+          "rows": 50000,
+          "source": "isolated repro"
+        },
+        {
+          "rows": 100000,
+          "source": "validation run 2 (raw)"
+        },
+        {
+          "rows": 5000,
+          "source": "crash probe"
+        },
+        {
+          "rows": 500,
+          "source": "crash probe"
+        },
+        {
+          "rows": 100,
+          "source": "crash probe"
+        },
+        {
+          "rows": 20,
+          "source": "crash probe"
+        }
+      ],
+      "exception": "MemoryError",
+      "peak_process_ram_gb": 7.4,
+      "machine_ram_gb": 15.4,
+      "note": "Crash is span-driven, not row-count-driven: Chicago voucher keys like PV27232762143 have trailing numbers ~10^11 apart, so ANY group with >=5 numbered vouchers triggers a giant range-set; even a 20-row sample crashed.",
+      "headerless_auto_100k_survivor": {
+        "routed_industry": "general",
+        "seconds": 1.807
+      },
+      "ground_truth_100k": {
+        "duplicate_vendor_amount_groups": 5293,
+        "benford_first_digit_mad": 0.008919,
+        "amount_parse_pct": 100.0,
+        "vendor_cardinality": 24767
+      }
+    },
+    "surprises": [
+      "chicago_payments: accounting harness CANNOT process this real register — voucher-gap gate would allocate a ~2,326,252,230,810-element range-set (measured OOM, peak 7.4GB); raw run skipped by analytic prediction after empirical crashes at 100k/50k/5k/500/100/20 rows.",
+      "chicago_payments: Routing changes under headerless_auto: routed to general (raw: accounting) — column-name dependence.",
+      "chicago_payments: Behaviors LOST under headerless_auto vs raw: routes_to_accounting.",
+      "chicago_payments: Routing changes under headerless_named: routed to None (raw: accounting) — column-name dependence.",
+      "chicago_payments: Behaviors LOST under headerless_named vs raw: routes_to_accounting.",
+      "fulton_county_vendor_payments: Routing changes under headerless_auto: routed to general (raw: accounting) — column-name dependence.",
+      "fulton_county_vendor_payments: Behaviors LOST under headerless_auto vs raw: routes_to_accounting, duplicate_payment_scan_fires, benford_digit_test_fires, amount_parsed_as_monetary.",
+      "cincinnati_vendor_payments: Routing changes under headerless_auto: routed to general (raw: accounting) — column-name dependence.",
+      "cincinnati_vendor_payments: Behaviors LOST under headerless_auto vs raw: routes_to_accounting, duplicate_payment_scan_fires, benford_digit_test_fires, amount_parsed_as_monetary, vendor_department_dimension_visible.",
+      "dallas_vendor_payments: Routing changes under headerless_auto: routed to general (raw: accounting) — column-name dependence.",
+      "dallas_vendor_payments: Behaviors LOST under headerless_auto vs raw: routes_to_accounting.",
+      "dallas_vendor_payments: routed to accounting yet Benford/duplicate/monetary scans all MISSED — amount column 'chksubtot' does not match the harness's monetary-column name tokens."
+    ],
+    "routing_breakdown": {
+      "raw": {
+        "correct": 4,
+        "general": 0,
+        "skipped_or_none": 0,
+        "total": 4
+      },
+      "headerless_auto": {
+        "correct": 0,
+        "general": 4,
+        "skipped_or_none": 0,
+        "total": 4
+      },
+      "headerless_named": {
+        "correct": 3,
+        "general": 0,
+        "skipped_or_none": 1,
+        "total": 4
+      }
+    },
+    "routing_note": "raw: 4/4 accounting (Chicago via measured crash-site evidence inside the accounting harness). headerless_auto: 0/4 — every register collapses to general when column names are stripped (router affinity is name-token driven). headerless_named: 3/4 accounting; Chicago skipped as predicted-fatal (voucher-gap OOM), counted as not-correct.",
+    "harness_runs_executed": 10
+  }
+}

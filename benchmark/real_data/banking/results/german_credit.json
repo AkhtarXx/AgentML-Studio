@@ -1,0 +1,169 @@
+{
+  "dataset": "German Credit (UCI 144)",
+  "expected_industry": "banking",
+  "variants": [
+    {
+      "dataset_name": "German Credit Statlog UCI 144",
+      "rows_submitted": 1000,
+      "seconds": 0.758,
+      "routed_industry": "general",
+      "routing_decision_industry": "general",
+      "sub_domain": "general_tabular_eda",
+      "confidence": 0.156,
+      "row_count_in_profile": 1000,
+      "column_count": 21,
+      "findings_rows_used": null,
+      "gate_results_total": 2,
+      "gate_failures": [],
+      "findings": [
+        {
+          "finding_id": "gen_finding_numeric_summary",
+          "severity": "insight",
+          "title": "Quantitative Summary for Primary Metric `col_2`",
+          "metric": "mean(col_2)",
+          "value": "20.903"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "insight",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "metric": "max_feature_correlations",
+          "value": "{'numeric_features_evaluated': 8, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'c"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "metric": "feature_distribution_moments",
+          "value": "{'columns_profiled': 8, 'transform_recommended_columns': ['col_5 (log1p / Box-Cox, skew=1.95)', 'col_16 (log1p / Box-Cox, skew=1.27)', 'col_18 (log1p / Box-Cox,"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "metric": "normalized_shannon_entropy",
+          "value": "{'total_columns': 21, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'col_1': 0.1808, 'col_2': 0.3778"
+        }
+      ],
+      "what_to_ignore_matched": [],
+      "agent_checklist_items": 4,
+      "variant": "raw_auto_named",
+      "source_url": "https://archive.ics.uci.edu/static/public/144/statlog+german+credit+data.zip",
+      "member_file": "german.data",
+      "rows_seen": 1000,
+      "rows_used": 1000,
+      "expected_industry": "banking"
+    },
+    {
+      "dataset_name": "German Credit Statlog UCI 144",
+      "rows_submitted": 1000,
+      "seconds": 0.432,
+      "routed_industry": "banking",
+      "routing_decision_industry": "banking",
+      "sub_domain": "credit_risk_and_default",
+      "confidence": 1.0,
+      "row_count_in_profile": 1000,
+      "column_count": 21,
+      "findings_rows_used": null,
+      "gate_results_total": 7,
+      "gate_failures": [
+        {
+          "gate_id": "BNK-GATE-07",
+          "severity": "warning",
+          "details": "ECOA/Reg B protected-class columns present: ['personal_status_sex'] (age/geography proxies also detected: ['age_years']). Credit models must never consider race, sex, marital status, religion, or national origin (12 CFR 1002.5), and complexity is no defense: AI/ML models owe the same specific, accur",
+          "columns": [
+            "personal_status_sex",
+            "age_years"
+          ]
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "BNK-FIND-01",
+          "severity": "critical",
+          "title": "Quantitative Weight of Evidence (WoE) & Information Value (IV) Screening",
+          "metric": "max_information_value_iv",
+          "value": "0.6606"
+        },
+        {
+          "finding_id": "BNK-FIND-09",
+          "severity": "warning",
+          "title": "Monotone WoE Scorecard Binning & GBDT monotone_constraints Vector",
+          "metric": "monotone_woe_bins",
+          "value": "{'top_feature': 'duration_months', 'iv': 0.2436, 'bins': [{'bin': '[4, 9]', 'n': 143, 'goods': 119, 'bads': 24, 'woe': 0.7392}, {'bin': '[10, 12]', 'n': 216, 'g"
+        },
+        {
+          "finding_id": "BNK-FIND-02",
+          "severity": "insight",
+          "title": "Amex Utilization, LTV & Home Credit Payment-to-Income Distress Scan",
+          "metric": "distressed_borrower_share_pct",
+          "value": "13.6"
+        },
+        {
+          "finding_id": "BNK-FIND-03",
+          "severity": "warning",
+          "title": "IEEE-CIS Entity/UID Velocity, Amount Z-Score & AML Structuring Scan",
+          "metric": "max_amount_zscore_or_velocity",
+          "value": "5.371"
+        },
+        {
+          "finding_id": "BNK-FIND-04",
+          "severity": "warning",
+          "title": "Basel III / IFRS 9 Expected Credit Loss (EL = PD * LGD * EAD) & Event Rate",
+          "metric": "expected_credit_loss_or_event_rate",
+          "value": "441619.83"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "insight",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "metric": "max_feature_correlations",
+          "value": "{'numeric_features_evaluated': 8, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'd"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "metric": "feature_distribution_moments",
+          "value": "{'columns_profiled': 8, 'transform_recommended_columns': ['credit_amount (log1p / Box-Cox, skew=1.95)', 'existing_credits (log1p / Box-Cox, skew=1.27)', 'num_de"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "metric": "normalized_shannon_entropy",
+          "value": "{'total_columns': 21, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'checking_status': 0.1808, 'dura"
+        }
+      ],
+      "what_to_ignore_matched": [
+        "own_telephone"
+      ],
+      "agent_checklist_items": 9,
+      "variant": "documented_schema",
+      "source_url": "https://archive.ics.uci.edu/static/public/144/statlog+german+credit+data.zip",
+      "member_file": "german.data",
+      "rows_seen": 1000,
+      "rows_used": 1000,
+      "expected_industry": "banking"
+    }
+  ],
+  "ground_truth": {
+    "class_counts": {
+      "1": 700,
+      "2": 300
+    },
+    "bad_rate_if_2_is_bad": 0.3,
+    "personal_status_sex_counts": {
+      "A93": 548,
+      "A92": 310,
+      "A91": 50,
+      "A94": 92
+    },
+    "foreign_worker_counts": {
+      "A201": 963,
+      "A202": 37
+    },
+    "runner_sniffer_eats_first_data_row": true,
+    "runner_sniffer_rows_seen": 999
+  }
+}

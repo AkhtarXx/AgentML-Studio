@@ -1,0 +1,40 @@
+{
+  "dataset_name": "chronic_kidney_disease",
+  "rows_submitted": 400,
+  "seconds": 0.145,
+  "routed_industry": "healthcare",
+  "routing_decision_industry": "healthcare",
+  "sub_domain": "icu_telemetry_and_sepsis_deterioration",
+  "confidence": 0.22,
+  "row_count_in_profile": 400,
+  "column_count": 25,
+  "findings_rows_used": null,
+  "gate_results_total": 9,
+  "gate_failures": [],
+  "findings": [
+    {
+      "finding_id": "hc_finding_informative_missingness_labs",
+      "severity": "insight",
+      "title": "Informative Missingness & High-Acuity Lab Ordering Rate Analysis",
+      "metric": "lab_missingness_and_order_rate_pct",
+      "value": "{'lab_missing_pct': {'wbcc': 0.0}, 'outcome_positive_order_rate_pct': {}, 'outcome_negative_order_rate_pct': {}}"
+    },
+    {
+      "finding_id": "sota_stat_entropy_and_cardinality_audit",
+      "severity": "insight",
+      "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+      "metric": "normalized_shannon_entropy",
+      "value": "{'total_columns': 25, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'age': 0.6799, 'bp': 0.2846, 'sg"
+    }
+  ],
+  "what_to_ignore_matched": [],
+  "agent_checklist_items": 6,
+  "source_url": "https://archive.ics.uci.edu/static/public/336/chronic+kidney+disease.zip",
+  "member_file": "chronic_kidney_disease.csv",
+  "rows_seen": 400,
+  "rows_used": 400,
+  "load_seconds": 0.013,
+  "harness_seconds": 0.145,
+  "total_seconds": 0.146,
+  "expected_notes": []
+}

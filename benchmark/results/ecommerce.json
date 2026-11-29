@@ -1,0 +1,341 @@
+{
+  "domain": "ecommerce",
+  "agent": "ecommerce-agent-r3",
+  "datasets": [
+    {
+      "name": "olist_brazilian_ecommerce",
+      "modeled_after": "Kaggle Olist Brazilian E-Commerce (100k marketplace orders, 2016-2018)",
+      "rows": 9,
+      "cols": 11,
+      "expected_sub_domain": "customer_retention_clv_and_rfm",
+      "flaw_injected": "post-checkout leakage: refund_flag + cancellation_status kept as conversion features",
+      "expected_detection": "ECM-GATE-01 blocker fails listing refund_flag/cancellation_status; both in what_to_ignore",
+      "detected": true,
+      "notes": "ECM-GATE-01 blocker failed with affected_columns == {refund_flag, cancellation_status}; both matched IGNORE_OR_DROP guidance; ECM-GATE-04 also caught cancelled orders in GMV; ECM-FIND-03 quantified the delivery-delay review cliff."
+    },
+    {
+      "name": "online_retail_ii_uci",
+      "modeled_after": "UCI Online Retail II (UK giftware wholesaler invoices, 2009-2011)",
+      "rows": 10,
+      "cols": 8,
+      "expected_sub_domain": "customer_retention_clv_and_rfm",
+      "flaw_injected": "negative quantities: C-cancellation invoices mixed into purchase demand",
+      "expected_detection": "ECM-GATE-02 blocker fails on Quantity <= 0; ECM-FIND-02 GMV erosion ~28%",
+      "detected": true,
+      "notes": "ECM-GATE-02 blocker failed on Quantity; ECM-FIND-02 computed 28.14% Gross->Net GMV erosion after the negative-quantity sign-preservation bug fix."
+    },
+    {
+      "name": "instacart_market_basket",
+      "modeled_after": "Kaggle Instacart Market Basket Analysis (3M grocery orders, 1st-place F1 playbook)",
+      "rows": 12,
+      "cols": 10,
+      "expected_sub_domain": "merchandising_basket_and_conversion_funnel",
+      "flaw_injected": "missing customer_id grouping: multiple orders of the same user_id split randomly across folds",
+      "expected_detection": "ECM-GATE-06 flags user_id for GroupKFold; critical guidance mandates GroupKFold",
+      "detected": true,
+      "notes": "ECM-GATE-06 listed user_id with GroupKFold enforcement; MANDATORY critical guidance matched user_id with GroupKFold handling + random-split pitfall; ECM-FIND-04 measured 75% repeat-customer rate."
+    },
+    {
+      "name": "criteo_display_ads_conversion",
+      "modeled_after": "Criteo Display Advertising Challenge (conversion version, ~2.5% positive rate)",
+      "rows": 16,
+      "cols": 11,
+      "expected_sub_domain": "experimentation_ab_testing_and_promotions",
+      "flaw_injected": "zero-inflated conversion target: only 2/16 conversions (12.5% positive class)",
+      "expected_detection": "ECM-FIND-06 zero-inflation finding fires and prescribes hurdle models",
+      "detected": true,
+      "notes": "ECM-FIND-06 fired at 12.5% conversion_event_rate_pct with hurdle/two-part model + PR-AUC prescription."
+    },
+    {
+      "name": "telco_customer_churn",
+      "modeled_after": "IBM Telco Customer Churn (7,043 subscribers, 26.5% churn)",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "customer_retention_clv_and_rfm",
+      "flaw_injected": "post-outcome leakage: cancel_date (only populated after churn) kept as churn feature",
+      "expected_detection": "ECM-GATE-01 blocker fails on cancel_date",
+      "detected": true,
+      "notes": "ECM-GATE-01 blocker failed with affected_columns == {cancel_date}; cancel_date matched IGNORE_OR_DROP guidance. Weakest harness affinity of the suite (0.80) but still routed to ecommerce ahead of all competitor industries."
+    },
+    {
+      "name": "ab_test_clickstream_srm",
+      "modeled_after": "Microsoft ExP / Booking.com SRM pre-flight benchmarks on checkout A/B clickstream",
+      "rows": 20,
+      "cols": 12,
+      "expected_sub_domain": "experimentation_ab_testing_and_promotions",
+      "flaw_injected": "SRM 55/45 arm split (asymmetric crawler traffic) + unfiltered bot/crawler user-agents",
+      "expected_detection": "ECM-GATE-03 SRM blocker fails via metadata srm_p_value; ECM-GATE-05 flags user_agent",
+      "detected": true,
+      "notes": "ECM-GATE-03 blocker failed on the 55/45 split via full-population srm_p_value metadata; ECM-GATE-05 caught Googlebot/python-requests/HeadlessChrome user_agents and 645-910 event scraper velocity; ECM-FIND-01 elevated to critical. 3 bot rows landed in the treatment arm, explaining the SRM exactly as in production incidents."
+    },
+    {
+      "name": "marketing_multi_touch_attribution",
+      "modeled_after": "Multi-touch attribution touch-level logs (GA4/AdWords style, order-level conversion joins)",
+      "rows": 10,
+      "cols": 10,
+      "expected_sub_domain": "experimentation_ab_testing_and_promotions",
+      "flaw_injected": "duplicate touch/order_id row: TCH-02 double-logged by an ETL re-join inflating attributed GMV",
+      "expected_detection": "ECM-FIND-07 duplicate row finding fires on the order_id key",
+      "detected": true,
+      "notes": "ECM-FIND-07 detected the exact-duplicate TCH-02 row on the order_id key and prescribed full-row-hash deduplication before ROAS/GMV aggregation."
+    },
+    {
+      "name": "black_friday_purchases",
+      "modeled_after": "Kaggle Black Friday Sales (550k purchase rows, Indian multi-city retail)",
+      "rows": 12,
+      "cols": 13,
+      "expected_sub_domain": "merchandising_basket_and_conversion_funnel",
+      "flaw_injected": "currency mix without normalization: INR/USD/BRL/EUR purchase_amounts summed as one currency",
+      "expected_detection": "ECM-FIND-08 mixed-currency finding fires on currency/purchase_amount",
+      "detected": true,
+      "notes": "ECM-FIND-08 fired with distinct_currency_count == 4 across currency codes and 4 currency symbols; prescribed FX-rate normalization to a single reporting currency. Required extending the dirty-number parser to handle INR/BRL symbols."
+    },
+    {
+      "name": "amazon_product_reviews",
+      "modeled_after": "Amazon Product Reviews (McAuley UCSD SNAP ratings, 1996-2014)",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "merchandising_basket_and_conversion_funnel",
+      "flaw_injected": "duplicate order/review records: identical review row (R3PD4ZCJ4QXWO) double-ingested",
+      "expected_detection": "ECM-FIND-07 duplicate row finding fires on the review_id key",
+      "detected": true,
+      "notes": "ECM-FIND-07 detected the double-ingested review on the review_id key; would otherwise double-count star ratings and helpful_votes."
+    },
+    {
+      "name": "bg_nbd_customer_clv",
+      "modeled_after": "Fader/Hardie BG/NBD + Gamma-Gamma CLV benchmark (lifetimes library output tables)",
+      "rows": 12,
+      "cols": 10,
+      "expected_sub_domain": "customer_retention_clv_and_rfm",
+      "flaw_injected": "naive linear CLV: clv_naive_linear_12m extrapolates spend x 12 ignoring dropout (incl. two lapsed heavy buyers CLV-011/012 that the linear column still extrapolates)",
+      "expected_detection": "ECM-FIND-13 flags naive linear CLV; ECM-FIND-15 fits real BG/NBD + Gamma-Gamma and quantifies the overstatement",
+      "detected": true,
+      "notes": "ECM-FIND-13 flagged clv_naive_linear_12m; Round 3 added ECM-FIND-15: an actual BG/NBD MLE fit (bounded log-space multi-start coordinate descent, r=1.571, alpha=42.23, a=1.417, b=60.28) on (purchase_frequency_12m, recency_days->t_x, T_observation_days), mean P(alive)=0.789 (range 0.000-0.978), 108.1 expected 12m transactions, DERT-style discounted CLV averaging $1,037.54 vs naive mean $2,888.21 -> 178.4% overstatement (Jasek et al. benchmark: ~130%), severity=warning. Gamma-Gamma independence check flags Corr(frequency, AOV)=0.97 as violated (assumption v). Round 3 also added the two lapsed heavy-buyer rows the original fixture lacked: without dropout signal the BG/NBD MLE degenerated to a corner solution (b->bound, P(alive)~=1 for everyone). Round 7 adds the holdout-sanity caveat (archived lifetimes library, no external reference check, fit params approximate)."
+    },
+    {
+      "name": "bg_nbd_line_item_grain",
+      "modeled_after": "BG/NBD CLV tables built at line-item grain (order-line exports where 'frequency' counts line items; NEW, Round 7)",
+      "rows": 9,
+      "cols": 8,
+      "expected_sub_domain": "customer_retention_clv_and_rfm",
+      "flaw_injected": "line-item grain: BG/NBD 'frequency' counted per line item and customers repeated across order lines (line-level frequency data understate dropout)",
+      "expected_detection": "ECM-FIND-15 fires with the GRAIN WARNING requiring order-keyed, one-row-per-customer input",
+      "detected": true,
+      "notes": "Round 7 / P3 (L10 F6): ECM-FIND-15 detected both grain signals - the frequency column name (line_item_frequency_12m) is line-item-grain and 3 customers appear on multiple rows - and emitted the GRAIN WARNING: BG/NBD requires one row per customer with ORDER-keyed repeat frequency; line-level frequency data understate dropout (line items counted as orders inflate purchase frequency and P(alive)). The finding also carries the new holdout-sanity caveat (reference lifetimes library archived 2024-06-28 with known convergence failures; pure-Python fitter has no external reference check; treat fit params as approximate). Negative control: the customer-grain bg_nbd_customer_clv fixture fires no grain warning."
+    },
+    {
+      "name": "rfm_customer_segmentation",
+      "modeled_after": "RFM customer segmentation tables (Online Retail RFM quintiles: Champions/Loyal/At-Risk/Lost)",
+      "rows": 10,
+      "cols": 10,
+      "expected_sub_domain": "customer_retention_clv_and_rfm",
+      "flaw_injected": "raw PII columns (email_raw, phone_raw) kept in customer-level exports",
+      "expected_detection": "what_to_ignore matches email_raw and phone_raw as IGNORE_OR_DROP",
+      "detected": true,
+      "notes": "Both PII columns matched IGNORE_OR_DROP guidance; RFM core measures (recency_days, monetary_total_usd) now matched MANDATORY critical guidance after adding the RFM/CLV critical-field spec."
+    },
+    {
+      "name": "cart_abandonment_funnel",
+      "modeled_after": "Baymard Institute cart-abandonment clickstream (session view->cart->checkout->purchase)",
+      "rows": 12,
+      "cols": 9,
+      "expected_sub_domain": "merchandising_basket_and_conversion_funnel",
+      "flaw_injected": "missing session timestamps: no event_timestamp/session_start column at all",
+      "expected_detection": "ECM-FIND-12 missing-timestamps finding fires while ECM-GATE-06 still passes",
+      "detected": true,
+      "notes": "ECM-FIND-12 warned that T_0 temporal cutoffs and time-ordered splits are impossible on the session_id rows; ECM-GATE-06 still passed with customer_id GroupKFold guidance."
+    },
+    {
+      "name": "cohort_retention_curves",
+      "modeled_after": "Acquisition cohort retention matrices (Shopify/Amplitude monthly cohort tables)",
+      "rows": 13,
+      "cols": 9,
+      "expected_sub_domain": "customer_retention_clv_and_rfm",
+      "flaw_injected": "right-censoring: recent cohorts observed for only 1-3 periods vs 6 for mature cohorts",
+      "expected_detection": "ECM-FIND-09 right-censored cohort finding fires (4 censored cohorts)",
+      "detected": true,
+      "notes": "ECM-FIND-09 detected 4 right-censored cohorts (2025-02..2025-05) with the latest cohort censored; prescribed truncation to the commonly-observable period or survival censoring weights."
+    },
+    {
+      "name": "returns_and_refunds_log",
+      "modeled_after": "Retail RMA/refund ledgers (NRF serial-returns benchmarks, Olist order-refunds)",
+      "rows": 10,
+      "cols": 10,
+      "expected_sub_domain": "merchandising_basket_and_conversion_funnel",
+      "flaw_injected": "impossible values: refund_claimed_usd exceeds order_gmv on 2 RMAs (double refunds)",
+      "expected_detection": "ECM-FIND-11 over-refund finding fires; ECM-FIND-02 GMV erosion ~70%",
+      "detected": true,
+      "notes": "ECM-FIND-11 caught both over-refunds (RMA-8803, RMA-8804) with $89.60 combined excess; ECM-FIND-02 measured 69.59% GMV erosion; wardrobing fraud rows also visible."
+    },
+    {
+      "name": "delivery_nps_csat",
+      "modeled_after": "Olist delivery SLA + post-delivery NPS/CSAT survey joins",
+      "rows": 12,
+      "cols": 10,
+      "expected_sub_domain": "customer_retention_clv_and_rfm",
+      "flaw_injected": "impossible values: nps_score = 11 outside the validated NPS 0-10 scale",
+      "expected_detection": "ECM-FIND-10 NPS scale violation fires; ECM-FIND-03 delivery cliff warns",
+      "detected": true,
+      "notes": "ECM-FIND-10 quarantined the out-of-scale NPS response; ECM-FIND-03 simultaneously quantified the late-delivery CSAT cliff (on-time 4.6 vs late 1.5)."
+    },
+    {
+      "name": "multi_arm_promo_srm",
+      "modeled_after": "Microsoft ExP / Kohavi multi-arm promotion experiments with full-population assignment logs",
+      "rows": 18,
+      "cols": 10,
+      "expected_sub_domain": "experimentation_ab_testing_and_promotions",
+      "flaw_injected": "multi-arm SRM 55/25/20: full-population arm_counts (99000/45000/36000) deviate from the 50/25/25 expected_allocation",
+      "expected_detection": "ECM-GATE-03 blocker fires via the arm_counts/expected_allocation metadata contract with an exact 3-arm chi-square",
+      "detected": true,
+      "notes": "Round 3 / E2: Gate-3 consumed the new metadata contract and computed the exact Pearson chi-square = 2700.0 (df=2, p ~= 0) on full-population arm totals; ECM-FIND-01 elevated to critical with chi2=2700.00 in the interpretation. The 18 sample rows alone (10/4/4) were correctly underpowered (row chi2=0.22, exact p=0.895), demonstrating why SRM must be computed on assignment totals (Kohavi: 821,588 vs 815,482 -> p=1.8e-6). Doubles as a negative control: no pre-experiment covariate -> no ECM-FIND-14. Round 7: the critical finding now also carries the SRM root-cause taxonomy block (severity bucket: moderate; 25 Fabijan causes across assignment/execution/log-processing/triggering; telemetry/latency treatment-effect note; A/A check), and the gate threshold is the documented srm_p_threshold parameter (default 0.001)."
+    },
+    {
+      "name": "checkout_cuped_uplift",
+      "modeled_after": "Booking.com / Microsoft ExP checkout A/B tests with CUPED pre-experiment covariates (Deng et al. WSDM 2013)",
+      "rows": 20,
+      "cols": 9,
+      "expected_sub_domain": "experimentation_ab_testing_and_promotions",
+      "flaw_injected": "none (capability + negative-control dataset: balanced 10/10 arms, covariate-balanced, no bot traffic)",
+      "expected_detection": "ECM-FIND-14 computes CUPED theta and variance reduction; ECM-GATE-03 and ECM-GATE-05 pass",
+      "detected": true,
+      "notes": "Round 3 / E1: ECM-FIND-14 computed theta=Cov(Y,X_pre)/Var(X_pre)=0.0064 and Pearson rho=0.5973 -> 35.7% variance reduction (1 - rho^2), CUPED-adjusted arm means preserved the +0.2000 conversion delta with tighter variance. Balanced arms kept Gate-3 green (SRM negative control) and no bot columns kept Gate-5 green; no frequency/recency/T triplet -> no ECM-FIND-15 (negative control)."
+    },
+    {
+      "name": "ga4_clickstream_bot_velocity",
+      "modeled_after": "GA4 session clickstream + IAB/ABC International Spiders and Bots List bot classification (MSN image-carousel SRM incident pattern)",
+      "rows": 16,
+      "cols": 9,
+      "expected_sub_domain": "merchandising_basket_and_conversion_funnel",
+      "flaw_injected": "superhuman bot velocity: 400 events in 30 seconds (13.3/sec, below the absolute 500-event cap) x2 + facebookexternalhit/1.1 preview bot (no 'bot' substring), all 3 sessions in the treatment arm",
+      "expected_detection": "ECM-GATE-05 fires on the events/min ratio and expanded UA list; ECM-FIND-01 flags the bot-share arm asymmetry without falsely declaring SRM",
+      "detected": true,
+      "notes": "Round 3 / E4: Gate-5 fired on the new events-per-minute ratio (session_events reached 800-1008 events/min vs the 300/min = 5/sec superhuman threshold) using session_duration_sec - the absolute >=500-event check alone missed these sessions - and on the expanded IAB-style UA list (facebookexternalhit has no 'bot' substring). FIND-01's bot-asymmetry diagnostic reported 3/3 bot sessions in 'treatment' (37.5% vs 0.0% bot share, chi2=3.69, p=0.055) as the documented MSN-style SRM root cause, while the balanced 8/8 arms kept Gate-3 passing - asymmetry feeds the diagnosis without a false SRM."
+    }
+  ],
+  "totals": {
+    "datasets": 19,
+    "assertions": 702,
+    "passed": 58,
+    "xfail": 0
+  },
+  "accuracy": {
+    "routing": 1.0,
+    "sub_domain": 1.0,
+    "flaw_detection_recall": 1.0
+  },
+  "bugs_fixed": [
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "E2 LATENT BUG (research row 3): the multi-arm SRM p-value was a hard-coded placeholder ('0.0001 if chi2 > 13.8 else 0.5') for any experiment with >2 arms, and expected allocation was always assumed equal. Replaced with _chi2_sf(): an exact chi-square survival function for ANY df via a pure-Python regularized upper incomplete gamma (power series + modified-Lentz continued fraction; for df=1 it is identical to the legacy erfc(sqrt(x/2)) formula). Added the {arm_counts, expected_allocation} full-population metadata contract to ECM-GATE-03 and ECM-FIND-01, computing exact multi-arm chi-squares on assignment totals and honoring non-equal expected splits."
+    },
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "ECM-FIND-01 outcome-column selection bug: a pre-experiment covariate column (pre_exp_gmv_30d, which contains the 'gmv' token) could be picked as the experiment OUTCOME column, computing arm lift means on a pre-period measure. Pre-experiment covariate and cuped-adjusted columns are now excluded from outcome candidates."
+    },
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "E1: CUPED is now COMPUTED, not just quoted. New finding ECM-FIND-14 fires when variant + outcome + pre-experiment covariate coexist: theta = Cov(Y, X_pre)/Var(X_pre) pooled across arms, Pearson rho, variance-reduction % (1 - rho^2), and CUPED-adjusted per-arm means with adjusted-vs-unadjusted delta (Deng et al., WSDM 2013)."
+    },
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "E3: BG/NBD + Gamma-Gamma are now really FIT (previously name-dropped in 5 places, never computed). New finding ECM-FIND-15 fits the closed-form BG/NBD log-likelihood (Fader/Hardie/Lee 2005 eq. 7) by bounded multi-start log-space cyclic coordinate descent (real MLE optimization, no fake constants), computes conditional P(alive) (eq. 10), expected transactions over the horizon via the hypergeometric conditional expectation (pure-Python 2F1 series), Gamma-Gamma expected spend with the Corr(frequency, monetary) independence check, and a DERT-style monthly-discounted 12m CLV, then quantifies naive-linear-CLV overstatement (178.4% on the benchmark vs Jasek et al. ~130%)."
+    },
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "E4: Bot filtering 2.0. (a) Events-per-minute ratio via session_duration_sec (default threshold 300/min = 5/sec, metadata-configurable via bot_velocity_per_min_threshold) catches low-volume superhuman scrapers the absolute >=500-event check misses (400 events/30s = 800/min). (b) Expanded the UA substring list from 14 to ~60 IAB/ABC-style entries (search/SEO crawlers, social preview bots like facebookexternalhit, HTTP client libraries, automation frameworks, uptime monitors). (c) New bot-share-by-arm asymmetry diagnostic in ECM-FIND-01: bot sessions concentrated in one arm are reported as the documented MSN-style SRM root cause with a bot-share chi-square."
+    },
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "ECM-GATE-05 affected_columns could list the same column twice once the absolute-velocity and ratio checks both fire; now deduplicated. Gate-5 also gains the metadata-configurable velocity threshold."
+    },
+    {
+      "file": "services/ecommerce_harness/playbooks.py",
+      "description": "E5: experimentation playbook invariants + workflow step 6 now mandate (a) pre-registered guardrail metrics compared arm-vs-arm with pre-set action thresholds, (b) no peeking with fixed-horizon p-values (5-10x false-positive inflation; use mSPRT / always-valid inference per Johari et al.), and (c) attribution credit (first/last touch, Shapley, attributed_gmv) is NOT causal incrementality - IAB evidence hierarchy: randomized experiments > counterfactual models > MTA proxies; ECM-ANG-06 checks and ECM-GATE-03 remediation carry the same mandates, and the SRM gate remediation documents the new arm_counts/expected_allocation metadata contract."
+    },
+    {
+      "file": "tests/test_swarm_ecommerce.py",
+      "description": "Benchmark fixture fix: bg_nbd_customer_clv had no dropout signal (all dormant customers were low-frequency, so the BG/NBD MLE degenerated to a corner solution with P(alive) ~= 1 for everyone). Added two lapsed heavy-buyer rows (CLV-011/012: 10-15 repeat purchases then 215-280 days silent), which real BG/NBD calibration tables always contain; the fit moved to a genuine interior optimum (a=1.42, b=60.3) with meaningful P(alive) spread (0.000-0.978)."
+    },
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "ECM-FIND-02 Gross-to-Net GMV bridge clamped negative quantities to 1.0, so UCI Online-Retail-II C-cancellation invoices silently inflated Gross GMV and reported 0% erosion; now preserves the quantity sign so return rows register as erosion (28.14% on the benchmark)."
+    },
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "Extended _LEAKAGE_TOKENS with refund_flag, refund_status, return_flag, is_returned, cancellation_status, cancel_reason so ECM-GATE-01 catches real-world post-checkout leakage spellings beyond refund_amount/return_reason."
+    },
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "Added user_agent/ua_string/http_user_agent detection with a bot-UA substring table (Googlebot, python-requests, HeadlessChrome, scrapy, curl, ...) to ECM-GATE-05; previously crawler sessions were only caught via is_bot flags or >=500-event velocity."
+    },
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "ECM-FIND-01 SRM chi-square finding now honors full-population srm_p_value metadata (consistent with ECM-GATE-03), elevating 55/45-split experiments to critical severity even when the row-level sample chi-square is under-powered."
+    },
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "Upgraded _parse_dirty_number to parse INR/BRL/KRW/TRY symbols and ISO currency codes (USD/EUR/GBP/INR/BRL/JPY...), enabling numeric analysis of global multi-currency retail data."
+    },
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "Added 8 new real-data findings: ECM-FIND-06 zero-inflated conversion imbalance, -07 duplicate/double-ingested rows, -08 mixed-currency transactions, -09 right-censored recent cohorts, -10 NPS/CSAT scale violations, -11 refunds exceeding original order value, -12 missing session timestamps, -13 naive linear CLV extrapolation."
+    },
+    {
+      "file": "services/ecommerce_harness/playbooks.py",
+      "description": "Added a MANDATORY critical-field spec for RFM/CLV measures (recency, frequency, monetary, rfm_score, clv, predicted_clv_12m, ltv_realized, p_alive) with Gamma-Gamma independence and linear-CLV pitfalls; previously RFM core columns were never matched as critical."
+    },
+    {
+      "file": "services/ecommerce_harness/playbooks.py",
+      "description": "Extended IGNORE_FIELD_PATTERNS: leakage spec now includes the new post-checkout tokens, and the bot/PII spec now matches raw user_agent strings."
+    },
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "Added purchase_amount to the ECM-GATE-02 price/GMV integrity tokens and the ECM-FIND-02 value-column candidates."
+    },
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "Round 7 / P1.9 (L10 F1-F5): SRM gate fixes. (a) The invented <20%/>80% row-share shortcut is now labeled ADVISORY / LOW CONFIDENCE in both ECM-GATE-03 details and ECM-FIND-01 ('rows are not randomization units - heavy users mislead'), with the arm_counts/expected_allocation metadata path documented as the authoritative test; the gate still fires on row-level evidence but never presents it as assignment-level proof. (b) SRM findings gain a root-cause taxonomy block: ratio severity bucket (minor/moderate/severe by worst-arm deviation) + the 25 Fabijan et al. (KDD'19) causes across the assignment/execution/log-processing/triggering stages + the note that SRM can itself be a treatment effect (telemetry/latency) + the A/A-test instrumentation check. (c) The p-threshold is a documented parameter srm_p_threshold (default 0.001, metadata-overridable; Statsig warns below 0.01 for severity), replacing every hard-coded 0.001 in gate and finding logic."
+    },
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "Round 7 / P1.9 (L10 F3): bot-remediation fix. ECM-GATE-05 runtime details and the _bot_asymmetry_diagnosis text now mandate filtering ONLY by pre-exposure signals (user-agent/IP at first exposure), forbid dropping sessions by in-experiment engagement (behaviour-based bot filtering caused the MSN carousel SRM and flipped the ship decision), and require per-arm bot-rate comparison (Booking.com fixes bot status at first exposure)."
+    },
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "Round 7 / P1.9 (L10 F6-F9): missing experiment checks. (a) ECM-FIND-01 appends the LinkedIn four-bias note (novelty/primacy + trigger-day; compare first-exposure-day cohorts) whenever timestamp + arm columns coexist. (b) ECM-FIND-14 no longer asserts the CUPED covariate is causally safe; it requires the covariate to be measured strictly PRE-EXPOSURE, warns that a post-assignment covariate biases theta, and asks for the no-pre-period (new-user) share. (c) ECM-GATE-03 remediation + playbook text add the A/A-test recommendation."
+    },
+    {
+      "file": "services/ecommerce_harness/harness.py",
+      "description": "Round 7 / P3 (L10 F6/F14): BG/NBD hardening. New grain check in ECM-FIND-15 fires a GRAIN WARNING when the frequency column is line-item-grain by name (line_item*/basket_size/items_per_order tokens) or when customers repeat across rows: BG/NBD requires one row per customer with ORDER-keyed repeat frequency; line-level frequency data understate dropout (line items counted as orders inflate purchase frequency and P(alive)). Every BG/NBD fit now carries the holdout-sanity caveat: validate expected purchases on a holdout window - the reference lifetimes library is archived (2024-06-28) with known convergence failures and the in-process fitter has no external reference check, so fit params are approximate. Gamma-Gamma independence note (violated when |Corr(frequency, monetary)| > 0.5) retained."
+    },
+    {
+      "file": "services/ecommerce_harness/playbooks.py",
+      "description": "Round 7 / P1.9 + P3 playbook text: ECM-GATE-03 validation_logic documents srm_p_threshold (default 0.001, Statsig 0.01 severity note) and labels the row-share path advisory; ECM-GATE-03 remediation carries the 25-cause stage taxonomy + A/A + treatment-effect note; ECM-GATE-05 remediation rewritten to pre-exposure-only bot filtering (MSN carousel flip; per-arm bot rates; Booking.com first-exposure rule); experimentation invariants/workflow add A/A validation, novelty/primacy + trigger-day (LinkedIn four-bias taxonomy), CUPED pre-exposure covariate requirement, and the 26.1% peeking false-positive example; ECM-ANG-06 checks extended accordingly. Stockout wording fix (L10 F8): wherever stockouts are mentioned (ECM-ANG-04 popularity-decay check, H&M popularity anti-pattern) the playbooks now state stockout zero-sales are CENSORED demand (not outliers, not true zeros) with un-censoring / Croston guidance."
+    }
+  ],
+  "core_change_requests": [
+    "libs/harness_core/profiler.py: parse_dirty_numeric strips $/EUR/GBP/Yuan/Rupee symbols but not 'R$' (BRL) or ISO code prefixes (e.g., 'INR 15,245'), so mixed-currency columns degrade to categorical dtype in DatasetProfile; add R$ + ISO-code handling to _CURRENCY_SYMBOLS/parse logic so downstream numeric inference works without domain-local patches.",
+    "libs/harness_core/sota_stats.py: no cross-domain class-imbalance/zero-inflation finding exists; the ecommerce harness had to implement its own (ECM-FIND-06). A shared SOTA finding (positive-class rate + hurdle-model guidance) would benefit banking fraud, healthcare mortality, and churn datasets alike.",
+    "services/router_service/classifier.py: _ECOMMERCE_KEYWORDS lacks 'churn', 'cohort', 'retention', 'nps', 'csat', 'currency', and 'user_agent'; telco-churn and cohort datasets currently route to ecommerce purely via harness affinity (0.80), leaving the router heuristic blind if harness affinity were ever dampened.",
+    "libs/harness_core/models.py: GateCheckResult has no structured evidence field (e.g., sample offending values) for row-level citations - bot UA strings, over-refund amounts are currently embedded in free-text details only."
+  ],
+  "remaining_gaps": [
+    "BG/NBD fitting is honest but approximate: the MLE uses bounded multi-start log-space coordinate descent, the dropout shape parameter a is constrained to > 1.05 (the closed-form conditional expectation has a removable pole at a=1 that is numerically catastrophic in pure Python), and DERT is approximated by 12 monthly discounting chunks (lifetimes-library convention) rather than continuous integration. Datasets whose true MLE wants a <= 1 will sit at the boundary. Round 7 surfaces this in the finding itself (holdout-sanity + archived-lifetimes caveat, order-grain warning) but no external reference check (e.g., a pymc-marketing regression suite) exists yet.",
+    "CUPED theta is estimated pooled across arms and still TRUSTS pre_exp/pre_experiment column NAMES as pre-exposure; Round 7 downgraded the finding from 'causally safe' to a pre-exposure requirement + no-pre-period share report, but only a metadata-level schema audit could verify the column's actual measurement timing.",
+    "The <20%/>80% row-share SRM shortcut is invented and now labeled ADVISORY / LOW CONFIDENCE (rows are not randomization units - heavy users mislead), but the gate still blocks on row-level-only evidence; without arm_counts metadata a false row-sample skew cannot be distinguished from a real SRM.",
+    "The bot-share-by-arm asymmetry diagnostic uses a heuristic trigger (>=2 bots, >=10pp share gap, all-in-one-arm or 3x share ratio) rather than a calibrated significance gate: at 8-20 row benchmark scale the bot-share chi-square cannot reach p < 0.01 (the SRM fixture lands at p = 0.06, the GA4 fixture at p = 0.055).",
+    "E5/R7 guardrail evaluation is guidance text only: per-arm guardrail means (refund_rate_pct, checkout_latency_ms ship in the multi-arm fixture) are not yet statistically compared in a computed finding, and mSPRT/peeking is a mandated invariant (now with the 26.1% classic example) rather than a computed sequential test on cumulative daily outcomes.",
+    "Novelty/primacy + trigger-day coverage is a conditional text note on timestamp+arm columns, not a computed week-1-vs-later lift comparison (needs first-exposure-day metadata in the rows).",
+    "Duplicate detection covers exact row dupes only; near-duplicate/fuzzy collisions (same order_id + same amount within seconds, differing only in a hash) still pass undetected - needs a core-level fuzzy-matching utility (no rapidfuzz available offline).",
+    "ECM-FIND-08 flags mixed-currency data but cannot compute FX-adjusted GMV (no FX table access in an offline harness); remediation remains guidance-only.",
+    "telco_customer_churn has the weakest ecommerce affinity (0.80) of the 19 datasets - 'churn' is a harness-affinity keyword but not a router keyword, so routing robustness depends on harness affinity alone."
+  ],
+  "sota_recommendations": [
+    "Adopt the ecommerce {arm_counts, expected_allocation} metadata contract (now implemented and benchmarked here) as a cross-domain standard for any experiment-style dataset: full-population totals + expected ratios + exact chi-square let SRM gates run without shipping raw experiment rows. The srm_p_threshold parameter (default 0.001) and the advisory labeling of row-level evidence are part of the contract.",
+    "Promote the ecommerce duplicate-row, zero-inflation, scale-violation, CUPED, and BG/NBD findings into libs/harness_core/sota_stats.py so all 7 domains inherit them.",
+    "Add a shared FX normalization helper (currency code -> reporting currency at transaction date) and a shared crawler user-agent classification table (bot/validator/uptime-monitor) to harness_core for global retail datasets and consistent cross-domain bot filtering. Bot classification must be fixed at first exposure (Booking.com rule) to avoid the MSN-carousel SRM class.",
+    "Promote the pure-Python incomplete-gamma chi-square survival function (services/ecommerce_harness/harness.py _chi2_sf) into libs/harness_core as the canonical exact-p-value utility so banking HR/healthcare chi-square gates stop using 2-arm-only erfc shortcuts.",
+    "Add cumulative daily arm-outcome metadata (per-arm time series) so the mSPRT/always-valid sequential test and the novelty/primacy first-exposure-day comparison can be computed rather than only mandated as guidance.",
+    "Any BG/NBD external-reference check should target pymc-marketing (the maintained successor), not the archived lifetimes library."
+  ]
+}

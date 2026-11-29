@@ -1,0 +1,58 @@
+# AgentML Studio — Guardrailed Data & ML Workspace
+
+**AgentML Studio** (`studio/`) is the interactive data lake, automated data dictionary, guardrailed preprocessing engine, visualization suite, deterministic claim verifier, and Model Context Protocol (MCP) server for **[AgentML Studio](../README.md)**.
+
+It is engineered using pure Python standard library primitives (`sqlite3`, `csv`, `json`, `hashlib`, `hmac`) plus `numpy` and `pydantic`—requiring zero heavy database or third-party orchestrator dependencies.
+
+---
+
+## 🏗️ Core Subsystems
+
+| Module | File | Responsibility | Detailed Spec |
+| :--- | :--- | :--- | :--- |
+| **1. Data Lake & Registry** | [`datalake.py`](./datalake.py) | SQLite dataset registry, immutable versioned CSV storage, CSV formula-injection neutralization, prompt-injection ingest scanning, and SHA-256 content addressing. | [`docs/01_datalake.md`](./docs/01_datalake.md) |
+| **2. Auto Data Dictionary** | [`dictionary.py`](./dictionary.py) | Deterministic schema profiler + domain-harness annotator (attaches semantic tags, WoE/IV notes, HIPAA PHI warnings, fair-lending guidance, and target resolution). | [`docs/01_datalake.md`](./docs/01_datalake.md) |
+| **3. 30 Preprocessing Actions** | [`actions/`](./actions) | 30 pure-stdlib data transformations across 8 categories (`schema`, `missing`, `clean`, `filter`, `transform`, `reshape`, `domain`, `split`), each paired with a reviewable `pandas` code emitter. | [`docs/02_actions.md`](./docs/02_actions.md) |
+| **4. Guardrailed Executor & PrepSession** | [`executor.py`](./executor.py) / [`prep_session.py`](./prep_session.py) | Runs before/after domain harness evaluations on every transformation, enforces blocker rules (**B1–B3**), emits standalone `.py` scripts, and records hash-chained tamper-evident lineage. | [`docs/03_executor.md`](./docs/03_executor.md) |
+| **5. Chart & Dashboard Engine** | [`charts.py`](./charts.py) | Compiles Vega-Lite v5 JSON specifications, self-contained HTML bundles, and terminal ASCII chart previews (including automated multi-panel `profile_dashboard`). | [`docs/04_charts.md`](./docs/04_charts.md) |
+| **6. CLI & 12-Tool MCP Server** | [`cli.py`](./cli.py) / [`mcp_server.py`](./mcp_server.py) | Unified command-line interface (`agentml-studio` / `python -m studio.cli`) and newline-delimited JSON-RPC 2.0 `stdio` MCP server (`protocolVersion: 2025-06-18`). | [`docs/05_mcp_cli.md`](./docs/05_mcp_cli.md) |
+| **7. Standards Exporters** | [`exporters.py`](./exporters.py) | Exports harness quality gates and evaluation results to **ODCS v3.x (Open Data Contract Standard)** and **OpenLineage `dataQualityAssertions`** facets. | [`docs/06_exporters.md`](./docs/06_exporters.md) |
+
+Formal architectural contracts: **[`CONTRACTS.md`](./CONTRACTS.md)**
+
+---
+
+## 🛡️ Hard Guardrails & Security Model
+
+1. **B1 — No New Blocker Quality Gates:** If an action introduces a new critical/blocker domain quality gate failure, the executor blocks the commit and preserves the prior version.
+2. **B2 — Target Column Protection:** Any attempt to drop or overwrite the resolved target column is automatically rejected.
+3. **B3 — Empty-Out & Collapse Protection:** Transformations that zero out rows or collapse target variance are blocked.
+4. **Operator-Only Force Override (`AGENTML_ALLOW_FORCE`):** The `force` parameter is completely omitted from the MCP tool input schema so an LLM cannot bypass guardrails. Only a human operator who sets `AGENTML_ALLOW_FORCE=1` in the server environment or uses the CLI can force an override.
+5. **Operator-Keyed HMAC PII Quarantine (`AGENTML_PII_KEY`):** `quarantine_pii(..., method="hash")` uses HMAC-SHA256 keyed by an operator secret (`AGENTML_PII_KEY` env var or lake `.pii_key` file). Model-supplied secrets or salts are rejected, and raw keys are never written to lineage or emitted code.
+6. **Tamper-Evident Lineage:** Every lineage entry in `lineage.jsonl` is cryptographically chained (`prev_entry_hash` $\rightarrow$ `entry_hash`) with a `.lineage_head` witness sidecar.
+
+---
+
+## 🖥️ CLI Reference
+
+```bash
+# Ingest & inspect
+python -m studio.cli ingest --name credit --file german_credit.csv
+python -m studio.cli ls
+python -m studio.cli dict credit
+
+# Run domain harness & get action recommendations
+python -m studio.cli harness credit
+python -m studio.cli prep suggest credit
+
+# Apply a guardrailed transformation & inspect lineage
+python -m studio.cli prep apply credit drop_leakage_columns --params '{"columns": ["post_default_recovery"]}'
+python -m studio.cli lineage credit
+
+# Generate charts & verify report claims
+python -m studio.cli chart credit profile_dashboard --html dashboard.html
+python -m studio.cli verify credit --claims '{"row_count": 1000}'
+
+# Export ODCS v3.x or OpenLineage contract
+python -m studio.cli export credit --format odcs --output credit_contract.yaml
+```

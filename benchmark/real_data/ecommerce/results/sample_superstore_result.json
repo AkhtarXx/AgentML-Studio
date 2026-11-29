@@ -1,0 +1,67 @@
+{
+  "dataset_name": "Sample Superstore (retail orders 2014-2017)",
+  "rows_submitted": 9994,
+  "seconds": 1.84,
+  "routed_industry": "ecommerce",
+  "routing_decision_industry": "ecommerce",
+  "sub_domain": "merchandising_basket_and_conversion_funnel",
+  "confidence": 1.0,
+  "row_count_in_profile": 9994,
+  "column_count": 19,
+  "findings_rows_used": null,
+  "gate_results_total": 6,
+  "gate_failures": [],
+  "findings": [
+    {
+      "finding_id": "ECM-FIND-04",
+      "severity": "insight",
+      "title": "RFM Repeat-Purchase Cadence & Average Order Value (AOV) Diagnostic",
+      "metric": "average_order_value_or_repeat_rate",
+      "value": "99.37"
+    },
+    {
+      "finding_id": "ECM-FIND-05",
+      "severity": "insight",
+      "title": "Merchandising Funnel Efficiency, ROAS & Reorder Cadence Diagnostic",
+      "metric": "profiled_session_rows",
+      "value": "9994.0"
+    },
+    {
+      "finding_id": "sota_stat_collinearity_and_target_leakage",
+      "severity": "insight",
+      "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+      "metric": "max_feature_correlations",
+      "value": "{'numeric_features_evaluated': 4, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'S"
+    },
+    {
+      "finding_id": "sota_stat_distribution_skew_and_transforms",
+      "severity": "warning",
+      "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+      "metric": "feature_distribution_moments",
+      "value": "{'columns_profiled': 4, 'transform_recommended_columns': ['Sales (log1p / Box-Cox, skew=12.97)', 'Quantity (log1p / Box-Cox, skew=1.28)', 'Discount (log1p / Box"
+    },
+    {
+      "finding_id": "sota_stat_entropy_and_cardinality_audit",
+      "severity": "warning",
+      "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+      "metric": "normalized_shannon_entropy",
+      "value": "{'total_columns': 19, 'zero_entropy_constant_columns': ['Country'], 'unique_key_identifier_columns': ['Row ID'], 'sample_normalized_entropies': {'Row ID': 1.0, "
+    }
+  ],
+  "what_to_ignore_matched": [
+    "Row ID"
+  ],
+  "agent_checklist_items": 6,
+  "source_url": "https://raw.githubusercontent.com/JeremyISL-Hub/Sample_Superstore/main/Sample_%20Superstore.csv",
+  "local_path": "AgentML-Studio\\benchmark\\real_data\\ecommerce\\sample_superstore.csv",
+  "member_file": "sample_superstore.csv",
+  "rows_seen": 9994,
+  "rows_used": 9994,
+  "expected_industry": "ecommerce",
+  "expected_notes": [
+    "classic Tableau Sample Superstore mirror (9,994 line items)",
+    "duplicate Order IDs across multi-line orders (4,985 dup lines / 5,009 unique orders)",
+    "1,871 line items with negative Profit (returns/losses)",
+    "Ship Date vs Order Date fulfillment funnel; mixed date separators (M/D/YYYY and MM-DD-YYYY)"
+  ]
+}

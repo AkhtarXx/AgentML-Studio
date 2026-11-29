@@ -1,0 +1,502 @@
+{
+  "lane": "Academic research & rigorous studies, 2015-2026 (the science behind data prep pain and automation attempts)",
+  "agent": "research-lane4-academic",
+  "findings": [
+    {
+      "id": 1,
+      "year": 2001,
+      "type": "paper",
+      "claim": "Potter's Wheel (VLDB 2001) argued batch cleaning tools fail because transformation and discrepancy detection are decoupled; it integrates both in a spreadsheet UI with logical undo and lineage checking, composable to C/Perl programs.",
+      "quote": "Current solutions for data cleaning involve many iterations of data 'auditing' to find errors, and long-running transformations to fix them. Users need to endure long waits, and often write complex transformation scripts.",
+      "source": "Raman & Hellerstein, Potter's Wheel: An Interactive Data Cleaning System, VLDB 2001",
+      "url": "https://www.vldb.org/conf/2001/P381.pdf",
+      "pain_points": ["batch ETL latency", "no interactivity", "transformation scripts hard to write"],
+      "implication_for_platform": "Interactive, immediate-feedback prep with undo and generated exportable scripts has 25 years of academic validation."
+    },
+    {
+      "id": 2,
+      "year": 2011,
+      "type": "paper",
+      "claim": "Wrangler (CHI 2011): direct manipulation + inferred transform suggestions + visual previews; 12-participant study: median completion >2x faster than Excel (F1,54=23.65, p<0.001); users rated previews (mu=4.8) and suggestions (mu=4.3) far above direct editing (mu=2.5); documented pitfall: suggestion-space 'cul-de-sacs'.",
+      "quote": "User study results show that Wrangler significantly reduces specification time and promotes the use of robust, auditable transforms instead of manual editing.",
+      "source": "Kandel, Paepcke, Hellerstein, Heer, Wrangler: Interactive Visual Specification of Data Transformation Scripts, CHI 2011",
+      "url": "https://dl.acm.org/doi/10.1145/1978942.1979444",
+      "pain_points": ["manual editing drudgery", "transforms not reusable", "no audit trail"],
+      "implication_for_platform": "Suggest-and-preview UX beats blank-canvas editing; exportable auditable scripts are the proven pattern (exactly the Databricks/Mito-style no-code+code pattern)."
+    },
+    {
+      "id": 3,
+      "year": 2011,
+      "type": "paper",
+      "claim": "The agenda-setting wrangling survey (Information Visualization 10(4), 2011) found vis research ignored wrangling despite it being the most tedious part of analysis; argued wrangling output should be an editable, auditable transcript, not just clean data. (Brief said 'Kandel 2012'; actual publication is 2011.)",
+      "quote": "This process of 'data wrangling' often constitutes the most tedious and time-consuming aspect of analysis... Ideally, the outcome of wrangling is not simply data; it is an editable and auditable transcript of transformations coupled with a nuanced understanding of data organization and data quality issues.",
+      "source": "Kandel, Heer, Plaisant, Kennedy, van Ham, Riche, Weaver, Lee, Brodbeck, Buono, Research Directions in Data Wrangling, Information Visualization 10(4):271-288",
+      "url": "https://doi.org/10.1177/1473871611415994",
+      "pain_points": ["prep time dominance", "invisible prep work", "no provenance"],
+      "implication_for_platform": "Platform north star: raw data + editable/auditable transformation transcript + rationale metadata."
+    },
+    {
+      "id": 4,
+      "year": 2011,
+      "type": "paper",
+      "claim": "ProactiveWrangling (UIST 2011): proactive transform-suggestion model covered >half of needed steps with top-ranked suggestion preferred 77% of the time, but user study found a fundamental mixed-initiative caution.",
+      "quote": "users do not always value proactive assistance, instead preferring to maintain the initiative.",
+      "source": "Guo, Kandel, Hellerstein, Heer, Proactive Wrangling: Mixed-Initiative End-User Programming of Data Transformation Scripts, UIST 2011",
+      "url": "https://dl.acm.org/doi/abs/10.1145/2047196.2047205",
+      "pain_points": ["automation overreach", "loss of user control"],
+      "implication_for_platform": "Suggest, don't decide: proactive assistance must preserve user initiative; apply-on-confirm with visible diffs."
+    },
+    {
+      "id": 5,
+      "year": 2012,
+      "type": "paper",
+      "claim": "Enterprise interview study (35 analysts, 25 orgs, IEEE VAST 2012): wrangling dominates; 23/35 struggled with semi-structured ingestion; 16/35 said moving data between tools was the most tedious part; 17/35 said reports carried no provenance so conclusions couldn't be verified; three analyst archetypes (hacker/scripter/application user).",
+      "quote": "I spend more than half of my time integrating, cleansing and transforming data without doing any actual analysis. Most of the time I'm lucky if I get to do any analysis.",
+      "source": "Kandel, Paepcke, Hellerstein, Heer, Enterprise Data Analysis and Optimization: An Interview Study, IEEE VAST 2012",
+      "url": "https://idl.cs.washington.edu/files/2012-EnterpriseAnalysisInterviews-VAST.pdf",
+      "pain_points": ["prep eats majority of time", "tool-switching overhead", "unverifiable reports"],
+      "implication_for_platform": "One place for ingest->prep->analysis removes the tool-switching tax; provenance from raw data to chart makes outputs verifiable by non-authors."
+    },
+    {
+      "id": 6,
+      "year": 2016,
+      "type": "paper",
+      "claim": "ActiveClean (PVLDB 2016 - venue correction: VLDB 2016, not NeurIPS): cleaning a sample and naively retraining biases models (independence violations, Simpson's-paradox effects); incremental model update with convergence guarantees plus record prioritization gives up to 2.5x model accuracy for the same cleaning budget; Dollars-for-Docs model went 66%->90% accuracy cleaning only 5,000 records (vs 50,000 for active learning).",
+      "quote": "many data cleaning workflows can introduce subtle biases into the training processes due to violation of independence assumptions.",
+      "source": "Krishnan, Wang, Wu, Franklin, Goldberg, ActiveClean: Interactive Data Cleaning For Statistical Modeling, PVLDB 9(12), 2016",
+      "url": "https://www.vldb.org/pvldb/vol9/p948-krishnan.pdf",
+      "pain_points": ["cleaning-model interplay errors", "wasted cleaning effort", "partial-cleaning bias"],
+      "implication_for_platform": "Cleaning must be aware of the downstream model: prioritize high-influence records, never silently mix clean+dirty training data, and expose which records were cleaned."
+    },
+    {
+      "id": 7,
+      "year": 2017,
+      "type": "paper",
+      "claim": "HoloClean (PVLDB 2017): unifies integrity constraints, external data, and statistical signals for probabilistic repair; ~90% precision / ~76% recall, >2x F1 over prior methods; each repair carries a calibrated marginal probability explicitly to route low-confidence repairs to human feedback.",
+      "quote": "HoloClean finds data repairs with an average precision of ~90% and an average recall of above ~76%... This yields an average F1 improvement of more than 2x against state-of-the-art methods.",
+      "source": "Rekatsinas, Chu, Ilyas, Re, HoloClean: Holistic Data Repairs with Probabilistic Inference, PVLDB 10(11), 2017",
+      "url": "https://www.vldb.org/pvldb/vol10/p1190-rekatsinas.pdf",
+      "pain_points": ["distrust of auto-repair", "no confidence signals on repairs"],
+      "implication_for_platform": "Every automated repair should emit a confidence score; below threshold -> human review queue. Calibration makes automation trustworthy."
+    },
+    {
+      "id": 8,
+      "year": 2017,
+      "type": "paper",
+      "claim": "Snorkel/data programming (NIPS 2016, VLDB 2017): users write noisy labeling functions; generative model denoises without ground truth. User study: SMEs built models 2.8x faster and +45.5% predictive performance vs 7 hours of hand labeling; interface lesson: the team had to drastically simplify labeling-function authoring for usability.",
+      "quote": "In a user study, subject matter experts build models 2.8x faster and increase predictive performance an average 45.5% versus seven hours of hand labeling.",
+      "source": "Ratner, Bach, Ehrenberg, Fries, Wu, Re, Snorkel: Rapid Training Data Creation with Weak Supervision, PVLDB 11(3), 2017",
+      "url": "http://www.vldb.org/pvldb/vol11/p269-ratner.pdf",
+      "pain_points": ["hand-labeling bottleneck", "label noise", "complex interfaces"],
+      "implication_for_platform": "Programmatic/heuristic supervision (not hand labeling) is the scalable path; keep the authoring surface simple."
+    },
+    {
+      "id": 9,
+      "year": 2017,
+      "type": "paper",
+      "claim": "TFX (KDD 2017): Google bakes schema-driven data validation (ExampleValidator/TFDV) into production ML pipelines; deployment cut time-to-production from months to weeks, +2% app installs at Google Play; the auto-generated schema is explicitly documented as best-effort and requiring human review.",
+      "quote": "The auto-generated schema is best-effort and only tries to infer basic properties of the data. It is expected that users review and modify it as needed.",
+      "source": "Baylor et al., TFX: A TensorFlow-Based Production-Scale Machine Learning Platform, KDD 2017",
+      "url": "https://dl.acm.org/doi/10.1145/3097983.3098021",
+      "pain_points": ["glue-code pipelines", "undetected bad training data"],
+      "implication_for_platform": "Ingest + schema inference + validation gates as first-class pipeline stages; require explicit human schema acceptance since auto-schemas are best-effort."
+    },
+    {
+      "id": 10,
+      "year": 2019,
+      "type": "paper",
+      "claim": "Data Validation for Machine Learning (MLSys 2019): Google's TFX data-validation system runs on petabytes/day for hundreds of teams; three layers: single-batch anomaly checks vs schema, training-serving skew/drift detection, and fuzz-style model unit tests generating synthetic data from the schema; >70% of pipelines had at least one model unit test; 6% of 80K monthly executions failed (schema/code mismatch).",
+      "quote": "errors in the input data can nullify any benefits on speed and accuracy for training and inference.",
+      "source": "Breck, Polyzotis, Roy, Whang, Zinkevich, Data Validation for Machine Learning, MLSys 2019",
+      "url": "https://proceedings.mlsys.org/paper_files/paper/2019/file/928f1160e52192e3e0017fb63ab65391-Paper.pdf",
+      "pain_points": ["bad data silently degrades models", "hidden code-data assumption mismatches"],
+      "implication_for_platform": "/verify should implement the three-layer pattern: schema validation, drift/skew detection, and code-assumption tests against synthetic data."
+    },
+    {
+      "id": 11,
+      "year": 2018,
+      "type": "paper",
+      "claim": "Deequ (NeurIPS 2018 MLSys workshop, Amazon): declarative 'unit tests for data' executed at Spark scale (basis of SageMaker Model Monitor); the follow-up work identifies why data validation hasn't reached broad adoption: it demands domain knowledge to define tests and thresholds.",
+      "quote": "they often require a large amount of domain knowledge, e.g., to define 'data unit tests' and corresponding similarity metrics and thresholds for detecting data shifts.",
+      "source": "Schelter et al., Deequ - Data Quality Validation for Machine Learning Pipelines, NeurIPS 2018 MLSys workshop; Rukat, Lange, Schelter, Biessmann, Towards Automated ML Model Monitoring",
+      "url": "https://ssc.io/pdf/autoops.pdf",
+      "pain_points": ["test-definition burden", "threshold-setting burden"],
+      "implication_for_platform": "Domain-aware defaults (per-industry templates) are the unlock the literature says is missing: generate suggested unit tests + thresholds, let humans approve."
+    },
+    {
+      "id": 12,
+      "year": 2023,
+      "type": "paper",
+      "claim": "Moving Fast With Broken Data (Meta/UC Berkeley, 2023): even mature ML orgs fight corrupted data partitions; Meta built 'gate', a partition-summarization validation method achieving 2.1x precision over baseline on Instagram data, to decide when dirty data should block retraining (stale-model vs broken-model tradeoff).",
+      "quote": "Due to engineering bugs, partitions in such datasets almost always have some corrupted features; thus, it's critical to detect data issues and block retraining before downstream ML model accuracy decreases.",
+      "source": "Shankar, Fawaz, Gyllstrom, Parameswaran, Moving Fast With Broken Data: Implementing an Automatic Data Validation System for ML Pipelines",
+      "url": "https://arxiv.org/abs/2303.06094",
+      "pain_points": ["no principled stop-rule for dirty data", "stale vs broken model tradeoff"],
+      "implication_for_platform": "Validation gates need an explicit accept/block decision surface, not just alarms: show what blocking costs vs what dirty training costs."
+    },
+    {
+      "id": 13,
+      "year": 2021,
+      "type": "blog",
+      "claim": "Andrew Ng launched the data-centric AI movement (Mar 24, 2021 talk; NeurIPS 2021 DCAI workshop): steel-defect project stuck at 76.2% under months of model-centric tuning; two weeks of systematic data work (fixing inconsistent labeler conventions) reached 93.1%; reframed data quality as the core ML engineering discipline.",
+      "quote": "It's a common joke that 80 percent of machine learning is actually data cleaning, as though that were a lesser task. My view is that if 80 percent of our work is data preparation, then ensuring data quality is the important work of a machine learning team.",
+      "source": "Andrew Ng, DeepLearning.AI The Batch 'Data-Centric AI Development, Part 2' (Mar 24, 2021) + 'A Chat with Andrew on MLOps' talk; Forbes coverage Jun 16, 2021",
+      "url": "https://www.deeplearning.ai/the-batch/data-centric-ai-development-part-2-a-critical-shift-in-perspective",
+      "pain_points": ["model-centric culture wastes effort", "labeling inconsistency"],
+      "implication_for_platform": "Product-market timing: the discipline has an institutionalized movement (NeurIPS DCAI since 2021) but tools that make systematic data work easy are still scarce."
+    },
+    {
+      "id": 14,
+      "year": 2021,
+      "type": "paper",
+      "claim": "Pervasive Label Errors (NeurIPS 2021): confident learning + MTurk human validation found ~3.4% average label-error rate in the test sets of 10 canonical benchmarks (ImageNet val 6% = 2,916 errors; QuickDraw est. 10.12%; MNIST 0.15%); with corrected labels, model rankings flip - ResNet-18 beats ResNet-50 once mislabel prevalence rises 6%; NASNet falls 1/34 -> 29/34 on correctable items.",
+      "quote": "we estimate an average of 3.4% errors across the 10 datasets, where for example 2916 label errors comprise 6% of the ImageNet validation set.",
+      "source": "Northcutt, Athalye, Mueller, Pervasive Label Errors in Test Sets Destabilize Machine Learning Benchmarks, NeurIPS 2021 (arXiv 2103.14749; method: Confident Learning, JAIR 2021)",
+      "url": "https://arxiv.org/abs/2103.14749",
+      "pain_points": ["even gold-standard data is dirty", "evaluations built on wrong labels"],
+      "implication_for_platform": "Label-error surfacing (per-class, per-annotator consistency checks) is a monetizable module; never treat any dataset - even test sets - as ground truth without audit."
+    },
+    {
+      "id": 15,
+      "year": 2021,
+      "type": "paper",
+      "claim": "Data Cascades (CHI 2021, Google): interviews with 53 AI practitioners in high-stakes domains; data-quality failures propagate as opaque, compounding cascades with 92% prevalence, taking up to 2-3 years to surface; four trigger families: physical-world brittleness (54.7%), inadequate application-domain expertise (43.4%), conflicting reward systems (32.1%), poor cross-organizational documentation (20.8%).",
+      "quote": "Paradoxically, data is the most under-valued and de-glamorised aspect of AI... 'Everyone wants to do the model work, not the data work' (P4, healthcare, India).",
+      "source": "Sambasivan, Kapania, Highfill, Akrong, Paritosh, Aroyo, 'Everyone wants to do the model work, not the data work': Data Cascades in High-Stakes AI, CHI 2021",
+      "url": "https://dl.acm.org/doi/10.1145/3411764.3445518",
+      "pain_points": ["incentive misalignment", "delayed invisible failures", "poor documentation"],
+      "implication_for_platform": "Product must make data excellence visible and trackable (data dictionaries, quality dashboards, documentation-as-you-go) because organizations structurally won't reward invisible data work without tooling that makes it visible."
+    },
+    {
+      "id": 16,
+      "year": 2010,
+      "type": "paper",
+      "claim": "Canonical human-factors synthesis (canonical reference for 2015+ automation debates): automation complacency occurs under multi-task load; automation bias produces omission and commission errors when aids are imperfect; both occur in naive AND expert users and cannot be prevented by training or instructions; commission errors stem from reduced sampling, covert attention withdrawal, or active discounting of contradicting information.",
+      "quote": "Automation complacency is found in both naive and expert participants and cannot be overcome with simple practice. Automation bias... cannot be prevented by training or instructions.",
+      "source": "Parasuraman & Manzey, Complacency and Bias in Human Use of Automation: An Attentional Integration, Human Factors 52(3):381-410",
+      "url": "https://journals.sagepub.com/doi/10.1177/0018720810376055",
+      "pain_points": ["automation complacency", "over-trust in auto-cleaned data"],
+      "implication_for_platform": "Trust must be engineered, not requested: forced verification checkpoints, diffs, sampled spot-checks, and confidence-calibrated suggestions - because training/instructions provably don't prevent complacency."
+    },
+    {
+      "id": 17,
+      "year": 2024,
+      "type": "paper",
+      "claim": "MIT HDSR interview study (25 researchers, U. Michigan): adoption of DS methods fails through isolation and workflow mismatch, not missing tutorials; student-built analyses are unusable once the student leaves; when tool preferences clash, translation between workflows doubled the work.",
+      "quote": "the PI required the student to translate his analyses into the point-and-click workflow for review, which roughly doubled the work for the student.",
+      "source": "O'Brien & Mick, In the Academy, Data Science Is Lonely: Barriers to Adopting Data Science Methods for Scientific Research, Harvard Data Science Review 6(2), Spring 2024",
+      "url": "https://hdsr.mitpress.mit.edu/pub/7v1ii597/release/2",
+      "pain_points": ["workflow fragmentation doubles work", "loss of knowledge when helpers leave", "unreadable hand-offs"],
+      "implication_for_platform": "One artifact that is simultaneously GUI-manipulable, code-reviewable, and reproducible eliminates the translate-between-tools tax that academic (and enterprise) teams pay today."
+    },
+    {
+      "id": 18,
+      "year": 2019,
+      "type": "paper",
+      "claim": "Notebook reproducibility crisis (MSR 2019 + EMSE 2021): of 863,878 unambiguous-order Python notebooks attempted, only 24.11% executed without errors and only 4.03% reproduced their stored results; top causes: missing dependencies (ImportError/ModuleNotFoundError 29.23% of failures; 45.18% of repos WITH declared deps still failed), NameError from hidden state/out-of-order cells (14.53%), missing data files (12.59%). Docker-mode follow-up: 22.6-26.1% runnable, 4.9-15.0% reproducible.",
+      "quote": "out of 863,878 attempted executions of valid notebooks... only 24.11% executed without errors and only 4.03% produced the same results.",
+      "source": "Pimentel, Murta, Braganholo, Freire, A Large-Scale Study About Quality and Reproducibility of Jupyter Notebooks, MSR 2019; Understanding and improving the quality and reproducibility of Jupyter notebooks, EMSE 2021",
+      "url": "https://leomurta.github.io/papers/pimentel2019a.pdf",
+      "pain_points": ["notebooks don't reproduce", "hidden state", "dependency hell"],
+      "implication_for_platform": "Reproducibility-by-construction (pinned envs, linear execution, stored data snapshots) is a measurable, evidence-backed differentiator: the incumbent baseline is 24%-runs / 4%-reproduces."
+    },
+    {
+      "id": 19,
+      "year": 2021,
+      "type": "paper",
+      "claim": "Notebook clone study (Programming Journal 2021): across 2.7M GitHub notebooks / 37M snippets, 72.73% of snippets are exact (whitespace-normalized) copies of other snippets; ~50% of notebooks contain no unique snippet; in Python >=80% are near-miss clones; inter-project copying dominates.",
+      "quote": "more than 70% of all code snippets are exact copies of other snippets... and around 50% of all notebooks do not have any unique snippet.",
+      "source": "Kallen & Wrigstad, Jupyter Notebooks on GitHub: Characteristics and Code Clones, Programming Journal 5(15), 2021",
+      "url": "https://doi.org/10.22152/programming-journal.org/2021/5/15",
+      "pain_points": ["copy-paste analysis culture", "unvetted code reuse"],
+      "implication_for_platform": "Reusable, versioned, reviewable prep 'recipes' attack the 73% clone rate directly - replace StackOverflow-copy-anxiety with curated, lineage-carrying building blocks."
+    },
+    {
+      "id": 20,
+      "year": 2020,
+      "type": "paper",
+      "claim": "Intra-repo duplication study (VL/HCC 2020, built on Rule et al.'s 1.23M-notebook CHI 2018 corpus): mean 7.6% self-duplication of notebook cells per repo (median 5%, max 47.5%); thematically coded duplicates: visualization 21.35%, ML 15.45%, function defs 12.85%, data science 9.03% - the duplicated glue IS prep/plot boilerplate.",
+      "quote": "repositories in our sample have a mean self-duplication rate of 7.6%.",
+      "source": "Koenzen, Ernst, Storey, Code Duplication and Reuse in Jupyter Notebooks, VL/HCC 2020 (arXiv 2005.13709); Rule et al., Ten Simple Rules..., PLoS Comp Biol 2019",
+      "url": "https://arxiv.org/abs/2005.13709",
+      "pain_points": ["boilerplate duplication", "no reuse infrastructure"],
+      "implication_for_platform": "Emitting reusable components for the exact categories that get duplicated (viz, ML, prep) plus best-practice enforcement (Rule's Ten Rules) is the platform's structural advantage over notebooks."
+    },
+    {
+      "id": 21,
+      "year": 2021,
+      "type": "paper",
+      "claim": "Fair Preprocessing (FAccT 2021): causal fairness analysis of 37 real pipelines shows specific preprocessing stages introduce unfairness: df.dropna() introduces bias (missing values concentrate in minority groups), imputation choice matters, LabelEncoder introduces bias where OneHotEncoder does not.",
+      "quote": "Data filtering and missing value removal change the data distribution and hence introduce bias in ML pipeline.",
+      "source": "Chakraborty, Majumder, Mbofung, Youssef, Calyam, Fair Preprocessing: Towards Understanding Compositional Fairness of Data Transformers in Machine Learning Pipeline, ACM FAccT 2021",
+      "url": "https://arxiv.org/abs/2106.06054",
+      "pain_points": ["preprocessing introduces bias", "compliance risk from routine ops"],
+      "implication_for_platform": "Warn on dropna/imputation/encoder choices that shift protected-group distributions; package as compliance gates for regulated industries (finance/health)."
+    },
+    {
+      "id": 22,
+      "year": 2020,
+      "type": "paper",
+      "claim": "fair-DAGs (HILDA 2020): instrumenting a pipeline showed one dropna removed 6% of female high-income rows vs 3.9% male (and 17.1% of low-income Asian-Pac-Islander females vs 8.9% White females - intersectional), which measurably raised the model's false-positive rate for the under-represented group; also flags mode imputation as a protected-group distorter.",
+      "quote": "this cleaning operation removes two times more females (6%) than males (3.9%) among the individuals with a positive label (annual income > 50$) in the training data.",
+      "source": "Schelter, Galhotra, Lange, Rukat, et al., Fairness-Aware Instrumentation of Preprocessing Pipelines for Machine Learning, HILDA 2020",
+      "url": "https://doi.org/10.1145/3398730.3399194",
+      "pain_points": ["silent distribution distortion by ordinary cleaning ops"],
+      "implication_for_platform": "Per-operation group-distribution diffing (the fair-DAG idea) should be a standard panel in our prep UI, not a niche add-on."
+    },
+    {
+      "id": 23,
+      "year": 2021,
+      "type": "paper",
+      "claim": "Missing-values-fairness analysis (Wiley 2021): first comprehensive study of missing data x fairness; rows containing missing values are usually fairer than complete rows, so reflexive row-dropping by mainstream fairness libraries discards fairness-relevant data.",
+      "quote": "we find that rows containing missing values are usually fairer than the rest, which should discourage the consideration of missing values as the uncomfortable ugly data that different techniques and libraries for handling algorithmic bias get rid of at the first occasion.",
+      "source": "Missing the missing values: The ugly duckling of fairness in machine learning, Wiley Int. J. Intelligent Systems, 2021",
+      "url": "https://onlinelibrary.wiley.com/doi/10.1002/int.22415",
+      "pain_points": ["data loss on protected groups", "naive missing-value handling"],
+      "implication_for_platform": "Default missing-value policy should preserve rows (imputation with disclosure), and the UI should show what any deletion policy costs per subgroup."
+    },
+    {
+      "id": 24,
+      "year": 2024,
+      "type": "paper",
+      "claim": "InfiAgent-DABench (ICML 2024): first end-to-end data-analysis agent benchmark (257 validation questions / 52 CSVs); GPT-4 leads at 78.99% accuracy, best open model trails by 19 points, claude-2.1 at 47.47%; models 'hardly follow the format requirements' so the authors added an explicit reformat step - format non-compliance itself is a documented agent failure mode.",
+      "quote": "Considering that most models hardly follow the format requirements, we add a reformat step after the original responses.",
+      "source": "Hu et al., InfiAgent-DABench: Evaluating Agents on Data Analysis Tasks, ICML 2024",
+      "url": "https://proceedings.mlr.press/v235/hu24s.html",
+      "pain_points": ["agents can't follow output specs", "open-model quality gap"],
+      "implication_for_platform": "Even 'easy' structured QA leaves 20%+ error for the best model; agent outputs must be schema-validated before display."
+    },
+    {
+      "id": 25,
+      "year": 2024,
+      "type": "paper",
+      "claim": "DiscoveryBench (arXiv Jul 2024 / ICLR 2025): 264 real + 903 synthetic data-driven-discovery tasks; best of 5 frameworks x 3 LLMs scores only 25%; performance collapses with workflow length, complex data prep, and domain-specific statistics (spatial analysis 0%, ecological modeling 0%, vs correlation 55%); domain-knowledge hints roughly double scores (DataVoyager/GPT-4p 9.9%->17.5%); error analysis names agent impatience: simpler analysis yielding underspecified or wrong answers.",
+      "quote": "the impatient discovery agents register simpler analysis, which (in Fig. 7 example) yield either underspecified or wrong answers.",
+      "source": "Majumder, Surana, Agarwal, Dalvi Mishra, Meena, Prakhar, Vora, Khot, Sabharwal, Clark, DiscoveryBench: Towards Data-Driven Discovery with Large Language Models, ICLR 2025",
+      "url": "https://arxiv.org/abs/2407.01725",
+      "pain_points": ["agents oversimplify analysis", "domain-knowledge gap", "complex workflows break agents"],
+      "implication_for_platform": "Domain-aware scaffolding (our 7-industry harness) is scientifically validated: it is the single biggest lever on agent success in the discovery setting."
+    },
+    {
+      "id": 26,
+      "year": 2024,
+      "type": "paper",
+      "claim": "DA-Code (EMNLP 2024): 500 agent data-science coding tasks on real data; best LLM (GPT-4) only 30.5% accuracy. Documented recurring errors: hallucinating file names and executing without exploring, instruction non-compliance, debugging loops, premature termination.",
+      "quote": "Agents often make incorrect assumptions about the environment, such as presuming file names and directly executing Python or SQL commands without initial exploration of available files.",
+      "source": "Huang et al., DA-Code: Agent Data Science Code Generation Benchmark for Large Language Models, EMNLP 2024",
+      "url": "https://aclanthology.org/2024.emnlp-main.748.pdf",
+      "pain_points": ["environment hallucination", "unverified assumptions about data"],
+      "implication_for_platform": "Ground agents in an explicit, human-confirmed data dictionary before codegen - it removes the highest-frequency hallucination class (wrong files/columns)."
+    },
+    {
+      "id": 27,
+      "year": 2024,
+      "type": "paper",
+      "claim": "DSBench (ICLR 2025): 466 analysis + 74 modeling tasks with realistic wrinkles (long contexts, multimodal backgrounds, multi-table, large files); best agent (AutoGen+GPT-4o) solves only 34.12% of analysis tasks vs human 64.06%; on end-to-end modeling, best agent Relative Performance Gap 34.74% vs human 65.02%; high task completion did not equal competitive scores.",
+      "quote": "Even the most advanced agent system has a large performance gap with humans.",
+      "source": "Jing, Huang, Wang, Yao, Yu, Ma, Zhang, Du, Yu, DSBench: How Far Are Data Science Agents from Becoming Data Science Experts?, ICLR 2025",
+      "url": "https://arxiv.org/abs/2409.07703",
+      "pain_points": ["agent-human gap on realistic tasks", "completion != correctness"],
+      "implication_for_platform": "On messy real-world inputs, agents reach ~half of human competence; sell augmentation with human checkpoints, not autonomy."
+    },
+    {
+      "id": 28,
+      "year": 2024,
+      "type": "paper",
+      "claim": "SpreadsheetBench (2024): 912 real Excel-forum questions; GPT-4o ~17%, Copilot-in-Excel ~20% vs human experts 71.33% overall - a 3-4x human-vs-tool gap on exactly the messy-spreadbook tasks our target users bring.",
+      "quote": "a substantial gap between the state-of-the-art models and human performance",
+      "source": "SpreadsheetBench: Towards Challenging Real World Spreadsheet Manipulation (arXiv 2406.14991)",
+      "url": "https://arxiv.org/abs/2406.14991",
+      "pain_points": ["existing AI spreadsheet helpers fail on real workbooks"],
+      "implication_for_platform": "Real messy workbooks (multi-table, non-standard layouts) are where tooling wins are still wide open - and where our guided prep + exploration artifact focuses."
+    },
+    {
+      "id": 29,
+      "year": 2025,
+      "type": "paper",
+      "claim": "DABstep (Adyen, arXiv 2506.23719): 450+ real fintech tasks requiring cross-referencing CSV/JSON with markdown manuals; best model (o4-mini) only 14.55% on Hard vs 76.39% on Easy - one-shot works, multi-step collapses. Failure modes: planning deficiencies (computing before reading defining docs; implicit composite domain rules missed), inefficient code (explicit for-loops instead of group-by as difficulty rises), output-format failures, prompt sensitivity (reasoning models ~0% under a standard ReAct prompt).",
+      "quote": "agents tend to default to low-level constructs such as explicit for-loops for tasks like computing group averages, even when high-level abstractions or idioms such as group-by or filter are available.",
+      "source": "Hu et al. (Adyen), DABstep: Data Agent Benchmark for Multi-step Reasoning, arXiv 2506.23719, 2025",
+      "url": "https://arxiv.org/abs/2506.23719",
+      "pain_points": ["multi-step reasoning collapse", "implicit domain rules missed"],
+      "implication_for_platform": "Encode domain rules explicitly (rule packs the agent must read first) rather than hoping the LLM infers them; break guidance into single-instruction units."
+    },
+    {
+      "id": 30,
+      "year": 2025,
+      "type": "paper",
+      "claim": "RADAR (arXiv 2506.08249): 2,980 table-query pairs with 5 programmatic artifact types (missing data, bad values, outliers, inconsistent formatting, inconsistent logic); frontier models degrade sharply with artifacts - best code-agent (o4-mini) 100% on clean tables vs 50.9% missing-data / 83.3% outliers / 41.1% inconsistent-logic; success on a clean table doesn't transfer to its perturbed twin; 16K-token tables drive direct-prompt accuracy to ~0.",
+      "quote": "code execution enables models to bypass deep understanding by applying generic routines (e.g., dropping rows with missing data) without necessarily identifying the exact issues.",
+      "source": "Gu et al., RADAR: Benchmarking Language Models on Imperfect Tabular Data, arXiv 2506.08249, 2025",
+      "url": "https://arxiv.org/abs/2506.08249",
+      "pain_points": ["agents mishandle data artifacts", "plausible generic routines mask real errors"],
+      "implication_for_platform": "Artifact detection must be a first-class pipeline stage that reports to the user; never let 'run pandas dropna' count as handling missing data."
+    },
+    {
+      "id": 31,
+      "year": 2026,
+      "type": "paper",
+      "claim": "Walk Before You Run (VLDB 2026 workshop DASHSys): formalizes 'Data Exploration' as a schema-fixed, inspectable JSON artifact (logical tables, column semantics, keys/relations, profiling); strong agents still miss latent logical structure in messy workbooks; explicit Data Exploration support improves downstream accuracy across a real multi-sheet workbook and 12 DSBench tasks; explicitly framed as a human-in-the-loop checkpoint.",
+      "quote": "explicit Data Exploration support often improves downstream correctness - suggesting it should be treated as a first-class, inspectable stage in LLM data-analysis workflows and a natural human-in-the-loop checkpoint where domain experts can review and correct the artifact before downstream analysis proceeds.",
+      "source": "Yuan, Ranka, Lasisi, Ma, Walk Before You Run: The Importance of Data Exploration for Data Analysis Agents, VLDB 2026 Workshop DASHSys (arXiv 2608.16045)",
+      "url": "https://arxiv.org/abs/2608.16045",
+      "pain_points": ["implicit dataset understanding", "no reviewable pre-analysis stage"],
+      "implication_for_platform": "Build the Data Exploration artifact (auto data dictionary + keys/relations + profiling) as the platform's opening act, reviewed by the user before analysis proceeds - it is now benchmark-proven to improve correctness."
+    },
+    {
+      "id": 32,
+      "year": 2026,
+      "type": "paper",
+      "claim": "The Silent Failures in Agentic Data Science (arXiv 2610.14115): 220-task failure-mode analysis of ReAct/AIDE/MLEvolve; every configuration had >=1 failure mode in >=43% of pipelines; leakage modes (peeking at test during EDA, imputation before splitting, ignoring temporal order, reusing test set) correlate with BETTER test-set rank, so accuracy-only evaluation rewards leakage; even MLEvolve, which includes a dedicated leakage-check agent, had 50% of its best-model pipelines leak validation data into training; in the Kaggle case study, agents picked leaked features and scored local QWK ~1.0 on a setup that would fail in production.",
+      "quote": "a better score on test data does not imply a better pipeline, and evaluating agents solely by their scores can reward leakage modes.",
+      "source": "The Silent Failures in Agentic Data Science, arXiv 2610.14115, 2026",
+      "url": "https://arxiv.org/abs/2610.14115",
+      "pain_points": ["undetected data leakage", "accuracy metrics hide methodology failures"],
+      "implication_for_platform": "Strongest academic validation of our /verify gates: static leakage/compliance checks (split-before-impute, temporal order, test reuse, EDA peeping) are exactly what the 2026 literature says agents cannot self-police."
+    },
+    {
+      "id": 33,
+      "year": 2026,
+      "type": "paper",
+      "claim": "Ambig-DS (arXiv 2605.09698): paired fully-specified vs ambiguous tasks (51 on DSBench target ambiguity; 61 on MLE-bench objective ambiguity); frontier agents silently commit to a plausible-but-wrong target in 39-63% of ambiguous runs (final-answer flagging <=4%); score drops of -0.10..-0.29 (target) and -0.04..-0.09 (objective); one clarifying question recovers much of the loss, but agents cannot calibrate when to ask (permissive prompts over-ask; conservative prompts silently default).",
+      "quote": "Recognizing target and objective underspecification, not pipeline execution, is the bottleneck missing from standard DS-agent evaluations.",
+      "source": "Stoisser, Boubnovski Martell, Boldsen, Martens, Kitchen, Ambig-DS: A Benchmark for Task-Framing Ambiguity in Data-Science Agents, arXiv 2605.09698, 2026",
+      "url": "https://arxiv.org/abs/2605.09698",
+      "pain_points": ["silent task misframing", "agents don't ask when they should"],
+      "implication_for_platform": "Before heavy compute, force a framing-confirmation step (target column, metric, output form) in the UI - a structured clarification is the highest-leverage intervention the 2026 literature identifies."
+    },
+    {
+      "id": 34,
+      "year": 2025,
+      "type": "paper",
+      "claim": "DataSciBench (2025): open-ended DS benchmark with programmatic evaluation; o1-mini - a top reasoning model - achieved only 29.77% overall success; failures: non-compliance with instructions, forgetting to export results, calling nonexistent functions, hallucinated CSV column names.",
+      "quote": "The main kind of coding error is an execution error. An example is a hallucination about the column name of a CSV file.",
+      "source": "DataSciBench: An LLM Agent Benchmark for Data Science, arXiv 2502.13897 (Findings of ACL 2025)",
+      "url": "https://arxiv.org/html/2502.13897",
+      "pain_points": ["instruction drift", "schema hallucination"],
+      "implication_for_platform": "Validated data dictionaries eliminate the column-hallucination failure class; enforce export contracts (required outputs) per step."
+    },
+    {
+      "id": 35,
+      "year": 2026,
+      "type": "paper",
+      "claim": "LLM clinical data cleaning vs rules + expert ground truth (Cureus, May 2026): GPT-4 / Claude 3.5 Sonnet / Gemini 1.5 Pro on 5 cleaning tasks x 3 clinical datasets; ground truth by two board-certified informaticians (kappa=0.91): Claude 3.5 mean cleaning F1 0.90 vs rule-based 0.77 (p<0.001); downstream XGBoost AUROC 0.851 (LLM-cleaned) vs 0.803 (rules) vs 0.761 (no cleaning); authors still mandate expert oversight.",
+      "quote": "domain expert oversight remains essential to validate clinical plausibility and prevent silent data corruption.",
+      "source": "Babli et al., Evaluating Large Language Models for Automated Data Cleaning and Feature Engineering in Clinical Datasets, Cureus 18(5):e108550, May 2026",
+      "url": "https://www.cureus.com/articles/487226-evaluating-large-language-models-for-automated-data-cleaning-and-feature-engineering-in-clinical-datasets",
+      "pain_points": ["manual cleaning cost", "rule-based pipelines too brittle"],
+      "implication_for_platform": "LLM-generated cleaning code can beat hand rules, but ship it as reviewable code with expert sign-off - not as silent mutation of the data."
+    },
+    {
+      "id": 36,
+      "year": 2026,
+      "type": "paper",
+      "claim": "When Do LLMs Actually Help? Evaluating LLMs as Data Quality Annotators (arXiv 2608.18158, Aug 2026): on entity matching (Abt-Buy, 2,194 pairs) a trivial Jaccard rule (F1 0.950) matched LLM zero-shot (0.948), and a few-shot prompt revision that looked good on a small validation sample degraded full-scale performance to 0.914; on brand mislabeling (background knowledge required) the LLM clearly won (F1 0.833 vs 0.721); 99.7% self-consistency meant majority voting added ~nothing at 5x cost.",
+      "quote": "small sample prompt evaluation can be misleading.",
+      "source": "When Do LLMs Actually Help? Evaluating LLMs as Data Quality Annotators, arXiv 2608.18158, 2026",
+      "url": "https://arxiv.org/abs/2608.18158",
+      "pain_points": ["LLM value is task-dependent", "prompt tuning on small samples misleads"],
+      "implication_for_platform": "Route by task type: cheap deterministic checks where lexical signals suffice, LLM reasoning where domain knowledge is needed; validate prompts at full scale."
+    },
+    {
+      "id": 37,
+      "year": 2025,
+      "type": "paper",
+      "claim": "AI-assisted human cleaning in clinical trials (2025 preprint; vendor-adjacent, n=10 - directional evidence): LLM+heuristics assistance ('Octozi', Llama-4-derived) raised reviewer throughput 6.03x, cut cleaning errors 54.67%->8.48%, reduced false-positive queries 15.48x, consistent across reviewer experience levels.",
+      "quote": "AI assistance increased data cleaning throughput by 6.03-fold while simultaneously decreasing cleaning errors from 54.67% to 8.48%.",
+      "source": "Leveraging AI to Accelerate Clinical Data Cleaning: A Comparative Study of AI-Assisted vs. Traditional Methods, ResearchGate preprint, Aug 2025",
+      "url": "https://www.researchgate.net/publication/394397514_Leveraging_AI_to_Accelerate_Clinical_Data_Cleaning_A_Comparative_Study_of_AI-Assisted_vs_Traditional_Methods",
+      "pain_points": ["manual review throughput", "false-positive query burden on sites"],
+      "implication_for_platform": "The winning pattern is AI-assisted *human* cleaning (screening + suggestions + human adjudication), not autonomous cleaning - consistent with every other 2025-26 finding; treat these specific numbers as unreplicated."
+    },
+    {
+      "id": 38,
+      "year": 2025,
+      "type": "paper",
+      "claim": "FinerWeb-10BT (NoDaLiDa 2025): human annotators vs LLM on line-level web-data cleanliness labels: mean Cohen's kappa 0.70 (full label set; per-annotator 0.604-0.788), 0.73 binary - humans and LLMs disagree structurally about what 'clean' means.",
+      "quote": "Kappa scores... is 0.788 for Annotator 1 (A1) and 0.604 for Annotator 2 (A2), with an average of 0.70, indicating moderate to substantial agreement.",
+      "source": "Penedo et al., FinerWeb-10BT: Refining Web Data with LLM-Based Line-Level Filtering, NoDaLiDa 2025",
+      "url": "https://aclanthology.org/2025.nodalida-1.27.pdf",
+      "pain_points": ["no consensus definition of 'clean'"],
+      "implication_for_platform": "Make cleaning standards explicit, per-dataset, and reviewable (annotator guidelines rendered as editable rules) instead of assuming a universal notion of clean."
+    },
+    {
+      "id": 39,
+      "year": 2026,
+      "type": "paper",
+      "claim": "TabClean (VLDB 2026 TaDA workshop): compiles LLM cleaning reasoning into reusable executable programs; deterministic evidence-backed repairs first, aggressive transformations only after development-set validation; best F1 on 5 of 6 benchmarks; on the flight dataset F1 over Baran rose 0.32->0.81; evaluation counts originally-clean cells modified by the system as false positives.",
+      "quote": "flight's systematic time-format errors let TabClean lift F1 over Baran from 0.32 to 0.81.",
+      "source": "TabClean: Scalable Tabular Data Cleaning via Reusable LLM-Synthesized Programs, VLDB 2026 Workshop TaDA",
+      "url": "https://vldb.org/2026/Workshops/VLDB-Workshops-2026/TaDA/TaDA26_2.pdf",
+      "pain_points": ["LLM cleaning too costly/unstable at scale", "false-positive repairs of clean cells"],
+      "implication_for_platform": "LLM cleaning should compile to reviewed, cached, reusable code (our every-action-emits-code pattern) with FP-suppressing validation gates - the current academic state of the art."
+    }
+  ],
+  "top_pain_points": [
+    {
+      "pain": "Data prep dominates practitioner time and is structurally invisible/undervalued (incentive gap: models bring prestige, data work doesn't)",
+      "evidence": "Kandel 2011 'most tedious and time-consuming aspect'; 2012 analyst interview 'more than half of my time'; CHI 2021 Data Cascades: 92% of practitioners hit compounding data failures; 'Everyone wants to do the model work, not the data work'; Ng 2021 reframed data quality as the core ML discipline",
+      "urls": ["https://doi.org/10.1177/1473871611415994", "https://idl.cs.washington.edu/files/2012-EnterpriseAnalysisInterviews-VAST.pdf", "https://dl.acm.org/doi/10.1145/3411764.3445518", "https://www.deeplearning.ai/the-batch/data-centric-ai-development-part-2-a-critical-shift-in-perspective"]
+    },
+    {
+      "pain": "Autonomous data agents fail SILENTLY: plausible outputs, wrong framing/methodology",
+      "evidence": "Ambig-DS 2026: 39-63% silent wrong-target commits, flagging <=4%; Silent Failures 2026: >=1 failure mode in >=43% of pipelines, leakage correlates with better scores; RADAR 2025: generic routines (drop rows) mask missed artifacts; Walk Before You Run 2026: agents miss latent logical structure",
+      "urls": ["https://arxiv.org/abs/2605.09698", "https://arxiv.org/abs/2610.14115", "https://arxiv.org/abs/2506.08249", "https://arxiv.org/abs/2608.16045"]
+    },
+    {
+      "pain": "Dirty data (missing/bad values/outliers/inconsistent logic) breaks frontier models non-uniformly; humans remain 2-4x better on realistic tasks",
+      "evidence": "RADAR: best code-agent 100% clean -> 41.1% inconsistent logic; DSBench: best agent 34.12% vs human 64.06%; SpreadsheetBench: GPT-4o ~17% / Copilot ~20% vs human 71.33%; DABstep: 14.55% on hard multi-step tasks; DiscoveryBench: best system 25%",
+      "urls": ["https://arxiv.org/abs/2506.08249", "https://arxiv.org/abs/2409.07703", "https://arxiv.org/abs/2406.14991", "https://arxiv.org/abs/2506.23719", "https://arxiv.org/abs/2407.01725"]
+    },
+    {
+      "pain": "Cleaning is not model-neutral: naive/partial cleaning biases models; cleaning effort is wasted unless prioritized by model influence",
+      "evidence": "ActiveClean 2016: 'subtle biases... due to violation of independence assumptions'; 2.5x accuracy gains from prioritized cleaning; 66%->90% accuracy from 5K cleaned records vs 50K for active learning; label errors (3.4% avg in top benchmarks) flip model rankings",
+      "urls": ["https://www.vldb.org/pvldb/vol9/p948-krishnan.pdf", "https://arxiv.org/abs/2103.14749"]
+    },
+    {
+      "pain": "Notebook-era work doesn't reproduce and isn't auditable; analysis culture is copy-paste",
+      "evidence": "Pimentel 2019/2021: 24.11% of notebooks execute, 4.03% reproduce results; Kallen & Wrigstad 2021: 72.7% of notebook snippets are clones, ~50% of notebooks have no unique snippet; Koenzen 2020: viz/ML/prep code is the most-duplicated glue",
+      "urls": ["https://leomurta.github.io/papers/pimentel2019a.pdf", "https://doi.org/10.22152/programming-journal.org/2021/5/15", "https://arxiv.org/abs/2005.13709"]
+    },
+    {
+      "pain": "Data validation works but is under-adopted: schema inference is best-effort, thresholds need domain knowledge",
+      "evidence": "TFX KDD 2017 + TFDV doc: auto-schema is 'best-effort', expects human review; Breck MLSys 2019: 3-layer validation, 6% unit-test failure rate fleet-wide; Deequ/autoops: 'require a large amount of domain knowledge'; Meta 2023: stale-vs-broken tradeoff required a bespoke 'gate' system",
+      "urls": ["https://www.tensorflow.org/tfx/guide/tfdv", "https://proceedings.mlsys.org/paper_files/paper/2019/file/928f1160e52192e3e0017fb63ab65391-Paper.pdf", "https://ssc.io/pdf/autoops.pdf", "https://arxiv.org/abs/2303.06094"]
+    },
+    {
+      "pain": "Ordinary preprocessing operations silently introduce bias/compliance risk",
+      "evidence": "FAccT 2021: dropna/LabelEncoder introduce bias; HILDA 2020 fair-DAGs: one dropna removed 2x more females among positive-label rows and raised FPR; Wiley 2021: dropped missing-value rows are usually the fairer ones",
+      "urls": ["https://arxiv.org/abs/2106.06054", "https://doi.org/10.1145/3398730.3399194", "https://onlinelibrary.wiley.com/doi/10.1002/int.22415"]
+    },
+    {
+      "pain": "Automation complacency is an attentional law that training cannot fix - including for experts",
+      "evidence": "Parasuraman & Manzey 2010 (Human Factors): complacency/bias in naive AND expert participants, not preventable by training/instructions; UIST 2011 ProactiveWrangling: users 'prefer to maintain the initiative'; Cureus 2026: expert oversight 'essential to prevent silent data corruption' even when LLM cleaning wins",
+      "urls": ["https://journals.sagepub.com/doi/10.1177/0018720810376055", "https://dl.acm.org/doi/abs/10.1145/2047196.2047205", "https://www.cureus.com/articles/487226-evaluating-large-language-models-for-automated-data-cleaning-and-feature-engineering-in-clinical-datasets"]
+    },
+    {
+      "pain": "Domain knowledge is the rate limiter for both humans and agents; its absence causes long, costly failures",
+      "evidence": "DiscoveryBench: domain hints double agent scores (9.9%->17.5%); Data Cascades: 43.4% 'inadequate application-domain expertise' cascade; MIT HDSR 2024: isolated scientists, workflow translation doubled work; DABstep: implicit composite domain rules missed",
+      "urls": ["https://arxiv.org/abs/2407.01725", "https://dl.acm.org/doi/10.1145/3411764.3445518", "https://hdsr.mitpress.mit.edu/pub/7v1ii597/release/2", "https://arxiv.org/abs/2506.23719"]
+    },
+    {
+      "pain": "LLM cleaning helps selectively and needs full-scale validation plus human sign-off",
+      "evidence": "Cureus 2026: F1 0.90 vs 0.77 rules (clinical), expert oversight still essential; arXiv 2608.18158: rules match LLM where lexical signals suffice; few-shot revision that looked good on small sample hurt full-scale F1 (0.950->0.914); FinerWeb-10BT: human-LLM agreement only kappa~0.70 on 'clean' labels; Octozi 2025 (preprint, n=10): 6x throughput for AI-assisted human cleaners",
+      "urls": ["https://www.cureus.com/articles/487226-evaluating-large-language-models-for-automated-data-cleaning-and-feature-engineering-in-clinical-datasets", "https://arxiv.org/abs/2608.18158", "https://aclanthology.org/2025.nodalida-1.27.pdf", "https://www.researchgate.net/publication/394397514_Leveraging_AI_to_Accelerate_Clinical_Data_Cleaning_A_Comparative_Study_of_AI-Assisted_vs_Traditional_Methods"]
+    }
+  ],
+  "timeline": [
+    {"year": 2001, "event": "Potter's Wheel (VLDB 2001): interactive cleaning, transform+discrepancy detection integrated; batch ETL critiqued for 'long, frustrating delays'"},
+    {"year": 2011, "event": "Wrangler (CHI 2011, >2x faster than Excel) + ProactiveWrangling (UIST 2011, 'users prefer to maintain the initiative') + 'Research Directions in Data Wrangling' survey (Info Vis J. 10(4)) sets the auditable-transcript agenda"},
+    {"year": 2012, "event": "Kandel et al. VAST interview study: 'more than half my time' on prep; tool-switching pain documented"},
+    {"year": 2016, "event": "ActiveClean (PVLDB 2016): cleaning-while-modeling with convergence guarantees; naive partial cleaning shown to bias models"},
+    {"year": 2017, "event": "HoloClean (PVLDB): probabilistic repair at ~90% precision; Snorkel (VLDB 2017): labeling functions, SMEs 2.8x faster; TFX (KDD 2017): schema-based data validation enters Google production ML"},
+    {"year": 2018, "event": "Deequ (NeurIPS MLSys workshop): 'unit tests for data' at Amazon scale"},
+    {"year": 2019, "event": "Breck et al. 'Data Validation for ML' (MLSys 2019): petabytes/day validation canon; Pimentel et al. (MSR 2019): only 24% of 1.4M notebooks execute, 4% reproduce"},
+    {"year": 2021, "event": "Data-centric AI movement (Ng, Mar 2021 + NeurIPS DCAI workshop); Data Cascades (CHI 2021, 92% prevalence); Pervasive Label Errors (NeurIPS 2021, 3.4% avg test-label errors); Fair Preprocessing (FAccT 2021, dropna introduces bias)"},
+    {"year": 2023, "event": "Meta's 'Moving Fast With Broken Data': gate system, 2.1x precision; stale-vs-broken-model tradeoff at industrial scale"},
+    {"year": 2024, "event": "Agent benchmark wave: InfiAgent-DABench (ICML 2024, GPT-4 78.99%), DiscoveryBench (best 25%), DA-Code (30.5%), SpreadsheetBench (human 71% vs model ~20%), DSBench (agent 34% vs human 64%); MIT HDSR 'Data Science Is Lonely' documents workflow-translation tax"},
+    {"year": 2025, "event": "DABstep (best agent 14.55% on hard multi-step tasks); RADAR (frontier models collapse on data artifacts); LLM-cleaning human-baseline studies begin (clinical F1 0.90 vs rules 0.77; kappa~0.70 human-LLM agreement)"},
+    {"year": 2026, "event": "Failure-mode turn: Silent Failures in Agentic DS (leakage correlates with better scores); Ambig-DS (39-63% silent misframing); Walk Before You Run (explicit, reviewable Data Exploration artifact improves results); TabClean (LLM cleaning compiled to validated reusable programs)"}
+  ],
+  "summary": "Lane 4 collected 39 verified findings across the 2001-2026 academic arc, with emphasis on 2015-2026. The science is remarkably consistent across 25 years: (1) prep dominates practitioner time and is undervalued (Kandel 2011/2012 -> Ng 2021 -> Data Cascades 2021); (2) the winning interaction pattern has been known since Wrangler (CHI 2011): suggest-and-preview with the user on the initiative, exporting an editable, auditable transform transcript - ProactiveWrangling and Parasuraman & Manzey's complacency literature both warn that silent autonomy is structurally unsafe; (3) cleaning is not model-neutral (ActiveClean 2016) and even gold-standard test sets carry ~3.4% label errors (NeurIPS 2021); (4) validation must be schema-driven with human confirmation (TFX/TFDV, Deequ, Breck 2019) because auto-schemas are documented best-effort; (5) ordinary prep ops can introduce bias (FAccT 2021, fair-DAGs 2020) - a compliance surface, not just a quality issue; (6) notebooks reproduce at only 4-24% (MSR 2019) with 72.7% clone rates (2021), so reproducibility-by-construction is a real differentiator; and (7) the 2024-2026 agent-benchmark wave (InfiAgent-DABench, DiscoveryBench, DABstep, DSBench, SpreadsheetBench, RADAR, Ambig-DS, Silent Failures, Walk Before You Run) converges on a verdict: agents hit 14-34% on realistic tasks vs humans' 64-71%, fail silently (wrong framing, leakage that improves scores, artifact-blindness), and improve when given explicit, human-reviewable dataset-understanding artifacts and forced framing confirmation - which is exactly the guided-prep + reviewable-code + /verify-gate architecture our platform is designing. Two brief corrections verified: ActiveClean is VLDB 2016 (not NeurIPS), and the Kandel wrangling-survey paper is Information Visualization 10(4), 2011. Flags: 'DataCleaner' (tool, no peer-reviewed study found) excluded; Octozi clinical-trial results are a vendor-adjacent n=10 preprint, treated as directional only."
+}

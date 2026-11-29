@@ -1,0 +1,26 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+env/
+dist/
+build/
+*.egg-info/
+.coverage
+htmlcov/
+.DS_Store
+datalake/
+datalake_demo/
+
+# Downloaded raw benchmark datasets & local verification scratch caches
+benchmark/real_data/**/data/
+benchmark/real_data/_smoke/
+benchmark/real_data/_verify/
+benchmark/real_data/**/*.csv
+benchmark/real_data/**/*.zip
+benchmark/real_data/**/*.rar
+benchmark/real_data/**/*.arff
+benchmark/real_data/**/*.data
+benchmark/real_data/**/*.txt

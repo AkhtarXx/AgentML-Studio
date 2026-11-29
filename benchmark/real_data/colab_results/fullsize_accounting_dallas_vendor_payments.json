@@ -1,0 +1,62 @@
+{
+ "dataset_name": "fullsize_dallas_vendor_payments",
+ "rows_submitted": 93790,
+ "seconds": 4.63,
+ "routed_industry": "accounting",
+ "routing_decision_industry": "accounting",
+ "sub_domain": "accounts_receivable_payable_and_reconciliation",
+ "confidence": 0.7,
+ "row_count_in_profile": 93790,
+ "column_count": 22,
+ "findings_rows_used": 10000,
+ "gate_results_total": 9,
+ "gate_failures": [
+  {
+   "gate_id": "missing_gl_or_voucher_id",
+   "severity": "blocker",
+   "details": "Missing/null accounting identifiers detected in: invoicedate (null_ratio=100.0%), invoicenumber (null_ratio=100.0%).",
+   "columns": [
+    "invoicedate",
+    "invoicenumber"
+   ]
+  }
+ ],
+ "findings": [
+  {
+   "finding_id": "sota_stat_collinearity_and_target_leakage",
+   "severity": "insight",
+   "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+   "metric": "max_feature_correlations",
+   "value": "{'numeric_features_evaluated': 4, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'f"
+  },
+  {
+   "finding_id": "sota_stat_distribution_skew_and_transforms",
+   "severity": "warning",
+   "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+   "metric": "feature_distribution_moments",
+   "value": "{'columns_profiled': 4, 'transform_recommended_columns': ['fy (log1p / Box-Cox, skew=10.12)', 'chksubtot (Yeo-Johnson, skew=77.61)'], 'summary_moments': {'fy': "
+  },
+  {
+   "finding_id": "sota_stat_entropy_and_cardinality_audit",
+   "severity": "insight",
+   "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+   "metric": "normalized_shannon_entropy",
+   "value": "{'total_columns': 22, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'rundate': 0.6001, 'fy': 0.0059,"
+  },
+  {
+   "finding_id": "core_stat_missing_value_columns",
+   "severity": "warning",
+   "title": "CORE High-Missingness Column Screen",
+   "metric": "null_ratio",
+   "value": "{'columns': [{'column': 'invoicedate', 'null_ratio': 1.0}, {'column': 'invoicenumber', 'null_ratio': 1.0}], 'threshold': 0.2}"
+  }
+ ],
+ "what_to_ignore_matched": [],
+ "agent_checklist_items": 7,
+ "domain": "accounting",
+ "source_url": "https://www.dallasopendata.com/resource/x5ih-idh7.csv?$limit=100000",
+ "rows_seen_full": 93790,
+ "rows_used_full": 93790,
+ "rows_used_local": 30000,
+ "peak_rss_mb": 319.8
+}

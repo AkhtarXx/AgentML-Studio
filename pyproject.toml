@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentml-studio"
+version = "0.7.0"
+description = "AgentML Studio — Multi-Industry Agentic Data Science, Guardrailed Analytics & ML Platform"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+    { name = "AkhtarXx" }
+]
+keywords = [
+    "agentic-ml",
+    "ai-agents",
+    "data-science",
+    "mcp-server",
+    "feature-engineering",
+    "data-quality",
+    "leakage-prevention",
+    "automl",
+    "openlineage",
+    "odcs",
+]
+dependencies = [
+    "pydantic>=2.5.0",
+    "numpy>=1.26",
+    "fastapi>=0.109.0",
+    "httpx>=0.26.0",
+    "uvicorn>=0.27.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+]
+
+[project.scripts]
+agentml-studio = "studio.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/AkhtarXx/AgentML-Studio"
+Repository = "https://github.com/AkhtarXx/AgentML-Studio"
+Documentation = "https://github.com/AkhtarXx/AgentML-Studio#readme"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["libs*", "services*", "studio*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["services", "tests"]
+addopts = "-q"

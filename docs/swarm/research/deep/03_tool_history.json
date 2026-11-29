@@ -1,0 +1,617 @@
+{
+  "lane": "tool_history_product_postmortems_2015_2026",
+  "agent": "research-lane3-toolhistory",
+  "findings": [
+    {
+      "id": 1,
+      "year": 2012,
+      "type": "blog",
+      "claim": "OpenRefine originated as Metaweb's Freebase Gridworks (2010), was renamed Google Refine after Google acquired Metaweb, and became community-run OpenRefine in 2012 when Google ended active support.",
+      "quote": "Yesterday David Huynh announced that Google will soon stop its active support of Google Refine and count of community to get more involved to growth Refine.",
+      "source": "OpenRefine official history blog",
+      "url": "https://openrefine.org/blog/2013/10/12/openrefine-history.html",
+      "pain_points": ["vendor abandonment of analyst tools"],
+      "implication_for_platform": "Community stewardship and open source can outlive any corporate parent; design for exportability so the tool can survive us."
+    },
+    {
+      "id": 2,
+      "year": 2013,
+      "type": "blog",
+      "claim": "Creator David Huynh's positioning of Refine: more powerful than a spreadsheet, more interactive than scripting, more provisional than a database.",
+      "quote": "A power tool for working with messy data. More powerful than a spreadsheet, More interactive and visual than scripting, More provisional / exploratory / experimental / playful than a database.",
+      "source": "University of Idaho LibGuide quoting David Huynh",
+      "url": "https://libguides.uidaho.edu/openrefine",
+      "pain_points": [],
+      "implication_for_platform": "The 3-way positioning (spreadsheet ease + scripting power + database rigor) is still the correct product triangle for prep tools."
+    },
+    {
+      "id": 3,
+      "year": 2024,
+      "type": "user_review",
+      "claim": "OpenRefine still averaged ~15,500-20,000 downloads/month with 800-1,200 academic citations/year, and its 2024 survey (n=226) computed NPS +63.72 with 72.6% promoters; one respondent called it 'a lifesaver'.",
+      "quote": "In open comments, one survey respondent referred to OpenRefine as 'a lifesaver', while another described it as 'the best tool for my data needs.'",
+      "source": "OpenRefine 2024 Year in Review + 2024 User Survey Results",
+      "url": "https://openrefine.org/blog/2024/12/13/year-in-review-2024",
+      "pain_points": [],
+      "implication_for_platform": "Reproducible cleaning with exportable history sustains loyalty for over a decade with zero marketing."
+    },
+    {
+      "id": 4,
+      "year": 2026,
+      "type": "user_review",
+      "claim": "The 2026 OpenRefine survey shows the user base is loyal but aging and shrinking: Libraries 44%, Research 33%, cultural heritage 29%, Data science 25%; participation dropped 21% vs 2024 and 54% of respondents have >5 years experience.",
+      "quote": "Participation dropped this year: 178 answers, 21% fewer than in 2024 (226)... Respondents are also more experienced than in previous editions.",
+      "source": "OpenRefine 2026 User Survey Results",
+      "url": "https://openrefine.org/blog/2026/10/26/2026-survey-results",
+      "pain_points": ["no modern successor for OpenRefine's use cases", "aging user base not replaced by new users"],
+      "implication_for_platform": "There is an unfilled niche: a modern, code-emitting, privacy-friendly successor to OpenRefine that librarians/journalists/analysts would adopt."
+    },
+    {
+      "id": 5,
+      "year": 2025,
+      "type": "blog",
+      "claim": "OpenRefine's durability is tied to local-first privacy and replayable operation history (JSON-exportable, undoable), and it was used in the Danske Bank money-laundering investigation (2018).",
+      "quote": "Your data is cleaned on your machine, not in some dubious data laundering cloud.",
+      "source": "OpenRefine homepage + Galaxy training tutorial + LPI interview",
+      "url": "https://openrefine.org",
+      "pain_points": ["privacy concerns with cloud tools"],
+      "implication_for_platform": "Local/privacy-preserving execution and exportable op history are competitive moats, not compliance checkboxes."
+    },
+    {
+      "id": 6,
+      "year": 2012,
+      "type": "report",
+      "claim": "Trifacta was founded April 2012 by Joe Hellerstein, Jeffrey Heer and Sean Kandel out of the Stanford/UW Data Wrangler research line, raising $200M+ across 6 rounds (Series A $4.3M in 2012 through Series D $48M in 2018).",
+      "quote": "Trifacta emerged from academic research on interactive data cleaning tools and raised over $200 million in venture funding before being acquired by Alteryx for $400 million.",
+      "source": "Trifacta Wikipedia timeline + Amalgam Insights acquisition analysis",
+      "url": "https://en.wikipedia.org/wiki/Trifacta",
+      "pain_points": [],
+      "implication_for_platform": "Even research-grade, well-funded, category-creating prep products were not durable as standalone companies."
+    },
+    {
+      "id": 7,
+      "year": 2020,
+      "type": "user_review",
+      "claim": "Trifacta scored 4.6/5 from 180 Gartner Peer Insights ratings, but top dislikes were inconsistent server runtimes, job failures with no root-cause support, slow loading on large datasets, and lack of GitHub-like version control.",
+      "quote": "The inconsistency of the server run times. There are multiple occasions where jobs run longer than they need, or they outright fail... it doesn't have version control similar to a GitHub.",
+      "source": "Gartner Peer Insights - Trifacta Wrangler Enterprise reviews",
+      "url": "https://www.gartner.com/reviews/market/data-preparation-tools/vendor/trifacta",
+      "pain_points": ["runtime instability on large data", "no version control for visual pipelines"],
+      "implication_for_platform": "Version control and deterministic execution for visual workflows were named dealbreakers five years before LLM tools repeated the mistake."
+    },
+    {
+      "id": 8,
+      "year": 2022,
+      "type": "report",
+      "claim": "Alteryx acquired Trifacta for $400M (announced Jan 2022, closed Feb 2022); Trifacta was the last independent self-service data-prep vendor after DataRobot took Paxata in 2019, because BI vendors shipping native prep 'sapped the growth potential' of standalone prep.",
+      "quote": "Trifacta was the last independent self-service data-prep vendor standing following DataRobot's acquisition of Paxata in 2019. Since most BI and analytics vendors have introduced their own self-service data prep capabilities, that really sapped the growth potential for Trifacta.",
+      "source": "SiliconANGLE quoting Constellation Research analyst Doug Henschen",
+      "url": "https://siliconangle.com/2022/01/06/big-data-analytics-firm-alteryx-buys-rival-trifacta-400m-deal",
+      "pain_points": ["standalone 'data prep' category not durable"],
+      "implication_for_platform": "Prep as a standalone category gets absorbed; position prep as inseparable from the analysis/verification loop instead."
+    },
+    {
+      "id": 9,
+      "year": 2026,
+      "type": "blog",
+      "claim": "Post-acquisition, the Trifacta-lineage product lost features, forced migrations to Alteryx packaging, and the Self-Managed Designer Cloud line had its final release Aug 2024 and end-of-support Dec 31, 2025.",
+      "quote": "Acquisition fallout: Alteryx acquired Trifacta in 2022, pushing users into a product that removed core features and disrupted existing workflows... December 31, 2025: End of support for Self-Managed Designer Cloud.",
+      "source": "Prophecy migration guide (vendor-adjacent; consistent with Alteryx version support policy)",
+      "url": "https://www.prophecy.ai/guides/trifacta-wrangler-alteryx-designer-cloud-alternative",
+      "pain_points": ["acquirer behavior kills beloved tools", "forced migration churn"],
+      "implication_for_platform": "Acquisition is the standard death path for prep startups; portable artifacts protect users and are a selling point against incumbents."
+    },
+    {
+      "id": 10,
+      "year": 2023,
+      "type": "user_review",
+      "claim": "Alteryx pricing is the dominant complaint: ~$4-5K per Designer seat per year, and scaling/collaboration requires buying more licenses, which users describe as the main barrier.",
+      "quote": "The cost of a single license is around four thousand dollars, which is costly... It gets expensive if you try to scale up or collaborate with other solutions.",
+      "source": "PeerSpot Alteryx Designer pricing Q&A + review pages",
+      "url": "https://www.peerspot.com/questions/what-is-your-experience-regarding-pricing-and-costs-for-alteryx-designer",
+      "pain_points": ["per-seat pricing punishes collaboration", "pricing opacity"],
+      "implication_for_platform": "Never make collaboration a pay-per-seat tax; it is the most cited churn reason in the entire dataset."
+    },
+    {
+      "id": 11,
+      "year": 2024,
+      "type": "user_review",
+      "claim": "Alteryx G2/ITCentralStation complaints also include desktop performance walls and slow map previews on large datasets.",
+      "quote": "Performance hits a noticeable wall when running spatial matches over large datasets on a local desktop machine... the map preview in the Results and Browse tools is clunky and slow to render.",
+      "source": "G2 Alteryx reviews",
+      "url": "https://www.g2.com/products/alteryx/reviews",
+      "pain_points": ["desktop-scale limits on large data"],
+      "implication_for_platform": "Performance on large data must be engineered (pushdown/parallel) or users pre-process elsewhere."
+    },
+    {
+      "id": 12,
+      "year": 2023,
+      "type": "report",
+      "claim": "Alteryx revenue growth collapsed from ~60% (2022) to <8% (Q3 2023), the stock fell from >$178 (Jul 2020) to <$30 (Aug 2023), and analysts attributed the decline to being 'late to the cloud' plus executive turnover; the company was taken private by Clearlake + Insight for $4.4B (Dec 2023, closed Mar 19, 2024). FY2023: $970M revenue, $179M net loss.",
+      "quote": "Alteryx was late to the cloud and it has also had a fair amount of executive turnover in recent years... It had few options other than to be acquired.",
+      "source": "TechTarget (analyst Doug Henschen) + Reuters + SEC 10-K",
+      "url": "https://www.techtarget.com/searchbusinessanalytics/news/3665636656/Alteryx-to-be-acquired-by-private-equity-firms-for-44-billion",
+      "pain_points": ["cloud-late architecture", "stagnant UX"],
+      "implication_for_platform": "Being the incumbent with a desktop-era architecture is a slow-motion failure even with $970M revenue; cloud-native + warehouse-first is table stakes."
+    },
+    {
+      "id": 13,
+      "year": 2019,
+      "type": "report",
+      "claim": "Datameer, born 2009 as a Hadoop-native prep/analytics tool, took $40M in Oct 2019 explicitly to pivot away from Hadoop to Spark/Kubernetes after the Cloudera-Hortonworks merger and MapR's fire-sale, and today exists as a Snowflake-focused transformation tool.",
+      "quote": "Datameer, the company that was born as a data prep startup on top of the open-source Hadoop project, announced a $40 million investment and a big pivot away from Hadoop.",
+      "source": "TechCrunch",
+      "url": "https://techcrunch.com/2019/10/29/datameer-announces-40m-investment-as-it-pivots-away-from-hadoop-roots",
+      "pain_points": ["prep tools are downstream of the compute substrate and get obsoleted by platform shifts"],
+      "implication_for_platform": "Anchor to the durable substrate (SQL/Python/pandas semantics), not to a specific compute platform."
+    },
+    {
+      "id": 14,
+      "year": 2019,
+      "type": "report",
+      "claim": "Paxata raised $86-90M and was acquired by DataRobot (Dec 12, 2019) with a promise it would continue as a standalone product; today the standalone is dead (the entity shows ~3 employees, no open roles).",
+      "quote": "While the two companies are working together to integrate Paxata more fully into the DataRobot platform, the companies also plan to let Paxata continue to exist as a standalone product.",
+      "source": "TechCrunch + DataRobot press release + company registry data",
+      "url": "https://techcrunch.com/2019/12/12/datarobot-to-acquire-data-prep-startup-paxata",
+      "pain_points": ["'will remain standalone' acquisition promises are unreliable"],
+      "implication_for_platform": "Users should assume acquired prep tools get absorbed; export everything, always."
+    },
+    {
+      "id": 15,
+      "year": 2025,
+      "type": "report",
+      "claim": "Tamr (founded 2013, ~$75-100M raised) repositioned from data unification to 'AI-native master data management' and raised $21M growth equity led by Volition Capital (announced Oct 14, 2025) after more than doubling SaaS revenue; coverage frames it as unglamorous plumbing, and headcount still shrank ~10%/yr to ~109.",
+      "quote": "Tamr isn't a new foundation model or a flashy copilot; it's plumbing.",
+      "source": "Volition Capital press release + Quincy InnO + company data",
+      "url": "https://www.volitioncapital.com/news/tamr-secures-21-million-in-growth-equity-investment-led-by-volition-capital-to-accelerate-ai-native-master-data-management",
+      "pain_points": ["data quality plumbing is unglamorous but is where AI programs stall"],
+      "implication_for_platform": "The durable business in cleaning is quality/mastering under AI programs - exactly where verification gates live."
+    },
+    {
+      "id": 16,
+      "year": 2026,
+      "type": "user_review",
+      "claim": "Dataiku is praised for mixed-skill collaboration but consistently criticized for pricing/budget surprises and proprietary lock-in.",
+      "quote": "Pricing of Dataiku to be expensive, leading to budget surprises and high backend costs... [review titled] 'Difficult to break free from a proprietary system'... Being proprietary makes it difficult to get out.",
+      "source": "SmartThoughts review roundup + Gartner Peer Insights + SoftwareAdvice",
+      "url": "https://www.gartner.com/reviews/product/dataiku-1306145092",
+      "pain_points": ["pricing surprises", "proprietary lock-in", "clunky pipeline UI with fat-finger risk"],
+      "implication_for_platform": "Open export formats and predictable costs are the anti-Dataiku positioning."
+    },
+    {
+      "id": 17,
+      "year": 2025,
+      "type": "user_review",
+      "claim": "KNIME (4.5/5, 128 G2 reviews; $30M first institutional round from Invus Aug 2024) draws complaints about memory limits on large data, learning curve, node fragmentation vs Alteryx's combined tools, and a subscription/AI-focused modernization that power users say drops functionality.",
+      "quote": "In Alteryx you would have a 'Select' tool that would allow you to rename a field, drop fields, and change field types all in one tool. In KNIME, each of those actions requires a different node... 'common theme for the last 2-3 years: stuff gets ported and functionality gets cut / lost / dropped. The power users aren't there focus any longer.'",
+      "source": "G2 KNIME reviews + KNIME Forum 'One step forward, two steps back' (Dec 2025)",
+      "url": "https://www.g2.com/products/knime-analytics-platform/reviews",
+      "pain_points": ["memory limits on large data", "monetization-driven feature churn"],
+      "implication_for_platform": "Free-core + paid-hub vendors inevitably push subscription features; power users notice and resent it - keep the verification core free and open."
+    },
+    {
+      "id": 18,
+      "year": 2025,
+      "type": "report",
+      "claim": "RapidMiner, the visual-ML pioneer, was acquired by Altair in Sept 2022 (~$100M) and Altair itself was then acquired by Siemens (~$10B, March 2025) - the drag-drop ML founders ended as line items in an industrial conglomerate.",
+      "quote": "Altair announced completion of the acquisition of RapidMiner... Siemens acquires Altair to create most complete AI-powered portfolio.",
+      "source": "PRNewswire + Siemens press + Wikipedia",
+      "url": "https://en.wikipedia.org/wiki/RapidMiner",
+      "pain_points": ["visual-only ML tools lost to code-first workflows"],
+      "implication_for_platform": "Visual-only tools without a code artifact lose the professional market; the artifact (code) is what survives."
+    },
+    {
+      "id": 19,
+      "year": 2023,
+      "type": "user_review",
+      "claim": "SAS complaints are stable across a decade: expensive, outdated syntax/GUI, closed environment, slower renewal than open-source - but it retains regulated verticals (clinical trials) where practitioners literally plan to use it until retirement.",
+      "quote": "Really expensive software. Some syntax is outdated... Does not renew as fast as other open-source statistical analysis software... 'Please continue to provide this service for at least the next 10 years (I retire then, LOL).'",
+      "source": "G2 SAS/STAT, SAS Data Management, SAS/OR, SAS Enterprise Guide reviews",
+      "url": "https://www.g2.com/products/sas-stat/reviews/sas-stat-review-4324741",
+      "pain_points": ["cost", "outdated UX", "lock-in via closed environment"],
+      "implication_for_platform": "Regulated verticals reward verification/governance depth; that is SAS's moat, and it is replicable with open artifacts."
+    },
+    {
+      "id": 20,
+      "year": 2021,
+      "type": "vendor",
+      "claim": "Databricks acquired 8080 Labs (bamboolib) on Oct 6, 2021 explicitly to buy the GUI-that-exports-Python-code pattern for citizen data scientists, alongside its earlier Redash acquisition.",
+      "quote": "Bamboolib delivers an extendable GUI that exports Python code (think of it like recording macros in Excel) for fast, simple data exploration and transformation without any coding required.",
+      "source": "Databricks blog + PRNewswire + TechCrunch",
+      "url": "https://www.databricks.com/blog/2021/10/06/bringing-lakehouse-to-the-citizen-data-scientist-announcing-the-acquisition-of-8080-labs.html",
+      "pain_points": [],
+      "implication_for_platform": "The 'no-code UI + generated code' pattern was valuable enough to be acquired twice (Redash, 8080) by the category winner."
+    },
+    {
+      "id": 21,
+      "year": 2022,
+      "type": "hn",
+      "claim": "HN commenters predicted bamboolib's post-acquisition walled garden before it happened, and the bamboolib co-founder confirmed the plan to become Databricks-only.",
+      "quote": "IMHO investing in a closed-source product like bamboolib as a tool for an important business function is very risky... Bamboolib gets acquired... and the now very large company that controls it decides to stop supporting some feature critical to what you're doing, make an addition that messes everything up, go full-on SaaS somehow, or just shut the product down. What now? ... [co-founder] 'bamboolib might soon only be available within Databricks notebooks instead of local Jupyter notebooks like mito.'",
+      "source": "Hacker News Mito thread (comments by NoImmatureAdHom and kite_and_code)",
+      "url": "https://news.ycombinator.com/item?id=31446236",
+      "pain_points": ["closed-source GUI dependency risk", "walled garden after acquisition"],
+      "implication_for_platform": "The community's stated trust rule: generated code must be portable and the tool exportable - or adoption stalls among exactly the technical users who champion tools."
+    },
+    {
+      "id": 22,
+      "year": 2026,
+      "type": "hn",
+      "claim": "Mito is the counterfactual that survived: open-core (GPL), runs in Jupyter/Streamlit/Dash with no new infrastructure, used by thousands of analysts at large financial institutions, and its defensibility is that generated code is plain pandas with no proprietary formats.",
+      "quote": "The switch is also not so hard because there are no underlying proprietary file formats involved... the generated code is pandas, plotly, etc. ... 'It's already being used by thousands of analysts at the world's largest financial institutions.'",
+      "source": "Hacker News Mito thread + Product Hunt listing",
+      "url": "https://news.ycombinator.com/item?id=31446236",
+      "pain_points": [],
+      "implication_for_platform": "Emulating Mito's contract (UI in the notebook, pandas out, no infra) targets the enterprise analyst wedge that bamboolib abandoned."
+    },
+    {
+      "id": 23,
+      "year": 2022,
+      "type": "blog",
+      "claim": "Mito's user-cited limitations: no Excel-style formula dragging, no cell-wise edits, no dtype choice at import, TSV unsupported.",
+      "quote": "In terms of limitations, I encountered two major missing features: the Excel-fashion formula dragging and the possibility to edit created columns cell-wise - instead of column-wise.",
+      "source": "Towards Data Science hands-on review (sponsored, 4/5) + HN comments",
+      "url": "https://towardsdatascience.com/mito-using-pandas-as-a-spreadsheet-within-jupyter-lab-6a6bd04310a8",
+      "pain_points": ["spreadsheet muscle memory not fully served"],
+      "implication_for_platform": "Spreadsheet users expect formula drag + cell edits; plan for it or set expectations explicitly."
+    },
+    {
+      "id": 24,
+      "year": 2022,
+      "type": "paper",
+      "claim": "DataPrep (SFU Database Lab, SIGMOD 2021) - low-code prep with Jupyter GUI, 140+ clean functions, Dask-parallel EDA - is effectively unmaintained: last PyPI release 0.4.5 (Aug 2022), pinned to Python <3.11 and pandas <2.",
+      "quote": "DataPrep is effectively in low/no maintenance. The last PyPI release is 0.4.5 (2022-08-04)... No recent maintenance - no security patches or dependency bumps since 2022.",
+      "source": "SIGMOD 2021 paper + GitHub releases + Hivebook wiki (tertiary, flagged)",
+      "url": "https://github.com/sfu-db/dataprep",
+      "pain_points": ["grant-funded prep tools die when funding/students move on"],
+      "implication_for_platform": "Academic prep 'products' don't survive without sustained funding; embed prep as libraries in live ecosystems."
+    },
+    {
+      "id": 25,
+      "year": 2026,
+      "type": "report",
+      "claim": "PyJanitor (clean chained APIs over pandas) is modest (1.5K stars) but actively maintained with 198.6K monthly PyPI downloads (Nov 2026) - the janitor pattern persists as a library, not a product.",
+      "quote": "Monthly downloads 198.6K... Last Release 21 hr ago... Maintenance: Actively Maintained.",
+      "source": "PyRank package stats + GitHub",
+      "url": "https://pyrank.org/package/pyjanitor",
+      "pain_points": [],
+      "implication_for_platform": "Interoperating with library habits (pandas/tidyverse chains) matters more than replacing them."
+    },
+    {
+      "id": 26,
+      "year": 2026,
+      "type": "blog",
+      "claim": "tidymodels recipes made preprocessing an explicit, inspectable, pipeable code-object because base R infrastructure had limitations - the R community converged on prep-as-code with reusable step objects.",
+      "quote": "You can use dplyr-like pipeable sequences of feature engineering steps to get your data ready for modeling... there are some limitations to what the existing infrastructure can do.",
+      "source": "recipes.tidymodels.org + GitHub (625 stars, maintained Sep 2026)",
+      "url": "https://recipes.tidymodels.org/",
+      "pain_points": [],
+      "implication_for_platform": "Emitting prep as reusable, named step objects (a 'recipe') is the programmatic expression of the same lineage we plan to visualize."
+    },
+    {
+      "id": 27,
+      "year": 2026,
+      "type": "user_review",
+      "claim": "Databricks G2 dislikes (4.6/5, ~1,400 reviews): Learning Curve (112 mentions), Expensive (97), Complexity (64); plus cold cluster starts, hard-to-debug pipeline errors, and DBU+cloud double billing.",
+      "quote": "Cluster startup times remain a pain point - cold starts on interactive clusters can disrupt fast-paced workflows... The other problem is the costs that can quickly sum up when we are not cautious. Unnecessary clusters may be running for a longer period than required and without my or my team's knowledge.",
+      "source": "G2 Databricks reviews (pros/cons pages)",
+      "url": "https://www.g2.com/products/databricks/reviews?page=3&qs=pros-and-cons",
+      "pain_points": ["steep learning curve", "cost opacity", "debugging visibility"],
+      "implication_for_platform": "Even the winning platform inherits the classic pain taxonomy; explicit cost meters and error lineage are differentiators."
+    },
+    {
+      "id": 28,
+      "year": 2025,
+      "type": "user_review",
+      "claim": "A G2 reviewer documented Databricks quoting ~10x under actual usage, with partial-only remediation - the most extreme pricing complaint found in this lane.",
+      "quote": "Their usage and pricing calculator was materially wrong for our use case (off by ~10x)... We ended up paying more than 10x the expected cost, with only the final quarter partially rebated.",
+      "source": "G2 Databricks review 'Severe Pricing Miscalculations and Inadequate Remediation'",
+      "url": "https://www.g2.com/products/databricks/pricing",
+      "pain_points": ["pricing estimate failures destroy enterprise trust"],
+      "implication_for_platform": "Publish cost calculators that err conservative, alert on overrun before the invoice, and honor errors."
+    },
+    {
+      "id": 29,
+      "year": 2026,
+      "type": "blog",
+      "claim": "Databricks Genie accuracy swings from 0% to 79-93% on identical questions/tables purely by adding business definitions - and its residual failure was wrong-join SQL returning 56.89% instead of the verified 4.11% return rate.",
+      "quote": "With neutral table information, Databricks scored the benchmark at 0%... 79% accuracy... The remaining failure was more important than the score: Genie stated the correct return-rate formula but generated SQL that returned 56.89% instead of the verified 4.11%.",
+      "source": "Shyam Uthaman Genie benchmark experiment",
+      "url": "https://shyamuthaman.com/databricks-genie-tutorial-business-context/",
+      "pain_points": ["LLM answers wrong in plausible, invisible ways", "business context is the accuracy lever"],
+      "implication_for_platform": "Our domain-aware definitions/auto data dictionary are the accuracy product; the model is just the executor."
+    },
+    {
+      "id": 30,
+      "year": 2026,
+      "type": "vendor",
+      "claim": "Databricks' own guidance and Genie One testing concede that uncurated agents 'return believable wrong numbers' and that passing execution is not correctness; certified Metric Views + definition Pages raised definition-question accuracy from 34% to 100%, with every answer logged in MLflow.",
+      "quote": "A query can run cleanly while pulling the wrong date field, applying the wrong revenue definition, or duplicating rows through a join, so a passing execution is not proof of a correct answer... Curated agents: 93% right / Answered by Genie One directly: 34% right; with governed layer: 100% / 100%.",
+      "source": "Databricks blog 'Genie One Accuracy' + answers.databricks.com",
+      "url": "https://www.databricks.com/blog/genie-one-accuracy-why-curated-agents-need-governed-context",
+      "pain_points": ["silent wrong answers from AI BI"],
+      "implication_for_platform": "The 2026 state of the art = curated semantic layer + logged lineage + benchmark gates: validation is the product differentiator (/verify)."
+    },
+    {
+      "id": 31,
+      "year": 2026,
+      "type": "blog",
+      "claim": "Third parties found Genie's built-in benchmark misses metric-definition changes (a $259,716 revenue swing scored 'Good' by the native benchmark), requiring external golden sets with stored snapshots and definition hashes.",
+      "quote": "We changed what total revenue meant in a Databricks metric view, and Genie's built-in benchmark still scored all three revenue questions Good. The difference between the two runs was 259,716 dollars of revenue.",
+      "source": "TechFabric engineering blog",
+      "url": "https://www.techfabric.com/blog/we-caught-a-genie-metric-change-its-own-benchmark-missed",
+      "pain_points": ["evaluation harnesses must be independent of the thing evaluated"],
+      "implication_for_platform": "Our /verify gates must store golden results and definition hashes externally from generation - same lesson, learned from the leader's blind spot."
+    },
+    {
+      "id": 32,
+      "year": 2026,
+      "type": "report",
+      "claim": "Hex (ex-Palantir founders, 2019) is the cloud-notebook funding winner: Magic AI Feb 2023, $70M Series C May 2025, and $100M Series D at $1.2B valuation (Oct 27, 2026) shipping Hex 4.0, a clean-sheet agent-native rewrite 'built around the idea that everything is code' with a Context Studio for inspecting the context, queries and steps behind an answer.",
+      "quote": "We decided to do something bold: start from scratch on a clean-sheet version of Hex... a clean-sheet, agent-native rewrite of the platform that the company described as built around the idea that everything is code.",
+      "source": "Hex blog + Fortune + Cooley press + multiples.vc",
+      "url": "https://hex.tech/blog/hex-new-era/",
+      "pain_points": [],
+      "implication_for_platform": "The market pays $1.2B for 'everything is code + inspectable agent context' - validation of our generated-code + lineage thesis."
+    },
+    {
+      "id": 33,
+      "year": 2023,
+      "type": "vendor",
+      "claim": "Hex's Magic established the human-in-the-loop UX norm: AI-generated cells arrive as drafts to inspect, edit, and validate before acceptance, with explicit disclaimers against replacing human judgment.",
+      "quote": "New cells are all created as drafts, so you can inspect, edit, and validate AI generated code before accepting it... it's not perfect, and definitely not a replacement for human judgement.",
+      "source": "Hex Magic blog",
+      "url": "https://hex.tech/blog/magic-ai",
+      "pain_points": ["AI output trust gap"],
+      "implication_for_platform": "Draft-then-accept UX for every generated artifact is the baseline expectation; our reviewable code must default to draft state."
+    },
+    {
+      "id": 34,
+      "year": 2022,
+      "type": "report",
+      "claim": "Deepnote (founded 2019, $3.8M seed 2020, $20M Series A Jan 2022; angels incl. Greg Brockman, Dylan Field) bet on real-time collaboration over compute, became the de facto shared-notebook standard, shipped an AI agent that drafts whole notebooks, and open-sourced its notebook in 2025.",
+      "quote": "We tried everything out there - like all the tools you could possibly imagine - the collaboration was always broken, no matter what we tried.",
+      "source": "TechCrunch + Deepnote blog + YesPress company profile",
+      "url": "http://techcrunch.com/2022/01/31/deepnote-raises-20m-for-its-collaborative-data-science-notebooks",
+      "pain_points": ["collaboration was the broken layer of notebooks"],
+      "implication_for_platform": "Collaboration (review, comment, share) is a purchasable pain point - but formats had to be open to win trust."
+    },
+    {
+      "id": 35,
+      "year": 2026,
+      "type": "blog",
+      "claim": "Observable (Bostock/D3, founded 2016; $35.6M Series B Jan 2022) pivoted three times under AI pressure - to an open-source static-site Framework (Feb 2024), Canvases (Apr 2025), then Notebooks 2.0 with an open local file format - publicly apologizing for disruptive relaunches; headcount fell ~36% YoY with revenue estimated $1-10M.",
+      "quote": "We know our relaunch of notebooks last week was disruptive, for which we're very sorry... We rewrote everything about the notebook except the database and the runtime... We reimagined how computational notebooks could work with agents as the primary interface.",
+      "source": "Observable blog + LinkedIn posts + Dealroom + YesPress",
+      "url": "https://observablehq.com/blog/observable-2-0",
+      "pain_points": ["proprietary hosted notebook formats lost to open formats"],
+      "implication_for_platform": "Never couple users' work to a proprietary document format; open file formats won the notebook war."
+    },
+    {
+      "id": 36,
+      "year": 2025,
+      "type": "vendor",
+      "claim": "Google made Colab 'AI-first' (GA June 24, 2025) with Gemini in cells and a Data Science Agent generating full notebooks from natural language, retaining distribution dominance via the free tier.",
+      "quote": "For basic exploratory data work, Colab is by far the most prevalent choice, especially because of its generous free tier.",
+      "source": "Google Developers Blog + Modal cloud notebook review",
+      "url": "https://developers.googleblog.com/new-ai-first-google-colab-now-available-to-everyone",
+      "pain_points": [],
+      "implication_for_platform": "Free-tier distribution is the adoption weapon of platform vendors; our differentiation must be verification depth, not just AI generation."
+    },
+    {
+      "id": 37,
+      "year": 2023,
+      "type": "vendor",
+      "claim": "ChatGPT Code Interpreter shipped as an alpha plugin Mar 23, 2023, rolled to all Plus users Jul 6, 2023, and was renamed Advanced Data Analysis Aug 28, 2023 - mainstreaming 'upload a file, get analysis' with 100MB caps and ephemeral sessions.",
+      "quote": "Code Interpreter is now rolling out in beta on web... It lets ChatGPT run code, optionally with access to files you've uploaded... 'unlimited access to Advanced Data Analysis, previously known as Code Interpreter.'",
+      "source": "OpenAI ChatGPT release notes + NYT coverage",
+      "url": "https://help.openai.com/en/articles/6825453-chatgpt-release-notes",
+      "pain_points": ["file size caps", "sessions lose context/files"],
+      "implication_for_platform": "Chat interfaces reset the baseline: they make upload-and-analyze free but cap data and trust - our wedge is exactly what chat can't hold (large data, persistent lineage)."
+    },
+    {
+      "id": 38,
+      "year": 2026,
+      "type": "user_review",
+      "claim": "The ChatGPT ADA complaint pattern 2023-2026: 512MB/file and ~50MB CSV caps, timeouts that orphan uploaded files, model sampling only the first rows and extrapolating, privacy fears (training on uploads unless disabled), and prose numbers with no code behind them.",
+      "quote": "If you upload a spreadsheet with tens of thousands of rows, it might only read the first few hundred and guess about the rest. That's why when you ask what's the total revenue, the number might be completely wrong... two of our runs presented code they never executed.",
+      "source": "Infinisynapse limits analysis + KDnuggets 3-dataset stress test + Medium failure writeup + YouTube practitioner reviews",
+      "url": "https://www.kdnuggets.com/i-asked-chatgpt-to-analyze-3-datasets-it-made-the-same-mistakes-every-time",
+      "pain_points": ["upload size limits", "hallucinated statistics", "ephemeral sessions", "privacy/training fear"],
+      "implication_for_platform": "Every number must trace to executed code and persisted inputs - this is the precise trust gap our reviewable-code + lineage design closes."
+    },
+    {
+      "id": 39,
+      "year": 2026,
+      "type": "user_review",
+      "claim": "Julius AI scaled fast (300K users by Feb 2024, 2M+ users and 10M+ visualizations by Jul 2025, $10M Bessemer seed; used by all 930 students of an HBS MBA course) but by Oct 2026 held a 1.7/5 Trustpilot score with 2026 reviews dominated by credit burn, denied refunds, outputs requiring manual verification, and data 'created out of nowhere'; r/datascience says it tries to solve advanced problems without intermediate steps; Notebooks (Jun 2025) was sunset months later.",
+      "quote": "Instead of saving time, I often found myself double-checking calculations, results, and interpretations before I could trust them... credits disappear ridiculously fast, used around 4,500 credits in just 4 days with only 9 queries.",
+      "source": "Trustpilot + Latent Space wiki + ecom-tools review + Reddit r/datascience",
+      "url": "https://www.trustpilot.com/review/julius.ai",
+      "pain_points": ["credit-based billing rage", "accuracy verification burden on user", "privacy (may share files with AI providers unless opted out)"],
+      "implication_for_platform": "Credit pricing and untrustworthy outputs together destroy the consumer AI-analyst brand; transparent limits and verified outputs are the retention play."
+    },
+    {
+      "id": 40,
+      "year": 2025,
+      "type": "report",
+      "claim": "PandasAI went viral (Apr 2023, 5K GitHub stars in two weeks, 24K peak; $1.1M pre-seed; YC W24) then pivoted twice (panda-etl Sep 2024, PandaAGI Jun 2025); analysts read it as failing to build a business from GitHub momentum, and a practitioner reviewer concluded it 'wasn't very useful in practice'; it also had a prompt-injection RCE CVE (CVE-2024-12366).",
+      "quote": "The absence of follow-on funding, revenue disclosures, job postings, and the June 2025 pivot... collectively signal a company that has moved far from its founding thesis - and likely failed to build the business its early GitHub momentum promised... 'PandasAI was cool, but it wasn't very useful in practice.'",
+      "source": "Startups.RIP analysis + FutureProofDS practitioner review + Edgepedia (CVE)",
+      "url": "https://startups.rip/company/pandasai",
+      "pain_points": ["viral adoption without business model", "security of LLM-generated code execution"],
+      "implication_for_platform": "Sandboxing generated code and solving a workflow (not a demo) is the difference between 24K stars and a business."
+    },
+    {
+      "id": 41,
+      "year": 2025,
+      "type": "user_review",
+      "claim": "Microsoft Fabric Copilot failure modes are documented by practitioners: wrong T-SQL dialect, DAX measures returning text, KQL that 'looks rigorous and detects nothing', and refusal of cross-report questions by design; governance-oriented commentary warns a bad answer can be worse than no answer.",
+      "quote": "Teams that treat 'Copilot generated it' as a quality signal end up shipping T-SQL with the wrong dialect, DAX measures that return text, and KQL that looks like anomaly detection but isn't... It looks rigorous and detects nothing.",
+      "source": "Michael John Peña Fabric Copilot review guide + Protiviti blog + Microsoft Fabric Community threads",
+      "url": "https://michaeljohnpena.com/blog/2025-01-11-fabric-ai-features-copilot-deep-dive",
+      "pain_points": ["plausible-but-wrong generated code", "semantic boundaries block obvious questions"],
+      "implication_for_platform": "Generated code must be dialect-correct and boundary-aware; surfaced assumptions and verification steps are mandatory UX."
+    },
+    {
+      "id": 42,
+      "year": 2025,
+      "type": "user_review",
+      "claim": "Tableau Pulse (GA Feb 22, 2024) is the best-received GenAI-insights product in reviews - 'The AI-powered insights were a real hit' at Virgin Media O2 - but with caveats: worse in Slack than Teams, 4 a.m. default scheduling delivering stale data, and hard data requirements (time dimension, year of history, frequent refresh); profit metrics 'caused more questions than answers'.",
+      "quote": "The scheduling function for insight delivery defaulted to 4 a.m. local time, which meant that data was hours old by the time it was digested during a normal workday.",
+      "source": "TechTarget (Virgin Media O2) + The Information Lab + Futurum",
+      "url": "https://www.techtarget.com/data-technologies/feature/Telecom-giant-uses-Tableau-Pulse-to-drive-analytics-adoption",
+      "pain_points": ["insight freshness/delivery timing", "insights require well-formed time-series data"],
+      "implication_for_platform": "Auto-insights are loved when timely and grounded; freshness metadata and metric-ready data checks must precede insight generation."
+    },
+    {
+      "id": 43,
+      "year": 2023,
+      "type": "user_review",
+      "claim": "Tableau Prep's reception is mixed-to-negative: 'half-baked', 'slow and unreliable', teams doing complex cleaning in Python or Alteryx instead, and Reddit calling it 'the worst tool ever' for slowness vs Tableau Desktop.",
+      "quote": "Some of the add on suite products, like Tableau Prep, seem half-baked... We sometimes have difficulty transforming data using Tableau Prep. We prefer to do this using an intermediate python script outside of Tableau... 'Tableau Prep is the worst tool ever.'",
+      "source": "Mode review roundup + TrustRadius + The Data School + r/tableau",
+      "url": "https://www.reddit.com/r/tableau/comments/qv4t3p/tableau_prep_is_the_worst_tool_ever",
+      "pain_points": ["BI-vendor prep add-ons underinvested vs Python"],
+      "implication_for_platform": "A prep module bolted onto a BI suite won't displace real prep workflows; depth beats bundling."
+    },
+    {
+      "id": 44,
+      "year": 2024,
+      "type": "vendor",
+      "claim": "Azure ML Studio (classic) - launched May 18, 2015 as the drag-drop ML flagship - was frozen in Dec 2021 and retired Aug 31, 2024; its successor Designer's v1 classic components are frozen too, with Microsoft steering to code-first SDK v2.",
+      "quote": "Machine Learning Studio (classic) will retire on 31 August 2024... Azure Machine Learning continues to support existing classic prebuilt components, but we're not adding new prebuilt components.",
+      "source": "Microsoft Learn lifecycle + designer docs",
+      "url": "https://learn.microsoft.com/lifecycle/products/machine-learning-studio-classic",
+      "pain_points": ["big-vendor visual ML lanes get deprecated"],
+      "implication_for_platform": "The visual-drag-drop ML generation got obsoleted by code+AI; we must ship code artifacts from any visual surface we offer."
+    },
+    {
+      "id": 45,
+      "year": 2026,
+      "type": "report",
+      "claim": "UNVERIFIED: the lane brief's 'Google Cloud Dataprep shutdown 2023' could not be confirmed - Alteryx/Google docs for Dataprep by Trifacta remain live (IAM roles updated 2025). What is verifiable: only 10 Gartner ratings ever, top dislike 'Only available on GCP', and the underlying Trifacta line reached end-of-support Dec 31, 2025.",
+      "quote": "Only available on GCP, could use some additional data connectors.",
+      "source": "Google Cloud IAM docs + Gartner Peer Insights (Cloud Dataprep) + Prophecy guide",
+      "url": "https://www.gartner.com/reviews/market/data-preparation-tools/vendor/google/product/cloud-dataprep-by-trifacta",
+      "pain_points": ["cloud-locked prep products with narrow adoption"],
+      "implication_for_platform": "Multi-cloud and BYO-warehouse matters; single-cloud prep products were dead ends."
+    },
+    {
+      "id": 46,
+      "year": 2025,
+      "type": "paper",
+      "claim": "UNVERIFIED as a startup: a 2025 'Jupiter' LLM-first notebooks company could not be confirmed. The verifiable 'Jupiter' is Microsoft Research's framework (arXiv 2509.09245, Sept 2025, AAAI-26): value-guided MCTS over notebook tasks, with Qwen2.5-14B matching GPT-4o on InfiAgent-DABench - evidence that notebooks are the training/execution scaffold for LLM data analysis.",
+      "quote": "We present Jupiter, a framework that formulates data analysis as a search problem and applies Monte Carlo Tree Search to generate diverse solution trajectories for value model learning.",
+      "source": "arXiv 2509.09245 + Microsoft Research page",
+      "url": "https://arxiv.org/abs/2509.09245",
+      "pain_points": [],
+      "implication_for_platform": "The research frontier treats analysis as multi-step notebook search - reinforcing that persisted, inspectable execution traces (our lineage) are the right container for AI analysis."
+    }
+  ],
+  "top_pain_points": [
+    {
+      "pain": "LLM trust gap: silent wrong numbers and code that looks right but isn't",
+      "evidence": "Genie: 0%->79% with business context, residual failure returned 56.89% instead of 4.11%; ChatGPT ADA 'presented code they never executed'; Julius data 'created out of nowhere'; Fabric Copilot KQL 'looks rigorous and detects nothing'.",
+      "urls": [
+        "https://shyamuthaman.com/databricks-genie-tutorial-business-context/",
+        "https://www.kdnuggets.com/i-asked-chatgpt-to-analyze-3-datasets-it-made-the-same-mistakes-every-time",
+        "https://www.trustpilot.com/review/julius.ai",
+        "https://michaeljohnpena.com/blog/2025-01-11-fabric-ai-features-copilot-deep-dive"
+      ]
+    },
+    {
+      "pain": "Walled gardens and acquisition fallout kill prep tools (portable generated code is the countermeasure)",
+      "evidence": "Trifacta 4.6-rated, $200M raised, dead as a brand (EOL Dec 2025); Paxata standalone dead post-DataRobot; bamboolib walled into Databricks exactly as HN predicted; Mito survived via exported pandas code.",
+      "urls": [
+        "https://www.prophecy.ai/guides/trifacta-wrangler-alteryx-designer-cloud-alternative",
+        "https://techcrunch.com/2019/12/12/datarobot-to-acquire-data-prep-startup-paxata",
+        "https://news.ycombinator.com/item?id=31446236"
+      ]
+    },
+    {
+      "pain": "Pricing opacity, per-seat taxes, credit burn, and estimate failures",
+      "evidence": "Alteryx ~$4-5K/seat with scaling penalties; Databricks calculator off ~10x with denied remediation; Julius Trustpilot 1.7/5 driven by credits/refunds; Dataiku 'budget surprises'.",
+      "urls": [
+        "https://www.peerspot.com/questions/what-is-your-experience-regarding-pricing-and-costs-for-alteryx-designer",
+        "https://www.g2.com/products/databricks/pricing",
+        "https://ecom-tools.de/en/julius-ai-review/"
+      ]
+    },
+    {
+      "pain": "Scale collapse on large data (desktop-bound visual tools)",
+      "evidence": "Alteryx spatial wall + slow map previews; KNIME memory complaints; Trifacta large-dataset loading issues and job failures; Tableau Prep 'slow and unreliable'; ChatGPT ~50MB CSV cap.",
+      "urls": [
+        "https://www.g2.com/products/alteryx/reviews",
+        "https://www.g2.com/products/knime-analytics-platform/reviews",
+        "https://infinisynapse.com/en/blog/chatgpt-data-analysis-limitations"
+      ]
+    },
+    {
+      "pain": "Steep learning curves with no gentle on-ramp",
+      "evidence": "Databricks: Learning Curve 112 G2 mentions, Expensive 97, Complexity 64; Dataiku steep curve/clunky pipelines; KNIME learning difficulty; SAS outdated GUI.",
+      "urls": [
+        "https://www.g2.com/products/databricks/reviews?page=3&qs=pros-and-cons",
+        "https://www.softwareadvice.com/bi/dataiku-dss-profile"
+      ]
+    },
+    {
+      "pain": "Ephemeral sessions and file/context loss (LLM-era chat paradigm)",
+      "evidence": "ChatGPT timeouts orphan uploads ('you need to re-upload it and ask ChatGPT to read and analyze the file again'); Julius free-tier files deleted after one hour of inactivity; sessions don't persist lineage.",
+      "urls": [
+        "https://medium.com/learning-data/chatgpt-advanced-data-analysis-fails-78ab9113b8eb",
+        "https://ecom-tools.de/en/julius-ai-review/"
+      ]
+    },
+    {
+      "pain": "No version control or Git-like lineage for visual/AI workflows",
+      "evidence": "Trifacta critical review: 'doesn't have version control similar to a GitHub' (2020); KNIME classic-vs-modern UI functionality loss; Hex gates Git sync to Enterprise tier.",
+      "urls": [
+        "https://www.gartner.com/reviews/market/data-preparation-tools/vendor/trifacta",
+        "https://forum.knime.com/t/one-step-forward-two-steps-back/91052"
+      ]
+    },
+    {
+      "pain": "Privacy and training-data fear for uploaded data",
+      "evidence": "OpenRefine's 'your data is cleaned on your machine' as stated loyalty reason; ChatGPT training on uploads unless disabled; Julius may share prompts/files with AI providers unless opted out by email; HN: 'uncomfortable with uploading health related data'.",
+      "urls": [
+        "https://openrefine.org",
+        "https://www.oneusefulthing.org/p/what-ai-can-do-with-a-toolbox-getting",
+        "https://ecom-tools.de/en/julius-ai-review/"
+      ]
+    },
+    {
+      "pain": "Deprioritized vendor 'prep' lanes leave a quality gap",
+      "evidence": "Azure ML Studio (classic) retired Aug 2024 with Designer v1 components frozen; Tableau Prep 'half-baked'; Dataprep never marketed (10 Gartner ratings).",
+      "urls": [
+        "https://learn.microsoft.com/lifecycle/products/machine-learning-studio-classic",
+        "https://mode.com/blog/reviews-of-tableau"
+      ]
+    },
+    {
+      "pain": "Verification burden shifted onto the user (double-checking AI output)",
+      "evidence": "Julius: 'Instead of saving time, I often found myself double-checking calculations'; r/datascience: Julius 'tries to solve an advanced problem without addressing intermediate steps first'; Fabric governance guidance demands human review of Copilot outputs.",
+      "urls": [
+        "https://www.trustpilot.com/review/julius.ai",
+        "https://tcblog.protiviti.com/2025/05/20/advancing-microsoft-copilot-in-fabric-a-path-to-maturity/"
+      ]
+    }
+  ],
+  "timeline": [
+    {"year": 2010, "event": "Metaweb's Freebase Gridworks becomes Google Refine after Google acquisition"},
+    {"year": 2012, "event": "Google drops support; community relaunches as OpenRefine; Trifacta founded by Hellerstein/Heer/Kandel from Data Wrangler research"},
+    {"year": 2013, "event": "Dataiku founded; Tamr founded"},
+    {"year": 2015, "event": "Azure ML Studio (classic) launches (May 18) - drag-drop ML era peak"},
+    {"year": 2016, "event": "Trifacta re-releases free Wrangler edition; Deepnote founded"},
+    {"year": 2017, "event": "Google Cloud Dataprep (Trifacta-powered) beta; Hex founded (2019/2020 by ex-Palantir)"},
+    {"year": 2018, "event": "OpenRefine used in Danske Bank money-laundering investigation (reported at Data Harvest)"},
+    {"year": 2019, "event": "DataRobot acquires Paxata (Dec); Datameer takes $40M and pivots off Hadoop (Oct); Tableau acquired by Salesforce"},
+    {"year": 2021, "event": "Databricks acquires 8080 Labs/bamboolib (Oct 6) - buys the GUI-emits-code pattern; Mito launches as open-source alternative"},
+    {"year": 2022, "event": "Alteryx acquires Trifacta ($400M, Jan/Feb); Altair acquires RapidMiner (Sept); Deepnote $20M Series A; HN predicts bamboolib walled garden"},
+    {"year": 2023, "event": "ChatGPT Code Interpreter (Mar/Jul) renamed Advanced Data Analysis (Aug 28); Hex Magic (Feb) + $28M; PandasAI viral launch (Apr); Julius launches; Alteryx take-private announced ($4.4B, Dec)"},
+    {"year": 2024, "event": "Alteryx take-private closes (Mar); Tableau Pulse GA (Feb 22); Fabric Copilot staged GA; Azure ML Studio classic retired (Aug 31); KNIME first institutional $30M (Aug); Trifacta-lineage Self-Managed Designer Cloud final release (Aug)"},
+    {"year": 2025, "event": "Hex $70M Series C (May); Julius $10M seed, 2M+ users (Jul), Notebooks launched (Jun) then sunset; PandasAI pivots to PandaAGI (Jun); AI-first Colab GA (Jun 24); Microsoft Jupiter paper (Sept); Tamr $21M (Oct); Trifacta line end-of-support (Dec 31)"},
+    {"year": 2026, "event": "Hex $100M Series D at $1.2B (Oct 27) + Hex 4.0 agent-native rewrite; Databricks ~$7B run-rate scaling Genie; Genie benchmarks show context-curation as accuracy lever; Julius Trustpilot 1.7/5; OpenRefine survey shows aging base"}
+  ],
+  "summary": "Lane 3 traced 11 tool generations across 2015-2026. Three arcs recur. (1) Standalone visual data-prep died as a category: Trifacta (the best-reviewed, $200M-raised category creator) was bought by Alteryx and hit end-of-support in Dec 2025; Paxata was absorbed into DataRobot; Datameer pivoted twice (Hadoop->Spark->Snowflake); survivors like Tamr repositioned as 'plumbing' (MDM/quality). The mechanism: BI platforms bundled prep, warehouses absorbed transformation, and per-seat desktop economics (Alteryx's ~$5K seats, 'late to the cloud') collapsed growth - Alteryx went private under PE at $4.4B with a $179M net loss. (2) The pattern that won: no-code UI emitting portable, reviewable code - Databricks paid for it twice (Redash, 8080 Labs/bamboolib), Mito survives on it, Hex raised to $1.2B on 'everything is code', OpenRefine survived 14 years on JSON operation histories, and Hex Magic's draft-then-accept cells became the trust UX. The pattern that lost: walled gardens (bamboolib went Databricks-only exactly as HN predicted; Observable apologized through forced open-format relaunches). (3) The LLM era (2023-2026) recreated every old pain plus a new one: ChatGPT ADA, Julius, Fabric Copilot, Genie and PandasAI all hit the same triplet - silent wrong numbers (Genie returned 4.11% as 56.89%; ChatGPT 'presented code they never executed'), hard limits (50MB CSVs, Julius credit burn driving 1.7/5 Trustpilot), and privacy/training fear. Databricks' own 2026 answer - curated metric definitions (0%->79% accuracy), MLflow-logged lineage, external golden-set benchmarks - plus Hex's Context Studio collectively validate our platform thesis: the moat is generated code + lineage + verification gates + governed domain context, with transparent pricing and exportable artifacts as trust mechanics, not model quality itself."
+}

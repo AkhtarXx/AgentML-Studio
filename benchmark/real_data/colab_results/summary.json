@@ -1,0 +1,65 @@
+[
+ {
+  "domain": "accounting",
+  "name": "chicago_payments",
+  "rows": 100000,
+  "routed": "accounting",
+  "seconds": 2.35,
+  "peak_rss_mb": 152.4,
+  "status": "ok"
+ },
+ {
+  "domain": "accounting",
+  "name": "cincinnati_vendor_payments",
+  "rows": 100000,
+  "routed": "accounting",
+  "seconds": 4.98,
+  "peak_rss_mb": 234.4,
+  "status": "ok"
+ },
+ {
+  "domain": "accounting",
+  "name": "dallas_vendor_payments",
+  "rows": 93790,
+  "routed": "accounting",
+  "seconds": 4.63,
+  "peak_rss_mb": 319.8,
+  "status": "ok"
+ },
+ {
+  "domain": "banking",
+  "name": "Give Me Some Credit (Kaggle 2011) cs-training.csv, GitHub mirror \u2014 150,000 rows x 12 cols",
+  "rows": 150000,
+  "routed": "banking",
+  "seconds": 6.74,
+  "peak_rss_mb": 388.4,
+  "status": "ok"
+ },
+ {
+  "domain": "ecommerce",
+  "name": "UCI Online Retail (UK giftstore invoices 2010-2011)",
+  "rows": 541909,
+  "routed": "ecommerce",
+  "seconds": 10.18,
+  "peak_rss_mb": 698.5,
+  "status": "ok"
+ },
+ {
+  "domain": "healthcare",
+  "name": "Diabetes 130-US Hospitals (UCI 296)",
+  "rows": 101766,
+  "routed": "healthcare",
+  "seconds": 12.9,
+  "peak_rss_mb": 698.5,
+  "status": "ok"
+ },
+ {
+  "domain": "supply_chain",
+  "name": "dataco_smart_supply_chain",
+  "rows": 180519,
+  "routed": "ecommerce",
+  "seconds": 34.48,
+  "peak_rss_mb": 1115.5,
+  "status": "ok"
+ }
+]

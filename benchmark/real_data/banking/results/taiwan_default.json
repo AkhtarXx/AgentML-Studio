@@ -1,0 +1,257 @@
+{
+  "dataset": "Taiwan Default of Credit Card Clients (UCI 350, GitHub CSV mirror)",
+  "expected_industry": "banking",
+  "variants": [
+    {
+      "dataset_name": "Taiwan Default of Credit Card Clients UCI 350",
+      "rows_submitted": 30000,
+      "seconds": 16.563,
+      "routed_industry": "banking",
+      "routing_decision_industry": "banking",
+      "sub_domain": "credit_risk_and_default",
+      "confidence": 0.31,
+      "row_count_in_profile": 30000,
+      "column_count": 25,
+      "findings_rows_used": 10000,
+      "gate_results_total": 7,
+      "gate_failures": [
+        {
+          "gate_id": "BNK-GATE-06",
+          "severity": "info",
+          "details": "No customer entity ID (`customer_id`, `SK_ID_CURR`, `card1`) or timestamp column detected to enforce GroupKFold or Out-of-Time validation split.",
+          "columns": []
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "BNK-FIND-01",
+          "severity": "critical",
+          "title": "Quantitative Weight of Evidence (WoE) & Information Value (IV) Screening",
+          "metric": "max_information_value_iv",
+          "value": "0.8671"
+        },
+        {
+          "finding_id": "BNK-FIND-09",
+          "severity": "insight",
+          "title": "Monotone WoE Scorecard Binning & GBDT monotone_constraints Vector",
+          "metric": "monotone_woe_bins",
+          "value": "{'top_feature': 'X6', 'iv': 0.8671, 'bins': [{'bin': '[-2, -1]', 'n': 2830, 'goods': 2405, 'bads': 425, 'woe': 0.4796}, {'bin': '= 0', 'n': 4850, 'goods': 4225,"
+        },
+        {
+          "finding_id": "BNK-FIND-04",
+          "severity": "warning",
+          "title": "Basel III / IFRS 9 Expected Credit Loss (EL = PD * LGD * EAD) & Event Rate",
+          "metric": "expected_credit_loss_or_event_rate",
+          "value": "22.21"
+        },
+        {
+          "finding_id": "BNK-FIND-07",
+          "severity": "warning",
+          "title": "Impossible Values, Sentinel Codes & Out-of-Bounds Audit",
+          "metric": "impossible_or_sentinel_columns",
+          "value": "{'columns': ['X12', 'X13', 'X14', 'X15', 'X16', 'X17'], 'issues': ['X12: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]', 'X13: sentinel-code -7/-8/-9 values="
+        },
+        {
+          "finding_id": "BNK-FIND-11",
+          "severity": "warning",
+          "title": "Undocumented Category Code Audit (Coded-Categorical Domains)",
+          "metric": "undocumented_category_values",
+          "value": "{'columns': ['X3', 'X4', 'X6', 'X7', 'X8', 'X9', 'X10', 'X11'], 'undocumented_codes': {'X3': [0, 5, 6], 'X4': [0], 'X6': [-2, -1], 'X7': [-2, -1], 'X8': [-2, -1"
+        },
+        {
+          "finding_id": "BNK-FIND-16",
+          "severity": "insight",
+          "title": "Model-Tier Hint (Materiality / Complexity / Uncertainty)",
+          "metric": "model_tier_hint",
+          "value": "{'materiality': 'Materiality: no exposure/amount column detected in this sample.', 'complexity': 'Complexity: 24 candidate feature columns, 15 high-cardinality "
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "warning",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "metric": "max_feature_correlations",
+          "value": "{'numeric_features_evaluated': 24, 'top_feature_target_pair': 'X6 -> Y', 'max_target_pearson_r': 0.3309, 'max_target_spearman_rho': 0.3019, 'top_feature_colline"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "metric": "feature_distribution_moments",
+          "value": "{'columns_profiled': 23, 'transform_recommended_columns': ['X6 (Yeo-Johnson, skew=0.78)', 'X9 (Yeo-Johnson, skew=0.97)', 'X10 (Yeo-Johnson, skew=0.96)', 'X11 (Y"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "metric": "normalized_shannon_entropy",
+          "value": "{'total_columns': 25, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': ['ID'], 'sample_normalized_entropies': {'ID': 1.0, 'X1': 0.387, 'X2'"
+        }
+      ],
+      "what_to_ignore_matched": [],
+      "agent_checklist_items": 9,
+      "variant": "native_x_coded_header",
+      "source_url": "https://raw.githubusercontent.com/amirshnll/default-of-credit-card-clients-classification/master/dataset.csv",
+      "rows_seen": 30000,
+      "rows_used": 30000,
+      "expected_industry": "banking"
+    },
+    {
+      "dataset_name": "Taiwan Default of Credit Card Clients UCI 350",
+      "rows_submitted": 30000,
+      "seconds": 17.406,
+      "routed_industry": "banking",
+      "routing_decision_industry": "banking",
+      "sub_domain": "credit_risk_and_default",
+      "confidence": 1.0,
+      "row_count_in_profile": 30000,
+      "column_count": 25,
+      "findings_rows_used": 10000,
+      "gate_results_total": 7,
+      "gate_failures": [
+        {
+          "gate_id": "BNK-GATE-06",
+          "severity": "info",
+          "details": "No customer entity ID (`customer_id`, `SK_ID_CURR`, `card1`) or timestamp column detected to enforce GroupKFold or Out-of-Time validation split.",
+          "columns": []
+        },
+        {
+          "gate_id": "BNK-GATE-07",
+          "severity": "warning",
+          "details": "ECOA/Reg B protected-class columns present: ['SEX', 'MARRIAGE'] (age/geography proxies also detected: ['AGE']). Credit models must never consider race, sex, marital status, religion, or national origin (12 CFR 1002.5), and complexity is no defense: AI/ML models owe the same specific, accurate princi",
+          "columns": [
+            "SEX",
+            "MARRIAGE",
+            "AGE"
+          ]
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "BNK-FIND-01",
+          "severity": "critical",
+          "title": "Quantitative Weight of Evidence (WoE) & Information Value (IV) Screening",
+          "metric": "max_information_value_iv",
+          "value": "0.8671"
+        },
+        {
+          "finding_id": "BNK-FIND-09",
+          "severity": "insight",
+          "title": "Monotone WoE Scorecard Binning & GBDT monotone_constraints Vector",
+          "metric": "monotone_woe_bins",
+          "value": "{'top_feature': 'PAY_0', 'iv': 0.8671, 'bins': [{'bin': '[-2, -1]', 'n': 2830, 'goods': 2405, 'bads': 425, 'woe': 0.4796}, {'bin': '= 0', 'n': 4850, 'goods': 42"
+        },
+        {
+          "finding_id": "BNK-FIND-02",
+          "severity": "insight",
+          "title": "Amex Utilization, LTV & Home Credit Payment-to-Income Distress Scan",
+          "metric": "distressed_borrower_share_pct",
+          "value": "16.32"
+        },
+        {
+          "finding_id": "BNK-FIND-03",
+          "severity": "warning",
+          "title": "IEEE-CIS Entity/UID Velocity, Amount Z-Score & AML Structuring Scan",
+          "metric": "max_amount_zscore_or_velocity",
+          "value": "4.874"
+        },
+        {
+          "finding_id": "BNK-FIND-04",
+          "severity": "warning",
+          "title": "Basel III / IFRS 9 Expected Credit Loss (EL = PD * LGD * EAD) & Event Rate",
+          "metric": "expected_credit_loss_or_event_rate",
+          "value": "168015908.4"
+        },
+        {
+          "finding_id": "BNK-FIND-07",
+          "severity": "warning",
+          "title": "Impossible Values, Sentinel Codes & Out-of-Bounds Audit",
+          "metric": "impossible_or_sentinel_columns",
+          "value": "{'columns': ['BILL_AMT1', 'BILL_AMT2', 'BILL_AMT3', 'BILL_AMT4', 'BILL_AMT5', 'BILL_AMT6'], 'issues': ['BILL_AMT1: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9"
+        },
+        {
+          "finding_id": "BNK-FIND-11",
+          "severity": "warning",
+          "title": "Undocumented Category Code Audit (Coded-Categorical Domains)",
+          "metric": "undocumented_category_values",
+          "value": "{'columns': ['EDUCATION', 'MARRIAGE', 'PAY_0', 'PAY_2', 'PAY_3', 'PAY_4', 'PAY_5', 'PAY_6'], 'undocumented_codes': {'EDUCATION': [0, 5, 6], 'MARRIAGE': [0], 'PA"
+        },
+        {
+          "finding_id": "BNK-FIND-16",
+          "severity": "insight",
+          "title": "Model-Tier Hint (Materiality / Complexity / Uncertainty)",
+          "metric": "model_tier_hint",
+          "value": "{'materiality': \"Materiality: total sampled exposure/exposure-amount 1,681,083,680 on 'LIMIT_BAL'.\", 'complexity': 'Complexity: 24 candidate feature columns, 15"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "warning",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "metric": "max_feature_correlations",
+          "value": "{'numeric_features_evaluated': 24, 'top_feature_target_pair': 'PAY_0 -> default_payment_next_month', 'max_target_pearson_r': 0.3309, 'max_target_spearman_rho': "
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "metric": "feature_distribution_moments",
+          "value": "{'columns_profiled': 23, 'transform_recommended_columns': ['PAY_0 (Yeo-Johnson, skew=0.78)', 'PAY_4 (Yeo-Johnson, skew=0.97)', 'PAY_5 (Yeo-Johnson, skew=0.96)',"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "metric": "normalized_shannon_entropy",
+          "value": "{'total_columns': 25, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': ['ID'], 'sample_normalized_entropies': {'ID': 1.0, 'LIMIT_BAL': 0.38"
+        }
+      ],
+      "what_to_ignore_matched": [],
+      "agent_checklist_items": 10,
+      "variant": "documented_schema",
+      "source_url": "https://raw.githubusercontent.com/amirshnll/default-of-credit-card-clients-classification/master/dataset.csv",
+      "rows_seen": 30000,
+      "rows_used": 30000,
+      "expected_industry": "banking"
+    }
+  ],
+  "ground_truth": {
+    "rows": 30000,
+    "default_rate": 0.2212,
+    "default_counts": {
+      "1": 6636,
+      "0": 23364
+    },
+    "PAY_0_counts": {
+      "-1": 5686,
+      "-2": 2759,
+      "0": 14737,
+      "1": 3688,
+      "2": 2667,
+      "3": 322,
+      "4": 76,
+      "5": 26,
+      "6": 11,
+      "7": 9,
+      "8": 19
+    },
+    "EDUCATION_counts": {
+      "2": 14030,
+      "1": 10585,
+      "3": 4917,
+      "5": 280,
+      "4": 123,
+      "6": 51,
+      "0": 14
+    },
+    "MARRIAGE_0_count": 54,
+    "negative_BILL_AMT1_count": 590,
+    "LIMIT_BAL_min": 10000.0,
+    "LIMIT_BAL_max": 1000000.0,
+    "AGE_min": 21,
+    "AGE_max": 79,
+    "notes": [
+      "PAY_* columns use -2/-1 pay-duly/no-consumption codes and 1..8 delay months (PAY_0 naming quirk: series is PAY_0,PAY_2..PAY_6 with no PAY_1).",
+      "EDUCATION has undocumented codes 0,4,5,6; MARRIAGE has undocumented code 0 (UCI documents only 1..4 / 1..3).",
+      "BILL_AMT* can be negative (credit balance) - BNK-GATE-02 non-negative gate semantics under test."
+    ]
+  }
+}

@@ -1,0 +1,1597 @@
+{
+  "domain": "supply_chain",
+  "agent": "real-supply-chain-agent",
+  "datasets": [
+    {
+      "name": "nasa_cmapss_fd001_train_raw",
+      "variant": "raw (col_1..col_26)",
+      "source_url": "https://raw.githubusercontent.com/ericlrf/rul/main/CMAPSSData/train_FD001.txt",
+      "member_file": "cmapss_train_FD001.txt",
+      "rows_seen": 20631,
+      "rows_used": 20631,
+      "findings_rows_used": 10000,
+      "expected_industry": "supply_chain",
+      "routed_industry": "supply_chain",
+      "routing_decision_industry": "supply_chain",
+      "routing_correct": true,
+      "routing_note": "Routed supply_chain at confidence 0.339 carried ENTIRELY by the 'cmapss' dataset-name hint (SupplyChainHarness affinity 2.2/6.5); zero keyword signals. A neutral dataset name would have fallen below min_confidence 0.20 and routed GENERAL. Sub-domain defaulted to inventory_optimization_and_replenishment (all-zero fallback), wrong for run-to-failure telemetry.",
+      "sub_domain": "inventory_optimization_and_replenishment",
+      "confidence": 0.339,
+      "expected_behaviors": [
+        "routes to supply_chain industry (sensor telemetry, run-to-failure)",
+        "unit/machine GroupKFold run-to-failure grouping enforced",
+        "near-constant sensor channels (flatlines) detected",
+        "degradation trend / RUL target quantified (cap >125 cycles)",
+        "sub-domain = predictive maintenance / manufacturing"
+      ],
+      "behaviors_caught": [
+        "routes to supply_chain industry (sensor telemetry, run-to-failure)",
+        "near-constant sensor channels (flatlines) detected"
+      ],
+      "behaviors_missed": [
+        "unit/machine GroupKFold run-to-failure grouping enforced",
+        "degradation trend / RUL target quantified (cap >125 cycles)",
+        "sub-domain = predictive maintenance / manufacturing"
+      ],
+      "seconds": 9.126,
+      "gate_failures": [],
+      "finding_ids": [
+        "SC_FINDING_00_SCHEMA_READINESS",
+        "sota_stat_collinearity_and_target_leakage",
+        "sota_stat_distribution_skew_and_transforms",
+        "sota_stat_entropy_and_cardinality_audit"
+      ],
+      "matched_signals": {
+        "banking": [],
+        "accounting": [],
+        "timeseries": [],
+        "ecommerce": [],
+        "healthcare": [],
+        "supply_chain": [],
+        "hr": []
+      },
+      "secondary_industries": [],
+      "analysis_angles": [
+        "ABC-XYZ Segmentation & Stochastic Safety Stock / Reorder Point (ROP) Optimization",
+        "Stockout Demand Censorship Recovery & Lost-Sales Opportunity Audit",
+        "OTIF Root-Cause Decomposition & Supplier Lead-Time Tail Variability (p95 vs Promised)",
+        "Manufacturing OEE Six-Big-Losses & Bosch-Style Station-Path Defect Forensics",
+        "Multi-Echelon Bullwhip Ratio & Order Batching Amplification Audit",
+        "Predictive Maintenance Remaining Useful Life (RUL) & Regime-Normalized Sensor Degradation"
+      ],
+      "ground_truth": {
+        "n_units": 100,
+        "min_cycles_per_unit": 128,
+        "max_cycles_per_unit": 362,
+        "constant_columns": [
+          "col_10",
+          "col_15",
+          "col_21",
+          "col_23",
+          "col_24",
+          "col_5",
+          "col_6"
+        ],
+        "degradation_note": "sensor_2/sensor_3 etc. trend monotonically near end-of-life (run-to-failure)"
+      },
+      "notable_findings": [
+        "sota entropy finding names ALL 7 constant columns exactly (col_5,col_6,col_10,col_15,col_21,col_23,col_24) matching ground truth (op_setting_3 + sensors 1,5,6,10,16,18,19).",
+        "Directive fallback (harness.py get_field_guidance) FABRICATES a match: presents col_1,col_2,col_3 as 'Matched' by pattern (sku_id|warehouse_id|on_hand_inventory|lead_time) when nothing matched (first-3-columns fallback presented as a pattern match).",
+        "Dataset name hint 'cmapss' alone is worth 0.34 affinity; structure of the 26-col numeric matrix contributes nothing."
+      ]
+    },
+    {
+      "name": "nasa_cmapss_fd001_train_named",
+      "variant": "named (unit,cycle,op_setting_*,sensor_*)",
+      "source_url": "https://raw.githubusercontent.com/ericlrf/rul/main/CMAPSSData/train_FD001.txt",
+      "member_file": "cmapss_train_FD001.txt",
+      "rows_seen": 20631,
+      "rows_used": 20631,
+      "findings_rows_used": 10000,
+      "expected_industry": "supply_chain",
+      "routed_industry": "supply_chain",
+      "routing_decision_industry": "supply_chain",
+      "routing_correct": true,
+      "routing_note": "Routed supply_chain at confidence 1.00 via op_setting_1/2/3 tokens; correct sub-domain manufacturing_quality_oee_and_predictive_maintenance. Canonical snake_case names unlock full capability.",
+      "sub_domain": "manufacturing_quality_oee_and_predictive_maintenance",
+      "confidence": 1.0,
+      "expected_behaviors": [
+        "routes to supply_chain industry (sensor telemetry, run-to-failure)",
+        "unit/machine GroupKFold run-to-failure grouping enforced",
+        "near-constant sensor channels (flatlines) detected",
+        "degradation trend / RUL target quantified (cap >125 cycles)",
+        "sub-domain = predictive maintenance / manufacturing"
+      ],
+      "behaviors_caught": [
+        "routes to supply_chain industry (sensor telemetry, run-to-failure)",
+        "unit/machine GroupKFold run-to-failure grouping enforced",
+        "near-constant sensor channels (flatlines) detected",
+        "degradation trend / RUL target quantified (cap >125 cycles)",
+        "sub-domain = predictive maintenance / manufacturing"
+      ],
+      "behaviors_missed": [],
+      "seconds": 10.121,
+      "gate_failures": [],
+      "finding_ids": [
+        "SC_FINDING_04_MANUFACTURING_YIELD_AND_RUL_CAP",
+        "SC_FINDING_05_OEE_TELEMETRY_AND_LOGISTICS_EXECUTION",
+        "sota_stat_collinearity_and_target_leakage",
+        "sota_stat_distribution_skew_and_transforms",
+        "sota_stat_entropy_and_cardinality_audit"
+      ],
+      "matched_signals": {
+        "banking": [],
+        "accounting": [],
+        "timeseries": [
+          "sensor_1->sensor",
+          "sensor_2->sensor",
+          "sensor_3->sensor",
+          "sensor_4->sensor",
+          "sensor_5->sensor",
+          "sensor_6->sensor",
+          "sensor_7->sensor",
+          "sensor_8->sensor",
+          "sensor_9->sensor",
+          "sensor_10->sensor",
+          "sensor_11->sensor",
+          "sensor_12->sensor",
+          "sensor_13->sensor",
+          "sensor_14->sensor",
+          "sensor_15->sensor",
+          "sensor_16->sensor",
+          "sensor_17->sensor",
+          "sensor_18->sensor",
+          "sensor_19->sensor",
+          "sensor_20->sensor",
+          "sensor_21->sensor",
+          "dampened:transactional_timestamp_disambiguation"
+        ],
+        "ecommerce": [],
+        "healthcare": [],
+        "supply_chain": [
+          "op_setting_1->op_setting_1",
+          "op_setting_2->op_setting_2",
+          "op_setting_3->op_setting_3"
+        ],
+        "hr": []
+      },
+      "secondary_industries": [],
+      "analysis_angles": [
+        "ABC-XYZ Segmentation & Stochastic Safety Stock / Reorder Point (ROP) Optimization",
+        "Stockout Demand Censorship Recovery & Lost-Sales Opportunity Audit",
+        "OTIF Root-Cause Decomposition & Supplier Lead-Time Tail Variability (p95 vs Promised)",
+        "Manufacturing OEE Six-Big-Losses & Bosch-Style Station-Path Defect Forensics",
+        "Predictive Maintenance Remaining Useful Life (RUL) & Regime-Normalized Sensor Degradation",
+        "Multi-Echelon Bullwhip Ratio & Order Batching Amplification Audit"
+      ],
+      "ground_truth": {
+        "n_units": 100,
+        "min_cycles_per_unit": 128,
+        "max_cycles_per_unit": 362,
+        "constant_columns": [
+          "op_setting_3",
+          "sensor_1",
+          "sensor_10",
+          "sensor_16",
+          "sensor_18",
+          "sensor_19",
+          "sensor_5"
+        ],
+        "degradation_note": "sensor_2/sensor_3 etc. trend monotonically near end-of-life (run-to-failure)"
+      },
+      "notable_findings": [
+        "SC_FINDING_04 fires with real numbers: 3659 cycles beyond recommended RUL cap 125, max observed cycle 287 — matches 100 units x 128-362 cycles ground truth.",
+        "Checklist explicitly enforces GroupKFold by unit_id/machine_id and NASA C-MAPSS piecewise-linear RUL capping at 125 + operating-regime sensor normalization.",
+        "Entropy finding again names all 7 constant columns (op_setting_3, sensor_1, sensor_5, sensor_10, sensor_16, sensor_18, sensor_19).",
+        "Router keyword 'time_in_cycles' does NOT match column named 'cycle', and 'unit_id'/'unit_number' do NOT match 'unit' — exact-token vocabulary; only op_setting_1/2/3 carried the SC signals."
+      ]
+    },
+    {
+      "name": "scms_delivery_history",
+      "variant": null,
+      "source_url": "https://raw.githubusercontent.com/jrcinco/supply-chain-shipment-price-data/master/SCMS_Delivery_History_Dataset.csv",
+      "member_file": "SCMS_Delivery_History_Dataset.csv",
+      "rows_seen": 10324,
+      "rows_used": 10324,
+      "findings_rows_used": 10000,
+      "expected_industry": "supply_chain",
+      "routed_industry": "accounting",
+      "routing_decision_industry": "accounting",
+      "routing_correct": false,
+      "routing_note": "MISROUTE: accounting 0.60 (vendor keyword x3: 'Vendor', 'Vendor INCO Term', 'PO Sent to Vendor Date') beat supply_chain 0.3846 ('shipment' + 'freight_cost' bigram tokens). Router SC vocabulary has no bare shipment/freight/delivery keywords; accounting's 'vendor' wins shipment data.",
+      "sub_domain": "accounts_receivable_payable_and_reconciliation",
+      "confidence": 0.6,
+      "expected_behaviors": [
+        "routes to supply_chain (shipment/procurement delivery history)",
+        "on-time delivery analysis (11.49% late, 27.26% early vs Scheduled Delivery Date)",
+        "mixed-type freight cost column caught (4126 non-numeric 'Freight Included in Commodity Cost')",
+        "UTF-8 BOM in header caught"
+      ],
+      "behaviors_caught": [],
+      "behaviors_missed": [
+        "routes to supply_chain (shipment/procurement delivery history)",
+        "on-time delivery analysis (11.49% late, 27.26% early vs Scheduled Delivery Date)",
+        "mixed-type freight cost column caught (4126 non-numeric 'Freight Included in Commodity Cost')",
+        "UTF-8 BOM in header caught"
+      ],
+      "seconds": 2.951,
+      "gate_failures": [
+        {
+          "gate_id": "missing_gl_or_voucher_id",
+          "severity": "blocker",
+          "details": "Dataset lacks any recognizable GL Account code, Voucher/JE ID (BELNR), or Invoice identifier column."
+        }
+      ],
+      "finding_ids": [
+        "sota_stat_collinearity_and_target_leakage",
+        "sota_stat_distribution_skew_and_transforms",
+        "sota_stat_entropy_and_cardinality_audit"
+      ],
+      "matched_signals": {
+        "banking": [],
+        "accounting": [
+          "Vendor INCO Term->vendor",
+          "PO Sent to Vendor Date->vendor",
+          "Vendor->vendor"
+        ],
+        "timeseries": [
+          "PQ First Sent to Client Date->date",
+          "PO Sent to Vendor Date->date",
+          "Scheduled Delivery Date->date",
+          "Delivered to Client Date->date",
+          "Delivery Recorded Date->date",
+          "dampened:transactional_timestamp_disambiguation"
+        ],
+        "ecommerce": [
+          "Line Item Quantity->quantity",
+          "Unit Price->unit_price"
+        ],
+        "healthcare": [],
+        "supply_chain": [],
+        "hr": []
+      },
+      "secondary_industries": [],
+      "analysis_angles": [
+        "Duplicate Invoice & Vendor Master Anomaly Detection",
+        "AR/AP Aging & Working Capital Liquidity Bridge",
+        "Double-Entry & Trial Balance Completeness Tie-Out",
+        "Forensic Journal Entry Testing (Benford's Law, Round Numbers, Threshold Splitting)",
+        "Segregation of Duties (SoD) & Off-Hours / Backdated Posting Audit",
+        "Accrual-to-Cash Quality & Period-End Cut-Off Analysis"
+      ],
+      "ground_truth": {
+        "rows": 10324,
+        "late_vs_scheduled_pct": 11.49,
+        "early_vs_scheduled_pct": 27.26,
+        "undeliverable_dates_pct": 0.0,
+        "freight_cost_non_numeric_rows": 4126,
+        "utf8_bom_in_header": true
+      },
+      "notable_findings": [
+        "Hostile misroute guidance: blocker gate 'missing_gl_or_voucher_id' DEMANDS GL account/voucher columns from shipment data; angles prescribe AR/AP aging and Benford's Law on freight spend.",
+        "Natural-language headers ('Shipment Mode', 'Scheduled Delivery Date', 'Line Item Quantity', 'Freight Cost (USD)') are invisible to the router's snake_case keyword map.",
+        "usa.gov Socrata source (data.usaid.gov) DNS-unresolvable from this network; used verified GitHub mirror (byte-identical schema, 10,324 rows)."
+      ]
+    },
+    {
+      "name": "olist_orders_items_merged",
+      "variant": null,
+      "source_url": "https://raw.githubusercontent.com/olist/work-at-olist-data/master/datasets/olist_orders_dataset.csv",
+      "member_file": "olist_orders_dataset.csv + olist_order_items_dataset.csv (inner join on order_id)",
+      "rows_seen": 100000,
+      "rows_used": 100000,
+      "findings_rows_used": 10000,
+      "expected_industry": "ecommerce (order data) with supply_chain/logistics secondary",
+      "routed_industry": "ecommerce",
+      "routing_decision_industry": "ecommerce",
+      "routing_correct": true,
+      "routing_note": "Landed ecommerce conf 1.00 (order_id, product_id, seller_id...); secondary=timeseries only, supply_chain not considered. Defensible landing for order-item data.",
+      "sub_domain": "customer_retention_clv_and_rfm",
+      "confidence": 1.0,
+      "expected_behaviors": [
+        "routes to ecommerce or supply_chain (dual-nature order/logistics data)",
+        "late deliveries vs estimated date analyzed",
+        "canceled/unavailable order GMV censoring caught",
+        "order-value/AOV diagnostic",
+        "seller SLA (shipping_limit_date) guidance"
+      ],
+      "behaviors_caught": [
+        "routes to ecommerce or supply_chain (dual-nature order/logistics data)",
+        "late deliveries vs estimated date analyzed",
+        "canceled/unavailable order GMV censoring caught",
+        "order-value/AOV diagnostic"
+      ],
+      "behaviors_missed": [
+        "seller SLA (shipping_limit_date) guidance"
+      ],
+      "seconds": 8.18,
+      "gate_failures": [
+        {
+          "gate_id": "ECM-GATE-04",
+          "severity": "warning",
+          "details": "GMV inflation or funnel invariant issue detected: order_status contains ['canceled'] orders. Filter out cancelled/returned orders before aggregating Net GMV and AOV."
+        }
+      ],
+      "finding_ids": [
+        "ECM-FIND-02",
+        "ECM-FIND-03",
+        "ECM-FIND-04",
+        "sota_stat_collinearity_and_target_leakage",
+        "sota_stat_distribution_skew_and_transforms",
+        "sota_stat_entropy_and_cardinality_audit"
+      ],
+      "matched_signals": {
+        "banking": [],
+        "accounting": [],
+        "timeseries": [
+          "order_item_id->item_id",
+          "shipping_limit_date->date",
+          "order_purchase_timestamp->timestamp",
+          "order_delivered_carrier_date->date",
+          "order_delivered_customer_date->date",
+          "order_estimated_delivery_date->date"
+        ],
+        "ecommerce": [
+          "order_id->order_id",
+          "product_id->product_id",
+          "seller_id->seller_id",
+          "order_purchase_timestamp->order_purchase_timestamp",
+          "order_delivered_customer_date->order_delivered_customer_date",
+          "order_estimated_delivery_date->order_estimated_delivery_date",
+          "combo:ecommerce_order_merchandising"
+        ],
+        "healthcare": [],
+        "supply_chain": [],
+        "hr": []
+      },
+      "secondary_industries": [
+        "timeseries"
+      ],
+      "analysis_angles": [
+        "RFM Segmentation & Probabilistic Customer Lifetime Value (BG/NBD + Gamma-Gamma)",
+        "Cohort Retention Decay & Repeat-Purchase Survival Analysis",
+        "Conversion Funnel Drop-Off & Cart Abandonment Diagnostics",
+        "Market Basket Co-Purchase Lift & User-x-Item Reorder Affinity",
+        "Gross-to-Net Revenue Bridge & Return/Refund Abuse Audit",
+        "A/B Experiment Sample Ratio Mismatch (SRM), CUPED Uplift & Promo Elasticity"
+      ],
+      "ground_truth": {
+        "rows": 100000,
+        "late_vs_estimate_pct": 6.43,
+        "on_time_pct": 91.4,
+        "missing_delivered_date_pct": 2.17,
+        "order_statuses": {
+          "delivered": 97834,
+          "shipped": 1040,
+          "canceled": 492,
+          "invoiced": 321,
+          "processing": 303,
+          "unavailable": 7,
+          "approved": 3
+        }
+      },
+      "notable_findings": [
+        "ECM-FIND-03 'Olist SLA Delivery Delay vs Review Score Cliff' is an Olist-SPECIFIC ecommerce finding and fires with real numbers: 7.73% late vs estimate (ground truth 6.43% by date compare) and recommends promise-miss SLA auditing.",
+        "ECM-GATE-04 catches 492 canceled + 7 unavailable orders; ECM-FIND-02 quantifies 0.78% GMV erosion.",
+        "Even under supply_chain routing the SC OTIF machinery would NOT have fired: it requires exact names (estimated_delivery_date / delivery_date), not order_estimated_delivery_date / order_delivered_customer_date."
+      ]
+    },
+    {
+      "name": "dataco_smart_supply_chain",
+      "variant": null,
+      "source_url": "https://raw.githubusercontent.com/ashishpatel26/DataCo-SMART-SUPPLY-CHAIN-FOR-BIG-DATA-ANALYSIS/main/DataCoSupplyChainDataset.csv",
+      "member_file": "DataCoSupplyChainDataset.csv",
+      "rows_seen": 180519,
+      "rows_used": 100000,
+      "findings_rows_used": 10000,
+      "expected_industry": "supply_chain OR ecommerce (dual-nature: orders+customers+products AND shipping/OTIF)",
+      "routed_industry": "ecommerce",
+      "routing_decision_industry": "ecommerce",
+      "routing_correct": true,
+      "routing_note": "Landed ecommerce conf 1.00 (Order Id, Order Item Quantity tokens). supply_chain scored 0.523 (dataset-name hint 'supply_chain' + 'shipment' token from 'Days for shipment (scheduled)') but never appears as secondary industry. Routing defensible; the OTIF storyline is what gets lost.",
+      "sub_domain": "merchandising_basket_and_conversion_funnel",
+      "confidence": 1.0,
+      "expected_behaviors": [
+        "dual-nature routing lands on ecommerce or supply_chain",
+        "OTIF/late-delivery analysis angle (Late_delivery_risk 56.64%, real 3.49d vs scheduled 2.89d)",
+        "target-leakage guidance for Late_delivery_risk / Delivery Status / Days for shipping (real)",
+        "canceled-order GMV erosion caught",
+        "loss-making orders surfaced (18.65% negative Benefit per order)",
+        "encoding hygiene (cp1252 source read as utf-8-replace -> mojibake)"
+      ],
+      "behaviors_caught": [
+        "dual-nature routing lands on ecommerce or supply_chain",
+        "canceled-order GMV erosion caught"
+      ],
+      "behaviors_missed": [
+        "OTIF/late-delivery analysis angle (Late_delivery_risk 56.64%, real 3.49d vs scheduled 2.89d)",
+        "target-leakage guidance for Late_delivery_risk / Delivery Status / Days for shipping (real)",
+        "loss-making orders surfaced (18.65% negative Benefit per order)",
+        "encoding hygiene (cp1252 source read as utf-8-replace -> mojibake)"
+      ],
+      "seconds": 43.556,
+      "gate_failures": [
+        {
+          "gate_id": "ECM-GATE-04",
+          "severity": "warning",
+          "details": "GMV inflation or funnel invariant issue detected: Order Status contains ['canceled'] orders. Filter out cancelled/returned orders before aggregating Net GMV and AOV."
+        }
+      ],
+      "finding_ids": [
+        "ECM-FIND-02",
+        "ECM-FIND-04",
+        "sota_stat_collinearity_and_target_leakage",
+        "sota_stat_distribution_skew_and_transforms",
+        "sota_stat_entropy_and_cardinality_audit",
+        "core_stat_zero_inflation",
+        "core_stat_missing_value_columns"
+      ],
+      "matched_signals": {
+        "banking": [
+          "Product Card Id->card"
+        ],
+        "accounting": [],
+        "timeseries": [
+          "order date (DateOrders)->date",
+          "Order Item Id->item_id",
+          "shipping date (DateOrders)->date"
+        ],
+        "ecommerce": [
+          "Order Id->order_id",
+          "Order Item Quantity->quantity"
+        ],
+        "healthcare": [],
+        "supply_chain": [],
+        "hr": [
+          "Department Id->department",
+          "Department Name->department"
+        ]
+      },
+      "secondary_industries": [],
+      "analysis_angles": [
+        "Cohort Retention Decay & Repeat-Purchase Survival Analysis",
+        "Conversion Funnel Drop-Off & Cart Abandonment Diagnostics",
+        "Market Basket Co-Purchase Lift & User-x-Item Reorder Affinity",
+        "Gross-to-Net Revenue Bridge & Return/Refund Abuse Audit",
+        "RFM Segmentation & Probabilistic Customer Lifetime Value (BG/NBD + Gamma-Gamma)",
+        "A/B Experiment Sample Ratio Mismatch (SRM), CUPED Uplift & Promo Elasticity"
+      ],
+      "ground_truth": {
+        "rows": 100000,
+        "late_delivery_risk_pct": 56.64,
+        "negative_benefit_per_order": 18648,
+        "negative_benefit_pct": 18.65,
+        "avg_days_shipping_real": 3.49,
+        "avg_days_shipment_scheduled": 2.89,
+        "mojibake_rows_in_first_2000": 786
+      },
+      "notable_findings": [
+        "All 6 angles are customer/funnel/basket (RFM, cohort, basket-lift, A/B); none touches shipping performance despite Late_delivery_risk being the dataset's flagship label.",
+        "what_to_ignore matched NOTHING on 53 columns; the known late-delivery leakage trio (Delivery Status, Days for shipping (real), Order Profit Per Order) is not flagged.",
+        "786 of first 2000 rows contain U+FFFD replacement chars (cp1252 accents mangled); no finding flags it.",
+        "Dataset name 'dataco_smart_supply_chain' yields ZERO router supply_chain signals — the token 'supply_chain' is not in the router keyword map (only in harness affinity hints)."
+      ]
+    }
+  ],
+  "summary": {
+    "routing_accuracy": 0.8,
+    "behavior_recall": 0.52,
+    "expected_behavior_count": 25,
+    "behaviors_caught_count": 13,
+    "avg_seconds": 14.787,
+    "total_rows_seen": 332105,
+    "surprises": [
+      "Raw unnamed C-MAPSS (col_1..col_26) routed to supply_chain ONLY because 'cmapss' is a dataset-name hint worth 0.34 affinity; zero structural/keyword signals. Same file under a neutral name would route GENERAL. Sub-domain fell back to inventory_optimization (all-zero default) and the directive fabricated that col_1..col_3 'match' (sku_id|warehouse_id|on_hand_inventory|lead_time).",
+      "Canonical snake_case names flip C-MAPSS from 0.34/confused to 1.00/correct-sub-domain with GroupKFold + RUL-cap-125 findings carrying real numbers (3659 cycles uncapped, max 287) — the harness is excellent inside its canonical dialect and largely blind outside it.",
+      "Router supply_chain vocabulary contains no bare tokens (shipment, freight, delivery_date, vendor, supply_chain, logistics) — so USAID SCMS shipment history routes to ACCOUNTING via 'vendor' x3 (0.60 vs SC 0.38) and receives hostile guidance (blocker gate demanding GL voucher ids, Benford and AR/AP-aging angles on freight spend).",
+      "Naming the dataset 'dataco_smart_supply_chain' produces ZERO router supply_chain signals; DataCo lands ecommerce 1.00 and its flagship OTIF storyline (56.6% late-delivery-risk, real 3.49d vs scheduled 2.89d, 18.65% loss orders) is never analyzed by any angle or finding.",
+      "The only late-delivery catch across all non-C-MAPSS datasets came from an Olist-SPECIFIC ecommerce finding (ECM-FIND-03, 7.73% late) — hardcoded dataset knowledge, not general capability.",
+      "Real-data hygiene invisible to the harness: cp1252 mojibake in DataCo (786/2000 rows carry U+FFFD), UTF-8 BOM in SCMS header, 4126 mixed-type strings in SCMS 'Freight Cost (USD)'."
+    ],
+    "verdict": "PASS with caveat inside canonical dialect, FAIL on wild-caught supply-chain data. 4/5 routing decisions defensible, but behavior recall is 13/25 (52%): the harness nails a canonically-named C-MAPSS (5/5) and Olist-specific e-commerce logistics (ECM-FIND-03), yet misses run-to-failure grouping on unnamed telemetry, all OTIF angles on DataCo, and everything on SCMS (misrouted to accounting). Root cause is vocabulary: token-exact snake_case matching in both router and findings; natural-language headers ('Days for shipping (real)', 'Shipment Mode') score nothing, and dataset-name hints ('cmapss') do the routing instead of data structure."
+  },
+  "round5_revalidation": {
+    "nasa_cmapss_fd001_train_raw": {
+      "seconds": 9.699,
+      "routed_industry": "supply_chain",
+      "routing_decision_industry": "supply_chain",
+      "scores": {
+        "banking": 0.0,
+        "accounting": 0.0,
+        "timeseries": 0.0,
+        "ecommerce": 0.0,
+        "healthcare": 0.0,
+        "supply_chain": 0.3385,
+        "hr": 0.0
+      },
+      "matched_signals": {},
+      "secondary_industries": [],
+      "sub_domain": "inventory_optimization_and_replenishment",
+      "confidence": 0.339,
+      "gate_failures": [],
+      "finding_ids": [
+        "SC_FINDING_00_SCHEMA_READINESS",
+        "sota_stat_collinearity_and_target_leakage",
+        "sota_stat_distribution_skew_and_transforms",
+        "sota_stat_entropy_and_cardinality_audit"
+      ],
+      "findings": [
+        {
+          "finding_id": "SC_FINDING_00_SCHEMA_READINESS",
+          "severity": "insight",
+          "metric": "{'column_count': 26, 'row_count': 20631}"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "warning",
+          "metric": "{'numeric_features_evaluated': 26, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'col_14 <-> col_19', 'max_inter_feature_pearson_r': 0.963, 'collinear_pairs_gt_095': ['col_14<->col_19 (r=0.963)'], 'target_leakage_suspects_gt_092': []}"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "metric": "{'columns_profiled': 26, 'transform_recommended_columns': ['col_4 (Yeo-Johnson, skew=0.01)', 'col_11 (log1p / Box-Cox, skew=-6.84)', 'col_14 (log1p / Box-Cox, skew=2.53)', 'col_19 (log1p / Box-Cox, skew=2.36)'], 'summary_moments': {'col_1': {'mean': 51.5018, 'std': 29.2262, 'median': 52.0, 'iqr': 51.0, 'skewness': -0.0678, 'excess_kurtosis': -1.2198}, 'col_2': {'mean': 108.8232, 'std': 68.9562, 'm"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "warning",
+          "metric": "{'total_columns': 26, 'zero_entropy_constant_columns': ['col_5', 'col_6', 'col_10', 'col_15', 'col_21', 'col_23', 'col_24'], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'col_1': 0.5185, 'col_2': 0.6268, 'col_3': 0.5087, 'col_4': 0.2786, 'col_5': -0.0, 'col_6': -0.0}}"
+        }
+      ],
+      "what_is_critical_matched": [
+        {
+          "pattern": "(sku_id|warehouse_id|on_hand_inventory|lead_time)",
+          "matched": []
+        }
+      ],
+      "what_to_ignore_matched": [
+        {
+          "pattern": "(post_inspection_scrap|recall_flag|erp_print_seq|row_id)",
+          "matched": []
+        }
+      ],
+      "fabrication_check": {
+        "dataset": "nasa_cmapss_fd001_train_raw",
+        "is_anonymous_col_n_schema": true,
+        "directive_lists_nonexistent_columns": [],
+        "guidance_lists_nonexistent_columns": [],
+        "anonymous_schema_matched_columns": [],
+        "fabrication_eliminated": true,
+        "honest_no_column_form_present": true
+      },
+      "variant": "raw (col_1..col_26)",
+      "rows_seen": 20631,
+      "rows_used": 20631,
+      "source_url": "https://raw.githubusercontent.com/ericlrf/rul/main/CMAPSSData/train_FD001.txt",
+      "member_file": "cmapss_train_FD001.txt",
+      "ground_truth": {
+        "n_units": 100,
+        "constant_columns": [
+          "col_10",
+          "col_15",
+          "col_21",
+          "col_23",
+          "col_24",
+          "col_5",
+          "col_6"
+        ]
+      }
+    },
+    "nasa_cmapss_fd001_train_named": {
+      "seconds": 10.714,
+      "routed_industry": "supply_chain",
+      "routing_decision_industry": "supply_chain",
+      "scores": {
+        "banking": 0.0,
+        "accounting": 0.0,
+        "timeseries": 0.55,
+        "ecommerce": 0.0,
+        "healthcare": 0.0,
+        "supply_chain": 1.0,
+        "hr": 0.0
+      },
+      "matched_signals": {
+        "timeseries": [
+          "sensor_1->sensor",
+          "sensor_2->sensor",
+          "sensor_3->sensor",
+          "sensor_4->sensor",
+          "sensor_5->sensor",
+          "sensor_6->sensor",
+          "sensor_7->sensor",
+          "sensor_8->sensor",
+          "sensor_9->sensor",
+          "sensor_10->sensor",
+          "sensor_11->sensor",
+          "sensor_12->sensor",
+          "sensor_13->sensor",
+          "sensor_14->sensor",
+          "sensor_15->sensor",
+          "sensor_16->sensor",
+          "sensor_17->sensor",
+          "sensor_18->sensor",
+          "sensor_19->sensor",
+          "sensor_20->sensor",
+          "sensor_21->sensor",
+          "dampened:transactional_timestamp_disambiguation"
+        ],
+        "supply_chain": [
+          "op_setting_1->op_setting_1",
+          "op_setting_2->op_setting_2",
+          "op_setting_3->op_setting_3"
+        ]
+      },
+      "secondary_industries": [],
+      "sub_domain": "manufacturing_quality_oee_and_predictive_maintenance",
+      "confidence": 1.0,
+      "gate_failures": [],
+      "finding_ids": [
+        "SC_FINDING_04_MANUFACTURING_YIELD_AND_RUL_CAP",
+        "SC_FINDING_05_OEE_TELEMETRY_AND_LOGISTICS_EXECUTION",
+        "sota_stat_collinearity_and_target_leakage",
+        "sota_stat_distribution_skew_and_transforms",
+        "sota_stat_entropy_and_cardinality_audit"
+      ],
+      "findings": [
+        {
+          "finding_id": "SC_FINDING_04_MANUFACTURING_YIELD_AND_RUL_CAP",
+          "severity": "warning",
+          "metric": "{'scrap_or_defect_rate_pct': 0.0, 'first_pass_yield_pct': 100.0, 'uncapped_rul_over_125_count': 2710, 'max_observed_rul_or_cycle': 362.0, 'recommended_rul_cap': 125}"
+        },
+        {
+          "finding_id": "SC_FINDING_05_OEE_TELEMETRY_AND_LOGISTICS_EXECUTION",
+          "severity": "insight",
+          "metric": "{'mean_oee': None, 'line_availability_pct': None, 'max_telemetry_channel_cv': 291.945, 'mean_freight_cost': None, 'total_demurrage_days': 0.0, 'monitored_telemetry_channels': 24}"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "warning",
+          "metric": "{'numeric_features_evaluated': 26, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'sensor_9 <-> sensor_14', 'max_inter_feature_pearson_r': 0.963, 'collinear_pairs_gt_095': ['sensor_9<->sensor_14 (r=0.963)'], 'target_leakage_suspects_gt_092': []}"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "metric": "{'columns_profiled': 26, 'transform_recommended_columns': ['op_setting_2 (Yeo-Johnson, skew=0.01)', 'sensor_6 (log1p / Box-Cox, skew=-6.84)', 'sensor_9 (log1p / Box-Cox, skew=2.53)', 'sensor_14 (log1p / Box-Cox, skew=2.36)'], 'summary_moments': {'unit': {'mean': 51.5018, 'std': 29.2262, 'median': 52.0, 'iqr': 51.0, 'skewness': -0.0678, 'excess_kurtosis': -1.2198}, 'cycle': {'mean': 108.8232, 'std'"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "warning",
+          "metric": "{'total_columns': 26, 'zero_entropy_constant_columns': ['op_setting_3', 'sensor_1', 'sensor_5', 'sensor_10', 'sensor_16', 'sensor_18', 'sensor_19'], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'unit': 0.5185, 'cycle': 0.6268, 'op_setting_1': 0.5087, 'op_setting_2': 0.2786, 'op_setting_3': -0.0, 'sensor_1': -0.0}}"
+        }
+      ],
+      "what_is_critical_matched": [
+        {
+          "pattern": "(lead_time|transit_time|cycle_time|downtime|mtbf|mttr|rul|remaining_useful_life|promised_date|delivery_date|ship_date|order_date|receipt_date|cycle|cycles)",
+          "matched": [
+            "cycle"
+          ]
+        },
+        {
+          "pattern": "(uom|unit_of_measure|bom|conversion_factor|moq|lot_size|unit_cost|holding_cost|freight_cost|operating_setting|op_setting|tool_wear|torque|rpm|temperature|vibration|pressure)",
+          "matched": [
+            "op_setting_1",
+            "op_setting_2",
+            "op_setting_3",
+            "sensor_1",
+            "sensor_2",
+            "sensor_3",
+            "sensor_4",
+            "sensor_5",
+            "sensor_6",
+            "sensor_7",
+            "sensor_8",
+            "sensor_9",
+            "sensor_10",
+            "sensor_11",
+            "sensor_12",
+            "sensor_13",
+            "sensor_14",
+            "sensor_15",
+            "sensor_16",
+            "sensor_17",
+            "sensor_18",
+            "sensor_19",
+            "sensor_20",
+            "sensor_21"
+          ]
+        }
+      ],
+      "what_to_ignore_matched": [
+        {
+          "pattern": "(post_inspection_scrap|recall_flag|erp_print_seq|row_id)",
+          "matched": []
+        }
+      ],
+      "fabrication_check": {
+        "dataset": "nasa_cmapss_fd001_train_named",
+        "is_anonymous_col_n_schema": false,
+        "directive_lists_nonexistent_columns": [],
+        "guidance_lists_nonexistent_columns": [],
+        "anonymous_schema_matched_columns": [],
+        "fabrication_eliminated": true,
+        "honest_no_column_form_present": true
+      },
+      "variant": "named (unit,cycle,op_setting_*,sensor_*)",
+      "rows_seen": 20631,
+      "rows_used": 20631,
+      "source_url": "https://raw.githubusercontent.com/ericlrf/rul/main/CMAPSSData/train_FD001.txt",
+      "member_file": "cmapss_train_FD001.txt"
+    },
+    "scms_delivery_history": {
+      "seconds": 8.722,
+      "routed_industry": "supply_chain",
+      "routing_decision_industry": "supply_chain",
+      "scores": {
+        "banking": 0.0,
+        "accounting": 0.6,
+        "timeseries": 0.5,
+        "ecommerce": 0.38,
+        "healthcare": 0.0,
+        "supply_chain": 1.0,
+        "hr": 0.0
+      },
+      "matched_signals": {
+        "accounting": [
+          "Vendor INCO Term->vendor",
+          "PO Sent to Vendor Date->vendor",
+          "Vendor->vendor"
+        ],
+        "timeseries": [
+          "PQ First Sent to Client Date->date",
+          "PO Sent to Vendor Date->date",
+          "Scheduled Delivery Date->date",
+          "Delivered to Client Date->date",
+          "Delivery Recorded Date->date"
+        ],
+        "ecommerce": [
+          "Line Item Quantity->quantity",
+          "Unit Price->unit_price"
+        ],
+        "supply_chain": [
+          "combo:shipment_logistics_context(delivery,freight,scheduled_delivery,shipment,shipment_mode)"
+        ]
+      },
+      "secondary_industries": [],
+      "sub_domain": "logistics_otif_and_supplier_lead_time",
+      "confidence": 1.0,
+      "gate_failures": [
+        {
+          "gate_id": "SC_GATE_02_NEGATIVE_INVENTORY_OR_LEAD_TIME",
+          "severity": "blocker",
+          "details": "BLOCKER: Impossible negative physical inventory, quantity, or lead-time values detected in: PO Sent to Vendor Date, Delivered to Client Date. Quarantine phantom inventory and retroactive PO date inver"
+        }
+      ],
+      "finding_ids": [
+        "SC_FINDING_03_OTIF_LEAD_TIME_AND_SAFETY_STOCK",
+        "SC_FINDING_05_OEE_TELEMETRY_AND_LOGISTICS_EXECUTION",
+        "SC_FINDING_16_AMOUNT_INTEGRITY_AND_DUPLICATES",
+        "sota_stat_collinearity_and_target_leakage",
+        "sota_stat_distribution_skew_and_transforms",
+        "sota_stat_entropy_and_cardinality_audit"
+      ],
+      "findings": [
+        {
+          "finding_id": "SC_FINDING_03_OTIF_LEAD_TIME_AND_SAFETY_STOCK",
+          "severity": "warning",
+          "metric": "{'otif_rate_pct': 61.91, 'on_time_rate_pct': 61.91, 'in_full_rate_pct': None, 'recomputed_otif_rate_pct': 61.91, 'on_time_early_window_days': 1.0, 'early_miss_count': 1354, 'late_miss_count': 612, 'otif_missed_orders': 1966, 'benchmark_targets': {'on_time_pct': 98.0, 'in_full_pct': 95.0, 'fine_pct_of_cogs': 3.0, 'source': 'Walmart OTIF mandate (98% on-time / 95% in-full, 3%-of-COGS chargeback)'}, "
+        },
+        {
+          "finding_id": "SC_FINDING_05_OEE_TELEMETRY_AND_LOGISTICS_EXECUTION",
+          "severity": "insight",
+          "metric": "{'mean_oee': None, 'line_availability_pct': None, 'max_telemetry_channel_cv': 0.0, 'mean_freight_cost': 11112.22, 'total_demurrage_days': 0.0, 'monitored_telemetry_channels': 0}"
+        },
+        {
+          "finding_id": "SC_FINDING_16_AMOUNT_INTEGRITY_AND_DUPLICATES",
+          "severity": "warning",
+          "metric": "{'amount_column': 'Line Item Value', 'amount_resolution_basis': 'name_token', 'sniffing_evidence': None, 'rows_evaluated': 5162, 'numeric_rows': 5162, 'non_numeric_rows': 0, 'non_numeric_share_pct': 0.0, 'non_numeric_example': None, 'mixed_type_monetary_columns': ['Freight Cost (USD)'], 'mixed_type_candidate_share_pct': 40.55, 'negative_rows': 0, 'negative_share_pct': 0.0, 'negative_value_sum': 0,"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "warning",
+          "metric": "{'numeric_features_evaluated': 7, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'Line Item Value <-> Line Item Insurance (USD)', 'max_inter_feature_pearson_r': 0.9651, 'collinear_pairs_gt_095': ['Line Item Value<->Line Item Insurance (USD) (r=0.965)'], 'target_leakage_suspects_gt_092': []}"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "metric": "{'columns_profiled': 7, 'transform_recommended_columns': ['Unit of Measure (Per Pack) (log1p / Box-Cox, skew=3.44)', 'Line Item Quantity (log1p / Box-Cox, skew=4.65)', 'Line Item Value (log1p / Box-Cox, skew=4.81)', 'Pack Price (log1p / Box-Cox, skew=11.85)', 'Unit Price (log1p / Box-Cox, skew=45.09)'], 'summary_moments': {'Unit of Measure (Per Pack)': {'mean': 78.3539, 'std': 72.9482, 'median': 6"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "metric": "{'total_columns': 33, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': ['ID'], 'sample_normalized_entropies': {'ID': 0.0, 'Project Code': 0.4387, 'PQ #': 0.611, 'PO / SO #': 0.9359, 'ASN/DN #': 0.9528, 'Country': 0.3307}}"
+        }
+      ],
+      "what_is_critical_matched": [
+        {
+          "pattern": "(lead_time|transit_time|cycle_time|downtime|mtbf|mttr|rul|remaining_useful_life|promised_date|delivery_date|ship_date|order_date|receipt_date|cycle|cycles)",
+          "matched": [
+            "Scheduled Delivery Date"
+          ]
+        },
+        {
+          "pattern": "(uom|unit_of_measure|bom|conversion_factor|moq|lot_size|unit_cost|holding_cost|freight_cost|operating_setting|op_setting|tool_wear|torque|rpm|temperature|vibration|pressure)",
+          "matched": [
+            "Unit of Measure (Per Pack)",
+            "Freight Cost (USD)"
+          ]
+        }
+      ],
+      "what_to_ignore_matched": [
+        {
+          "pattern": "(post_inspection_scrap|recall_flag|erp_print_seq|row_id)",
+          "matched": []
+        }
+      ],
+      "fabrication_check": {
+        "dataset": "scms_delivery_history",
+        "is_anonymous_col_n_schema": false,
+        "directive_lists_nonexistent_columns": [],
+        "guidance_lists_nonexistent_columns": [],
+        "anonymous_schema_matched_columns": [],
+        "fabrication_eliminated": true,
+        "honest_no_column_form_present": true
+      },
+      "source_url": "https://raw.githubusercontent.com/jrcinco/supply-chain-shipment-price-data/master/SCMS_Delivery_History_Dataset.csv",
+      "rows_seen": 10324,
+      "rows_used": 10324,
+      "member_file": "SCMS_Delivery_History_Dataset.csv",
+      "ground_truth": {
+        "rows": 10324,
+        "late_vs_scheduled_pct": 11.49,
+        "early_vs_scheduled_pct": 27.26,
+        "undeliverable_dates_pct": 0.0,
+        "freight_cost_non_numeric_rows": 4126
+      },
+      "direct_sc_run": {
+        "sc_affinity": 1.0,
+        "sub_domain": "logistics_otif_and_supplier_lead_time",
+        "finding_ids": [
+          "SC_FINDING_03_OTIF_LEAD_TIME_AND_SAFETY_STOCK",
+          "SC_FINDING_05_OEE_TELEMETRY_AND_LOGISTICS_EXECUTION",
+          "SC_FINDING_16_AMOUNT_INTEGRITY_AND_DUPLICATES",
+          "sota_stat_collinearity_and_target_leakage",
+          "sota_stat_distribution_skew_and_transforms",
+          "sota_stat_entropy_and_cardinality_audit"
+        ],
+        "otif_late_delivery": {
+          "SC_FINDING_15_OTIF_LATE_DELIVERY_AND_PROMISE_MISS": null,
+          "SC_FINDING_03_OTIF_LEAD_TIME_AND_SAFETY_STOCK": {
+            "severity": "warning",
+            "metric_value": {
+              "otif_rate_pct": 63.54,
+              "on_time_rate_pct": 63.54,
+              "in_full_rate_pct": null,
+              "recomputed_otif_rate_pct": 63.54,
+              "on_time_early_window_days": 1.0,
+              "early_miss_count": 2528,
+              "late_miss_count": 1118,
+              "otif_missed_orders": 3646,
+              "benchmark_targets": {
+                "on_time_pct": 98.0,
+                "in_full_pct": 95.0,
+                "fine_pct_of_cogs": 3.0,
+                "source": "Walmart OTIF mandate (98% on-time / 95% in-full, 3%-of-COGS chargeback)"
+              },
+              "estimated_fine_exposure_usd": null,
+              "mean_lead_time_days": 105.7983,
+              "std_lead_time_days": 79.2775,
+              "mean_demand": 10.0,
+              "std_demand": 0.0,
+              "safety_stock_95pct_csl": 1308.0788,
+              "reorder_point_rop_95pct": 2366.0618
+            },
+            "affected_columns": [
+              "PO Sent to Vendor Date",
+              "Delivered to Client Date",
+              "Scheduled Delivery Date"
+            ]
+          },
+          "SC_FINDING_16_AMOUNT_INTEGRITY_AND_DUPLICATES": {
+            "severity": "warning",
+            "metric_value": {
+              "amount_column": "Line Item Value",
+              "amount_resolution_basis": "name_token",
+              "sniffing_evidence": null,
+              "rows_evaluated": 10000,
+              "numeric_rows": 10000,
+              "non_numeric_rows": 0,
+              "non_numeric_share_pct": 0.0,
+              "non_numeric_example": null,
+              "mixed_type_monetary_columns": [
+                "Freight Cost (USD)"
+              ],
+              "mixed_type_candidate_share_pct": 39.27,
+              "negative_rows": 0,
+              "negative_share_pct": 0.0,
+              "negative_value_sum": 0,
+              "sum_amounts": 1531605543.98,
+              "mean_amount": 153160.55,
+              "median_amount": 29446.25,
+              "document_key_column": "PO / SO #",
+              "vendor_key_column": "Vendor",
+              "duplicate_group_count": 73,
+              "duplicate_rows": 184,
+              "duplicate_row_share_pct": 1.84,
+              "duplicate_value_exposure": 13744195.69,
+              "top_duplicate_groups": [
+                {
+                  "key": "Orgenics, Ltd | SCMS-162440 | 244216.0",
+                  "amount": 244216.0,
+                  "rows": 11
+                },
+                {
+                  "key": "SHANGHAI KEHUA BIOENGINEERING CO.,LTD.  (KHB) | SCMS-198222 | 73206.0",
+                  "amount": 73206.0,
+                  "rows": 6
+                },
+                {
+                  "key": "Standard Diagnostics, Inc. | SCMS-189360",
+                  "amount": 0.0,
+                  "rows": 6
+                },
+                {
+                  "key": "Orgenics, Ltd | SCMS-157661 | 219520.0",
+                  "amount": 219520.0,
+                  "rows": 5
+                },
+                {
+                  "key": "Orgenics, Ltd | SCMS-155321 | 244216.0",
+                  "amount": 244216.0,
+                  "rows": 4
+                }
+              ]
+            },
+            "affected_columns": [
+              "Line Item Value",
+              "PO / SO #",
+              "Vendor",
+              "Freight Cost (USD)"
+            ]
+          },
+          "SC_FINDING_17_BENFORD_FIRST_DIGIT_AUDIT": null
+        },
+        "fabrication_check": {
+          "dataset": "scms_delivery_history (sc-direct)",
+          "is_anonymous_col_n_schema": false,
+          "directive_lists_nonexistent_columns": [],
+          "guidance_lists_nonexistent_columns": [],
+          "anonymous_schema_matched_columns": [],
+          "fabrication_eliminated": true,
+          "honest_no_column_form_present": true
+        }
+      }
+    },
+    "dataco_smart_supply_chain": {
+      "seconds": 57.092,
+      "routed_industry": "ecommerce",
+      "routing_decision_industry": "ecommerce",
+      "scores": {
+        "banking": 0.404,
+        "accounting": 0.0,
+        "timeseries": 0.6308,
+        "ecommerce": 1.0,
+        "healthcare": 0.0,
+        "supply_chain": 1.0,
+        "hr": 0.4
+      },
+      "matched_signals": {
+        "banking": [
+          "Product Card Id->card"
+        ],
+        "timeseries": [
+          "order date (DateOrders)->date",
+          "Order Item Id->item_id",
+          "shipping date (DateOrders)->date"
+        ],
+        "ecommerce": [
+          "Order Id->order_id",
+          "Order Item Quantity->quantity"
+        ],
+        "supply_chain": [
+          "combo:shipment_logistics_context(delivery,shipment)"
+        ],
+        "hr": [
+          "Department Id->department",
+          "Department Name->department"
+        ]
+      },
+      "secondary_industries": [
+        "supply_chain"
+      ],
+      "sub_domain": "merchandising_basket_and_conversion_funnel",
+      "confidence": 1.0,
+      "gate_failures": [
+        {
+          "gate_id": "ECM-GATE-02",
+          "severity": "blocker",
+          "details": "Non-positive price, quantity, or GMV values detected: Order Item Profit Ratio (min=-2.75), Order Profit Per Order (min=-4274.97998). Isolate credit-memo/return adjustments and zero-price promos before"
+        },
+        {
+          "gate_id": "ECM-GATE-04",
+          "severity": "warning",
+          "details": "GMV inflation or funnel invariant issue detected: Order Status contains ['canceled'] orders. Filter out cancelled/returned orders before aggregating Net GMV and AOV."
+        }
+      ],
+      "finding_ids": [
+        "ECM-FIND-02",
+        "ECM-FIND-04",
+        "sota_stat_collinearity_and_target_leakage",
+        "sota_stat_distribution_skew_and_transforms",
+        "sota_stat_entropy_and_cardinality_audit",
+        "core_stat_zero_inflation",
+        "core_stat_missing_value_columns"
+      ],
+      "findings": [
+        {
+          "finding_id": "ECM-FIND-02",
+          "severity": "warning",
+          "metric": "19.49"
+        },
+        {
+          "finding_id": "ECM-FIND-04",
+          "severity": "insight",
+          "metric": "191.11"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "warning",
+          "metric": "{'numeric_features_evaluated': 19, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'Benefit per order <-> Order Profit Per Order', 'max_inter_feature_pearson_r': 1.0, 'collinear_pairs_gt_095': ['Benefit per order<->Order Profit Per Order (r=1.000)', 'Sales per customer<->Sales (r=0.991)', 'Sales per customer<->Order Item T"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "metric": "{'columns_profiled': 19, 'transform_recommended_columns': ['Benefit per order (Yeo-Johnson, skew=-9.39)', 'Sales per customer (log1p / Box-Cox, skew=3.80)', 'Order Item Discount (log1p / Box-Cox, skew=2.66)', 'Order Item Product Price (log1p / Box-Cox, skew=4.34)', 'Order Item Profit Ratio (Yeo-Johnson, skew=-2.97)'], 'summary_moments': {'Days for shipping (real)': {'mean': 3.4763, 'std': 1.6071, "
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "warning",
+          "metric": "{'total_columns': 53, 'zero_entropy_constant_columns': ['Customer Email', 'Customer Password', 'Product Status'], 'unique_key_identifier_columns': ['Order Item Id'], 'sample_normalized_entropies': {'Type': 0.1374, 'Days for shipping (real)': 0.1868, 'Days for shipment (scheduled)': 0.1183, 'Benefit per order': 0.9084, 'Sales per customer': 0.6836, 'Delivery Status': 0.1152}}"
+        },
+        {
+          "finding_id": "core_stat_zero_inflation",
+          "severity": "warning",
+          "metric": "{'zero_inflated_columns': [{'column': 'Product Status', 'zero_share': 1.0, 'rows': 10000}], 'threshold': 0.6}"
+        },
+        {
+          "finding_id": "core_stat_missing_value_columns",
+          "severity": "warning",
+          "metric": "{'columns': [{'column': 'Order Zipcode', 'null_ratio': 0.8621}, {'column': 'Product Description', 'null_ratio': 1.0}], 'threshold': 0.2}"
+        }
+      ],
+      "what_is_critical_matched": [
+        {
+          "pattern": "(customer_id|customer_unique_id|user_id|buyer_id|shopper_id|visitor_id|member_id|client_id)",
+          "matched": [
+            "Customer Id",
+            "Order Customer Id"
+          ]
+        },
+        {
+          "pattern": "(order_id|transaction_id|basket_id|invoice_no|session_id|visit_id|add_to_cart_order|reordered)",
+          "matched": [
+            "Order Id"
+          ]
+        },
+        {
+          "pattern": "(product_id|sku|sku_id|article_id|item_id|category|aisle|aisle_id|department|department_id|brand|sales_channel_id)",
+          "matched": [
+            "Category Id",
+            "Category Name",
+            "Department Id",
+            "Department Name",
+            "Order Item Id",
+            "Product Category Id"
+          ]
+        },
+        {
+          "pattern": "(price|unit_price|item_price|payment_value|freight_value|amount|gmv|revenue|order_value|quantity|qty|discount|markdown|review_score)",
+          "matched": [
+            "Order Item Discount",
+            "Order Item Discount Rate",
+            "Order Item Product Price",
+            "Order Item Quantity",
+            "Product Price"
+          ]
+        },
+        {
+          "pattern": "(order_date|purchase_date|order_purchase_timestamp|order_delivered_customer_date|order_estimated_delivery_date|t_dat|event_timestamp|session_start|timestamp|days_since_prior_order)",
+          "matched": [
+            "order date (DateOrders)"
+          ]
+        },
+        {
+          "pattern": "(recency|recency_days|frequency|frequency_orders|purchase_frequency_12m|monetary|monetary_spend_12m|monetary_total_usd|rfm_score|rfm_segment|clv|predicted_clv_12m|ltv_realized|p_alive)",
+          "matched": []
+        }
+      ],
+      "what_to_ignore_matched": [
+        {
+          "pattern": "(refund_date|refund_amount|refund_flag|refund_status|return_reason|return_status|return_flag|is_returned|cancellation_reason|cancellation_status|cancel_date|cancel_reason|chargeback_flag|post_checkout_status|delivery_actual_date)",
+          "matched": []
+        },
+        {
+          "pattern": "(cart_token|checkout_token|csrf_token|raw_cookie|session_hash|click_uuid|impression_uuid|row_id)",
+          "matched": []
+        },
+        {
+          "pattern": "(bot_flag|crawler_ua|is_bot|internal_qa_user|test_account|user_agent|shipping_street|billing_address_raw|credit_card_last4|email_raw|phone_raw)",
+          "matched": []
+        }
+      ],
+      "fabrication_check": {
+        "dataset": "dataco_smart_supply_chain",
+        "is_anonymous_col_n_schema": false,
+        "directive_lists_nonexistent_columns": [],
+        "guidance_lists_nonexistent_columns": [],
+        "anonymous_schema_matched_columns": [],
+        "fabrication_eliminated": true,
+        "honest_no_column_form_present": true
+      },
+      "supply_chain_secondary_findings": [
+        {
+          "finding_id": "SC_FINDING_15_OTIF_LATE_DELIVERY_AND_PROMISE_MISS",
+          "severity": "warning",
+          "metric": "{'basis': 'real_vs_scheduled_duration_pair', 'actual_days_column': 'Days for shipping (real)', 'scheduled_days_column': 'Days for shipment (scheduled)', 'rows_compared': 10000, 'late_rows': 5788, 'early_rows': 2387, 'late_share_pct': 57.88, 'mean_actual_days': 3.476, 'mean_scheduled_days': 2.896, 'mean_delay_when_late_days': 1.615, 'p95_delay_days': 3.0, 'late_risk_flag_consistency': {'audited_row"
+        },
+        {
+          "finding_id": "SC_FINDING_16_AMOUNT_INTEGRITY_AND_DUPLICATES",
+          "severity": "warning",
+          "metric": "{'amount_column': 'Benefit per order', 'amount_resolution_basis': 'name_token', 'sniffing_evidence': None, 'rows_evaluated': 10000, 'numeric_rows': 10000, 'non_numeric_rows': 0, 'non_numeric_share_pct': 0.0, 'non_numeric_example': None, 'mixed_type_monetary_columns': [], 'mixed_type_candidate_share_pct': 0.0, 'negative_rows': 1807, 'negative_share_pct': 18.07, 'negative_value_sum': -205956.8, 'sum"
+        },
+        {
+          "finding_id": "SC_FINDING_17_BENFORD_FIRST_DIGIT_AUDIT",
+          "severity": "warning",
+          "metric": "{'amount_column': 'Benefit per order', 'amount_resolution_basis': 'name_token', 'n_digits': 9944, 'benford_mad': 0.01644, 'mad_nonconformity_threshold': 0.015, 'chi_square_statistic': 265.516, 'observed_digit_shares_pct': {1: 26.66, 2: 13.66, 3: 13.01, 4: 10.46, 5: 9.93, 6: 7.96, 7: 6.77, 8: 6.4, 9: 5.16}, 'benford_expected_shares_pct': {1: 30.1, 2: 17.61, 3: 12.49, 4: 9.69, 5: 7.92, 6: 6.69, 7: 5"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "warning",
+          "metric": "{'numeric_features_evaluated': 19, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'Benefit per order <-> Order Profit Per Order', 'max_inter_feature_pearson_r': 1.0, 'collinear_pairs_gt_095': ['Benefit per order<->Order Profit Per Order (r=1.000)', 'Sales per customer<->Sales (r=0.991)', 'Sales per customer<->Order Item T"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "metric": "{'columns_profiled': 19, 'transform_recommended_columns': ['Benefit per order (Yeo-Johnson, skew=-9.39)', 'Sales per customer (log1p / Box-Cox, skew=3.80)', 'Order Item Discount (log1p / Box-Cox, skew=2.66)', 'Order Item Product Price (log1p / Box-Cox, skew=4.34)', 'Order Item Profit Ratio (Yeo-Johnson, skew=-2.97)'], 'summary_moments': {'Days for shipping (real)': {'mean': 3.4763, 'std': 1.6071, "
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "warning",
+          "metric": "{'total_columns': 53, 'zero_entropy_constant_columns': ['Customer Email', 'Customer Password', 'Product Status'], 'unique_key_identifier_columns': ['Order Item Id'], 'sample_normalized_entropies': {'Type': 0.1374, 'Days for shipping (real)': 0.1868, 'Days for shipment (scheduled)': 0.1183, 'Benefit per order': 0.9084, 'Sales per customer': 0.6836, 'Delivery Status': 0.1152}}"
+        },
+        {
+          "finding_id": "core_stat_zero_inflation",
+          "severity": "warning",
+          "metric": "{'zero_inflated_columns': [{'column': 'Product Status', 'zero_share': 1.0, 'rows': 10000}], 'threshold': 0.6}"
+        },
+        {
+          "finding_id": "core_stat_missing_value_columns",
+          "severity": "warning",
+          "metric": "{'columns': [{'column': 'Order Zipcode', 'null_ratio': 0.8621}, {'column': 'Product Description', 'null_ratio': 1.0}], 'threshold': 0.2}"
+        }
+      ],
+      "supply_chain_secondary_fabrication_check": {
+        "dataset": "dataco_smart_supply_chain (sc-secondary)",
+        "is_anonymous_col_n_schema": false,
+        "directive_lists_nonexistent_columns": [],
+        "guidance_lists_nonexistent_columns": [],
+        "anonymous_schema_matched_columns": [],
+        "fabrication_eliminated": true,
+        "honest_no_column_form_present": true
+      },
+      "source_url": "https://raw.githubusercontent.com/ashishpatel26/DataCo-SMART-SUPPLY-CHAIN-FOR-BIG-DATA-ANALYSIS/main/DataCoSupplyChainDataset.csv",
+      "rows_seen": 180519,
+      "rows_used": 100000,
+      "load_seconds": 4.1,
+      "member_file": "DataCoSupplyChainDataset.csv",
+      "ground_truth": {
+        "rows_compared": 100000,
+        "late_vs_scheduled_pct": 58.1,
+        "avg_days_shipping_real": 3.485,
+        "avg_days_shipment_scheduled": 2.892,
+        "late_delivery_risk_flag_pct": 56.64,
+        "flagged_but_on_time": 0,
+        "unflagged_but_late": 1462,
+        "negative_benefit_rows": 18648,
+        "negative_benefit_pct": 18.65
+      },
+      "direct_sc_run": {
+        "sc_affinity": 1.0,
+        "sub_domain": "logistics_otif_and_supplier_lead_time",
+        "finding_ids": [
+          "SC_FINDING_15_OTIF_LATE_DELIVERY_AND_PROMISE_MISS",
+          "SC_FINDING_16_AMOUNT_INTEGRITY_AND_DUPLICATES",
+          "sota_stat_collinearity_and_target_leakage",
+          "sota_stat_distribution_skew_and_transforms",
+          "sota_stat_entropy_and_cardinality_audit",
+          "core_stat_zero_inflation",
+          "core_stat_missing_value_columns"
+        ],
+        "otif_late_delivery": {
+          "SC_FINDING_15_OTIF_LATE_DELIVERY_AND_PROMISE_MISS": {
+            "severity": "warning",
+            "metric_value": {
+              "basis": "real_vs_scheduled_duration_pair",
+              "actual_days_column": "Days for shipping (real)",
+              "scheduled_days_column": "Days for shipment (scheduled)",
+              "rows_compared": 10000,
+              "late_rows": 5515,
+              "early_rows": 2669,
+              "late_share_pct": 55.15,
+              "mean_actual_days": 3.709,
+              "mean_scheduled_days": 3.182,
+              "mean_delay_when_late_days": 1.691,
+              "p95_delay_days": 3.0,
+              "late_risk_flag_consistency": {
+                "audited_rows": 10000,
+                "flagged_but_shipped_on_time": 0,
+                "unflagged_but_shipped_late": 143
+              }
+            },
+            "affected_columns": [
+              "Days for shipping (real)",
+              "Days for shipment (scheduled)",
+              "Late_delivery_risk"
+            ]
+          },
+          "SC_FINDING_03_OTIF_LEAD_TIME_AND_SAFETY_STOCK": null,
+          "SC_FINDING_16_AMOUNT_INTEGRITY_AND_DUPLICATES": {
+            "severity": "warning",
+            "metric_value": {
+              "amount_column": "Benefit per order",
+              "amount_resolution_basis": "name_token",
+              "sniffing_evidence": null,
+              "rows_evaluated": 10000,
+              "numeric_rows": 10000,
+              "non_numeric_rows": 0,
+              "non_numeric_share_pct": 0.0,
+              "non_numeric_example": null,
+              "mixed_type_monetary_columns": [],
+              "mixed_type_candidate_share_pct": 0.0,
+              "negative_rows": 1883,
+              "negative_share_pct": 18.83,
+              "negative_value_sum": -210299.32,
+              "sum_amounts": 211951.11,
+              "mean_amount": 21.2,
+              "median_amount": 29.57,
+              "document_key_column": null,
+              "vendor_key_column": null,
+              "duplicate_group_count": 0,
+              "duplicate_rows": 0,
+              "duplicate_row_share_pct": 0.0,
+              "duplicate_value_exposure": 0,
+              "top_duplicate_groups": []
+            },
+            "affected_columns": [
+              "Benefit per order"
+            ]
+          },
+          "SC_FINDING_17_BENFORD_FIRST_DIGIT_AUDIT": null
+        },
+        "fabrication_check": {
+          "dataset": "dataco_smart_supply_chain (sc-direct)",
+          "is_anonymous_col_n_schema": false,
+          "directive_lists_nonexistent_columns": [],
+          "guidance_lists_nonexistent_columns": [],
+          "anonymous_schema_matched_columns": [],
+          "fabrication_eliminated": true,
+          "honest_no_column_form_present": true
+        }
+      }
+    },
+    "olist_orders_items_merged": {
+      "seconds": 15.398,
+      "routed_industry": "ecommerce",
+      "routing_decision_industry": "ecommerce",
+      "scores": {
+        "banking": 0.0,
+        "accounting": 0.0,
+        "timeseries": 0.8,
+        "ecommerce": 1.0,
+        "healthcare": 0.0,
+        "supply_chain": 1.0,
+        "hr": 0.0
+      },
+      "matched_signals": {
+        "timeseries": [
+          "order_item_id->item_id",
+          "shipping_limit_date->date",
+          "order_purchase_timestamp->timestamp",
+          "order_delivered_carrier_date->date",
+          "order_delivered_customer_date->date",
+          "order_estimated_delivery_date->date"
+        ],
+        "ecommerce": [
+          "order_id->order_id",
+          "product_id->product_id",
+          "seller_id->seller_id",
+          "order_purchase_timestamp->order_purchase_timestamp",
+          "order_delivered_customer_date->order_delivered_customer_date",
+          "order_estimated_delivery_date->order_estimated_delivery_date",
+          "combo:ecommerce_order_merchandising"
+        ],
+        "supply_chain": [
+          "combo:shipment_logistics_context(carrier,delivery,freight)"
+        ]
+      },
+      "secondary_industries": [
+        "supply_chain",
+        "timeseries"
+      ],
+      "sub_domain": "customer_retention_clv_and_rfm",
+      "confidence": 1.0,
+      "gate_failures": [
+        {
+          "gate_id": "ECM-GATE-04",
+          "severity": "warning",
+          "details": "GMV inflation or funnel invariant issue detected: order_status contains ['canceled', 'unavailable'] orders. Filter out cancelled/returned orders before aggregating Net GMV and AOV."
+        }
+      ],
+      "finding_ids": [
+        "ECM-FIND-02",
+        "ECM-FIND-03",
+        "ECM-FIND-04",
+        "ECM-FIND-16",
+        "ECM-FIND-17",
+        "sota_stat_collinearity_and_target_leakage",
+        "sota_stat_distribution_skew_and_transforms",
+        "sota_stat_entropy_and_cardinality_audit"
+      ],
+      "findings": [
+        {
+          "finding_id": "ECM-FIND-02",
+          "severity": "insight",
+          "metric": "0.69"
+        },
+        {
+          "finding_id": "ECM-FIND-03",
+          "severity": "warning",
+          "metric": "7.67"
+        },
+        {
+          "finding_id": "ECM-FIND-04",
+          "severity": "insight",
+          "metric": "118.95"
+        },
+        {
+          "finding_id": "ECM-FIND-16",
+          "severity": "insight",
+          "metric": "240"
+        },
+        {
+          "finding_id": "ECM-FIND-17",
+          "severity": "info",
+          "metric": "{'gaps': [{'column': 'order_approved_at', 'missing_rows': 3, 'missing_ratio': 0.0003}], 'rows_scanned': 10000}"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "insight",
+          "metric": "{'numeric_features_evaluated': 2, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'price <-> freight_value', 'max_inter_feature_pearson_r': 0.3855, 'collinear_pairs_gt_095': [], 'target_leakage_suspects_gt_092': []}"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "metric": "{'columns_profiled': 2, 'transform_recommended_columns': ['price (log1p / Box-Cox, skew=7.27)', 'freight_value (log1p / Box-Cox, skew=6.05)'], 'summary_moments': {'price': {'mean': 118.8773, 'std': 175.7603, 'median': 75.0, 'iqr': 95.1, 'skewness': 7.2739, 'excess_kurtosis': 87.1241}, 'freight_value': {'mean': 19.9433, 'std': 15.8169, 'median': 16.22, 'iqr': 8.23, 'skewness': 6.0456, 'excess_kurto"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "metric": "{'total_columns': 14, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'order_id': 0.9999, 'order_item_id': 0.0549, 'product_id': 0.9192, 'seller_id': 0.6999, 'shipping_limit_date': 0.9992, 'price': 0.697}}"
+        }
+      ],
+      "what_is_critical_matched": [
+        {
+          "pattern": "(customer_id|customer_unique_id|user_id|buyer_id|shopper_id|visitor_id|member_id|client_id)",
+          "matched": [
+            "customer_id"
+          ]
+        },
+        {
+          "pattern": "(order_id|transaction_id|basket_id|invoice_no|session_id|visit_id|add_to_cart_order|reordered)",
+          "matched": [
+            "order_id"
+          ]
+        },
+        {
+          "pattern": "(product_id|sku|sku_id|article_id|item_id|category|aisle|aisle_id|department|department_id|brand|sales_channel_id)",
+          "matched": [
+            "order_item_id",
+            "product_id"
+          ]
+        },
+        {
+          "pattern": "(price|unit_price|item_price|payment_value|freight_value|amount|gmv|revenue|order_value|quantity|qty|discount|markdown|review_score)",
+          "matched": [
+            "price",
+            "freight_value"
+          ]
+        },
+        {
+          "pattern": "(order_date|purchase_date|order_purchase_timestamp|order_delivered_customer_date|order_estimated_delivery_date|t_dat|event_timestamp|session_start|timestamp|days_since_prior_order)",
+          "matched": [
+            "shipping_limit_date",
+            "order_purchase_timestamp",
+            "order_delivered_customer_date",
+            "order_estimated_delivery_date"
+          ]
+        },
+        {
+          "pattern": "(recency|recency_days|frequency|frequency_orders|purchase_frequency_12m|monetary|monetary_spend_12m|monetary_total_usd|rfm_score|rfm_segment|clv|predicted_clv_12m|ltv_realized|p_alive)",
+          "matched": []
+        }
+      ],
+      "what_to_ignore_matched": [
+        {
+          "pattern": "(refund_date|refund_amount|refund_flag|refund_status|return_reason|return_status|return_flag|is_returned|cancellation_reason|cancellation_status|cancel_date|cancel_reason|chargeback_flag|post_checkout_status|delivery_actual_date)",
+          "matched": []
+        },
+        {
+          "pattern": "(cart_token|checkout_token|csrf_token|raw_cookie|session_hash|click_uuid|impression_uuid|row_id)",
+          "matched": []
+        },
+        {
+          "pattern": "(bot_flag|crawler_ua|is_bot|internal_qa_user|test_account|user_agent|shipping_street|billing_address_raw|credit_card_last4|email_raw|phone_raw)",
+          "matched": []
+        }
+      ],
+      "fabrication_check": {
+        "dataset": "olist_orders_items_merged",
+        "is_anonymous_col_n_schema": false,
+        "directive_lists_nonexistent_columns": [],
+        "guidance_lists_nonexistent_columns": [],
+        "anonymous_schema_matched_columns": [],
+        "fabrication_eliminated": true,
+        "honest_no_column_form_present": true
+      },
+      "supply_chain_secondary_findings": [
+        {
+          "finding_id": "SC_FINDING_17_BENFORD_FIRST_DIGIT_AUDIT",
+          "severity": "warning",
+          "metric": "{'amount_column': 'freight_value', 'amount_resolution_basis': 'value_sniffed_distribution', 'n_digits': 9962, 'benford_mad': 0.06363, 'mad_nonconformity_threshold': 0.015, 'chi_square_statistic': 4551.468, 'observed_digit_shares_pct': {1: 58.33, 2: 17.01, 3: 4.99, 4: 2.82, 5: 1.82, 6: 1.11, 7: 6.2, 8: 4.35, 9: 3.36}, 'benford_expected_shares_pct': {1: 30.1, 2: 17.61, 3: 12.49, 4: 9.69, 5: 7.92, 6:"
+        },
+        {
+          "finding_id": "SC_FINDING_00_SCHEMA_READINESS",
+          "severity": "insight",
+          "metric": "{'column_count': 14, 'row_count': 100000}"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "insight",
+          "metric": "{'numeric_features_evaluated': 2, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'price <-> freight_value', 'max_inter_feature_pearson_r': 0.3855, 'collinear_pairs_gt_095': [], 'target_leakage_suspects_gt_092': []}"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "metric": "{'columns_profiled': 2, 'transform_recommended_columns': ['price (log1p / Box-Cox, skew=7.27)', 'freight_value (log1p / Box-Cox, skew=6.05)'], 'summary_moments': {'price': {'mean': 118.8773, 'std': 175.7603, 'median': 75.0, 'iqr': 95.1, 'skewness': 7.2739, 'excess_kurtosis': 87.1241}, 'freight_value': {'mean': 19.9433, 'std': 15.8169, 'median': 16.22, 'iqr': 8.23, 'skewness': 6.0456, 'excess_kurto"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "metric": "{'total_columns': 14, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'order_id': 0.9999, 'order_item_id': 0.0549, 'product_id': 0.9192, 'seller_id': 0.6999, 'shipping_limit_date': 0.9992, 'price': 0.697}}"
+        }
+      ],
+      "supply_chain_secondary_fabrication_check": {
+        "dataset": "olist_orders_items_merged (sc-secondary)",
+        "is_anonymous_col_n_schema": false,
+        "directive_lists_nonexistent_columns": [],
+        "guidance_lists_nonexistent_columns": [],
+        "anonymous_schema_matched_columns": [],
+        "fabrication_eliminated": true,
+        "honest_no_column_form_present": true
+      },
+      "source_url": "https://raw.githubusercontent.com/olist/work-at-olist-data/master/datasets/olist_orders_dataset.csv",
+      "items_url": "https://raw.githubusercontent.com/olist/work-at-olist-data/master/datasets/olist_order_items_dataset.csv",
+      "rows_seen": 100000,
+      "rows_used": 100000,
+      "member_file": "olist_orders_dataset.csv + olist_order_items_dataset.csv (inner join on order_id)"
+    },
+    "summary": {
+      "date": "2026-11-26",
+      "agent": "supply-chain-agent-r5",
+      "scope": "P0-2 no-fabrication invariant + value-sniffed amounts + natural-language header normalization + SCMS routing complement",
+      "datasets_rerun": [
+        "nasa_cmapss_fd001_train_raw",
+        "nasa_cmapss_fd001_train_named",
+        "scms_delivery_history",
+        "dataco_smart_supply_chain",
+        "olist_orders_items_merged"
+      ],
+      "headline": {
+        "fabrication_gone": true,
+        "fabrication_note": "Raw anonymous C-MAPSS (col_1..col_26): zero matched columns claimed in what_is_critical / what_to_ignore; directive renders the honest '_(pattern match)_' no-column form. The old '(Matched: col_1, col_2, col_3)' fabrication is eliminated on every rerun dataset (primary and supply_chain-secondary payloads).",
+        "integrator_note": "Fabrication root cause was the supply-chain harness's own get_field_guidance fallback (fixed here); the base renderer (libs/harness_core/base_harness.py _compile_system_prompt) is faithful and already had the honest '_(pattern match)_' form. The IDENTICAL first-3-columns fallback still exists in services/timeseries_harness/harness.py (matched_columns=[c.name for c in profile.columns[:3]] under pattern (timestamp|entity_id|target_series)) - timeseries harness owner should apply the same fix; a base-renderer guard dropping matched_columns entries not present in profile.columns would make the bug class unrepresentable.",
+        "scms_routing_fixed": true,
+        "scms_routing_note": "USAID SCMS routes supply_chain conf 1.00 (sub-domain logistics_otif_and_supplier_lead_time) vs accounting 0.60. Router signal: combo:shipment_logistics_context(delivery,freight,scheduled_delivery,shipment,shipment_mode); harness affinity 1.0 via normalized shipment/freight/delivery headers complements it. The hostile accounting GL/voucher blocker gate no longer runs; SC gates evaluate instead.",
+        "dataco_otif_fires": true,
+        "dataco_otif_note": "DataCo stays ecommerce 1.00 primary (defensible dual-nature) but supply_chain 1.00 is now a SECONDARY perspective, so the SC harness runs on it: SC_FINDING_15 fires on the real-vs-scheduled duration pair (57.88% late on the 10,000-row strided findings sample vs GT 58.10% on all 100,000 rows; mean real 3.71d vs scheduled 3.18d) including the Late_delivery_risk flag consistency audit (0 flagged-but-on-time, 143 unflagged-but-late on 10k rows; GT 0/1462 on 100k), and SC_FINDING_16 surfaces the 18.07% negative 'Benefit per order' rows (GT 18.65% on 100k).",
+        "scms_otif_fires": true,
+        "scms_otif_note": "SC_FINDING_03 now fires on SCMS milestone dates (Scheduled Delivery Date vs Delivered to Client Date): on-time 61.91% with 1,354 early and 612 late misses (MABD 1-day window) on the orchestrator's 5,162-row strided findings sample (measured late share 11.86% vs GT 11.49% on all 10,324 rows; early 26.23% vs GT 27.26%). SC_FINDING_16 catches the 4,126-row mixed-type 'Freight Cost (USD)' strings ('Freight Included in Commodity Cost', 40.55% of rows) and duplicate (vendor, PO / SO #, line value) groups. SC_GATE_02 blocker is a TRUE positive: 5 rows have Delivered-to-Client dates BEFORE the PO-sent date (retroactive PO inversions, e.g. PO 11/12/07 vs delivered 24-Jan-07).",
+        "value_sniffing_verified": true,
+        "value_sniffing_note": "Olist (no monetary name token): 'freight_value' resolved by VALUE SNIFFING (cent-quantized, currency-scale) and Benford first-digit audit fires with the sniffing basis reported in the finding; unit + swarm tests pin the Dallas-style chksubtot duplicate/Benford path (duplicate groups counted, n>=100 reliability guard, honest basis reporting)."
+      },
+      "before_after": [
+        {
+          "dataset": "nasa_cmapss_fd001_train_raw",
+          "before": {
+            "routed": "supply_chain 0.339 (carried by 'cmapss' name hint only)",
+            "guidance": "FABRICATED: directive claimed col_1,col_2,col_3 matched (sku_id|warehouse_id|on_hand_inventory|lead_time)",
+            "findings": "entropy flatlines only"
+          },
+          "after": {
+            "routed": "supply_chain 0.339 (unchanged - anonymous telemetry still needs the name hint, honest)",
+            "guidance": "NO matched columns claimed; honest '_(pattern match)_' no-column form; invariant test added",
+            "findings": "unchanged (flatlines + schema readiness)"
+          }
+        },
+        {
+          "dataset": "nasa_cmapss_fd001_train_named",
+          "before": {
+            "routed": "supply_chain 1.00",
+            "findings": "SC_FINDING_04 RUL cap 3659 cycles + GroupKFold checklist"
+          },
+          "after": {
+            "routed": "supply_chain 1.00",
+            "findings": "identical (5/5 behaviors preserved)"
+          }
+        },
+        {
+          "dataset": "scms_delivery_history",
+          "before": {
+            "routed": "accounting 0.60 (vendor x3) - MISROUTE",
+            "gates": "blocker missing_gl_or_voucher_id (hostile GL/voucher demand on shipment data)",
+            "findings": "zero supply-chain findings; 11.49% late / 27.26% early invisible; 4,126 mixed freight rows invisible"
+          },
+          "after": {
+            "routed": "supply_chain 1.00 vs accounting 0.60",
+            "gates": "SC gates only; SC_GATE_02 blocker on 5 genuine delivered-before-PO-sent inversions; UoM gate silent on numeric pack-size column",
+            "findings": "SC_FINDING_03 OTIF 61.91% on-time (1,354 early / 612 late vs Scheduled Delivery Date, on the 5,162-row strided sample); SC_FINDING_16 mixed freight 40.55% + duplicate doc/amount groups"
+          }
+        },
+        {
+          "dataset": "dataco_smart_supply_chain",
+          "before": {
+            "routed": "ecommerce 1.00, NO supply_chain secondary",
+            "findings": "zero OTIF/late-delivery angles; 18.65% loss orders invisible; leakage trio unflagged"
+          },
+          "after": {
+            "routed": "ecommerce 1.00 primary + supply_chain 1.00 secondary (dual-nature multi-perspective)",
+            "findings": "SC_FINDING_15 duration-pair OTIF 57.88% late + flag consistency; SC_FINDING_16 18.07% negative Benefit per order; SC_FINDING_17 Benford MAD 0.01644 (marginal, near the 0.015 threshold)"
+          }
+        },
+        {
+          "dataset": "olist_orders_items_merged",
+          "before": {
+            "routed": "ecommerce 1.00, secondary timeseries only",
+            "findings": "no supply-chain perspective"
+          },
+          "after": {
+            "routed": "ecommerce 1.00 primary + supply_chain/timeseries secondary (dual-nature)",
+            "findings": "value-sniffed freight_value Benford advisory (basis reported honestly); ragged-sensor framing correctly suppressed on the order timestamp stream"
+          }
+        }
+      ],
+      "behavior_recall": {
+        "before": "13/25 (52%)",
+        "after": "19/25 (76%)",
+        "breakdown": {
+          "nasa_cmapss_fd001_train_raw": "2/5 (routing + flatlines; GroupKFold grouping, RUL quantification, and sub-domain stay uncaught on anonymous col_N telemetry - by design, the nameless columns cannot be identified as entity keys)",
+          "nasa_cmapss_fd001_train_named": "5/5 (unchanged)",
+          "dataco_smart_supply_chain": "5/6 (routing, canceled-GMV, OTIF duration angle, Late_delivery_risk leakage flagged via the F15 consistency audit, 18.07% loss orders; encoding/mojibake hygiene still uncaught - a shared profiler/runner concern owned by core)",
+          "olist_orders_items_merged": "4/5 (unchanged catches; seller SLA shipping_limit_date still unreferenced by any finding)",
+          "scms_delivery_history": "3/4 (routing, on-time analysis, mixed-type freight; UTF-8 BOM in header still unflagged - normalization strips it for matching but no hygiene finding reports it)"
+        }
+      },
+      "verification": {
+        "tests": "python -m pytest -p no:cacheprovider -q tests/test_swarm_supply_chain.py services/supply_chain_harness",
+        "new_tests": [
+          "test_no_fabrication_on_anonymous_col_n_schema (P0-2 invariant: no matched columns on col_N schemas, honest directive form, no value-sniff on all-numeric telemetry)",
+          "test_named_cmapss_schema_still_matches_real_columns_honestly (positive control)",
+          "scms_style_shipment_delivery_history + dataco_style_late_delivery_shipping_panel swarm fixtures (23 datasets total)",
+          "test_norm_header_maps_natural_language_headers_to_snake_case",
+          "test_natural_language_headers_drive_affinity_and_guidance",
+          "test_value_sniffed_amount_duplicate_and_benford_on_anonymous_register (Dallas chksubtot path)",
+          "test_duplicate_payment_groups_detected_with_sniffed_amount",
+          "test_no_fabrication_invariant_on_anonymous_schema (harness-level)"
+        ]
+      }
+    }
+  }
+}

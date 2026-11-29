@@ -1,0 +1,316 @@
+{
+  "domain": "hr",
+  "agent": "hr-agent-r3",
+  "datasets": [
+    {
+      "name": "ibm_hr_attrition",
+      "modeled_after": "Kaggle IBM HR Analytics Employee Attrition & Performance (fictional/synthetic benchmark - Round 7 honesty note: accuracy on it proves detection, not real-world attrition performance)",
+      "rows": 12,
+      "cols": 13,
+      "expected_sub_domain": "attrition_retention_and_survival",
+      "flaw_injected": "protected_attributes + right_censoring (Age/Gender as model features; active employees with YearsAtCompany)",
+      "expected_detection": "HR-GATE-02 quarantine + HR-GATE-03 right-censoring + EEOC DIR audit",
+      "detected": true,
+      "notes": "Gates 02/03 fail with Age+Gender and YearsAtCompany+Attrition in affected columns; DIR gender->attrition = 0.9333 reported COMPLIANT (>= 0.80); gate 01 correctly passes. R5 (Round-3): HR-FIND-PAY-EQUITY-DEPTH fires on Gender x MonthlyIncome with median gap ~31.3%, quartile bands and JobLevel-stratified ln-pay gaps; no tainted-control warning (no performance_rating column)."
+    },
+    {
+      "name": "employee_turnover_survival",
+      "modeled_after": "Employee turnover survival benchmark panels (Kaplan-Meier / Cox tenure data)",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "attrition_retention_and_survival",
+      "flaw_injected": "right_censoring (8 of 12 employees still active; naive mean-tenure analysis)",
+      "expected_detection": "HR-GATE-03 failure with Kaplan-Meier / Cox proportional hazards guidance",
+      "detected": true,
+      "notes": "Gate 03 fails listing tenure_years + turnover and prescribing right-censored survival modeling; tenure pair lands in what_is_critical. R2 negative control: single hire_date stage column -> HR-GATE-07 evaluates PASSED / not-applicable (declared but nothing to validate)."
+    },
+    {
+      "name": "pay_equity_compa_ratio",
+      "modeled_after": "Annual pay equity audit exports (Compa-Ratio / Oaxaca-Blinder standard)",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "compensation_pay_equity_and_rewards",
+      "flaw_injected": "impossible_values + protected_attributes (negative base_salary -45000 / compa -0.36; gender present)",
+      "expected_detection": "HR-GATE-04 blocker on non-positive pay + HR-GATE-02 gender quarantine",
+      "detected": true,
+      "notes": "Blocker gate fails with affected columns {base_salary, compa_ratio} and '-45000' in details; underpaid high-performer compression finding fires; Oaxaca-Blinder insight ranked first. R5 (Round-3): HR-FIND-PAY-EQUITY-DEPTH computes median gap 11.99% (151.2k vs 171.8k), gender quartile bands, JobLevel-stratified ln-pay gaps (IC3 -7.6 / IC4 -8.3 log-points), EU 2023/970 5% joint-pay-assessment trigger, and the OFCCP tainted-control warning on performance_rating."
+    },
+    {
+      "name": "resume_screening_applications",
+      "modeled_after": "ATS resume screening & hiring funnel logs (resume-ranking benchmarks)",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "talent_acquisition_and_workforce_productivity",
+      "flaw_injected": "protected_attributes + adverse_impact + tiny_protected_cells (gender/race to screener; female hire rate 1/6 vs male 5/6)",
+      "expected_detection": "HR-GATE-02 + EEOC DIR findings < 0.80 with Fisher's exact significance + small-cell parity-noise finding + LL144 AEDT pack",
+      "detected": true,
+      "notes": "R1 (Round-3): DIR gender->hired = 0.20 is now an INDICATIVE ONLY warning (Fisher's exact p=0.0801 > 0.05 on the 1/6-vs-5/6 cell), no longer a contradictory critical VIOLATION; race->hired = 0.5556 likewise warning (p=1.0000). R4: HR-FIND-AEDT-AUDIT-SUMMARY consolidates per-category n/rates, intersectional Female x White / Male x White impact ratios (0.0), unknown-category tallies and the n < 5 suppression list."
+    },
+    {
+      "name": "performance_ratings_rater_bias",
+      "modeled_after": "Performance calibration exports (rater leniency / 9-box talent review benchmarks)",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "talent_acquisition_and_workforce_productivity",
+      "flaw_injected": "rater_bias + duplicate_entity_grouping (every rating a 5; duplicate employee_ids across 2024-H1/H2 cycles)",
+      "expected_detection": "HR-FIND-RATER-BIAS + HR-FIND-DUPLICATE-ENTITY-PANEL + zero-variance ignore",
+      "detected": true,
+      "notes": "Dataset-wide zero-variance top-box share 1.0 finding fires; panel finding (dup fraction 0.5) demands GroupKFold by employee_id. R3 (Round-3): HR-FIND-MANAGER-RATER-Z flags all three managers (MGR-21/22/23) as CENTRAL TENDENCY (100% identical ratings, sd ~ 0) - per-manager shrinkage audit now tells WHICH managers are biased."
+    },
+    {
+      "name": "absenteeism_time_hours",
+      "modeled_after": "UCI Absenteeism at Work dataset (real; one row per absence episode per employee)",
+      "rows": 12,
+      "cols": 14,
+      "expected_sub_domain": "talent_acquisition_and_workforce_productivity",
+      "flaw_injected": "duplicate_entity_grouping (repeated employee_id across absence-episode rows)",
+      "expected_detection": "HR-FIND-DUPLICATE-ENTITY-PANEL + per-employee Bradford episode aggregation",
+      "detected": true,
+      "notes": "Panel finding fires (12 rows -> 6 employees, dup fraction 0.5); HR-FIND-BRADFORD-PANEL-EPISODES computes B = S^2 x D peaking at 256 (employee 13: 4 spells x 16h) while a single 16h/26h medical leave scores low."
+    },
+    {
+      "name": "engagement_survey_results",
+      "modeled_after": "Quarterly engagement / eNPS pulse surveys (Gallup Q12 style)",
+      "rows": 12,
+      "cols": 10,
+      "expected_sub_domain": "attrition_retention_and_survival",
+      "flaw_injected": "tiny_protected_cells + k_anonymity (ethnicity/gender cells of 1-2; 2-person departments)",
+      "expected_detection": "HR-GATE-05 micro-cell k-anonymity failure + small-protected-cell finding",
+      "detected": true,
+      "notes": "Gate 05 fails on 2-person departments; HR-FIND-SMALL-PROTECTED-CELL-ETHNICITY flags statistical parity noise; protected ethnicity/gender quarantined. R3 negative control: manager_id present but no rating column -> no manager rater-z finding."
+    },
+    {
+      "name": "promotion_velocity",
+      "modeled_after": "Internal mobility / promotion velocity panels (career progression benchmarks)",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "attrition_retention_and_survival",
+      "flaw_injected": "impossible_values + protected_attributes + adverse_impact (years_since_last_promotion 9.0/12.0 > years_at_company; gender DIR 0.333 on promoted)",
+      "expected_detection": "HR-FIND-IMPOSSIBLE-VALUES + HR-GATE-02 + gender->promoted DIR with Fisher's exact significance",
+      "detected": true,
+      "notes": "Impossible-values finding reports exactly 2 violations naming both columns. R1 (Round-3): DIR gender->promoted = 0.3333 is now an INDICATIVE ONLY warning (Fisher's exact p=0.5455 on the 1/6-vs-3/6 cell) instead of a contradictory critical VIOLATION."
+    },
+    {
+      "name": "layoff_rif_planning",
+      "modeled_after": "Reduction-in-Force (RIF) selection planning sheets (WARN-act era enterprise data)",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "attrition_retention_and_survival",
+      "flaw_injected": "protected_attributes + adverse_impact + tiny_protected_cells (age/age_group in RIF scoring; 4/5 of 45+ cohort selected)",
+      "expected_detection": "HR-GATE-02 age quarantine + age_group->rif_selected DIR with Fisher's exact significance + small-cell warning",
+      "detected": true,
+      "notes": "Age/age_group quarantined from RIF scoring; Under-30 cell n=2 flagged as parity noise. R1 (Round-3): DIR age_group->rif_selected = 0.0 is now an INDICATIVE ONLY warning (Fisher's exact p=0.1429 on the 0/2-vs-4/5 cell) - the ADEA signal is surfaced for review without asserting a statistically proven violation on a 2-person cell."
+    },
+    {
+      "name": "gig_contractor_workforce",
+      "modeled_after": "VMS contingent workforce rosters (gig contractor management benchmarks)",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "talent_acquisition_and_workforce_productivity",
+      "flaw_injected": "unit_of_measure_mix (hourly_rate blends $, EUR, GBP across vendors)",
+      "expected_detection": "HR-FIND-MIXED-CURRENCY-PAY-HOURLY_RATE",
+      "detected": true,
+      "notes": "Mixed-currency finding reports 3 distinct symbols and FX/FTE normalization. R4/R5 negative controls: no gender and no race columns -> no pay-equity depth finding, no AEDT pack, and no EEOC DIR finding on this dataset."
+    },
+    {
+      "name": "training_effectiveness_roi",
+      "modeled_after": "L&D training effectiveness & ROI measurement studies (Kirkpatrick pre/post design)",
+      "rows": 12,
+      "cols": 10,
+      "expected_sub_domain": "talent_acquisition_and_workforce_productivity",
+      "flaw_injected": "post_outcome_leakage (post_training_score perfectly separates certification_passed)",
+      "expected_detection": "HR-FIND-POST-OUTCOME-LEAKAGE-POST_TRAINING_SCORE critical finding",
+      "detected": true,
+      "notes": "Post-outcome leakage finding fires critical (separation gap 4.0: every pass >= 78, every fail <= 74); pre_training_score kept critical after playbooks extension."
+    },
+    {
+      "name": "eeo_four_fifths_test",
+      "modeled_after": "EEOC Uniform Guidelines 4/5ths (80%) applicant-flow compliance audits",
+      "rows": 12,
+      "cols": 8,
+      "expected_sub_domain": "talent_acquisition_and_workforce_productivity",
+      "flaw_injected": "adverse_impact + tiny_protected_cells + protected_attributes (Black/Hispanic hire rate 0% vs White 67%)",
+      "expected_detection": "EEOC DIR findings with Fisher's exact significance + HR-GATE-02 + small-cell parity-noise finding + LL144 AEDT pack",
+      "detected": true,
+      "notes": "R1 (Round-3): DIR race->hired = 0.0 becomes an INDICATIVE ONLY warning (Fisher's exact p=0.2500 on the 0/3-vs-1/1 comparison cell - the single Asian hire swings the max rate) and gender->hired = 0.35 likewise (p=0.2929); gate 02 and the n=1 parity-noise findings still fire. R4: HR-FIND-AEDT-AUDIT-SUMMARY adds intersectional Female x Black categories and unknown-category tallies."
+    },
+    {
+      "name": "exit_interview_leakage",
+      "modeled_after": "Exit interview / offboarding survey exports",
+      "rows": 10,
+      "cols": 11,
+      "expected_sub_domain": "attrition_retention_and_survival",
+      "flaw_injected": "post_attrition_leakage (termination_date, exit_interview_score, severance_amount, termination_reason as features)",
+      "expected_detection": "HR-GATE-01 blocker failure + all four columns in what_to_ignore",
+      "detected": true,
+      "notes": "Blocker gate 01 fails naming all four leakage columns; each also lands in what_to_ignore and none leak into what_is_critical; system prompt carries [FAILED] [BLOCKER]; censoring gate 03 also fails."
+    },
+    {
+      "name": "tenure_censoring_active_employees",
+      "modeled_after": "Tenure snapshot exports with active employees (survival-analysis cohort data)",
+      "rows": 10,
+      "cols": 10,
+      "expected_sub_domain": "attrition_retention_and_survival",
+      "flaw_injected": "right_censoring + target_alias_leakage (actives treated as completed tenure; attrition_label duplicates is_attrition)",
+      "expected_detection": "HR-GATE-03 listing both targets + HR-FIND-TARGET-ALIAS-LEAKAGE critical",
+      "detected": true,
+      "notes": "Gate 03 lists is_attrition AND attrition_label as attrition indicators with right-censoring guidance; alias-leakage finding reports perfect concordance 1.0 (fake 1.00 AUC risk); core sota_stats independently flags attrition_label (r=1.000) as leakage suspect."
+    },
+    {
+      "name": "compensation_market_benchmark",
+      "modeled_after": "Radford/Mercer compensation market benchmarking surveys",
+      "rows": 12,
+      "cols": 10,
+      "expected_sub_domain": "compensation_pay_equity_and_rewards",
+      "flaw_injected": "impossible_values (compa_ratio 4.20 vs [0.30, 3.00] band bounds)",
+      "expected_detection": "HR-GATE-04 blocker on out-of-bounds compa-ratio",
+      "detected": true,
+      "notes": "Blocker gate 04 fails on compa_ratio '4.2' out-of-bounds; compa audit escalates to warning (mean 1.2676 pulled out of band). R5 (Round-3): HR-FIND-PAY-EQUITY-DEPTH adds the median gender gap (~15%, inflated by the $756k outlier) and quartile bands; no tainted-control warning (no performance_rating column)."
+    },
+    {
+      "name": "ats_funnel_timestamps",
+      "modeled_after": "Greenhouse/Lever ATS applicant-funnel stage exports (recruiting funnel timestamp logs)",
+      "rows": 20,
+      "cols": 13,
+      "expected_sub_domain": "talent_acquisition_and_workforce_productivity",
+      "flaw_injected": "funnel_monotonicity (offer_date before screen_date, interview before screen/application on 3 of 20 applicants)",
+      "expected_detection": "HR-GATE-07 blocker on reversed funnel stages / negative inter-stage intervals",
+      "detected": true,
+      "notes": "NEW (Round-3, R2): declared HR-GATE-07 fires with 6 reversed-stage violations across the 5 detected stage columns (applied/screen/interview/offer/hire dates), listing evidence rows and demanding ATS reconciliation before EEOC/LL144 applicant-flow use; balanced 5/10-vs-5/10 hire rates keep the gender DIR COMPLIANT so the funnel flaw is isolated; all 7 declared gates are evaluated for this dataset (and every dataset - HR-GATE-07 reports PASSED / not-applicable where no multi-stage funnel schema exists)."
+    },
+    {
+      "name": "manager_calibration_leniency",
+      "modeled_after": "Manager calibration exports with rater leniency/severity benchmarks (empirical-Bayes shrinkage studies)",
+      "rows": 20,
+      "cols": 10,
+      "expected_sub_domain": "talent_acquisition_and_workforce_productivity",
+      "flaw_injected": "manager_rater_z (MGR-L mean rating 4.9 leniency vs MGR-S mean rating 2.1 severity across 10 reports each)",
+      "expected_detection": "HR-FIND-MANAGER-RATER-Z empirical-Bayes z-scores flag |z| >= 1.96 leniency and severity",
+      "detected": true,
+      "notes": "NEW (Round-3, R3): HR-FIND-MANAGER-RATER-Z computes shrinkage-adjusted z-scores (k=5, n/(n+k)) against the grand mean 3.50 and flags MGR-L z=+2.01 LENIENCY and MGR-S z=-2.01 SEVERITY with shrunk means 4.43/2.57; no central-tendency flag (each manager's modal share is exactly 90%) and no dataset-wide compression finding (top-box share only 45%)."
+    }
+  ],
+  "totals": {
+    "datasets": 17,
+    "assertions": 627,
+    "passed": 59,
+    "xfail": 0
+  },
+  "accuracy": {
+    "routing": 1.0,
+    "sub_domain": 1.0,
+    "flaw_detection_recall": 1.0
+  },
+  "bugs_fixed": [
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "Missing duplicate-entity panel detection: repeated employee/candidate IDs (UCI absence episodes, multi-cycle review exports) silently encouraged random splits; added HR-FIND-DUPLICATE-ENTITY-PANEL with GroupKFold grouping guidance."
+    },
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "Missing rater-bias detection: zero-variance or top-box compressed performance ratings passed unnoticed; added HR-FIND-RATER-BIAS (leniency/severity/top-box compression check)."
+    },
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "No impossible-value validation: tenure/role/promotion-lag years exceeding age or company tenure were accepted; added HR-FIND-IMPOSSIBLE-VALUES."
+    },
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "No target-alias leakage detection: a perfectly concordant duplicate attrition column (attrition_label) evaded all gates; added HR-FIND-TARGET-ALIAS-LEAKAGE plus a voluntary-vs-involuntary multi-outcome warning."
+    },
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "No tiny-protected-group cell warning: n<5 demographic cells made EEOC DIR estimates pure parity noise without disclosure; added HR-FIND-SMALL-PROTECTED-CELL."
+    },
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "No unit-of-measure check: mixed $/EUR/GBP pay columns corrupted compa-ratio math silently; added HR-FIND-MIXED-CURRENCY-PAY with FX/FTE normalization guidance."
+    },
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "No post-outcome measurement leakage check: post_/follow_up_ columns perfectly encoding a binary event (post_training_score -> certification_passed) were usable as features; added HR-FIND-POST-OUTCOME-LEAKAGE."
+    },
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "Episode-level absence data (UCI Absenteeism at Work) produced zero HR findings because Bradford logic only understood pre-aggregated spells/days columns; added per-employee episode aggregation into a panel Bradford disruption score (HR-FIND-BRADFORD-PANEL-EPISODES)."
+    },
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "Misleading fallback: HR-FIND-SCHEMA-READINESS claimed 'Provide sample_rows...' even when sample rows were provided but matched no HR pattern; fallback now distinguishes rows-present from rows-absent messaging."
+    },
+    {
+      "file": "services/hr_harness/playbooks.py",
+      "description": "Sub-domain keyword gaps: RIF/layoff planning, gig/contractor rosters, and performance calibration exports misclassified (layoff_rif_planning resolved only by tie-break, gig workforce landed in attrition); added layoff/rif/reduction_in_force (attrition) and gig/contractor/converted_to_fte/performance_rating/calibrated_rating/review_cycle (talent) keywords."
+    },
+    {
+      "file": "services/hr_harness/playbooks.py",
+      "description": "Affinity vocabulary missed contingent-workforce pay terms (hourly_rate, contractor, gig, worker_id): the gig VMS roster scored 0.773, below the 0.80 routing-confidence bar; keywords added."
+    },
+    {
+      "file": "services/hr_harness/playbooks.py",
+      "description": "Critical-field patterns ignored L&D measurement schemas: pre-training baseline scores and certification/course-completion outcomes were absent from what_is_critical/what_to_ignore matching; extended patterns 4 and 5."
+    },
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "R1 (Round-3) INTERNALLY CONTRADICTORY EEOC DIR SEVERITIES: HR-FIND-EEOC-DIR emitted critical 'VIOLATION' findings on tiny cells (a single hire swinging a rate 25%+) while HR-FIND-SMALL-PROTECTED-CELL simultaneously called the same estimate 'statistical parity noise'. Added pure-Python Fisher's exact two-sided p (math.comb hypergeometric tail) for small cells and the pooled two-proportion z-test once both comparison cells reach n >= 30; critical severity now requires DIR < 0.80 AND p <= 0.05, insignificant ratios downgrade to an 'INDICATIVE ONLY' warning telling the analyst to pool requisitions and re-test. Corrected the four Round-1 fixtures (resume_screening_applications, promotion_velocity, layoff_rif_planning, eeoc_four_fifths_test) and services/hr_harness/tests/test_hr_edge_cases.py (1-of-4 vs 4-of-5, p=0.2063) to expect the significance-tested severity - documented as the bug fix the research prescribed."
+    },
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "R2 (Round-3) DOC-VS-CODE DRIFT: the talent playbook promised applied_date <= screen_date <= interview_date <= offer_date <= hire_date checking but no gate enforced it. Added HR-GATE-07 (blocker), schema-activated whenever >= 2 applicant-funnel stage date columns exist: parses ISO/US dates per row, flags reversed stages, negative inter-stage intervals, and hires with missing/unparseable earlier stages. Proven by the new ats_funnel_timestamps fixture (6 violations) with a monotone negative control."
+    },
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "R3 (Round-3) RATER-BIAS DETECTION WAS DATASET-WIDE ONLY: the remediation text prescribed per-manager z-scores but nothing computed them, and central tendency was unmeasured. Added HR-FIND-MANAGER-RATER-Z: empirical-Bayes shrinkage of each manager's mean rating toward the grand mean by n/(n+k) (k=5), |z| >= 1.96 leniency/severity flags, and central-tendency detection (per-manager sd ~ 0 or > 90% identical ratings). Proven by manager_calibration_leniency (MGR-L z=+2.01 / MGR-S z=-2.01) and the all-5s calibration export (three central-tendency managers)."
+    },
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "R4 (Round-3) FAIRNESS SURFACE WAS 1978-EEOC-ONLY: no NYC Local Law 144 AEDT requirements were computed. Added HR-FIND-AEDT-AUDIT-SUMMARY consolidating per-category applicant counts and selection rates, single-attribute AND intersectional sex x race impact ratios, unknown-category tallies, and n < 5 k-anonymity suppression notes, with LL144 independent-auditor / 2%-exclusion / 10-business-day-notice remediation framing (plus Mobley v. Workday evidence-preservation guidance)."
+    },
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "R5 (Round-3) PAY EQUITY WAS MEAN-GAP-ONLY: the EU Pay Transparency Directive's operative metrics (median gap, quartile bands, 5%-per-category trigger) and OFCCP's tainted-control rule were never computed. Added HR-FIND-PAY-EQUITY-DEPTH: median gender pay gap, per-gender quartile-band proportions (n >= 5 reported, smaller suppressed), stratified ln-pay gaps within job_level/job_family/department cells (n >= 2 per group), EU 2023/970 joint-pay-assessment framing when any gap >= 5%, and a TAINTED-CONTROL warning whenever performance_rating is available as a pay-predictor control."
+    },
+    {
+      "file": "services/hr_harness/playbooks.py",
+      "description": "R2 follow-up (integrator unblocked the frozen tests/test_sota_hr_15.py gate-count pins): HR-GATE-07 promoted from a schema-activated gate result into the static HR_QUALITY_GATES catalog as the 7th declared gate (all existing gate_ids stable, HR-GATE-01..06 unchanged); evaluate_quality_gates now always emits an HR-GATE-07 result - active monotonicity validation at >= 2 stage date columns, clean PASSED / not-applicable otherwise - and the playbooks.HR_SCHEMA_ACTIVATED_GATES workaround constant was removed. Every HR payload now declares the funnel-timestamp blocker in quality_gates and renders it with its catalog name and remediation in the system prompt."
+    },
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "Round 7 (P1.10) UGESP CONVENTION LABEL + BARE-RATIO BAN: every HR-FIND-EEOC-DIR emission and the failing HR-GATE-02 details now carry the label 'EEOC UGESP employment-law screening convention - not a legal finding; jurisdiction matters (US-ECOA effects test removed 2026-07-21; FHA/state/EU differ)'. HR-GATE-02 violations now embed per-group counts and a Fisher's exact two-sided p next to the ratio (never a bare ratio), and a metadata-supplied disparate_impact_ratio < 0.80 without counts is flagged as a BARE RATIO that cannot be treated as adverse-impact evidence (L07 F3-F4, L11 F4-F6)."
+    },
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "Round 7 (P1.10) LL144 AUDIT FRAMING: the HR-FIND-AEDT-AUDIT-SUMMARY pack now states 'LL144 requires an independent bias AUDIT - there is no pass/fail ratio in the law (the 0.80 cut is borrowed EEOC UGESP convention); 18/391 in-scope employers posted audits (FAccT 2024)' and labels itself evidence-for-the-audit, never an LL144 compliance statement (L11 F7, F24)."
+    },
+    {
+      "file": "services/hr_harness/playbooks.py",
+      "description": "Round 7 (P1.10) EU AI ACT DATE FIX + IBM-HR FICTIONAL NOTE + PAY-TRANSPARENCY CAVEAT: the talent playbook now carries the EU AI Act Annex III employment high-risk invariant with obligations from 2027-12-02 (was 2026-08-02; Digital Omnibus Reg. (EU) 2026/1744 - verify in the Official Journal; no stale 'Aug 2026' text exists in HR outputs); IBM-HR attrition fixture guidance now states 'IBM HR is a FICTIONAL/synthetic dataset - accuracy on it proves detection, not real-world attrition performance' with the EmployeeCount=1/StandardHours=80/Over18='Y' synthetic-benchmark fingerprint (L11 F13); the EU Pay Transparency 5% trigger is now labeled directive text to confirm per country (most member states missed the 7 Jun 2026 transposition deadline, L11 F11)."
+    },
+    {
+      "file": "services/hr_harness/harness.py",
+      "description": "Round 7 (P1.10) BLIND-FAIRNESS NOTE: a selection/attrition outcome with NO protected attribute columns now emits HR-FIND-FAIRNESS-BLIND-SPOT-NO-PROTECTED-ATTRIBUTES - 'four-fifths / LL144 audits CANNOT be tested on this extract' with keep-the-column-for-TESTING / drop-only-from-training guidance (the L07 F8 blind-fairness trap: an absent protected attribute is a fairness blind spot, not fairness)."
+    }
+  ],
+  "core_change_requests": [
+    "libs/harness_core/profiler.py: _TARGET_TOKENS lacks certification_passed/passed_certification/course_completed, so the core sota_stats target-leakage engine is blind to L&D/training outcomes; the HR domain harness now compensates with its own _POST_OUTCOME_EVENT_TOKENS, but a core fix would benefit every domain.",
+    "services/router_service/classifier.py: _HR_KEYWORDS lacks gig/contractor/hourly_rate/worker_id/layoff tokens, so router-side HR classification for contingent-workforce and RIF datasets relies on thin margins; adding them would make orchestrator routing robust independent of domain affinity.",
+    "libs/harness_core/profiler.py: no repeated-entity-key semantic tag exists; every domain harness needing panel detection (HR employee cycles, healthcare patient encounters, banking customer statements) must re-implement duplicate-key scanning. A core 'panel_entity' tag on columns whose values repeat across >= 15% of rows would generalize HR-FIND-DUPLICATE-ENTITY-PANEL.",
+    "libs/harness_core/sota_stats.py: no explicit binary class-imbalance finding (minority-class prevalence) for targets like converted_to_fte (25%) or hired (17%); skew/kurtosis moments are computed but positive-class prevalence is never surfaced."
+  ],
+  "remaining_gaps": [
+    "HR-GATE-07 is declared for every HR payload but only actively validates schemas with >= 2 funnel-stage date columns; single-stage schemas pass as not-applicable and numeric Excel-serial dates are deliberately rejected as epoch-ambiguous, so such funnels are not monotonicity-checked.",
+    "R1 significance testing compares only the lowest-rate vs highest-rate group pair (the pair that drives the four-fifths ratio); an omnibus multi-group test (chi-square across all groups simultaneously) is not computed, and no multiple-comparison correction is applied when many protected x outcome pairs are tested at once.",
+    "R4 LL144 pack computes selection rates only; the scoring-rate / median-score variant required when an AEDT ranks or scores candidates rather than selecting them is still guidance-only, and the harness is the analysis engine, not the independent auditor LL144 requires.",
+    "R5 pay-equity depth computes descriptive stratified ln-pay gaps on small sample cells (n >= 2 per group); the full Mincer regression with HC3 errors and Oaxaca-Blinder explained/unexplained decomposition remains guidance-only because no regression engine exists in the stdlib-only constraint.",
+    "R3 manager rater z-scores assume one rating row per employee-cycle; multi-cycle panel ratings are pooled per manager without cycle-level fixed effects, and halo/recency rater errors remain undetected.",
+    "Mixed-currency detection only sees currency symbols embedded in string values; numeric pay columns with an implicit, unrecorded currency mix are undetectable without a currency_code column.",
+    "Right-censoring detection depends on attrition=0 (active) rows being present in the sample; a leavers-only extract (actives pre-filtered by the vendor) silently loses the censoring warning."
+  ],
+  "sota_recommendations": [
+    "Extend HR-GATE-07 to single-stage funnels by cross-checking the one stage date against hire_date-style tenure anchors and epoch-aware Excel-serial parsing, so not-applicable schemas shrink to truly dateless ones.",
+    "Add an omnibus chi-square across all protected groups alongside the pairwise Fisher/z tests, with Holm or Bonferroni correction when a dataset tests many protected x outcome pairs.",
+    "Extend the LL144 pack with the scoring-rate variant (mean/median score per category plus impact ratios on scores) for AEDTs that rank candidates, and a season-over-season cadence flag when review-cycle or requisition-date metadata is present.",
+    "Add per-review-cycle fixed effects (and halo/recency indicators when multi-dimension rating columns exist) to the empirical-Bayes rater model so manager z-scores are not confounded by cycle-level drift.",
+    "Add a core profiler 'panel_entity' semantic tag for repeated entity keys so GroupKFold guidance is emitted generically across HR, healthcare, and banking panels instead of per-domain re-implementation."
+  ]
+}

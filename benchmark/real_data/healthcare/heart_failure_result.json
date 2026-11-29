@@ -1,0 +1,93 @@
+{
+  "dataset_name": "heart_failure_clinical_records",
+  "rows_submitted": 299,
+  "seconds": 0.664,
+  "routed_industry": "healthcare",
+  "routing_decision_industry": "healthcare",
+  "sub_domain": "clinical_outcomes_and_readmission",
+  "confidence": 1.0,
+  "row_count_in_profile": 299,
+  "column_count": 13,
+  "findings_rows_used": null,
+  "gate_results_total": 9,
+  "gate_failures": [
+    {
+      "gate_id": "hipaa_phi_unmasked_identifier",
+      "severity": "blocker",
+      "details": "HIPAA Safe Harbor PHI violation: unaggregated age(s) >89 (row 26: age=95; row 30: age=94; row 55: age=95) - Safe Harbor requires ages over 89 to be aggregated into a single 90+ category. Per 45 CFR 164.514(b)(2), drop/hash direct identifiers, reduce non-year date elements, aggregate ages >89 into 90",
+      "columns": [
+        "age"
+      ]
+    },
+    {
+      "gate_id": "survival_right_censoring_analysis_mandate",
+      "severity": "warning",
+      "details": "Right-censoring detected via event_time_pair: 203/299 (67.9%) records are ongoing/lost-to-follow-up whose future events are unobserved at the data cut. Labeling them as outcome-negative events critically biases binary classifiers. Remediation: analyze time-to-event with Kaplan-Meier / Cox proportion",
+      "columns": [
+        "time",
+        "DEATH_EVENT"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "hc_finding_informative_missingness_labs",
+      "severity": "insight",
+      "title": "Informative Missingness & High-Acuity Lab Ordering Rate Analysis",
+      "metric": "lab_missingness_and_order_rate_pct",
+      "value": "{'lab_missing_pct': {'creatinine_phosphokinase': 0.0, 'platelets': 0.0, 'serum_creatinine': 0.0}, 'outcome_positive_order_rate_pct': {}, 'outcome_negative_order"
+    },
+    {
+      "finding_id": "hc_finding_survival_censoring",
+      "severity": "warning",
+      "title": "Right-Censoring of Ongoing Stays & Survival-Analysis Mandate",
+      "metric": "right_censoring_rate_pct",
+      "value": "{'censoring_column': 'DEATH_EVENT', 'detection_method': 'event_time_pair', 'censored_row_count': 203, 'evaluated_rows': 299, 'censored_rate_pct': 67.89, 'follow"
+    },
+    {
+      "finding_id": "hc_finding_safe_harbor_age_aggregation",
+      "severity": "warning",
+      "title": "HIPAA Safe Harbor Age Aggregation Audit (Ages >89 Must Become 90+)",
+      "metric": "unaggregated_age_over_89_rows",
+      "value": "{'age_column': 'age', 'rows_age_over_89': 3, 'max_age': 95.0, 'evaluated_rows': 299, 'example_rows': ['row 26: age=95', 'row 30: age=94', 'row 55: age=95']}"
+    },
+    {
+      "finding_id": "sota_stat_collinearity_and_target_leakage",
+      "severity": "insight",
+      "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+      "metric": "max_feature_correlations",
+      "value": "{'numeric_features_evaluated': 13, 'top_feature_target_pair': 'time -> DEATH_EVENT', 'max_target_pearson_r': -0.527, 'max_target_spearman_rho': -0.5432, 'top_fe"
+    },
+    {
+      "finding_id": "sota_stat_distribution_skew_and_transforms",
+      "severity": "warning",
+      "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+      "metric": "feature_distribution_moments",
+      "value": "{'columns_profiled': 12, 'transform_recommended_columns': ['creatinine_phosphokinase (log1p / Box-Cox, skew=4.44)', 'platelets (log1p / Box-Cox, skew=1.45)', 's"
+    },
+    {
+      "finding_id": "sota_stat_entropy_and_cardinality_audit",
+      "severity": "insight",
+      "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+      "metric": "normalized_shannon_entropy",
+      "value": "{'total_columns': 13, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'age': 0.5833, 'anaemia': 0.1199"
+    },
+    {
+      "finding_id": "core_stat_zero_inflation",
+      "severity": "warning",
+      "title": "CORE Zero-Inflation Screen",
+      "metric": "zero_value_share",
+      "value": "{'zero_inflated_columns': [{'column': 'high_blood_pressure', 'zero_share': 0.6488, 'rows': 299}, {'column': 'smoking', 'zero_share': 0.6789, 'rows': 299}], 'thr"
+    }
+  ],
+  "what_to_ignore_matched": [],
+  "agent_checklist_items": 8,
+  "source_url": "https://archive.ics.uci.edu/static/public/519/heart+failure+clinical+records.zip",
+  "member_file": "heart_failure_clinical_records_dataset.csv",
+  "rows_seen": 299,
+  "rows_used": 299,
+  "load_seconds": 0.008,
+  "harness_seconds": 0.664,
+  "total_seconds": 1.397,
+  "expected_notes": []
+}

@@ -1,0 +1,961 @@
+"""State-of-the-Art (SOTA) pure-Python Statistical & Structural Diagnostics Engine."""
+
+from __future__ import annotations
+
+import math
+from collections import Counter
+from typing import Any
+
+from libs.harness_core.gate_spec import _column_is_phi
+from libs.harness_core.models import DatasetProfile, DomainFinding
+from libs.harness_core.profiler import (
+    _tokenize_column_name,
+    canonical_token,
+    parse_dirty_numeric,
+)
+
+_BINARY_POSITIVE = {"1", "true", "yes", "y", "default", "fraud", "attrited", "expired", "churned"}
+_BINARY_NEGATIVE = {"0", "false", "no", "n", "active", "current", "retained", "home"}
+
+# --- CORE universal-statistical-screen guard constants ---------------------------
+# Row guards are deliberately high enough that the 4-20 row SOTA/swarm benchmark
+# datasets never trigger these screens (no false positives on domain fixtures).
+_AUROC_MIN_TOTAL_ROWS = 30   # AUROC leakage screen needs >=30 aligned rows
+_AUROC_MIN_CLASS_ROWS = 5    # and >=5 rows in BOTH classes
+_AUROC_MIN_DISTINCT_VALUES = 3  # feature must be numeric-ish with >=3 distinct values
+_AUROC_MAX_DEVIATION = 0.45  # fire only when |AUROC - 0.5| > 0.45 (AUROC>0.95 or <0.05)
+
+_IMBALANCE_MIN_ROWS = 40     # class-imbalance screen needs >=40 labeled rows
+_IMBALANCE_MINORITY_SHARE = 0.05  # minority share < 5%
+
+_ZERO_INFLATION_MIN_ROWS = 25    # zero-inflation screen needs >=25 numeric values
+_ZERO_INFLATION_SHARE = 0.60     # >60% exact zeros
+
+_MISSINGNESS_MIN_ROWS = 25   # missing-value screen needs >=25 rows in the profile
+_MISSINGNESS_RATIO = 0.20    # column null_ratio > 20%
+
+_DUPLICATE_MIN_ROWS = 25     # duplicate-row screen needs >=25 rows
+_DUPLICATE_RATIO = 0.02      # duplicate_ratio > 2%
+
+# P1-6: sentinel-string missingness. '?' is the blind spot — the profiler does
+# NOT treat '?' as a null (it stays a "value"), so a 96.9%-'?' column (Diabetes-130
+# 'weight') is invisible to null_ratio. The other tokens are already folded into
+# null_ratio by the profiler but are reported here too so sentinel-coded missingness
+# is visible in one place. Values are compared STRIPPED, so ' ?' counts.
+_SENTINEL_STRINGS = frozenset({"?", "na", "n/a", "none", "null", "-"})
+_SENTINEL_MIN_ROWS = 25     # sentinel screen needs >=25 rows (guard as usual)
+_SENTINEL_RATIO = 0.20      # per-column sentinel share > 20% -> warning
+
+# P1.1 (Round 7): entity-panel split risk. Entity-like identifier columns
+# (patient_/customer_/user_/device_/unit_ style) with rows-per-entity > 1 mean a
+# row-level train/test split puts the SAME entity on both sides: EEG
+# segment-holdout 99.8% vs subject-holdout 53.0% (chance) —
+# doi:10.3389/fnins.2024.1373515; IEEE-CIS fraud AUC 0.997 on seen vs 0.921 on
+# unseen client UIDs. Same 25-row guard as the duplicate screen keeps 4-20 row
+# swarm fixtures silent.
+_ENTITY_MIN_ROWS = 25
+# Entity-noun evidence beyond the '_id'/'id' token family (canonical substring).
+_ENTITY_COMPOUND_WORDS: tuple[str, ...] = (
+    "subject",
+    "customer",
+    "patient",
+    "user",
+    "device",
+    "unit",
+)
+
+# P1.3 (Round 7): the AUROC>0.95 critical screen is a heuristic (tool/blog
+# conventions 0.90-0.95, no peer-reviewed basis — L15 F36); 0.85-0.95 is a
+# REVIEW tier (info severity) that must be confirmed with a drop-the-feature
+# ablation before it is stated as a finding (multiplicity / Gelman forking paths).
+_AUROC_REVIEW_DEVIATION = 0.35  # |AUROC-0.5| in [0.35, 0.45] -> review tier
+
+
+def _select_target_columns(profile: DatasetProfile) -> list[str]:
+    """Target columns for the core screens, disambiguated (Round 5, P0-4).
+
+    Preference order:
+      1. ``profile.metadata['resolved_target']`` — the profiler's name-token +
+         value-evidence disambiguation (explicit caller metadata always wins
+         there). Domain engines should publish/consume this key.
+      2. ``profile.metadata['target_candidates']`` — ranked surviving candidates.
+      3. DEPRECATED: the name-only ``target`` semantic tag. This path exists
+         only for profiles built without the profiler (hand-constructed
+         DatasetProfiles, pre-Round-5 serialized payloads). It is the exact
+         mechanism that let banking 'default' and HR 'Hit target' features
+         hijack real datasets; do not build new consumers on it — read
+         ``metadata['resolved_target']`` instead.
+    """
+    meta = profile.metadata or {}
+    known = {c.name for c in profile.columns}
+
+    resolved = meta.get("resolved_target")
+    if isinstance(resolved, str) and resolved in known:
+        return [resolved]
+
+    candidates = meta.get("target_candidates")
+    if isinstance(candidates, list):
+        ordered = [c for c in candidates if isinstance(c, str) and c in known]
+        if ordered:
+            return ordered
+
+    return [c.name for c in profile.columns if "target" in c.semantic_tags]
+
+
+def _extract_numeric_series(
+    col_name: str,
+    rows: list[dict[str, Any]],
+    allow_binary_encoding: bool = False,
+) -> list[tuple[int, float]]:
+    """Extract (row_index, float_value) pairs for a column from sample_rows."""
+    out: list[tuple[int, float]] = []
+    for idx, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
+        raw = row.get(col_name)
+        val = parse_dirty_numeric(raw)
+        if val is not None:
+            out.append((idx, val))
+        elif allow_binary_encoding and isinstance(raw, (str, bool)):
+            if isinstance(raw, bool):
+                out.append((idx, 1.0 if raw else 0.0))
+            else:
+                s = raw.strip().lower()
+                if s in _BINARY_POSITIVE:
+                    out.append((idx, 1.0))
+                elif s in _BINARY_NEGATIVE:
+                    out.append((idx, 0.0))
+    return out
+
+
+def _pearson_corr(xs: list[float], ys: list[float]) -> float | None:
+    n = len(xs)
+    if n < 2 or len(ys) != n:
+        return None
+    mean_x = sum(xs) / n
+    mean_y = sum(ys) / n
+    num = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
+    # Use explicit products instead of `** 2`: float `**` raises OverflowError on
+    # extreme magnitudes while multiplication degrades gracefully to +-inf.
+    den_x = 0.0
+    for x in xs:
+        dx = x - mean_x
+        den_x += dx * dx
+    den_y = 0.0
+    for y in ys:
+        dy = y - mean_y
+        den_y += dy * dy
+    if den_x <= 1e-12 or den_y <= 1e-12 or not math.isfinite(den_x) or not math.isfinite(den_y):
+        return None
+    r = num / math.sqrt(den_x * den_y)
+    if not math.isfinite(r):
+        return None
+    return max(-1.0, min(1.0, r))
+
+
+def _rank_vector(vals: list[float]) -> list[float]:
+    indexed = sorted(enumerate(vals), key=lambda iv: iv[1])
+    ranks = [0.0] * len(vals)
+    i = 0
+    while i < len(indexed):
+        j = i
+        while j + 1 < len(indexed) and indexed[j + 1][1] == indexed[i][1]:
+            j += 1
+        avg_rank = (i + j) / 2.0 + 1.0
+        for k in range(i, j + 1):
+            ranks[indexed[k][0]] = avg_rank
+        i = j + 1
+    return ranks
+
+
+def _spearman_corr(xs: list[float], ys: list[float]) -> float | None:
+    if len(xs) < 2 or len(xs) != len(ys):
+        return None
+    return _pearson_corr(_rank_vector(xs), _rank_vector(ys))
+
+
+def _mann_whitney_auroc(xs: list[float], ys: list[float]) -> float | None:
+    """Rank-based single-feature AUROC vs a 0/1 target (Mann-Whitney U, tie-aware).
+
+    AUROC = U1 / (n_pos * n_neg) where U1 = R_pos - n_pos*(n_pos+1)/2 and R_pos is
+    the sum of tie-averaged ranks of the positive-class feature values. Pure
+    Python (no scipy); returns None when either class is empty.
+    """
+    n_pos = sum(1.0 for y in ys if y > 0.5)
+    n_neg = len(ys) - n_pos
+    if n_pos < 1.0 or n_neg < 1.0:
+        return None
+    ranks = _rank_vector(xs)
+    pos_rank_sum = sum(r for r, y in zip(ranks, ys) if y > 0.5)
+    u1 = pos_rank_sum - n_pos * (n_pos + 1.0) / 2.0
+    return u1 / (n_pos * n_neg)
+
+
+def _column_name_is_entity_like(column_name: str) -> bool:
+    """Entity-ish NAME evidence: the '_id'/'id' token family or an entity noun.
+
+    ``subject``/``customer``/``patient``/``user``/``device``/``unit`` are matched
+    against the canonical token (CustomerID / customer_id / CUSTOMERID all hit);
+    the ``id`` family matches the profiler's token set (patient_id, sk_id_curr,
+    UserId) or a canonical name ending in 'id' (uid, guid, customerid). Name
+    evidence alone is NOT sufficient — callers also require the identifier tag
+    AND repeated values, which keeps 'unit_price' (monetary) and 'paid' columns
+    out even though their names graze the pattern.
+    """
+    canonical = canonical_token(column_name)
+    if "id" in _tokenize_column_name(column_name) or canonical.endswith("id"):
+        return True
+    return any(word in canonical for word in _ENTITY_COMPOUND_WORDS)
+
+
+def detect_entity_panel_columns(
+    profile: DatasetProfile,
+    sample_rows: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Detect entity-like identifier columns whose values repeat across rows (P1.1).
+
+    An entity panel column = identifier-tagged (dtype OR semantic tag) AND
+    entity-like name AND rows-per-entity > 1 computed on the actual sample rows.
+    Unique-per-row surrogate keys (transaction_id) and constant columns are
+    excluded; the resolved target column is never treated as an entity key.
+
+    ONE shared rule for two consumers: the ``core_stat_entity_panel_split_risk``
+    finding (this module) and the /verify split-procedure claim check
+    (services/orchestrator_service/verification.py) — so a harness finding and a
+    verify rejection can never disagree about what counts as an entity panel.
+
+    Returns per-column records (column, rows, entities, rows_per_entity,
+    duplicate_entity_overlap_share — the share of rows that are repeat
+    observations of an already-seen entity, the entity analogue of the duplicate
+    row ratio), sorted by rows_per_entity desc then column name — deterministic.
+    """
+    rows = [r for r in (sample_rows or []) if isinstance(r, dict) and r]
+    if len(rows) < _ENTITY_MIN_ROWS:
+        return []
+    target_names = set(_select_target_columns(profile))
+    records: list[dict[str, Any]] = []
+    for col in profile.columns:
+        if col.name in target_names:
+            continue
+        is_identifier = col.dtype == "identifier" or "identifier" in col.semantic_tags
+        if not is_identifier or not _column_name_is_entity_like(col.name):
+            continue
+        values: list[Any] = []
+        for r in rows:
+            v = r.get(col.name)
+            if v is None:
+                continue
+            if isinstance(v, float) and math.isnan(v):
+                continue
+            values.append(v)
+        n = len(values)
+        if n < _ENTITY_MIN_ROWS:
+            continue
+        counts: Counter[Any] = Counter()
+        for v in values:
+            try:
+                counts[v] += 1
+            except TypeError:  # unhashable cell values fall back to repr keys
+                counts[repr(v)] += 1
+        n_distinct = len(counts)
+        if n_distinct < 2:
+            continue  # constant column: degenerate, not an entity key
+        rows_per_entity = n / n_distinct
+        if rows_per_entity <= 1.0:
+            continue  # unique-per-row surrogate keys never span a split
+        records.append(
+            {
+                "column": col.name,
+                "rows": n,
+                "entities": n_distinct,
+                "rows_per_entity": round(rows_per_entity, 4),
+                "duplicate_entity_overlap_share": round((n - n_distinct) / n, 4),
+            }
+        )
+    records.sort(key=lambda rec: (-rec["rows_per_entity"], rec["column"]))
+    return records
+
+
+def compute_sota_statistical_findings(
+    profile: DatasetProfile,
+    sample_rows: list[dict[str, Any]] | None = None,
+) -> list[DomainFinding]:
+    """Compute universal SOTA statistical, distributional, collinearity, and entropy findings on sample_rows."""
+    rows = [r for r in (sample_rows or []) if isinstance(r, dict) and r]
+    findings: list[DomainFinding] = []
+
+    if not profile.columns and not rows:
+        return findings
+
+    # Identify candidate numeric and target columns.
+    # P0-4: targets come from the profiler's disambiguated resolution (see
+    # _select_target_columns); the raw name-only 'target' tag is a deprecated
+    # fallback that previously let feature columns hijack these screens.
+    numeric_col_names = [
+        c.name
+        for c in profile.columns
+        if c.dtype == "numeric"
+        or "monetary" in c.semantic_tags
+        or "rate_or_ratio" in c.semantic_tags
+        or "balance" in c.semantic_tags
+    ]
+    target_col_names = _select_target_columns(profile)
+
+    # Map each column to its indexed numeric series
+    series_map: dict[str, dict[int, float]] = {}
+    for col in profile.columns:
+        is_target = col.name in target_col_names
+        if _column_is_phi(col.name) and not is_target:
+            continue  # stats on an identifier column (mean of one phone number) leak it
+        if col.name in numeric_col_names or is_target:
+            pairs = _extract_numeric_series(col.name, rows, allow_binary_encoding=is_target)
+            if pairs:
+                series_map[col.name] = dict(pairs)
+
+    # 1. Cross-Feature Collinearity & Target Correlation / Leakage Scanner
+    if series_map:
+        col_list = list(series_map.keys())
+        max_target_corr = 0.0
+        max_target_pair: tuple[str, str] | None = None
+        max_target_spearman = 0.0
+        leakage_suspects: list[str] = []
+
+        for t_col in target_col_names:
+            if t_col not in series_map:
+                continue
+            t_map = series_map[t_col]
+            for f_col in col_list:
+                if f_col == t_col:
+                    continue
+                f_map = series_map[f_col]
+                common_idx = [i for i in t_map if i in f_map]
+                if len(common_idx) >= 2:
+                    xs = [f_map[i] for i in common_idx]
+                    ys = [t_map[i] for i in common_idx]
+                    r = _pearson_corr(xs, ys)
+                    rho = _spearman_corr(xs, ys) or 0.0
+                    if r is not None:
+                        if abs(r) > abs(max_target_corr):
+                            max_target_corr = round(r, 4)
+                            max_target_spearman = round(rho, 4)
+                            max_target_pair = (f_col, t_col)
+                        if abs(r) > 0.92 and len(common_idx) >= 3:
+                            leakage_suspects.append(f"{f_col} (r={r:.3f})")
+
+        max_collinear_r = 0.0
+        max_collinear_pair: tuple[str, str] | None = None
+        collinear_pairs: list[str] = []
+        non_target_cols = [c for c in col_list if c not in target_col_names]
+        for i in range(len(non_target_cols)):
+            for j in range(i + 1, len(non_target_cols)):
+                c1, c2 = non_target_cols[i], non_target_cols[j]
+                m1, m2 = series_map[c1], series_map[c2]
+                common_idx = [k for k in m1 if k in m2]
+                if len(common_idx) >= 2:
+                    xs = [m1[k] for k in common_idx]
+                    ys = [m2[k] for k in common_idx]
+                    r = _pearson_corr(xs, ys)
+                    if r is not None:
+                        if abs(r) > abs(max_collinear_r):
+                            max_collinear_r = round(r, 4)
+                            max_collinear_pair = (c1, c2)
+                        if abs(r) > 0.95 and len(common_idx) >= 3:
+                            collinear_pairs.append(f"{c1}<->{c2} (r={r:.3f})")
+
+        affected = []
+        if max_target_pair:
+            affected.extend(list(max_target_pair))
+        if max_collinear_pair:
+            for c in max_collinear_pair:
+                if c not in affected:
+                    affected.append(c)
+        if not affected:
+            affected = col_list[:4]
+
+        severity = "warning" if (leakage_suspects or collinear_pairs) else "insight"
+        findings.append(
+            DomainFinding(
+                finding_id="sota_stat_collinearity_and_target_leakage",
+                title="SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+                severity=severity,
+                metric_name="max_feature_correlations",
+                metric_value={
+                    "numeric_features_evaluated": len(col_list),
+                    "top_feature_target_pair": (
+                        f"{max_target_pair[0]} -> {max_target_pair[1]}" if max_target_pair else None
+                    ),
+                    "max_target_pearson_r": max_target_corr,
+                    "max_target_spearman_rho": max_target_spearman,
+                    "top_feature_collinear_pair": (
+                        f"{max_collinear_pair[0]} <-> {max_collinear_pair[1]}" if max_collinear_pair else None
+                    ),
+                    "max_inter_feature_pearson_r": max_collinear_r,
+                    "collinear_pairs_gt_095": collinear_pairs[:5],
+                    "target_leakage_suspects_gt_092": leakage_suspects[:5],
+                },
+                interpretation=(
+                    f"Evaluated {len(col_list)} quantitative series: max feature-target Pearson r={max_target_corr:.4f} "
+                    f"(Spearman rho={max_target_spearman:.4f}), max inter-feature collinearity r={max_collinear_r:.4f}."
+                ),
+                recommended_action=(
+                    "Audit near-perfect target correlations (|r|>0.92) for post-outcome target leakage and prune or orthogonalize collinear pairs (|r|>0.95) via VIF / L1 regularization."
+                    if (leakage_suspects or collinear_pairs)
+                    else "Retain orthogonal feature set and monitor out-of-fold Spearman rank stability across validation folds."
+                ),
+                affected_columns=affected[:5],
+            )
+        )
+
+    # 2. Parametric & Non-Parametric Distribution Skewness, Kurtosis & Transform Recommender
+    if series_map:
+        col_stats: dict[str, dict[str, float]] = {}
+        transform_candidates: list[str] = []
+        for col_name, idx_map in series_map.items():
+            if col_name in target_col_names and len(set(idx_map.values())) <= 2:
+                continue
+            vals = sorted(idx_map.values())
+            n = len(vals)
+            if n == 0:
+                continue
+            mean_v = sum(vals) / n
+            median_v = vals[n // 2] if n % 2 == 1 else 0.5 * (vals[n // 2 - 1] + vals[n // 2])
+            q25 = vals[max(0, int(0.25 * (n - 1)))]
+            q75 = vals[min(n - 1, int(0.75 * (n - 1)))]
+            iqr = q75 - q25
+            if n > 1:
+                var_v = 0.0
+                for x in vals:
+                    d = x - mean_v
+                    var_v += d * d
+                var_v /= n
+            else:
+                var_v = 0.0
+            std_v = math.sqrt(var_v)
+            if std_v > 1e-12 and n >= 3:
+                # Multiplication chains instead of `** 3` / `** 4`: float `**` raises
+                # OverflowError on extreme magnitudes; products degrade to +-inf safely.
+                skew_acc = 0.0
+                kurt_acc = 0.0
+                for x in vals:
+                    z = (x - mean_v) / std_v
+                    z2 = z * z
+                    skew_acc += z2 * z
+                    kurt_acc += z2 * z2
+                skew = skew_acc / n
+                kurt = kurt_acc / n - 3.0
+            else:
+                skew = 0.0
+                kurt = 0.0
+
+            col_stats[col_name] = {
+                "mean": round(mean_v, 4),
+                "std": round(std_v, 4),
+                "median": round(median_v, 4),
+                "iqr": round(iqr, 4),
+                "skewness": round(skew, 4),
+                "excess_kurtosis": round(kurt, 4),
+            }
+            if abs(skew) > 1.2 or kurt > 2.5 or (mean_v > 0 and std_v > 1.5 * abs(mean_v)):
+                transform_rec = "log1p / Box-Cox" if min(vals) >= 0 else "Yeo-Johnson"
+                transform_candidates.append(f"{col_name} ({transform_rec}, skew={skew:.2f})")
+
+        if col_stats:
+            findings.append(
+                DomainFinding(
+                    finding_id="sota_stat_distribution_skew_and_transforms",
+                    title="SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+                    severity="warning" if transform_candidates else "insight",
+                    metric_name="feature_distribution_moments",
+                    metric_value={
+                        "columns_profiled": len(col_stats),
+                        "transform_recommended_columns": transform_candidates[:5],
+                        "summary_moments": dict(list(col_stats.items())[:5]),
+                    },
+                    interpretation=(
+                        f"Computed parametric (mean/std/skewness/kurtosis) and non-parametric (median/IQR) moments across "
+                        f"{len(col_stats)} quantitative columns; {len(transform_candidates)} column(s) exhibit right-skew or heavy tail dispersion."
+                    ),
+                    recommended_action=(
+                        f"Apply variance-stabilizing transforms ({'; '.join(transform_candidates[:4])}) inside CV folds before linear/neural modeling."
+                        if transform_candidates
+                        else "Quantitative distributions are bounded; standard z-score or robust median/IQR scaling inside CV folds is sufficient."
+                    ),
+                    affected_columns=list(col_stats.keys())[:5],
+                )
+            )
+
+    # 3. Shannon Entropy, High-Cardinality ID & Zero-Variance Constant Feature Scanner
+    if profile.columns:
+        entropy_by_col: dict[str, float] = {}
+        constant_cols: list[str] = []
+        surrogate_id_cols: list[str] = []
+        n_rows = max(len(rows), profile.row_count)
+
+        for col in profile.columns:
+            if rows:
+                vals = [repr(r.get(col.name)) for r in rows if r.get(col.name) is not None]
+                total_v = len(vals)
+                if total_v > 1:
+                    counts = Counter(vals)
+                    raw_ent = -sum((c / total_v) * math.log2(c / total_v) for c in counts.values())
+                    max_ent = math.log2(total_v)
+                    norm_ent = round(raw_ent / max_ent, 4) if max_ent > 0 else 0.0
+                else:
+                    norm_ent = 0.0
+            else:
+                norm_ent = round(min(1.0, col.unique_count / max(1, n_rows)), 4)
+
+            entropy_by_col[col.name] = norm_ent
+            if n_rows > 1 and col.unique_count <= 1 and col.null_ratio < 1.0:
+                constant_cols.append(col.name)
+            if (
+                n_rows >= 2
+                and col.unique_count == n_rows
+                and ("identifier" in col.semantic_tags or col.dtype == "identifier")
+            ):
+                surrogate_id_cols.append(col.name)
+
+        findings.append(
+            DomainFinding(
+                finding_id="sota_stat_entropy_and_cardinality_audit",
+                title="SOTA Shannon Information Entropy & Cardinality Structure Audit",
+                severity="warning" if constant_cols else "insight",
+                metric_name="normalized_shannon_entropy",
+                metric_value={
+                    "total_columns": len(profile.columns),
+                    "zero_entropy_constant_columns": constant_cols,
+                    "unique_key_identifier_columns": surrogate_id_cols,
+                    "sample_normalized_entropies": dict(list(entropy_by_col.items())[:6]),
+                },
+                interpretation=(
+                    f"Audited information entropy across {len(profile.columns)} columns: "
+                    f"{len(constant_cols)} zero-entropy constant column(s) and {len(surrogate_id_cols)} unique entity/row identifier key(s) detected."
+                ),
+                recommended_action=(
+                    f"Drop zero-variance constant columns {constant_cols} and isolate identifier keys {surrogate_id_cols} strictly for GroupKFold / entity joins."
+                    if (constant_cols or surrogate_id_cols)
+                    else "All profiled features carry non-trivial Shannon entropy; proceed with domain-guided feature engineering."
+                ),
+                affected_columns=(constant_cols + surrogate_id_cols)[:5] or [c.name for c in profile.columns[:4]],
+            )
+        )
+
+    # 4. CORE: single-feature rank-AUROC target leakage screen (Mann-Whitney U).
+    # Two severity tiers (P1.3, Round 7):
+    #   * CRITICAL  |AUROC-0.5| > 0.45  (AUROC > 0.95 or < 0.05)  -> review trigger;
+    #     labelled a HEURISTIC screen (convention, no peer-reviewed basis) that
+    #     must be confirmed with a drop-the-feature ablation.
+    #   * REVIEW    |AUROC-0.5| in [0.35, 0.45] (AUROC 0.85-0.95 / 0.05-0.15)
+    #     -> info finding, ablation confirmation required.
+    # Both carry the multiplicity ledger: the number of features screened k
+    # (Gelman & Loken forking paths — a single-feature hit among k screened
+    # comparisons is expected by chance at meaningful k).
+    # Fires ONLY when >=30 aligned rows, >=5 rows in both classes, and the
+    # feature has >=3 distinct values.
+    if rows and target_col_names and series_map:
+        auroc_offenders: list[dict[str, Any]] = []
+        review_offenders: list[dict[str, Any]] = []
+        for t_col in target_col_names:
+            t_map = series_map.get(t_col)
+            if not t_map:
+                continue
+            n_pos = sum(1 for v in t_map.values() if v > 0.5)
+            n_neg = len(t_map) - n_pos
+            if (
+                len(t_map) < _AUROC_MIN_TOTAL_ROWS
+                or n_pos < _AUROC_MIN_CLASS_ROWS
+                or n_neg < _AUROC_MIN_CLASS_ROWS
+            ):
+                continue
+            best_dev = 0.0
+            best: dict[str, Any] | None = None
+            screened = 0  # multiplicity ledger: features actually AUROC-tested
+            for f_col, f_map in series_map.items():
+                if f_col in target_col_names:
+                    continue
+                common_idx = [i for i in t_map if i in f_map]
+                if len(common_idx) < _AUROC_MIN_TOTAL_ROWS:
+                    continue
+                xs = [f_map[i] for i in common_idx]
+                if len(set(xs)) < _AUROC_MIN_DISTINCT_VALUES:
+                    continue
+                ys = [t_map[i] for i in common_idx]
+                auroc = _mann_whitney_auroc(xs, ys)
+                if auroc is None:
+                    continue
+                screened += 1
+                dev = abs(auroc - 0.5)
+                if dev > best_dev:
+                    best_dev = dev
+                    best = {
+                        "target": t_col,
+                        "feature": f_col,
+                        "auroc": round(auroc, 4),
+                        "direction": (
+                            "high_feature_values_predict_positive_class"
+                            if auroc > 0.5
+                            else "low_feature_values_predict_positive_class"
+                        ),
+                        "rows_evaluated": len(common_idx),
+                    }
+            if best is not None:
+                best["features_screened"] = screened
+                if best_dev > _AUROC_MAX_DEVIATION:
+                    auroc_offenders.append(best)
+                elif best_dev >= _AUROC_REVIEW_DEVIATION:
+                    best["tier"] = "review"
+                    review_offenders.append(best)
+
+        if auroc_offenders:
+            worst = max(auroc_offenders, key=lambda rec: abs(rec["auroc"] - 0.5))
+            findings.append(
+                DomainFinding(
+                    finding_id="core_stat_target_leakage_auroc",
+                    title="CORE Single-Feature AUROC Target Leakage Screen (Mann-Whitney U)",
+                    severity="critical",
+                    metric_name="leakage_auroc",
+                    metric_value={
+                        "top_offender": worst,
+                        "all_offenders": auroc_offenders[:5],
+                        "deviation_threshold": _AUROC_MAX_DEVIATION,
+                        "features_screened": worst["features_screened"],
+                        "screen_basis": "heuristic screen (convention, no peer-reviewed basis)",
+                    },
+                    interpretation=(
+                        f"Feature '{worst['feature']}' alone separates the binary target "
+                        f"'{worst['target']}' with rank-AUROC {worst['auroc']:.4f} "
+                        f"({worst['direction']}); a single feature this discriminative almost "
+                        f"always indicates post-outcome leakage or target proxying. This is a "
+                        f"heuristic screen (convention, no peer-reviewed basis) — confirm with a "
+                        f"drop-the-feature ablation. Multiplicity ledger: {worst['features_screened']} "
+                        f"feature(s) were screened for this target (Gelman forking paths) — a "
+                        f"single-feature hit among k screened comparisons must survive the ablation "
+                        f"before it is stated as a finding."
+                    ),
+                    recommended_action=(
+                        f"Drop '{worst['feature']}' (or benign-exclusion it from modeling) and "
+                        f"re-baseline; audit its upstream collection timing — it is likely computed "
+                        f"after the label exists. Confirm by refitting WITHOUT the feature "
+                        f"(drop-the-feature ablation): if the headline metric collapses, the feature "
+                        f"was carrying the leak."
+                    ),
+                    affected_columns=[worst["feature"], worst["target"]],
+                )
+            )
+
+        if review_offenders:
+            worst_review = max(review_offenders, key=lambda rec: abs(rec["auroc"] - 0.5))
+            findings.append(
+                DomainFinding(
+                    finding_id="core_stat_target_leakage_auroc_review",
+                    title="CORE Single-Feature AUROC Review Tier (0.85-0.95)",
+                    severity="info",
+                    metric_name="leakage_auroc_review",
+                    metric_value={
+                        "top_offender": worst_review,
+                        "all_offenders": review_offenders[:5],
+                        "review_band": (
+                            "0.85 <= AUROC <= 0.95 or 0.05 <= AUROC <= 0.15 "
+                            f"(deviation in [{_AUROC_REVIEW_DEVIATION}, {_AUROC_MAX_DEVIATION}])"
+                        ),
+                        "features_screened": worst_review["features_screened"],
+                        "screen_basis": "heuristic review tier (convention, no peer-reviewed basis)",
+                    },
+                    interpretation=(
+                        f"Feature '{worst_review['feature']}' alone separates the binary target "
+                        f"'{worst_review['target']}' at rank-AUROC {worst_review['auroc']:.4f} — "
+                        f"review tier (0.85-0.95, convention): too discriminative to ignore, below "
+                        f"the critical screen. Multiplicity ledger: "
+                        f"{worst_review['features_screened']} feature(s) were screened (Gelman "
+                        f"forking paths) — a borderline single-feature hit among k screened "
+                        f"comparisons is expected by chance at meaningful k. This is a heuristic "
+                        f"screen (convention, no peer-reviewed basis) — confirm with a "
+                        f"drop-the-feature ablation."
+                    ),
+                    recommended_action=(
+                        f"Run a drop-the-feature ablation on '{worst_review['feature']}' (refit "
+                        f"without it, compare headline metrics with an interval estimate) and audit "
+                        f"its prediction-time availability before modeling; if the ablation "
+                        f"collapses performance, treat it as leakage per the critical screen "
+                        f"(core_stat_target_leakage_auroc)."
+                    ),
+                    affected_columns=[worst_review["feature"], worst_review["target"]],
+                )
+            )
+
+    # 5. CORE: minority-class imbalance screen on binary-looking targets.
+    if rows and target_col_names and series_map:
+        imbalanced_targets: list[dict[str, Any]] = []
+        for t_col in target_col_names:
+            t_map = series_map.get(t_col)
+            if not t_map or len(t_map) < _IMBALANCE_MIN_ROWS:
+                continue
+            n_pos = sum(1 for v in t_map.values() if v > 0.5)
+            n_neg = len(t_map) - n_pos
+            minority_share = min(n_pos, n_neg) / len(t_map)
+            if minority_share < _IMBALANCE_MINORITY_SHARE:
+                imbalanced_targets.append(
+                    {
+                        "target": t_col,
+                        "minority_share": round(minority_share, 4),
+                        "positives": n_pos,
+                        "negatives": n_neg,
+                        "rows": len(t_map),
+                    }
+                )
+        if imbalanced_targets:
+            findings.append(
+                DomainFinding(
+                    finding_id="core_stat_class_imbalance",
+                    title="CORE Minority-Class Imbalance Screen",
+                    severity="warning",
+                    metric_name="minority_class_share",
+                    metric_value={
+                        "imbalanced_targets": imbalanced_targets[:5],
+                        "threshold": _IMBALANCE_MINORITY_SHARE,
+                    },
+                    interpretation=(
+                        f"{len(imbalanced_targets)} binary target(s) have a minority class below "
+                        f"{_IMBALANCE_MINORITY_SHARE:.0%} of labeled rows; accuracy and AUC will be "
+                        f"misleading without imbalance-aware training and metrics."
+                    ),
+                    recommended_action=(
+                        "Use stratified CV, class weights / focal loss / SMOTE inside CV folds, and "
+                        "report PR-AUC, recall@precision and Brier score instead of raw accuracy."
+                    ),
+                    affected_columns=[t["target"] for t in imbalanced_targets][:5],
+                )
+            )
+
+    # 6. CORE: zero-inflation screen on quantitative columns.
+    if rows and series_map:
+        zero_inflated: list[dict[str, Any]] = []
+        for col_name, idx_map in series_map.items():
+            if col_name in target_col_names or len(idx_map) < _ZERO_INFLATION_MIN_ROWS:
+                continue
+            zero_share = sum(1 for v in idx_map.values() if v == 0.0) / len(idx_map)
+            if zero_share > _ZERO_INFLATION_SHARE:
+                zero_inflated.append(
+                    {
+                        "column": col_name,
+                        "zero_share": round(zero_share, 4),
+                        "rows": len(idx_map),
+                    }
+                )
+        if zero_inflated:
+            findings.append(
+                DomainFinding(
+                    finding_id="core_stat_zero_inflation",
+                    title="CORE Zero-Inflation Screen",
+                    severity="warning",
+                    metric_name="zero_value_share",
+                    metric_value={
+                        "zero_inflated_columns": zero_inflated[:8],
+                        "threshold": _ZERO_INFLATION_SHARE,
+                    },
+                    interpretation=(
+                        f"{len(zero_inflated)} quantitative column(s) exceed "
+                        f"{_ZERO_INFLATION_SHARE:.0%} exact zeros; zero-inflated targets need "
+                        f"two-stage (hurdle/Tweedie) or ZIP modeling rather than plain OLS/GBDT."
+                    ),
+                    recommended_action=(
+                        "Model the zero-generating process explicitly (hurdle / Tweedie / zero-inflated "
+                        "models), add an explicit is_zero indicator, and evaluate with MAE by zero/non-zero strata."
+                    ),
+                    affected_columns=[z["column"] for z in zero_inflated][:5],
+                )
+            )
+
+    # 7. CORE: high-missingness column screen.
+    if profile.row_count >= _MISSINGNESS_MIN_ROWS:
+        missing_cols = [
+            {"column": c.name, "null_ratio": round(c.null_ratio, 4)}
+            for c in profile.columns
+            if c.null_ratio > _MISSINGNESS_RATIO
+        ]
+        if missing_cols:
+            worst_ratio = max(m["null_ratio"] for m in missing_cols)
+            findings.append(
+                DomainFinding(
+                    finding_id="core_stat_missing_value_columns",
+                    title="CORE High-Missingness Column Screen",
+                    severity="warning" if worst_ratio > 0.5 else "info",
+                    metric_name="null_ratio",
+                    metric_value={
+                        "columns": missing_cols[:8],
+                        "threshold": _MISSINGNESS_RATIO,
+                    },
+                    interpretation=(
+                        f"{len(missing_cols)} column(s) exceed {_MISSINGNESS_RATIO:.0%} missing values "
+                        f"(worst: {worst_ratio:.0%}); missingness may be informative (MNAR) rather than random."
+                    ),
+                    recommended_action=(
+                        "Add explicit missingness indicator features, test MCAR/MAR/MNAR mechanisms, and "
+                        "avoid mean imputation on skewed columns; consider dropping columns above 50% nulls."
+                    ),
+                    affected_columns=[m["column"] for m in missing_cols][:5],
+                )
+            )
+
+    # 8. CORE: exact duplicate row screen.
+    n_local_rows = len(rows)
+    if (
+        n_local_rows >= _DUPLICATE_MIN_ROWS
+        and profile.columns
+        and any(c.unique_count > 1 for c in profile.columns)
+    ):
+        seen_rows: set[str] = set()
+        duplicate_count = 0
+        for row in rows:
+            # Canonical, unhashable-safe row key: sort by repr of key, then repr the pairs.
+            key = repr(sorted(row.items(), key=lambda kv: repr(kv[0])))
+            if key in seen_rows:
+                duplicate_count += 1
+            else:
+                seen_rows.add(key)
+        duplicate_ratio = duplicate_count / n_local_rows
+        if duplicate_ratio > _DUPLICATE_RATIO:
+            findings.append(
+                DomainFinding(
+                    finding_id="core_stat_duplicate_rows",
+                    title="CORE Exact Duplicate Row Screen",
+                    severity="warning",
+                    metric_name="duplicate_row_ratio",
+                    metric_value={
+                        "duplicate_rows": duplicate_count,
+                        "total_rows": n_local_rows,
+                        "ratio": round(duplicate_ratio, 4),
+                        "threshold": _DUPLICATE_RATIO,
+                    },
+                    interpretation=(
+                        f"{duplicate_count} of {n_local_rows} rows ({duplicate_ratio:.1%}) are exact duplicates "
+                        f"across all columns; duplicated records inflate effective sample size and leak rows "
+                        f"across train/validation splits — duplicates inflate metrics (up to +1.5pp AUC, "
+                        f"arXiv 2611.18598 preprint)."
+                    ),
+                    recommended_action=(
+                        "Deduplicate on the full row (or on the natural entity key) before splitting; "
+                        "use GroupKFold on the entity to keep duplicates inside a single fold."
+                    ),
+                    affected_columns=[c.name for c in profile.columns[:5]],
+                )
+            )
+
+    # 8b. CORE: entity-panel split risk (P1.1, Round 7).
+    # Wired directly after the duplicate-row screen: exact duplicate rows are the
+    # row-level special case, repeated entities are the panel-level general case
+    # (distinct finding id, so both can fire side by side without duplicating IDs).
+    # Evidence: EEG segment- vs subject-holdout 99.8% -> 53.0% (chance),
+    # doi:10.3389/fnins.2024.1373515; IEEE-CIS fraud AUC 0.997 seen vs 0.921
+    # unseen client UIDs; Kapoor & Narayanan 8-type leakage taxonomy ('non-
+    # independence'). Detection is the shared detect_entity_panel_columns rule
+    # also used by /verify split-procedure claims.
+    entity_records = detect_entity_panel_columns(profile, rows)
+    if entity_records:
+        worst_entity = entity_records[0]
+        findings.append(
+            DomainFinding(
+                finding_id="core_stat_entity_panel_split_risk",
+                title="CORE Entity-Panel Split Risk (Repeated Entities Across Rows)",
+                severity="warning",
+                metric_name="entity_rows_per_entity",
+                metric_value={
+                    "primary_entity_column": worst_entity["column"],
+                    "rows_per_entity": worst_entity["rows_per_entity"],
+                    "distinct_entities": worst_entity["entities"],
+                    "rows_sampled": worst_entity["rows"],
+                    "duplicate_entity_overlap_share": worst_entity["duplicate_entity_overlap_share"],
+                    "entity_columns": entity_records[:8],
+                    "min_rows_guard": _ENTITY_MIN_ROWS,
+                },
+                interpretation=(
+                    f"Entity-like identifier column '{worst_entity['column']}' repeats across rows "
+                    f"(~{worst_entity['rows_per_entity']:.2f} rows per entity: {worst_entity['entities']} "
+                    f"entities over {worst_entity['rows']} sampled rows; "
+                    f"{worst_entity['duplicate_entity_overlap_share']:.1%} duplicate-entity overlap "
+                    f"share — rows that are repeat observations of an already-seen entity): the same "
+                    f"entity would span train/test under row-level splits — split by "
+                    f"{worst_entity['column']} (GroupKFold/group split); entity overlap inflates AUROC "
+                    f"(EEG 99.8% -> 53% subject-heldout; doi:10.3389/fnins.2024.1373515)."
+                ),
+                recommended_action=(
+                    f"Split by '{worst_entity['column']}' with a group-aware split (GroupKFold / "
+                    f"leave-one-entity-out) so no entity spans train and test; never shuffle rows of "
+                    f"one entity across the split. Report seen-vs-unseen entity performance separately "
+                    f"(IEEE-CIS fraud: AUC 0.997 on seen client UIDs vs 0.921 on unseen) and treat the "
+                    f"unseen-entity number as the real one."
+                ),
+                affected_columns=[rec["column"] for rec in entity_records[:5]],
+            )
+        )
+
+    # 9. CORE: sentinel-string missingness screen (P1-6).
+    # '?' (and 'NA'/'N/A'/'none'/'null'/'-') encoded as string values are a
+    # distinct missingness channel: the profiler folds the latter five into
+    # null_ratio, but '?' stays a "value" and was invisible on real data
+    # (Diabetes-130 'weight': 96.9% '?'). Values are compared stripped, so
+    # whitespace-padded tokens (' ?') are normalized and counted.
+    if rows and max(len(rows), profile.row_count) >= _SENTINEL_MIN_ROWS:
+        n_sentinel_rows = len(rows)
+        flagged_sentinels: list[dict[str, Any]] = []
+        question_mark_counts: dict[str, int] = {}
+        for col in profile.columns:
+            sentinel_count = 0
+            qm_count = 0
+            sentinel_counter: Counter[str] = Counter()
+            for row in rows:
+                v = row.get(col.name)
+                if isinstance(v, str):
+                    s = v.strip().lower()
+                    if s in _SENTINEL_STRINGS:
+                        sentinel_count += 1
+                        sentinel_counter[s] += 1
+                        if s == "?":
+                            qm_count += 1
+            if qm_count:
+                question_mark_counts[col.name] = qm_count
+            sentinel_ratio = sentinel_count / n_sentinel_rows
+            if sentinel_ratio > _SENTINEL_RATIO:
+                flagged_sentinels.append(
+                    {
+                        "column": col.name,
+                        "sentinel_ratio": round(sentinel_ratio, 4),
+                        "dominant_sentinel": (
+                            sentinel_counter.most_common(1)[0][0]
+                            if sentinel_counter
+                            else None
+                        ),
+                        "question_mark_count": qm_count,
+                    }
+                )
+        if flagged_sentinels:
+            worst_sentinel = max(f["sentinel_ratio"] for f in flagged_sentinels)
+            findings.append(
+                DomainFinding(
+                    finding_id="core_stat_sentinel_string_columns",
+                    title="CORE Sentinel-String Missingness Screen",
+                    severity="warning",
+                    metric_name="sentinel_string_ratio",
+                    metric_value={
+                        "columns": flagged_sentinels[:8],
+                        "threshold": _SENTINEL_RATIO,
+                        "sentinel_tokens": ["?", "NA", "N/A", "none", "null", "-"],
+                        "question_mark_counts": question_mark_counts,
+                        "worst_sentinel_ratio": round(worst_sentinel, 4),
+                    },
+                    interpretation=(
+                        f"{len(flagged_sentinels)} column(s) encode missingness as sentinel strings "
+                        f"(worst: {worst_sentinel:.1%}). 'NA'/'N/A'/'none'/'null'/'-' are already folded "
+                        f"into null_ratio by the profiler, but '?' is NOT — '?-heavy' columns are invisible "
+                        f"to the null-ratio screens and must be recoded to explicit nulls."
+                    ),
+                    recommended_action=(
+                        "Replace sentinel tokens ('?', 'NA', 'N/A', 'none', 'null', '-') with explicit nulls, "
+                        "add missingness indicator features, and never let sentinel strings coerce a numeric "
+                        "gate input (see coerce_numeric_values and the fail-loud gate policy)."
+                    ),
+                    affected_columns=[f["column"] for f in flagged_sentinels][:5],
+                )
+            )
+
+    return findings

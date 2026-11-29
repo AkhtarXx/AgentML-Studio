@@ -1,0 +1,314 @@
+{
+  "domain": "hr",
+  "agent": "real-hr-agent",
+  "measurement": "REAL-DATA validation: full-size public HR/people datasets through the shared runner (download -> load -> full harness pipeline). MEASUREMENT ONLY, no harness code touched.",
+  "datasets": [
+    {
+      "name": "IBM HR Analytics Employee Attrition & Performance (WA_Fn-UseC_-HR-Employee-Attrition)",
+      "slug": "ibm",
+      "source_url": "https://raw.githubusercontent.com/dasarpai/DAI-Datasets/main/WA_Fn-UseC_-HR-Employee-Attrition.csv",
+      "member_file": "ibm_attrition.csv",
+      "rows_seen": 1470,
+      "rows_used": 1470,
+      "expected_industry": "hr",
+      "routed_industry": "hr",
+      "routing_correct": true,
+      "routed_confidence": 1.0,
+      "sub_domain": "attrition_retention_and_survival",
+      "seconds": 1.454,
+      "findings_rows_used": 1470,
+      "gate_results_total": 7,
+      "gate_failures": [
+        "HR-GATE-02 (warning): protected attributes ['\\ufeffAge','Gender','MaritalStatus'] must be quarantined from X and used only for EEOC four-fifths / Oaxaca-Blinder auditing",
+        "HR-GATE-03 (warning): tenure (YearsAtCompany/YearsInCurrentRole) + Attrition with active employees = right-censored survival data, use Kaplan-Meier/Cox"
+      ],
+      "expected_quirks": [
+        "Attrition binary target imbalanced ~16.1% positive (237/1470)",
+        "Constant columns EmployeeCount=1, StandardHours=80, Over18='Y'",
+        "EmployeeNumber surrogate ID (1470 unique of 1470, range 1-2068 with gaps)",
+        "OverTime is the textbook attrition driver (416 Yes / 1054 No)",
+        "Age protected attribute -> fairness/EEOC guidance",
+        "UTF-8 BOM glued onto first header name ('\\ufeffAge') in the raw mirror"
+      ],
+      "quirks_caught": [
+        "CONSTANT COLUMNS (id=sota_stat_entropy_and_cardinality_audit): zero_entropy_constant_columns=['EmployeeCount','Over18','StandardHours']; all three also matched what_to_ignore pattern employee_count_const/over_18_const/standard_hours_const",
+        "SURROGATE ID (id=sota_stat_entropy_and_cardinality_audit): unique_key_identifier_columns=['EmployeeNumber']; also matched what_is_critical recommended ID field guidance",
+        "OVERTIME DRIVER (id=HR-FIND-STAGNATION-OVERTIME-BURNOUT, warning): overtime burnout attrition lift; OverTime matched mandatory burnout/metrics guidance group",
+        "PROTECTED ATTRIBUTES (id=HR-GATE-02 + HR-FIND-EEOC-DIR-GENDER-ATTRITION): Age quarantined despite BOM; EEOC four-fifths audit ran Gender->Attrition DIR=0.87; Gender+MaritalStatus also quarantined",
+        "COLLINEARITY (id=sota_stat_collinearity_and_target_leakage): JobLevel<->MonthlyIncome r=0.950 flagged",
+        "SKEW (id=sota_stat_distribution_skew_and_transforms): MonthlyIncome skew=1.37, PerformanceRating 1.92, YearsAtCompany 1.76, YearsSinceLastPromotion 1.98 -> log1p/Box-Cox"
+      ],
+      "quirks_missed": [
+        "CLASS IMBALANCE 16.1%: no finding or gate names the Attrition base rate; core_stat_class_imbalance fires only <5% minority and no HR moderate-imbalance finding exists (stratified CV appears only in passing inside the survival workflow step)",
+        "UTF-8 BOM ('\\ufeffAge'): never surfaced as an encoding-hygiene issue; damage silently absorbed because substring token matching still matches 'age' inside '\\ufeffage'",
+        "AGE-BAND DISPARATE IMPACT: EEOC DIR audit ran only Gender->Attrition; no age-band (ADEA-style) or MaritalStatus four-fifths audit despite all three being quarantined"
+      ],
+      "notable_findings": [
+        "Routed hr with confidence 1.0, sub_domain attrition_retention_and_survival - exactly the right playbook",
+        "7 gates, 2 failed with actionable remediation text; 8-agent checklist marks workflow steps satisfied=False where the dataset genuinely lacks the columns (no compa_ratio, no manager_id) - honest capability accounting",
+        "HR-FIND-RATER-BIAS (top_box_rating_share=0.154) and pay-equity findings (median gender pay gap 0.0%, pay gap 0.13%) all computed correctly on the real income columns",
+        "what_to_ignore correctly captures all 3 constants + 3 protected attributes; what_is_critical captures tenure/salary/job/performance/attrition groups including the BOM'd Age"
+      ]
+    },
+    {
+      "name": "UCI Adult Income (adult.data, headerless, comma-separated)",
+      "slug": "adult",
+      "source_url": "https://archive.ics.uci.edu/static/public/2/adult.zip",
+      "member_file": "adult.data",
+      "rows_seen": 32562,
+      "rows_used": 32562,
+      "expected_industry": "hr | banking | general - recorded honestly (census income dataset used in fair-lending demos; not employee data)",
+      "routed_industry": {
+        "raw_col1_15_variant": "general",
+        "named_header_variant": "general"
+      },
+      "routing_correct": "defensible-but-zero-signal: general is an acceptable landing for a cross-domain census dataset, but BOTH variants arrived via fallback (routing scores all 0.0 in the named variant), not recognition",
+      "variants": [
+        {
+          "name": "uci_adult_income_raw (headerless, col_1..col_15)",
+          "routed_industry": "general",
+          "routed_confidence": 0.15,
+          "sub_domain": "general_tabular_eda",
+          "seconds": 3.495,
+          "rows_seen": 32562,
+          "rows_used": 32562,
+          "findings_rows_used": 10000,
+          "gate_failures": 0,
+          "what_to_ignore_matched": [],
+          "quirks_caught": [
+            "ZERO-INFLATION (id=core_stat_zero_inflation): col_11 capital_gain 91.74%, col_12 capital_loss 95.27% zeros (computed on the 10k findings sample)"
+          ],
+          "quirks_missed": [
+            "'?' MISSING STRINGS (col_2 workclass 1836, col_7 occupation 1843, col_14 native_country 583): invisible - strings are not nulls, null_ratio=0, missingness screen blind",
+            "INCOME TARGET (col_15, 24.08% ' >50K'): never detected as target; no imbalance or metric-alignment guidance",
+            "RACE/SEX (col_9/col_10): no fairness machinery (general harness has none)",
+            "fnlwgt (col_3): only generic skew advice (log1p), no 'census sampling weight - exclude from features' guidance",
+            "LEADING-SPACE TOKENS (' >50K', ' Male'): no whitespace-hygiene check anywhere",
+            "TRAILING BLANK LINE: adult.data ends with a blank line; runner emits an empty artifact row (rows_used 32,562 vs 32,561 real rows) - silently swallowed, no hygiene finding",
+            "24 exact duplicate rows (0.07%) correctly below the 2% duplicate threshold - defensible silence"
+          ]
+        },
+        {
+          "name": "uci_adult_income_named (synthetic header: age..income)",
+          "routed_industry": "general",
+          "routed_confidence": 0.15,
+          "sub_domain": "general_tabular_eda",
+          "seconds": 3.304,
+          "rows_seen": 32562,
+          "rows_used": 32562,
+          "findings_rows_used": 10000,
+          "gate_failures": 0,
+          "what_to_ignore_matched": ["education_num"],
+          "quirks_caught": [
+            "ZERO-INFLATION (id=core_stat_zero_inflation): capital_gain 91.74%, capital_loss 95.27% zeros",
+            "EDUCATION REDUNDANCY, RIGHT ACTION WRONG REASON (id=what_to_ignore high_cardinality_surrogate_ids): education_num told to drop, but labeled as a surrogate ID - it is the ordinal encoding of education, not an identifier"
+          ],
+          "quirks_missed": [
+            "'?' MISSING STRINGS (workclass 1836, occupation 1843, native_country 583): still invisible with real names",
+            "INCOME TARGET 24.08% ' >50K': still no target detection or imbalance guidance",
+            "RACE/SEX PROTECTED ATTRIBUTES: named columns present, yet no four-fifths/EEOC/fair-lending machinery exists on the general route - the headline capability gap for this dataset",
+            "fnlwgt: skew transform advice only; no census-weight guidance",
+            "LEADING-SPACE TOKENS (' >50K', ' Male'): still unflagged"
+          ]
+        }
+      ],
+      "expected_quirks": [
+        "'?' missing strings in workclass/occupation/native_country (1836/1843/583)",
+        "income binary target ~24.1% ' >50K' (7841/32561)",
+        "capital_gain 91.7% / capital_loss 95.3% zeros",
+        "fnlwgt census population-weight column (not a feature)",
+        "race/sex protected attributes -> four-fifths/EEOC or fair-lending gate",
+        "leading-space tokens because the file is ', ' separated (' >50K', ' Male')",
+        "trailing blank line in adult.data (loader emits an empty artifact row: 32,562 rows used vs 32,561 real)"
+      ],
+      "quirks_caught": [
+        "capital_gain/capital_loss zero-inflation (both variants, core_stat_zero_inflation)"
+      ],
+      "quirks_missed": [
+        "'?' missing strings (both variants)",
+        "income target + 24% imbalance guidance (both variants)",
+        "race/sex protected-attribute machinery (both variants - key miss on the named variant)",
+        "fnlwgt census-weight oddity (both variants; skew advice only)",
+        "leading-space token hygiene (both variants)",
+        "trailing-blank-line artifact row (both variants)",
+        "education/education_num redundancy handled with wrong justification on the named variant (surrogate-ID label for an ordinal encoding)"
+      ],
+      "seconds": 3.399,
+      "notable_findings": [
+        "Router keyword tables have ZERO overlap with census/income vocabulary: with a fully semantic header (age,workclass,education,race,sex,income...) all seven industry scores were 0.0 and the harness landed on general via fallback with 0.15 confidence",
+        "findings input truncated to 10,000 rows by the orchestrator guard (findings_rows_used=10000) while profiling saw all 32,562 - zero-inflation shares estimated on the 10k sample (91.74% vs 91.67% full-file, negligible drift)",
+        "The general harness found 5 generic findings, 0 gate failures, and its what_to_ignore could only offer education_num; no gate exists for a 32.5k-row fairness-sensitive dataset",
+        "Where adult would have needed the harness most (protected-attr audit, target handling, '?' missingness), nothing domain-specific fired"
+      ]
+    },
+    {
+      "name": "UCI Absenteeism at Work (Absenteeism_at_work.csv, semicolon-delimited, headered)",
+      "slug": "absenteeism",
+      "source_url": "https://archive.ics.uci.edu/static/public/445/absenteeism+at+work.zip",
+      "member_file": "Absenteeism_at_work.csv",
+      "rows_seen": 740,
+      "rows_used": 740,
+      "expected_industry": "hr",
+      "routed_industry": "hr",
+      "routing_correct": true,
+      "routed_confidence": 0.406,
+      "sub_domain": "talent_acquisition_and_workforce_productivity",
+      "seconds": 0.809,
+      "findings_rows_used": 740,
+      "gate_results_total": 6,
+      "gate_failures": [
+        "HR-GATE-02 (warning): protected attribute Age must be quarantined from X and used only for EEOC auditing"
+      ],
+      "expected_quirks": [
+        "ID is a 36-unique entity panel key over 740 rows (repeated-measures per employee), not a row key",
+        "34 exact duplicate rows (~4.6%)",
+        "'Absenteeism time in hours' spiky right-skewed outcome: 5.9% zeros, mean 6.92h, max 120h, skew 5.71",
+        "'Hit target' naming quirk: it is a continuous performance KPI (%), not an outcome",
+        "Age protected attribute; Disciplinary failure rare binary (40/740 = 5.4%)",
+        "file-level: semicolon delimiter inside the zip; 'Work load Average/day ' header has a trailing space (runner strips header whitespace)"
+      ],
+      "quirks_caught": [
+        "EXACT DUPLICATES (id=core_stat_duplicate_rows): 34/740 = 4.59% > 2% threshold - exact match with ground truth",
+        "PANEL STRUCTURE / ID ENTITY KEY (id=HR-FIND-DUPLICATE-ENTITY-PANEL): duplicate_entity_row_fraction=0.9514 -> correctly recognizes longitudinal per-employee panel; ID also excluded from numeric stats (typed identifier)",
+        "PROTECTED AGE (id=HR-GATE-02): quarantined + matched what_to_ignore protected-attributes prohibition",
+        "RARE BINARY FLAGS (id=core_stat_zero_inflation): Disciplinary failure 94.59%, Social smoker 92.7%, Pet 62.16% zeros"
+      ],
+      "quirks_missed": [
+        "'HIT TARGET' MISREAD AS THE TARGET (false positive): the column name contains the token 'target' -> semantic-tagged as the outcome; the CORE imbalance screen then declared it a degenerate binary target (minority_share=0.0, positives=740, negatives=0) and the collinearity screen used it as THE target - actively misleading guidance",
+        "ABSENTEEISM HOURS OUTCOME: the real target (5.9% zeros, skew 5.71, max 120h) got no hurdle/Tweedie/zero-inflated modeling guidance; its skew was computed but the transform-recommendation list is capped at 5 entries and the target ranked last -> never surfaced",
+        "ID NOT IN what_to_ignore or unique_key_identifier_columns (it is not unique per row); only the panel finding compensates",
+        "SUB-DOMAIN MISLABEL: talent_acquisition_and_workforce_productivity produced a recruiting-funnel checklist (funnel-stage integrity, offer drop-off) for an absence dataset - industry right, playbook half-wrong"
+      ],
+      "notable_findings": [
+        "HR-FIND-BRADFORD-PANEL-EPISODES computed max_panel_bradford_factor=6,154,658 = 113 records^2 x 482 total hours for employee ID=3 (verified exactly): structurally correct per-employee panel Bradford logic, but hours are used where conventional Bradford uses DAYS of absence -> value inflated ~8x vs spells^2 x days (about 770k) - unit confusion in a headline metric",
+        "Routing score hr=0.406 driven by 'absenteeism' keyword; every other industry scored 0.0",
+        "loader reality: the runner's delimiter sniffing defaults to comma; this UCI CSV is semicolon-delimited, so delimiter=';' had to be passed explicitly (a runner parameter, not a harness capability)",
+        "Month of absence -> Hit target Spearman -0.47 topped the (wrong) target-leakage scan"
+      ]
+    }
+  ],
+  "summary": {
+    "routing_accuracy": 0.75,
+    "routing_accuracy_basis": "4 runs: IBM->hr (correct), absenteeism->hr (correct), adult raw->general and adult named->general (defensible landing for a census dataset, but both reached via zero-signal fallback - all industry scores 0.0 with a semantic header - so each counted half). Strict accuracy on the two hr-expected datasets alone: 2/2 = 100%.",
+    "quirk_recall": 0.442,
+    "quirk_recall_basis": "26 expected quirks across 4 runs; 10 fully caught + 3 partial (fnlwgt skew-only x2, education_num right-drop-wrong-reason) + 13 missed (incl. 1 actively misleading false positive on 'Hit target').",
+    "avg_seconds": 2.265,
+    "seconds_range": "0.809s (740 rows) to 3.495s (32,562 rows); profiling sees all rows, findings input truncated at 10k by the orchestrator guard for adult",
+    "surprises": [
+      "UCI Adult with a fully semantic header scored 0.0 on ALL seven industries: the router keyword tables have no census/income/fairness vocabulary, so 'general' is a zero-signal default, not a judgment",
+      "'Hit target' contains the literal token 'target', so the profiler semantic-tagged a continuous KPI as the dataset's outcome; the imbalance screen then reported minority_share=0.0 with positives=740 while the true target (Absenteeism time in hours) was treated as a feature - a name-collision false positive that produced actively wrong guidance",
+      "Panel Bradford factor = records^2 x total hours (6,154,658 for ID=3 = 113^2 x 482h, verified exactly): right panel logic, wrong units (hours vs days), inflating the headline metric ~8x",
+      "The IBM mirror's UTF-8 BOM ('\\ufeffAge') is invisible to the harness - no encoding-hygiene check exists - but substring token matching silently absorbed it, so Age was still quarantined as a protected attribute",
+      "The 16.1% attrition base rate - the defining property of the IBM dataset - received no imbalance guidance: the CORE imbalance screen fires only below 5% minority and no HR moderate-imbalance finding exists",
+      "'?' missing values (1,836 workclass / 1,843 occupation / 583 native_country rows in Adult) are strings, not nulls: the entire missingness machinery (null_ratio, missing-value screen, _is_null indicators) is blind to the most common real-world missing marker",
+      "Transform-recommendation lists are capped at 5 entries (transform_candidates[:5]), so the worst-skewed column in the absenteeism dataset (the actual target, skew 5.71) fell outside the reported window",
+      "education_num was labeled a 'high_cardinality_surrogate_ids' to-drop - correct action (redundant with education), wrong reason (it is an ordinal encoding) - name-based guidance guessing right by accident",
+      "The runner is itself part of the measurement: adult.data's trailing blank line became an empty artifact row (32,562 rows used vs 32,561 real), and UCI 445's semicolon CSV required an explicit delimiter parameter",
+      "When the harness had real names and a real HR route (IBM), it was excellent: constants, surrogate ID, protected-attribute quarantine, EEOC four-fifths, overtime burnout, survival censoring, collinearity and skew all fired correctly in 1.45s"
+    ],
+    "verdict": "The HR harness is genuinely strong on canonical named HR data (IBM attrition: 4/6 quirks, right gates, right playbook, 1.45s) and solid on a harder real panel dataset (absenteeism: 4/6, dupes exact, panel recognized) but is name-brittle: it misread 'Hit target' as the outcome, missed the 16.1% attrition imbalance, is blind to string missing markers ('?'), BOMs and leading-space tokens, and falls back to zero-signal 'general' on out-of-vocabulary domains where race/sex protected-attribute machinery never activates. Real-data quirk recall ~0.44 overall."
+  },
+  "round5_revalidation": {
+    "date": "2026-11-26",
+    "scope": "Round 5 REAL-DATA FIX round (agent hr-agent-r5). Unlike round 4, this round DID modify harness code — the four bugs below were fixed in services/hr_harness/** and re-validated on the SAME four real-dataset runs (cached in benchmark/real_data/hr/, re-run through benchmark/real_data/runner.py). The round-4 measurement sections above are preserved unchanged as the 'before' baseline; the raw results_*.json files in artifacts/ have been regenerated with the fixed harness and now hold the 'after' state.",
+    "fixes_shipped_by_hr_agent_r5": {
+      "p0_4_hit_target_hijack_hr_side": "services/hr_harness/harness.py adds _resolve_outcome_column(): consumes core-agent-r5 metadata['resolved_target'] (explicit target_column/target aliases honored) with an HR heuristic fallback for hand-built profiles — among target-token candidates prefer outcome-noun columns (absent/absenteeism/leave/attrition/turnover + 'in hours' units) over KPI names containing 'target'/'score'/'rate'; KPI-only candidates resolve to None (silence over wrong guidance). The Bradford, imbalance and censoring engines consume the resolved outcome only.",
+      "bradford_day_units": "episode-level Bradford now converts hours-typed absence durations to days at an 8-hour workday (_absence_duration_unit: hour name token, or value-scale pattern max > 24 when unnamed) before B = S^2 * D; the finding states the unit conversion it applied ('durations converted from HOURS to days at an 8-hour workday').",
+      "tiered_imbalance_ladder": "new finding HR-FIND-TARGET-IMBALANCE-<OUTCOME> on the RESOLVED binary outcome: critical < 5%, warning < 15%, info 15-25%, balanced > 25% silent — closes the gap between the CORE screen (< 5% minority) and real-world 16% churn. Count outcomes (absence hours) are skipped, so the degenerate 'Hit target' imbalance can never return.",
+      "sentinel_missingness_hr_side": "'?' added to the HR _DIRTY_NULL_STRINGS ('NA'/'n/a' already folded): every HR missing-value scan — EEOC DIR groups, k-anonymity micro-cells, pay-gap groups, AEDT unknown-category tallies, panel keys — now treats '?','NA' strings as missing instead of categories."
+    },
+    "fixes_consumed_from_core_agent_r5": [
+      "resolved_target metadata: real IBM -> 'Attrition'; real Absenteeism -> 'Absenteeism time in hours' with 'Hit target' rejected by value evidence (dense non-sparse numeric feature)",
+      "sota screens consume the resolved target: the degenerate minority_share=0.0 imbalance finding on 'Hit target' is gone and the leakage scan now runs against 'Absenteeism time in hours'",
+      "BOM hygiene: the profiler strips the leading UTF-8 BOM, so IBM gates/readouts now show 'Age' instead of '\\ufeffAge' (round-4 damage-by-luck becomes handling-by-design)",
+      "core_stat_sentinel_string_columns screen exists ('?', 'NA', 'N/A', 'none', 'null', '-', compared stripped so ' ?' normalizes)"
+    ],
+    "revalidation_questions": {
+      "hit_target_no_longer_the_outcome": {
+        "answer": "YES",
+        "before": "'Hit target' was semantic-tagged as THE target; the CORE imbalance screen reported a degenerate binary (minority_share=0.0, positives=740, negatives=0) and the collinearity/leakage scan used it as the target while the true outcome 'Absenteeism time in hours' was treated as a feature",
+        "after": "resolved_target == 'Absenteeism time in hours' (core resolver, consumed by the HR engines); 'Hit target' is rejected from target_candidates entirely; the degenerate imbalance finding is gone; the leakage scan now runs against the true outcome and reports 'Reason for absence -> Absenteeism time in hours' (AUROC 0.982, a genuine finding); the count outcome correctly gets NO binary-imbalance finding (skipped as non-binary rather than misread)",
+        "evidence": "benchmark/real_data/hr/results_absenteeism.json (no core_stat_class_imbalance finding; sota leakage top pair now 'Reason for absence -> Absenteeism time in hours'); tests/test_swarm_hr.py::test_r5_hit_target_kpi_never_hijacks_the_hr_outcome"
+      },
+      "bradford_factor_in_days": {
+        "answer": "YES — exactly 8x smaller",
+        "before": "max_panel_bradford_factor = 6,154,658.0 = 113 spells^2 x 482 HOURS (employee ID=3) — hours used where conventional Bradford uses days, inflating the headline ~8x",
+        "after": "max_panel_bradford_factor = 769,332.25 = 113^2 x 60.25 DAYS (482h / 8h workday); the finding states 'durations converted from HOURS to days at an 8-hour workday (`Absenteeism time in hours` / 8)'; 23 of 36 employees still cross the conventional day-denominated B >= 200 intervention threshold (severity stays warning)",
+        "ratio": 8.0,
+        "evidence": "benchmark/real_data/hr/results_absenteeism.json; tests/test_swarm_hr.py::test_r5_hit_target_kpi_never_hijacks_the_hr_outcome (exact 1080.0 hand-computed fixture) and the updated _check_absenteeism_time_hours (256 -> 32)"
+      },
+      "sixteen_pct_imbalance_now_reported": {
+        "answer": "YES",
+        "before": "the IBM 16.1% attrition base rate (237/1470) — the dataset's defining property — received NO finding: the CORE screen fires only below 5% minority and no HR moderate-imbalance finding existed",
+        "after": "HR-FIND-TARGET-IMBALANCE-ATTRITION fires at severity=info, minority_class_share=0.1612, on the resolved Attrition outcome, naming the base rate and prescribing stratified CV, class weights and PR-AUC/calibration scoring instead of accuracy",
+        "evidence": "benchmark/real_data/hr/results_ibm.json findings list; tests/test_swarm_hr.py::test_r5_tiered_imbalance_ladder_reports_sixteen_pct_churn (16.1% -> info, 10% -> warning, 3% -> critical, 30% -> silent)"
+      },
+      "adult_question_mark_flagged": {
+        "answer": "PARTIALLY — recorded honestly",
+        "core_mechanism": "core-agent-r5 shipped the universal core_stat_sentinel_string_columns screen; values are compared stripped so adult's ' ?' leading-space tokens are normalized and counted",
+        "on_the_real_adult_file": "still silent: the actual sentinel shares are workclass 1,836/32,562 = 5.6%, occupation 1,843/32,562 = 5.7%, native_country 583/32,562 = 1.8% — all below the screen's 20% per-column firing threshold (calibrated on Diabetes-130 'weight' 96.9% '?')",
+        "hr_side": "the HR harness now treats '?','NA' as missing in every HR scan (DIR groups, k-anonymity micro-cells, pay-gap groups, AEDT tallies) — validated by tests/test_swarm_hr.py::test_r5_question_mark_sentinels_treated_as_missing_by_hr_scans — but Adult routes to the general harness, so the HR-side fix does not engage on Adult",
+        "residual_gap": "a 5-6% sentinel column on the general route remains unreported; lowering the core 20% threshold (or adding a lower count-based trigger) is core ownership, not HR"
+      }
+    },
+    "before_after_table": [
+      {
+        "check": "Resolved outcome (Absenteeism)",
+        "before": "'Hit target' (KPI name collision hijacks the target role)",
+        "after": "'Absenteeism time in hours' (core resolver + HR consumption)"
+      },
+      {
+        "check": "Imbalance finding on 'Hit target'",
+        "before": "degenerate: minority_share=0.0, positives=740, negatives=0 (actively misleading)",
+        "after": "gone — count outcome skips the binary ladder instead of being misread"
+      },
+      {
+        "check": "max_panel_bradford_factor",
+        "before": "6,154,658.0 (113^2 x 482 HOURS — unit bug, ~8x inflated)",
+        "after": "769,332.25 (113^2 x 60.25 DAYS at an 8-hour workday; conversion stated in the finding)"
+      },
+      {
+        "check": "Bradford unit disclosure",
+        "before": "none — hours silently used where days are conventional",
+        "after": "'durations converted from HOURS to days at an 8-hour workday (`Absenteeism time in hours` / 8)'"
+      },
+      {
+        "check": "IBM 16.1% attrition imbalance",
+        "before": "no finding (5% CORE threshold cliff)",
+        "after": "HR-FIND-TARGET-IMBALANCE-ATTRITION, severity=info, minority_class_share=0.1612"
+      },
+      {
+        "check": "IBM UTF-8 BOM ('\\ufeffAge')",
+        "before": "silently absorbed by substring-match luck",
+        "after": "BOM stripped by the core profiler; gates and what_to_ignore read 'Age' (handled by design; still not reported as a finding)"
+      },
+      {
+        "check": "Adult '?' sentinels (1,836/1,843/583)",
+        "before": "invisible everywhere (strings are not nulls)",
+        "after": "core sentinel screen shipped, but real-file shares 5.6%/5.7%/1.8% stay below its 20% threshold -> still unreported on the general route; HR scans now treat '?','NA' as missing where the HR route engages"
+      },
+      {
+        "check": "Verification",
+        "before": "round 4: measurement only, no code change",
+        "after": "python -m pytest -p no:cacheprovider -q tests/test_swarm_hr.py services/hr_harness -> 53 passed (4 new R5 tests)"
+      }
+    ],
+    "quirk_recall_round5": 0.558,
+    "quirk_recall_round5_basis": "Same 26 expected quirks re-scored on the round-5 runs with the round-4 rubric (full catch = 1, partial = 0.5): full catches rise 10 -> 12 (IBM 16.1% imbalance now caught; Absenteeism 'Hit target' quirk now caught); partials rise 3 -> 5 (IBM BOM now handled-by-design though unreported; Absenteeism hours outcome now correctly resolved and consumed by Bradford but still lacks hurdle/Tweedie/ZI model guidance, and the core skew screen still caps transform recommendations at 5 so the target's skew 5.71 stays outside the reported window). 12 + 5 x 0.5 = 14.5/26 = 0.558 (round 4: 0.442). Adult '?' sentinels, income target, race/sex machinery on the general route, fnlwgt guidance, sub-domain mislabel and the age-band ADEA audit remain open (core/general/playbook ownership).",
+    "verdict_round5": "All four HR-owned bugs are fixed and verified on the same real datasets: the 'Hit target' hijack is dead (resolved-target consumption across Bradford/imbalance/censoring engines), Bradford is day-denominated and 8x smaller with the conversion stated, 16.1% churn is reported at info tier instead of falling off the 5% cliff, and HR scans treat '?','NA' as missing. Adult's '?' stays honestly partial: the core sentinel screen exists but its 20% threshold keeps the real file's 5.6% share silent, and Adult never reaches the HR route. Quirk recall on the same 26-quirk rubric improves 0.442 -> 0.558 with no regression (53 tests green)."
+  },
+  "artifacts": {
+    "raw_results": [
+      "benchmark/real_data/hr/results_ibm.json",
+      "benchmark/real_data/hr/results_adult_raw.json",
+      "benchmark/real_data/hr/results_adult_named.json",
+      "benchmark/real_data/hr/results_absenteeism.json"
+    ],
+    "runner_script": "benchmark/real_data/hr/run_dataset.py",
+    "downloads": [
+      "benchmark/real_data/hr/ibm_attrition.csv",
+      "benchmark/real_data/hr/adult.zip",
+      "benchmark/real_data/hr/absenteeism.zip"
+    ]
+  }
+}

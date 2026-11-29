@@ -1,0 +1,150 @@
+{
+  "overall": {
+    "domains": 7,
+    "datasets_measured_total": 28,
+    "routing_accuracy_avg": 0.876,
+    "quirk_recall_avg": 0.524,
+    "avg_seconds_avg": 6.82
+  },
+  "domains": [
+    {
+      "domain": "accounting",
+      "file": "accounting_validation.json",
+      "datasets_measured": 4,
+      "routing_accuracy": 1.0,
+      "quirk_recall": 0.6,
+      "avg_seconds": 7.59,
+      "surprises": [
+        "chicago_payments: accounting harness CANNOT process this real register — voucher-gap gate would allocate a ~2,326,252,230,810-element range-set (measured OOM, peak 7.4GB); raw run skipped by analytic prediction after empirical crashes at 100k/50k/5k/500/100/20 rows.",
+        "chicago_payments: Routing changes under headerless_auto: routed to general (raw: accounting) — column-name dependence.",
+        "chicago_payments: Behaviors LOST under headerless_auto vs raw: routes_to_accounting.",
+        "chicago_payments: Routing changes under headerless_named: routed to None (raw: accounting) — column-name dependence.",
+        "chicago_payments: Behaviors LOST under headerless_named vs raw: routes_to_accounting.",
+        "fulton_county_vendor_payments: Routing changes under headerless_auto: routed to general (raw: accounting) — column-name dependence.",
+        "fulton_county_vendor_payments: Behaviors LOST under headerless_auto vs raw: routes_to_accounting, duplicate_payment_scan_fires, benford_digit_test_fires, amount_parsed_as_monetary.",
+        "cincinnati_vendor_payments: Routing changes under headerless_auto: routed to general (raw: accounting) — column-name dependence.",
+        "cincinnati_vendor_payments: Behaviors LOST under headerless_auto vs raw: routes_to_accounting, duplicate_payment_scan_fires, benford_digit_test_fires, amount_parsed_as_monetary, vendor_department_dimension_visible.",
+        "dallas_vendor_payments: Routing changes under headerless_auto: routed to general (raw: accounting) — column-name dependence.",
+        "dallas_vendor_payments: Behaviors LOST under headerless_auto vs raw: routes_to_accounting.",
+        "dallas_vendor_payments: routed to accounting yet Benford/duplicate/monetary scans all MISSED — amount column 'chksubtot' does not match the harness's monetary-column name tokens."
+      ],
+      "routing_accuracy_all_variants": 0.5833
+    },
+    {
+      "domain": "banking",
+      "file": "banking_validation.json",
+      "datasets_measured": 4,
+      "routing_accuracy": 0.833,
+      "quirk_recall": 0.727,
+      "avg_seconds": 6.98,
+      "surprises": [
+        "BNK-FIND-01 target mis-pick on Bank Marketing: it anchored on the credit-status FEATURE 'default' (yes/no/unknown) instead of target 'y', producing nonsense IV=13.18 (job->default) and falsely flagging job/education/marital/loan/y/day_of_week/housing as critical leakage-suspects; BNK-GATE-05/07 and BNK-FIND-04 also anchored on 'default' (degenerate AIR=1.0, event rate 0.00%).",
+        "Order-dependent sampling: the orchestrator truncates findings input to the FIRST 10k rows (not a random sample); bank-additional-full.csv is chronologically sorted, so core_stat_class_imbalance saw 3.34% positives (true 11.27%) and core_stat_zero_inflation saw 'previous' zero_share=1.0 (true 85.5%).",
+        "BNK-GATE-06 entity/temporal misfires on real data: duration_months (German) and delinquency counts + MonthlyIncome (GMSC) proposed as GroupKFold/OOT keys; Taiwan's actual 'ID' column is NOT recognized (token list lacks generic id).",
+        "Taiwan negative BILL_AMT credit balances mislabeled as FICO HELOC -7/-8/-9 sentinel codes (surfaced but wrong interpretation).",
+        "pdays=999 — 96.3% of the Bank Marketing file — is invisible to every gate and finding.",
+        "MonthlyIncome 19.8% 'NA' missing (GMSC) is parsed as nulls but never flagged: BNK-GATE-04's threshold is 50% and no moderate-missingness finding exists on the banking route.",
+        "Layer inconsistency: generic sota/core target-token lists lack 'class' and 'seriousdlqin2yrs', so their correlation/leakage scans report r=0.0 / pair=null on German and GMSC while the banking WoE engine correctly targets them.",
+        "foreign_worker (German) is absent from the fair-lending protected/proxy token lists.",
+        "The IV>0.5 'suspicious leakage' heuristic escalates the legitimately strongest predictor to [critical] on 3/4 datasets (checking_status IV=0.66, PAY_0 IV=0.74, RevolvingUtilization IV=1.06) — defensible as a caution, but on real data it fires on the best real feature, not on leakage.",
+        "BNK-FIND-04's ECL collapses to a rate-only report (EL=0, EAD=0) on datasets without amount columns (Bank 'y', GMSC) — disclosed, but the ECL number is meaningless there while the same engine produced 441,619.83 (German) and 168,622,874.28 (Taiwan documented).",
+        "Shared-runner gaps recorded (not fixed, per measurement-only mandate): UCI 222 is a zip-of-zips the runner cannot open; semicolon delimiters are not sniffed; headerless sniffing eats row 1.",
+        "Speed is not a problem: worst case 13.3s at 100k rows (stdlib pipeline)."
+      ]
+    },
+    {
+      "domain": "ecommerce",
+      "file": "ecommerce_validation.json",
+      "datasets_measured": 4,
+      "routing_accuracy": 1.0,
+      "quirk_recall": 0.474,
+      "avg_seconds": 3.47,
+      "surprises": [
+        "Sample Superstore - THE canonical retail dataset - produced ZERO gate failures: 'Profit' is absent from ECM-GATE-02 price/quantity tokens and from GMV tokens, and 'Sales' is not recognized as a GMV column, so 1,871 negative-Profit return rows are structurally invisible to every gate and finding.",
+        "ECM-FIND-04 conflates line items with orders: on Superstore it reported a 99.37% 'repeat customer rate' computed from line-item counts per customer (true repeat-order signal is ~2-3 orders/customer, 9,994 lines -> 5,009 orders), and AOV was never computed because 'Sales' was not matched as GMV.",
+        "Olist 'unavailable' status (609 never-shipped orders) escapes ECM-GATE-04: invalid_statuses contains canceled/returned/refunded/voided/failed but not 'unavailable'.",
+        "The harness contains a genuinely Olist-specific finding (ECM-FIND-03 SLA delivery cliff) that generalized well: 8.32% late-delivery rate on its 10k sample vs 8.11% independent full-file ground truth.",
+        "The 20% CORE missingness threshold is tuned for wholesale column loss, not identifier-level gaps: Telco's 11 blank TotalCharges, Olist's 2,965 missing delivery dates and Online Retail's 1,454 missing Descriptions all passed unflagged (while Online Retail's 25-35% CustomerID gap correctly fired).",
+        "Telco churn shows findings fire vacuously on out-of-domain data: RFM AOV=0.0 and a 'funnel' counting 7,043 customers as sessions - no input-existence guard. The router itself behaved well (0.782 confidence), and the collinearity scan correctly identified tenure->Churn as the modeling target (r=-0.35).",
+        "Internal 10k findings truncation made gate details sample-dependent: Online Retail's blocker reported min Quantity -9,360 while the profiler itself saw -74,215 in the 100k submitted rows (-80,995 full file). The harness transparently records findings_rows_used, which is the right transparency move, but gate magnitudes are sample-luck.",
+        "Mirror quality is a real-world trap: the first Superstore candidate (leonism/sample-superstore) was a 2015-2018 year-shifted variant with 806 junk lines appended from unrelated lookup sheets; it was rejected pre-measurement in favor of the clean canonical 2014-2017 mirror. Verified-by-download before committing.",
+        "Scale is a non-issue for this harness: 99,441-row Olist ran in 4.5s and 100k-row Online Retail in 5.5s (541,909 seen), with profiling on all submitted rows and findings on a 10k internal sample."
+      ]
+    },
+    {
+      "domain": "healthcare",
+      "file": "healthcare_validation.json",
+      "datasets_measured": 4,
+      "routing_accuracy": 1.0,
+      "quirk_recall": 0.4737,
+      "avg_seconds": 7.33,
+      "surprises": [
+        "Routing was 4/4 correct, but 3 of the 4 schemas are explicitly hardcoded in HealthcareHarness.HEALTHCARE_KEYWORDS (comment blocks name 'UCI heart_failure_clinical_records cardiology schema', 'UCI diabetes_130', 'UCI breast_cancer_wisconsin_diagnostic cytology schema'): routing accuracy on these datasets measures memorization, not generalizable healthcare detection.",
+        "CKD routed healthcare only by accident: the single scoring hit is 'wbc' matching as a substring of 'wbcc' (score 0.22 vs the 0.20 floor). The harness's own CKD-labeled keyword block (blood_urea, hemoglobin, blood_pressure) never matches the dataset's real abbreviated columns (bu, hemo, bp) because substring matching runs keyword-in-column, not the reverse.",
+        "WDBC name-dependence measured directly: identical rows score general 0.15 with auto col_N names and healthcare 1.0 with real names — zero content-based clinical signal in anonymized data.",
+        "'?' missingness (UCI's standard marker) is invisible everywhere: profiler and harness null vocabularies exclude '?', so diabetes weight=96.9% '?' / CKD rbc=38% '?' are treated as regular categorical values; in CKD the same blindness string-coerced 'age' and suppressed the Safe Harbor age>89 PHI screen (one patient aged 90, yet gate_failures=[]), while heart failure's raw ages 95/94/95 DID fire the hipaa_phi_unmasked_identifier blocker.",
+        "core_stat_class_imbalance emitted a nonsense warning on diabetes readmitted: minority_share=0.0, positives=0, negatives=5068 — the 3-class strings '<30'/'>30'/'NO' do not parse as 0/1, so the harness's only imbalance signal for this dataset is meaningless.",
+        "Raw WDBC gen_finding_numeric_summary featured mean(col_1)=30371831.43 — the patient ID column — as the 'primary metric', and it entered skew/collinearity scans as an ordinary numeric feature.",
+        "Diabetes fairness checklist chk_wf_06_healthcare mandates subgroup audits across 'age, sex, and payer cohorts' but never mentions 'race' — the dataset's central protected attribute.",
+        "UCI 336 as shipped cannot be ingested by the shared runner: the zip's only member is a nested RAR (Chronic_Kidney_Disease.rar) containing only .arff files; required local bsdtar extraction + arff->csv conversion (convert_ckd_arff.py). UCI packaging itself is a real-world hazard.",
+        "Diabetes 130 took 33.6s for 100k rows — the only heavyweight run; findings computed on a 10k truncation (sample_rows_truncated_to=10000) while profiling saw all 100k."
+      ]
+    },
+    {
+      "domain": "hr",
+      "file": "hr_validation.json",
+      "datasets_measured": 3,
+      "routing_accuracy": 0.75,
+      "quirk_recall": 0.442,
+      "avg_seconds": 2.27,
+      "surprises": [
+        "UCI Adult with a fully semantic header scored 0.0 on ALL seven industries: the router keyword tables have no census/income/fairness vocabulary, so 'general' is a zero-signal default, not a judgment",
+        "'Hit target' contains the literal token 'target', so the profiler semantic-tagged a continuous KPI as the dataset's outcome; the imbalance screen then reported minority_share=0.0 with positives=740 while the true target (Absenteeism time in hours) was treated as a feature - a name-collision false positive that produced actively wrong guidance",
+        "Panel Bradford factor = records^2 x total hours (6,154,658 for ID=3 = 113^2 x 482h, verified exactly): right panel logic, wrong units (hours vs days), inflating the headline metric ~8x",
+        "The IBM mirror's UTF-8 BOM ('\\ufeffAge') is invisible to the harness - no encoding-hygiene check exists - but substring token matching silently absorbed it, so Age was still quarantined as a protected attribute",
+        "The 16.1% attrition base rate - the defining property of the IBM dataset - received no imbalance guidance: the CORE imbalance screen fires only below 5% minority and no HR moderate-imbalance finding exists",
+        "'?' missing values (1,836 workclass / 1,843 occupation / 583 native_country rows in Adult) are strings, not nulls: the entire missingness machinery (null_ratio, missing-value screen, _is_null indicators) is blind to the most common real-world missing marker",
+        "Transform-recommendation lists are capped at 5 entries (transform_candidates[:5]), so the worst-skewed column in the absenteeism dataset (the actual target, skew 5.71) fell outside the reported window",
+        "education_num was labeled a 'high_cardinality_surrogate_ids' to-drop - correct action (redundant with education), wrong reason (it is an ordinal encoding) - name-based guidance guessing right by accident",
+        "The runner is itself part of the measurement: adult.data's trailing blank line became an empty artifact row (32,562 rows used vs 32,561 real), and UCI 445's semicolon CSV required an explicit delimiter parameter",
+        "When the harness had real names and a real HR route (IBM), it was excellent: constants, surrogate ID, protected-attribute quarantine, EEOC four-fifths, overtime burnout, survival censoring, collinearity and skew all fired correctly in 1.45s"
+      ]
+    },
+    {
+      "domain": "supply_chain",
+      "file": "supply_chain_validation.json",
+      "datasets_measured": 5,
+      "routing_accuracy": 0.8,
+      "quirk_recall": 0.52,
+      "avg_seconds": 14.79,
+      "surprises": [
+        "Raw unnamed C-MAPSS (col_1..col_26) routed to supply_chain ONLY because 'cmapss' is a dataset-name hint worth 0.34 affinity; zero structural/keyword signals. Same file under a neutral name would route GENERAL. Sub-domain fell back to inventory_optimization (all-zero default) and the directive fabricated that col_1..col_3 'match' (sku_id|warehouse_id|on_hand_inventory|lead_time).",
+        "Canonical snake_case names flip C-MAPSS from 0.34/confused to 1.00/correct-sub-domain with GroupKFold + RUL-cap-125 findings carrying real numbers (3659 cycles uncapped, max 287) — the harness is excellent inside its canonical dialect and largely blind outside it.",
+        "Router supply_chain vocabulary contains no bare tokens (shipment, freight, delivery_date, vendor, supply_chain, logistics) — so USAID SCMS shipment history routes to ACCOUNTING via 'vendor' x3 (0.60 vs SC 0.38) and receives hostile guidance (blocker gate demanding GL voucher ids, Benford and AR/AP-aging angles on freight spend).",
+        "Naming the dataset 'dataco_smart_supply_chain' produces ZERO router supply_chain signals; DataCo lands ecommerce 1.00 and its flagship OTIF storyline (56.6% late-delivery-risk, real 3.49d vs scheduled 2.89d, 18.65% loss orders) is never analyzed by any angle or finding.",
+        "The only late-delivery catch across all non-C-MAPSS datasets came from an Olist-SPECIFIC ecommerce finding (ECM-FIND-03, 7.73% late) — hardcoded dataset knowledge, not general capability.",
+        "Real-data hygiene invisible to the harness: cp1252 mojibake in DataCo (786/2000 rows carry U+FFFD), UTF-8 BOM in SCMS header, 4126 mixed-type strings in SCMS 'Freight Cost (USD)'."
+      ]
+    },
+    {
+      "domain": "timeseries",
+      "file": "timeseries_validation.json",
+      "datasets_measured": 4,
+      "routing_accuracy": 0.75,
+      "quirk_recall": 0.43,
+      "avg_seconds": 5.3,
+      "surprises": [
+        "The flagship misroute is the flagship dataset: Box-Jenkins airline passengers - the most famous monthly time series in statistics - scores 0.1846 on timeseries (below the 0.20 min-confidence floor) and receives generic EDA; the explicit 'airline_passengers' router keyword fires but is not enough",
+        "ISO 8601 monthly strings ('1949-01', '1749-01') are unparseable by the harness timestamp parser (Python 3.11 fromisoformat rejects reduced-precision dates), so BOTH monthly datasets get degenerate grid audits (median_step_seconds=0.0, zero deltas) that report 'complete grid' without verifying anything",
+        "Composite date-part columns (year/month/day/hour) are never composed: Beijing's temporal axis collapses to the 'year' column (5 distinct values over 43,824 rows), the 43,824-step hourly grid is never verified, and the row-index 'No' doubles as entity key (making gate 02 vacuously pass) and as target (making stationarity analyze 1..10000)",
+        "The router and the harness tokenize 'pm2.5' differently: the router's 'pm2_5' token is what correctly routes the dataset, while the harness's literal 'pm25' regex misses the target column - the 2,067 real missing pm2.5 readings go uncaught on the exact dataset whose missingness was the target check",
+        "The structural non-trading-day logic is implemented twice with different results: TS_GATE_06 exempts all 1,542 pure-weekend gaps (verified exactly against ground truth), while TS_FINDING_02 flags all 1,830 gaps including weekends as 'critical' - one payload, two contradictory grid audits",
+        "The ADF/KPSS n<=2000 cap skips the two longest series in the suite (2,820 and 8,465 rows), and the only dataset small enough to qualify (144 rows) is misrouted before the harness ever runs",
+        "Syntetos-Boylan intermittency classification fires on every dataset including equity prices and solar indices (zero_ratio=0.0 for both) - demand machinery with no domain guard",
+        "Name-dependence measured low: 3/4 route timeseries under a fully neutral name because column-schema keywords carry them; but the airline case shows name keywords alone cannot rescue a schema with no structural markers",
+        "The orchestrator honestly records its 10k findings truncation in metadata, but on Beijing this means 77.2% of rows are excluded from findings and the NA rate measured (7.41%) differs from the true rate (4.72%)",
+        "Free financial data sources are fragile: stooq serves a JavaScript challenge on all hosts, WSJ returns 401; the working mirror (a reverse-chronological 1980-2014 Yahoo export) turned out to be a bonus real-data test that produced a genuine TS_GATE_02 blocker catch"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,160 @@
+{
+  "agent": "banking-agent-r5",
+  "date": "2026-11-26",
+  "datasets_rerun": [
+    "German Credit (UCI 144): raw auto-named + documented schema",
+    "Bank Marketing (UCI 222) bank-additional-full.csv 41,188 rows",
+    "Taiwan Default (UCI 350) 30,000 rows: native X-coded + documented schema",
+    "Give Me Some Credit (Kaggle mirror) 150,000 rows (100k cap)"
+  ],
+  "core_dependency_status": "core resolved_target metadata: LANDED (profiler P0-4 disambiguation consumed by the banking engines); first-10k findings sampling (core P1 strided sampling): NOT landed — order-dependent numbers (Bank Marketing 3.34% first-10k vs 11.27% true) remain biased",
+  "fixes_shipped": [
+    "P0-4 engine target-guard: consume metadata resolved_target, veto leakage-named resolutions, refuse feature-like targets (BNK-FIND-10 'target ambiguous' insight), IV>3 contamination bound",
+    "BNK-FIND-07 day-offset sentinel family (-1/999/9999-style) for pdays/*_days counters",
+    "BNK-FIND-11 undocumented category code audit for coded-categorical columns",
+    "BNK-FIND-12 moderate missingness (5-50%) + string-NA tolerance screen"
+  ],
+  "routing": {
+    "unchanged_everywhere": true,
+    "per_variant": {
+      "german_raw_auto_named": {
+        "round4": {
+          "industry": "general",
+          "confidence": 0.156
+        },
+        "round5": {
+          "industry": "general",
+          "confidence": 0.156
+        },
+        "unchanged": true
+      },
+      "german_documented_schema": {
+        "round4": {
+          "industry": "banking",
+          "confidence": 1.0
+        },
+        "round5": {
+          "industry": "banking",
+          "confidence": 1.0
+        },
+        "unchanged": true
+      },
+      "bank_native_header": {
+        "round4": {
+          "industry": "banking",
+          "confidence": 0.716
+        },
+        "round5": {
+          "industry": "banking",
+          "confidence": 0.716
+        },
+        "unchanged": true
+      },
+      "taiwan_native_x_coded": {
+        "round4": {
+          "industry": "banking",
+          "confidence": 0.31
+        },
+        "round5": {
+          "industry": "banking",
+          "confidence": 0.31
+        },
+        "unchanged": true
+      },
+      "taiwan_documented_schema": {
+        "round4": {
+          "industry": "banking",
+          "confidence": 1.0
+        },
+        "round5": {
+          "industry": "banking",
+          "confidence": 1.0
+        },
+        "unchanged": true
+      },
+      "gmsc_native_header": {
+        "round4": {
+          "industry": "banking",
+          "confidence": 1.0
+        },
+        "round5": {
+          "industry": "banking",
+          "confidence": 1.0
+        },
+        "unchanged": true
+      }
+    }
+  },
+  "quirk_ledger_round5": [
+    {
+      "quirk": "pdays_999_sentinel",
+      "dataset": "bank_marketing",
+      "round4_status": "missed",
+      "round5_status": "caught",
+      "evidence": "BNK-FIND-07 day-offset sentinel family: pdays: day-offset sentinel -1/999/9999-style (pdays) values=[999.0, 999.0, 999.0]"
+    },
+    {
+      "quirk": "target_mis_pick_default_feature_p0_4",
+      "dataset": "bank_marketing",
+      "round4_status": "missed (cross-cutting P0-4: IV 13.18 nonsense, 7 false-criticals, degenerate AIR=1.0 / event rate 0.00%)",
+      "round5_status": "fixed",
+      "evidence": "core resolved_target='y' (candidates=['y', 'default']); BNK-FIND-01 anchors on 'y' with IV=1.84 (was IV=13.18 job->default); suspicious-IV columns now ['duration', 'nr.employed', 'euribor3m', 'cons.conf.idx', 'emp.var.rate', 'pdays', 'poutcome', 'month'] (was job/education/marital/loan/y/day_of_week/housing falsely critical vs the `default` feature); the IV>3 contamination bound stands guard for contamination-grade numbers instead of silently accepting them"
+    },
+    {
+      "quirk": "undocumented_category_codes",
+      "dataset": "taiwan_default",
+      "round4_status": "missed",
+      "round5_status": "caught",
+      "evidence": "BNK-FIND-11 undocumented_codes={'EDUCATION': [0, 5, 6], 'MARRIAGE': [0], 'PAY_0': [-2, -1], 'PAY_2': [-2, -1], 'PAY_3': [-2, -1], 'PAY_4': [-2, -1], 'PAY_5': [-2, -1], 'PAY_6': [-2, -1]} (documented ranges: EDUCATION 1..4, MARRIAGE 1..3, PAY_* delays 0..8; EDUCATION code 4 = 'others' is documented-and-rare, not flagged). Native X-coded variant catches the same codes: {'X3': [0, 5, 6], 'X4': [0], 'X6': [-2, -1], 'X7': [-2, -1], 'X8': [-2, -1], 'X9': [-2, -1], 'X10': [-2, -1], 'X11': [-2, -1]}"
+    },
+    {
+      "quirk": "monthly_income_20pct_na",
+      "dataset": "gmsc",
+      "round4_status": "missed",
+      "round5_status": "caught",
+      "evidence": "BNK-FIND-12 MonthlyIncome missing_share=19.8% (1953 literal 'NA' strings in the findings sample); BNK-GATE-04's 50% blocker still passes by design — the moderate band is the new voice"
+    },
+    {
+      "quirk": "fair_lending_foreign_worker",
+      "dataset": "german_credit",
+      "round4_status": "missed",
+      "round5_status": "still missed (out of Round-5 banking scope)",
+      "evidence": "BNK-GATE-07 affected_columns=['personal_status_sex', 'age_years'] — foreign_worker (A201=963/A202=37) still absent from the protected/proxy token lists"
+    },
+    {
+      "quirk": "bill_amt_interpretation",
+      "dataset": "taiwan_default",
+      "round4_status": "missed (surfaced but mislabeled as FICO HELOC sentinels)",
+      "round5_status": "still missed (mislabeled)",
+      "evidence": "BNK-FIND-07 BILL_AMT issues=['BILL_AMT1: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]', 'BILL_AMT2: sentinel-code -7/-8/-9 values=[-8.0, -9.0, -9.0]'] — negative NT$ balances are real credit balances; the -7/-8/-9 label is still applied to the handful of literal -8/-9 cells"
+    },
+    {
+      "quirk": "age_0_impossible_value",
+      "dataset": "gmsc",
+      "round4_status": "missed (sampling-window artifact)",
+      "round5_status": "still missed (core P1 strided sampling not landed)",
+      "evidence": "BNK-FIND-07 affected_columns=['RevolvingUtilizationOfUnsecuredLines', 'NumberOfTime30-59DaysPastDueNotWorse', 'NumberOfTimes90DaysLate', 'NumberOfTime60-89DaysPastDueNotWorse'] — the single age=0 row sits at row 65,696, outside the first-10000 findings sample the orchestrator passes to gates/findings"
+    }
+  ],
+  "previously_missed_now_caught": 4,
+  "previously_missed_total": 7,
+  "atomic_quirk_recall": {
+    "round4": "16 caught / 6 missed / 22 total (72.7%)",
+    "round5_of_the_22": "19 caught / 3 missed / 22 total (86.4%) — pdays_999, undocumented_category_codes, monthly_income_20pct_na now caught; foreign_worker, bill_amt_interpretation, age_0 remain missed"
+  },
+  "improvements_beyond_ledger": [
+    "Bank Marketing BNK-FIND-01 now computes real WoE/IV against 'y' (top driver duration IV=1.84, flagged by the >0.5 suspicion band as the post-outcome leak it is); the 7 false-critical columns (job/education/marital/loan/day_of_week/housing) dropped out — suspicious list is now ['duration', 'nr.employed', 'euribor3m', 'cons.conf.idx', 'emp.var.rate', 'pdays', 'poutcome', 'month']. The IV>3 contamination bound stands guard for nonsense-grade numbers: the round-4 IV=13.18 would now be reported as target contamination ('verify the label'), not as separation.",
+    "Taiwan native X-coded header now resolves target 'Y' via core metadata: event rate no longer defaults to 5.00% (Empirical default/fraud rate=22.21%, severe delinquency/NPL count=0/10000, Total Positive EAD=0.00, Estimated Basel Expe...) and BNK-FIND-01 IV screening runs on the native variant.",
+    "Taiwan documented schema: resolved_target=default_payment_next_month (unchanged, correct)."
+  ],
+  "seconds_round5": {
+    "german_raw_auto_named": 0.469,
+    "german_documented_schema": 0.396,
+    "bank_native_header": 22.752,
+    "taiwan_native_x_coded": 16.172,
+    "taiwan_documented_schema": 16.96,
+    "gmsc_native_header": 12.653
+  },
+  "seconds_note": "Wall-clock rose on Bank (8.2s -> 23.6s) and Taiwan (9.0-10.2s -> 16.8s): profiling attributes the increase to the concurrently-updated TIMESERIES secondary-harness perspective (22.3s inside _parse_sortable_timestamp / 500k strptime calls on the 'month' string column), not to the banking engines — BankingHarness.compute_real_data_findings costs ~2.3s on the 10k findings sample (~0.6s of it the two new BNK-FIND-11/12 passes). GMSC got faster (13.3s -> 12.6s).",
+  "raw_runs": "benchmark/real_data/banking/results/round5_runs.json"
+}

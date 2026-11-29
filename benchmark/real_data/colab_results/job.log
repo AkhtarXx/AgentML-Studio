@@ -1,0 +1,87 @@
+targets: 7
+=== accounting: chicago_payments (local saw 100000)
+loaded full: 100000 rows (data_accounting_26812.bin)
+routed=accounting conf=0.71 rows=100000 secs=2.35 peakMB=152.4
+=== accounting: cincinnati_vendor_payments (local saw 100000)
+loaded full: 100000 rows (data_accounting_69465.bin)
+routed=accounting conf=0.5 rows=100000 secs=4.98 peakMB=234.4
+=== accounting: dallas_vendor_payments (local saw 93790)
+loaded full: 93790 rows (data_accounting_37596.bin)
+routed=accounting conf=0.7 rows=93790 secs=4.63 peakMB=319.8
+=== banking: Give Me Some Credit (Kaggle 2011) cs-training.csv, GitHub mirror — 150,000 rows x 12 cols (local saw 150000)
+loaded full: 150000 rows (data_banking_62536.bin)
+routed=banking conf=1.0 rows=150000 secs=6.74 peakMB=388.4
+=== ecommerce: UCI Online Retail (UK giftstore invoices 2010-2011) (local saw 541909)
+loaded full: 541909 rows (data_ecommerce_65746.bin)
+routed=ecommerce conf=1.0 rows=541909 secs=10.18 peakMB=698.5
+=== healthcare: Diabetes 130-US Hospitals (UCI 296) (local saw 101766)
+loaded full: 101766 rows (diabetic_data.csv)
+routed=healthcare conf=1.0 rows=101766 secs=12.9 peakMB=698.5
+=== supply_chain: dataco_smart_supply_chain (local saw 180519)
+loaded full: 180519 rows (data_supply_chain_67106.bin)
+routed=ecommerce conf=1.0 rows=180519 secs=34.48 peakMB=1115.5
+[
+ {
+  "domain": "accounting",
+  "name": "chicago_payments",
+  "rows": 100000,
+  "routed": "accounting",
+  "seconds": 2.35,
+  "peak_rss_mb": 152.4,
+  "status": "ok"
+ },
+ {
+  "domain": "accounting",
+  "name": "cincinnati_vendor_payments",
+  "rows": 100000,
+  "routed": "accounting",
+  "seconds": 4.98,
+  "peak_rss_mb": 234.4,
+  "status": "ok"
+ },
+ {
+  "domain": "accounting",
+  "name": "dallas_vendor_payments",
+  "rows": 93790,
+  "routed": "accounting",
+  "seconds": 4.63,
+  "peak_rss_mb": 319.8,
+  "status": "ok"
+ },
+ {
+  "domain": "banking",
+  "name": "Give Me Some Credit (Kaggle 2011) cs-training.csv, GitHub mirror \u2014 150,000 rows x 12 cols",
+  "rows": 150000,
+  "routed": "banking",
+  "seconds": 6.74,
+  "peak_rss_mb": 388.4,
+  "status": "ok"
+ },
+ {
+  "domain": "ecommerce",
+  "name": "UCI Online Retail (UK giftstore invoices 2010-2011)",
+  "rows": 541909,
+  "routed": "ecommerce",
+  "seconds": 10.18,
+  "peak_rss_mb": 698.5,
+  "status": "ok"
+ },
+ {
+  "domain": "healthcare",
+  "name": "Diabetes 130-US Hospitals (UCI 296)",
+  "rows": 101766,
+  "routed": "healthcare",
+  "seconds": 12.9,
+  "peak_rss_mb": 698.5,
+  "status": "ok"
+ },
+ {
+  "domain": "supply_chain",
+  "name": "dataco_smart_supply_chain",
+  "rows": 180519,
+  "routed": "ecommerce",
+  "seconds": 34.48,
+  "peak_rss_mb": 1115.5,
+  "status": "ok"
+ }
+]

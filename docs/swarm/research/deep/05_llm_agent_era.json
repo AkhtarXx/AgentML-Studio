@@ -1,0 +1,954 @@
+{
+  "lane": "The LLM/AI-agent era for data work, 2022-2026",
+  "agent": "research-lane5-llmera",
+  "findings": [
+    {
+      "id": 1,
+      "year": 2023,
+      "type": "hn",
+      "claim": "Code Interpreter's launch hype coexisted from day one with structural gaps: no editable code, no package installs, small-data only, no collaboration, and unsuitability for privacy-sensitive data.",
+      "quote": "ChatGPT Code Interpreter is a game changer for data cleaning, analysis, and plotting, but as early users... we were frustrated that there is no easy way to work on top of its results. You can't edit code, install packages, work on large datasets, collaborate with teammates, or use it for privacy-sensitive workloads.",
+      "source": "Juno founders, Show HN (Hacker News 36761806)",
+      "url": "https://news.ycombinator.com/item?id=36761806",
+      "pain_points": ["no reproducibility out", "file size limits", "privacy/egress blocker", "cannot edit generated code"],
+      "implication_for_platform": "Editable, exportable code artifacts and a privacy-preserving (local/zero-egress) execution mode are table-stakes requirements the first-generation tool omitted."
+    },
+    {
+      "id": 2,
+      "year": 2023,
+      "type": "blog",
+      "claim": "ChatGPT Code Interpreter silently counted a summary row as a data row, corrupting nearly all derived statistics, and failed merges without reporting unmatched records.",
+      "quote": "The second-to-last row was a 'summary' row... Code Interpreter treated this as a school (with 48,000 students!)... nearly all of the data it returned - the count of schools, the total number of students, and the average student count - was incorrect... it didn't report that few of the names found matches across data sets.",
+      "source": "Abigail Haddad, 'The ChatGPT Code Interpreter Is A Tool, Not An Analyst' (Substack)",
+      "url": "https://presentofcoding.substack.com/p/the-chatgpt-code-interpreter-is-a",
+      "pain_points": ["silent wrong numbers", "blindness to data-prep realities (summary rows)", "no warning on failed merges"],
+      "implication_for_platform": "Ingest must auto-detect summary/sentinel/aggregate rows and surface unmatched-join diagnostics before any analysis runs; our data dictionary is the defense layer."
+    },
+    {
+      "id": 3,
+      "year": 2023,
+      "type": "blog",
+      "claim": "Code Interpreter's narrative text can contradict its own charts and generated code within a single response, making outputs non-reproducible and unverifiable by default.",
+      "quote": "the results it gave me in its text replies were sometimes different from what was shown on the graphs, even within the same prompt response: the answers it reported were different from what the code it gave me produced... ask for a .py file that does all of the steps from start to finish... Read the code. Run the code on your own system... without it, your results may not even be reproducible, much less correct.",
+      "source": "Abigail Haddad, 'The ChatGPT Code Interpreter Is A Tool, Not An Analyst'",
+      "url": "https://presentofcoding.substack.com/p/the-chatgpt-code-interpreter-is-a",
+      "pain_points": ["text/code divergence", "no reproducibility out", "verification is manual"],
+      "implication_for_platform": "Make 'show the code + re-run it yourself' the default artifact; numbers in prose must be generated from the executed code, never from the LLM's paraphrase."
+    },
+    {
+      "id": 4,
+      "year": 2023,
+      "type": "paper",
+      "claim": "Identical prompts to Code Interpreter produced wildly different results across sessions (one of four runs gave a spring constant of 36859.69 N/m vs ~51.5 N/m), and simulated data contained heteroscedastic noise novices would miss.",
+      "quote": "Code Interpreter will sometimes produce significantly different outputs when provided with the same identical prompt input... one of the plots gave rise to a spring constant of 36859.69 N/m... the random-noise-adding process... led to heteroscedastic data, which may be difficult for novice learners to spot.",
+      "source": "Data Dialogue with ChatGPT: Using Code Interpreter to Simulate and Analyse Experimental Data (arXiv 2311.12415)",
+      "url": "https://arxiv.org/html/2311.12415v2",
+      "pain_points": ["non-determinism", "silent statistical errors novices miss"],
+      "implication_for_platform": "Deterministic, seed-pinned execution plus sanity gates (e.g., variance checks) so identical inputs yield identical outputs."
+    },
+    {
+      "id": 5,
+      "year": 2023,
+      "type": "paper",
+      "claim": "In a 15-participant study, ChatGPT made opaque assumptions about data formats and types (datetime formats, categorical vs numeric), producing non-executable code and meaningless visualizations that participants did not discover themselves.",
+      "quote": "ChatGPT opaquely makes assumptions... Participants generally did not discover this data-formatting inconsistency by themselves... it generated non-executable code for splitting the column under the assumption of having clean and consistent data.",
+      "source": "Conversational Challenges in AI-Powered Data Science (arXiv 2310.16164)",
+      "url": "https://arxiv.org/html/2310.16164",
+      "pain_points": ["opaque assumptions", "data-format/type blindness", "users can't detect the errors"],
+      "implication_for_platform": "An explicit assumptions panel (format inference, dtype guesses) that the user confirms before execution; inference must be visible, not silent."
+    },
+    {
+      "id": 6,
+      "year": 2023,
+      "type": "blog",
+      "claim": "Code Interpreter mishandled domain sentinel values (-999 -> NaN) and corrupted column dtypes to String in the process.",
+      "quote": "Whilst experimenting with the data cleaning step, ChatGPT has trouble converting the -999 values to NaNs. When doing this, it also converted the column data type to String.",
+      "source": "Towards Data Science (well-log plotting tutorial)",
+      "url": "https://towardsdatascience.com/chatgpt-advanced-data-analytics-for-custom-matplotlib-well-log-plots-b857c68fa42/",
+      "pain_points": ["sentinel-value blindness", "dtype corruption"],
+      "implication_for_platform": "Auto data dictionary should capture domain sentinel conventions per industry so preprocessing never guesses."
+    },
+    {
+      "id": 7,
+      "year": 2024,
+      "type": "reddit",
+      "claim": "Advanced Data Analysis paraphrased and truncated cell contents from a 3MB CSV instead of returning exact field values.",
+      "quote": "ChatGPT was paraphrasing the text in the 'description' field. So I asked it to extract the full unadulterated and exact text... It then just truncated the text in the field at the first full stop... I literally resorted to begging it to do it.",
+      "source": "u/tag196, r/ChatGPTPro",
+      "url": "https://www.reddit.com/r/ChatGPTPro/comments/1brn4qe/advanced_data_analysis_big_csv_files/",
+      "pain_points": ["LLM paraphrase instead of data readout", "unreliable exact extraction"],
+      "implication_for_platform": "Exact data readouts must come from the execution engine, not token generation; verbatim cell display is a trust feature."
+    },
+    {
+      "id": 8,
+      "year": 2023,
+      "type": "user_review",
+      "claim": "Code Interpreter sessions reset every 10-20 minutes, losing loaded data and forcing reloads.",
+      "quote": "I am processing data loaded as CSV and I get relatively frequent (from 10 to 20 minutes) session resets where chatGPT ask for reloading of the dataset and needs to restart.",
+      "source": "OpenAI Community Forum",
+      "url": "https://community.openai.com/t/chatgpt4-code-interpreter-session-resets-and-loses-loaded-data/324464",
+      "pain_points": ["session resets", "state loss", "chat is the wrong container for analysis"],
+      "implication_for_platform": "Persistent, resumable workspaces with saved intermediate artifacts (mini data lake) rather than ephemeral chat sandboxes."
+    },
+    {
+      "id": 9,
+      "year": 2023,
+      "type": "blog",
+      "claim": "A 1GB IoT dataset stress test found OOM exceptions, environment instability, ~400-900MB file limits, and the chat paradigm fundamentally too weak for branching analysis.",
+      "quote": "the stability and unpredictability of the environment reset is something that is not user-friendly... the typical data analysis work will require keeping a reference point... and that is where simple chat is just too weak of an experience.",
+      "source": "Filip Rais, 'Real-world experience using ChatGPT Advanced DataAnalysis Tool' (Medium)",
+      "url": "https://medium.com/@filiprais/real-world-experience-using-chatgpt-advanced-dataanalysis-tool-5deffcea46f8",
+      "pain_points": ["file size limits", "sandbox instability", "no branching/stateful exploration"],
+      "implication_for_platform": "Side-by-side explorations should branch from persistent checkpoints, not destroy the main analysis context."
+    },
+    {
+      "id": 10,
+      "year": 2023,
+      "type": "blog",
+      "claim": "At launch the Code Interpreter upload cap was ~5MB, forcing pre-processing outside the tool and undermining the 'just upload your data' promise.",
+      "quote": "the file size limit for uploading data to be processed by the tool is 5MB as of this writing. As a result, you may need to preprocess it locally before uploading a smaller subset.",
+      "source": "Phil Bradley, Computers in Libraries (Information Today)",
+      "url": "https://www.infotoday.com/cilmag/nov23/Bradley--A-Deep-Dive-Into-ChatGPT-Plugins-and-Data-Analysis.shtml",
+      "pain_points": ["file size limits"],
+      "implication_for_platform": "A mini data lake that ingests large files server-side/local-side removes the cap that defined the first-gen experience."
+    },
+    {
+      "id": 11,
+      "year": 2023,
+      "type": "reddit",
+      "claim": "After the Enterprise-launch rename to Advanced Data Analysis, paid users reported silent input truncation after ~200-230 lines and simultaneous-conversation lockouts.",
+      "quote": "now 'Advanced Data Analysis' (quotes on purpose) will silently truncate your input after 200-230 lines (without any notice).",
+      "source": "u/against_all_odds_, r/ChatGPT",
+      "url": "https://www.reddit.com/r/ChatGPT/comments/168jps9/chatgpt_pro_code_interpreter_advanced_data/",
+      "pain_points": ["silent truncation", "perceived capability nerfing", "opaque limits"],
+      "implication_for_platform": "Never silently degrade inputs; hard limits must be explicit and chunking must be visible to the user."
+    },
+    {
+      "id": 12,
+      "year": 2023,
+      "type": "blog",
+      "claim": "OpenAI renamed Code Interpreter to Advanced Data Analysis alongside the ChatGPT Enterprise launch, repositioning it from a programmer tool to a business data-insight tool.",
+      "quote": "On Monday, OpenAI made waves by announcing a new business version of ChatGPT called ChatGPT Enterprise. Meanwhile, a name change to their flagship new feature - Code Interpreter - was hidden in the release notes. The feature is now called Advanced Data Analysis.",
+      "source": "Pluralsight blog",
+      "url": "https://www.pluralsight.com/resources/blog/ai-and-data/ChatGPT-Advanced-Data-Analytics",
+      "pain_points": ["marketing over substance in enterprise positioning"],
+      "implication_for_platform": "Timeline marker: enterprise data-analysis positioning became OpenAI's strategic focus from Aug-Sep 2023."
+    },
+    {
+      "id": 13,
+      "year": 2024,
+      "type": "blog",
+      "claim": "Advanced Data Analysis still read data from the wrong table row for growth-rate calculations and hallucinated a job category that was not in the dataset.",
+      "quote": "The expense growth rate it gave us was unrealistic... it pulled data from the wrong row of the table... One of its answers - machine learning engineer - wasn't in the dataset. When I pointed that out, it apologized and regenerated the list correctly.",
+      "source": "Charter Works, '4 ways to use ChatGPT's data-analysis tool'",
+      "url": "https://www.charterworks.com/212-4-ways-to-use-chatgpts-data-analysis-tool/",
+      "pain_points": ["silent wrong numbers", "hallucinated categories", "requires micromanaged oversight"],
+      "implication_for_platform": "Grounding checks (does this value/category exist in the data?) should be automated validation steps, not user-caught."
+    },
+    {
+      "id": 14,
+      "year": 2024,
+      "type": "paper",
+      "claim": "Statisticians' systematic review of the Data Analysis plugin found mislabeled scales, silent method choices (which correlation), R2 misuse on nonlinear models, and no critique of implausible models; they conclude no AI statistical software should run without human oversight.",
+      "quote": "DA is however silent regarding which correlation metric was actually computed... it uses R2 as it is known that this is not the best option for nonlinear models... no AI-powered statistical software should operate without human critique and oversight, nor should it be considered a complete substitute for the skills of a professional data analyst.",
+      "source": "Evkaya & de Carvalho, 'Using ChatGPT for Data Science Analyses' (arXiv 2404.08480)",
+      "url": "https://arxiv.org/html/2404.08480",
+      "pain_points": ["silent method selection", "statistical misuse", "no assumption checks"],
+      "implication_for_platform": "Auto-generate a methods card for every statistic (which test, which assumptions, checked how) - direct productization of the paper's demand."
+    },
+    {
+      "id": 15,
+      "year": 2023,
+      "type": "blog",
+      "claim": "ChatGPT's data-science walkthrough showed false assumptions about time formats and data types leading participants to use code that hid problems.",
+      "quote": "It still made many false assumptions, including time formats, data types... This led to some participants using code from ChatGPT that actually hid a [problem].",
+      "source": "Austin Z. Henley, 'Can ChatGPT do data science?'",
+      "url": "https://austinhenley.com/blog/chatgptdatascience.html",
+      "pain_points": ["false assumptions", "errors hidden by generated code"],
+      "implication_for_platform": "Generated code must emit explicit data-quality warnings rather than burying them."
+    },
+    {
+      "id": 16,
+      "year": 2025,
+      "type": "vendor",
+      "claim": "OpenAI's ChatGPT agent (Jul 2025) self-reports DSBench 89.9% data-analysis / 85.5% data-modeling, and SpreadsheetBench 45.5% vs Copilot-in-Excel 20.0%.",
+      "quote": "On DSBench, designed to evaluate agents on realistic data science tasks spanning data analysis and modeling, ChatGPT agent notably surpasses human performance by a significant margin... ChatGPT agent scores even higher with 45.5%, compared to Copilot in Excel's 20.0%.",
+      "source": "OpenAI, 'Introducing ChatGPT agent' (vendor-reported benchmarks)",
+      "url": "https://openai.com/index/introducing-chatgpt-agent/",
+      "pain_points": ["vendor-reported only; no independent replication (Benchmark Almanac: 'Only labs' own numbers')"],
+      "implication_for_platform": "Treat vendor benchmark claims skeptically; publish independently replicable eval harnesses for our own verification claims."
+    },
+    {
+      "id": 17,
+      "year": 2024,
+      "type": "paper",
+      "claim": "DSBench (ICLR 2025): at benchmark creation the best agent solved only 34.12% of realistic data-analysis tasks (RPG 34.74%); GPT-4 got 26.1%; human performance is 65% - and a co-author stresses 'Beating human != Solving DS'.",
+      "quote": "Our evaluation of state-of-the-art LLMs, LVLMs, and agents shows that they struggle with most tasks, with the best agent solving only 34.12% of data analysis tasks... o3: Score = 0.59315 (Rank 314/596)... Still plenty of room for improvement!",
+      "source": "DSBench: How Far Are Data Science Agents from Becoming Data Science Experts? (arXiv 2409.07703) + co-author Zhehui Huang LinkedIn",
+      "url": "https://arxiv.org/abs/2409.07703",
+      "pain_points": ["agents fail most realistic data tasks", "leaderboard gains don't transfer to messy real workflows"],
+      "implication_for_platform": "The 2024->2025 jump (26%->85%+ on this benchmark) is real but benchmark-specific; our value must be on the unbenchmarked middle (domain assumptions, leakage, compliance)."
+    },
+    {
+      "id": 18,
+      "year": 2025,
+      "type": "report",
+      "claim": "OpenAI's Deep Research launch example contained materially wrong numbers when checked by a domain expert (career telco analyst Benedict Evans): claimed 69% iOS in Japan vs Statcounter's actual 59.7%, with the underlying Kantar source showing nearly the opposite (63% Android).",
+      "quote": "Deep Research says that the Japanese smartphone market is split 69% iOS and 31% Android... Statcounter doesn't say 69% anywhere, it says 59.7% for iOS... Kantar World Panel actually shows almost the exact opposite result: 63% Android and 36% iOS... if I have to check every number in a table then it hasn't saved me any time - I might as well do it myself anyway.",
+      "source": "Benedict Evans' analysis, quoted in 'OpenAI's Deep Research demonstrates that reasoning does not solve hallucinations' (gijs.substack)",
+      "url": "https://gijs.substack.com/p/openais-deep-research-demonstrates",
+      "pain_points": ["confident wrong numbers even in vendor showcase examples", "expert verification still required", "bad source weighting"],
+      "implication_for_platform": "Source-quality weighting and inline provenance for every external number; 'check every number' defeat means unverified externals must be flagged automatically."
+    },
+    {
+      "id": 19,
+      "year": 2025,
+      "type": "vendor",
+      "claim": "OpenAI itself conceded at Deep Research launch (Feb 2025) that it hallucinates facts, struggles to distinguish authoritative sources, and fails at confidence calibration.",
+      "quote": "It can sometimes hallucinate facts in responses or make incorrect inferences... It may struggle with distinguishing authoritative information from rumors, and currently shows weakness in confidence calibration, often failing to convey uncertainty accurately.",
+      "source": "OpenAI, 'Introducing deep research'",
+      "url": "https://openai.com/index/introducing-deep-research/",
+      "pain_points": ["hallucination", "no uncertainty communication", "source-quality confusion"],
+      "implication_for_platform": "Confidence/uncertainty surfacing is a differentiator vendors admit is unsolved."
+    },
+    {
+      "id": 20,
+      "year": 2026,
+      "type": "paper",
+      "claim": "FinDeepResearch: the best deep-research agent (OpenAI o3-deep-research) scores only 37.9/100 on rigorous financial analysis; interpretation capability peaks at 20.3/100.",
+      "quote": "OpenAI's o3-deep-research achieves the highest performance with an accuracy score of 37.9... Interpretation is currently the most difficult, evidenced by its maximum score of only 20.3.",
+      "source": "FinDeepResearch: Evaluating Deep Research Agents in Rigorous Financial Analysis (arXiv 2510.13936)",
+      "url": "https://arxiv.org/html/2510.13936",
+      "pain_points": ["deep research fails rigorous financial analysis", "interpretation weakest capability"],
+      "implication_for_platform": "Interpretation/insight layer is where human-in-the-loop adds most value; automate the mechanics, gate the judgment."
+    },
+    {
+      "id": 21,
+      "year": 2023,
+      "type": "hn",
+      "claim": "From week one, enterprises flagged cloud data-analysis agents as a no-go for private/sensitive data.",
+      "quote": "In current avatar it is obviously a no-no for enterprise customers and those with private/sensitive data to analyze. Enterprises would obviously want a version... run on-prem... so that their confidential data never leaves their network.",
+      "source": "Ask HN: How to build a private version of Code Interpreter",
+      "url": "https://news.ycombinator.com/item?id=36705561",
+      "pain_points": ["privacy/data-egress enterprise blocker"],
+      "implication_for_platform": "Zero-egress/local execution mode is a procurement unlock, not a nice-to-have."
+    },
+    {
+      "id": 22,
+      "year": 2024,
+      "type": "vendor",
+      "claim": "Anthropic launched the Claude analysis tool (Oct 24, 2024) explicitly to fix 'abstract analysis': JavaScript code execution promising mathematically precise, reproducible answers; TechCrunch framed it as fixing Claude's prior inability to mathematically verify results.",
+      "quote": "Instead of relying on abstract analysis alone, it can systematically process your data - cleaning, exploring, and analyzing it step-by-step until it reaches the correct result... answers that are not just well-reasoned, but are mathematically precise and reproducible.",
+      "source": "Anthropic launch post + TechCrunch coverage",
+      "url": "https://claude.com/resources/articles/analysis-tool",
+      "pain_points": ["pre-execution LLM math/data answers were unreliable"],
+      "implication_for_platform": "Code execution (not token generation) is the accepted industry fix for numeric reliability - our platform's core loop should be generate->execute->verify, never generate-only."
+    },
+    {
+      "id": 23,
+      "year": 2024,
+      "type": "blog",
+      "claim": "Claude's analysis tool ran JS in the browser but uploaded files entered the context window, imposing a size limit and text-only constraint; Anthropic acknowledged the limit ('we're working on moving it out'). Practitioners measured ~0.5MB practical cap.",
+      "quote": "any files you upload to it are currently added to the Claude context. This means there's a size limit, and also means that only text formats work right now... 'Yep currently the data is within the context window - we're working on moving it out.' (Alex Albert, Anthropic)... The upload size is limited to about ~0.5mb of data.",
+      "source": "Simon Willison + LLMindset first-look",
+      "url": "https://simonwillison.net/2024/Oct/24/claude-analysis-tool/",
+      "pain_points": ["file size limits", "context-window-as-data-store architecture flaw"],
+      "implication_for_platform": "Store data outside the model context (query engine + schema summaries) from day one."
+    },
+    {
+      "id": 24,
+      "year": 2025,
+      "type": "blog",
+      "claim": "Claude Code became a serious data-analysis agent (a researcher reports it generated 98%+ of paper-analysis code), but effective use requires git checkpoints, plan files, per-step review, and summary statistics at every stage - because it 'makes mistakes all the time'.",
+      "quote": "my conclusion is that it's revolutionary and has completely changed my way of working... it generated over 98% of the code. And I think I will never go back... CC often makes mistakes or misunderstands my requirements. Since I'll be taking responsibility for the final results, reviewing the code is necessary.",
+      "source": "Kevin Yang, 'Claude Code is secretly an excellent data analysis agent'",
+      "url": "https://yang3kc.substack.com/p/claude-code-is-secretly-an-excellent",
+      "pain_points": ["constant errors requiring review", "context-window limits force plan-based decomposition"],
+      "implication_for_platform": "Plan-first workflows with per-step artifacts and automatic summary-stat checkpoints match how experts already tame coding agents."
+    },
+    {
+      "id": 25,
+      "year": 2025,
+      "type": "blog",
+      "claim": "Claude Code has no data intuition: it confidently insisted it had solved a known-answer dataset it never cracked, and could never diagnose a cumulative-vs-snapshot data bug; its visualization instincts were called terrible.",
+      "quote": "I spent a day guiding it through a slightly novel dataset I already knew the answer to, just to see if it could reason its way there. It never got close, and it kept insisting it had solved it... Claude Code was never going to figure that out... its instincts for data visualization... are terrible: overcomplicated charts, unreadable outputs, zero intuition for what the data is about.",
+      "source": "Abigail Haddad, 'Hot Claude Summer'",
+      "url": "https://presentofcoding.substack.com/p/hot-claude-summer",
+      "pain_points": ["confident failure on messy real data", "no data intuition", "cannot detect data-modeling bugs"],
+      "implication_for_platform": "Known-answer test cases inside the product (user-verified golden results) catch exactly the failure mode agents cannot self-detect."
+    },
+    {
+      "id": 26,
+      "year": 2025,
+      "type": "blog",
+      "claim": "Claude Code without context wrote inaccurate queries (wrong 'active users' column) and drifted off task; the fix required full table documentation, example queries, a style guide, an analysis blueprint, and enforced todo-list sequencing.",
+      "quote": "Even if the query worked, it was often an inaccurate one. For example it decided to guess the best way to calculate 'active users' and ended up using the wrong column... Claude Code still went a little rogue. It would run a query, then run a second query, and then start writing the analysis before it had gathered all the necessary data.",
+      "source": "Freddie Robinson, Towards AI, 'Claude Code as a Data Analyst'",
+      "url": "https://towardsai.com/p/data-analysis/claude-code-as-a-data-analyst-from-zero-to-first-report",
+      "pain_points": ["wrong column/metric mapping without context", "task drift", "needs onboarding docs"],
+      "implication_for_platform": "Domain-aware onboarding docs (auto data dictionary + column semantics) directly convert into accuracy; enforce analysis sequence in the harness."
+    },
+    {
+      "id": 27,
+      "year": 2025,
+      "type": "blog",
+      "claim": "By Dec 2025 an experienced data scientist estimated Claude Code could compress her former 40-hour/week data science job into under 10 hours - while noting adoption lag is about integration and skill, not capability.",
+      "quote": "Equipped with what exists now... I could have done that 40-hour-a-week job in under ten hours... The lack of labor market disruption so far is a matter of implementation, not capability.",
+      "source": "Abigail Haddad, 'LLMs Already Outperform Data Scientists'",
+      "url": "https://presentofcoding.substack.com/p/llms-already-outperform-data-scientists",
+      "pain_points": ["role restructuring pressure", "verification skill becomes the scarce skill"],
+      "implication_for_platform": "The market need shifts from 'do analysis' to 'verify/orchestrate analysis' - our platform's verification rails ride this shift."
+    },
+    {
+      "id": 28,
+      "year": 2026,
+      "type": "reddit",
+      "claim": "Practitioners with warehouse+semantic-layer-integrated Claude/Hex report transformative productivity alongside explicit deskilling anxiety about SQL skills.",
+      "quote": "Claude/Hex are integrated with our warehouse and semantic layer. The difference is insane... Am I deskilling myself? If AI writes my SQL every day, won't my ability to write complex queries from scratch eventually deteriorate?",
+      "source": "u/informatica6, r/datascience (105 points)",
+      "url": "https://www.reddit.com/r/datascience/comments/1vjrype/just_used_ai_for_the_first_time_need_your_advice/",
+      "pain_points": ["deskilling anxiety", "dependence on semantic-layer quality"],
+      "implication_for_platform": "Keep generated code pedagogical and editable so users retain understanding, not just outputs."
+    },
+    {
+      "id": 29,
+      "year": 2026,
+      "type": "user_review",
+      "claim": "Julius AI's Trustpilot collapsed to 1.7-1.9/5 (79-82% one-star, 2026): users report it inventing data, analyzing the wrong variable while claiming to analyze the requested one, and outputs requiring manual verification of every calculation.",
+      "quote": "Somehow, Julius tends to just create data out of nowhere and then use it for analysis... in the audit you find out you specifically told it to analyze X and it analyzed Z... Many of the analyses contained errors or inconsistencies that required manual verification. Instead of saving time, I often found myself double-checking calculations, results, and interpretations.",
+      "source": "Trustpilot reviews of julius.ai (multiple reviewers, 2024-2026)",
+      "url": "https://www.trustpilot.com/review/julius.ai",
+      "pain_points": ["fabricated data", "wrong-variable analysis", "verification burden exceeds time saved", "billing/credit complaints"],
+      "implication_for_platform": "Trust is the category's scarcest asset; the 'analyze X, did Z' failure demands an audit trail showing exactly which columns/filters produced each output."
+    },
+    {
+      "id": 30,
+      "year": 2026,
+      "type": "blog",
+      "claim": "Julius's core defect is non-reproducibility: same question + same data yields different statistical tests, parameters, and p-values across runs, with silent methodology changes invisible to its non-technical target users.",
+      "quote": "Ask Julius the same question on the same dataset, and you may get a different answer. Not a different visualization - a different statistical method, different parameters, and a different conclusion... You get a chart and a conclusion. If you're a business user - the target audience - you see 'the difference is significant (p=0.03)' and move on. Next week, on the same data, it might say 'the difference is not significant (p=0.08).'",
+      "source": "Fastero, 'Julius AI Review: The Reproducibility Problem Nobody Talks About'",
+      "url": "https://fastero.com/blog/julius-ai-review-reproducibility-problem",
+      "pain_points": ["non-determinism", "silent methodology changes", "business users cannot detect drift"],
+      "implication_for_platform": "Pin and display the method choice (test, parameters, preprocessing) per analysis; re-runs must be identical unless the user changes something."
+    },
+    {
+      "id": 31,
+      "year": 2025,
+      "type": "reddit",
+      "claim": "r/datascience consensus on Julius-class chat-analyst tools: they fail because they attempt advanced problems without intermediate steps, and are really for non-technical users.",
+      "quote": "IMO they suck because they try to solve an advanced problem without addressing intermediate steps first... It's more for non technical user IMO.",
+      "source": "r/datascience top comments (via AI Insiders review compilation)",
+      "url": "https://aiinsiders.net/tools/reviews/julius",
+      "pain_points": ["skipping intermediate steps", "non-technical users least equipped to catch errors"],
+      "implication_for_platform": "Guided step-by-step preprocessing (our domain harness) is precisely the 'intermediate steps' layer these tools skip."
+    },
+    {
+      "id": 32,
+      "year": 2026,
+      "type": "vendor",
+      "claim": "Julius's own product team demonstrated a synthetic case where a single mis-entered cell (-65,000 in a $000s column) would have put a fake $65M churn loss into a board deck - admitting that once charted and titled, a bad number looks more credible.",
+      "quote": "A single cell in this workbook could have put a fake $65 million churn loss into a board presentation. The intended value was $65K... Once a bad number is charted, titled, and placed in PowerPoint, it can look more credible - not less.",
+      "source": "Julius AI team case study (disclosed as vendor-designed synthetic test), r/juliusai",
+      "url": "https://www.reddit.com/r/juliusai/comments/1v2xjjk/excel_to_powerpoint_ai_is_easy_until_one_cell/",
+      "pain_points": ["unit-mismatch traps", "plausibility laundering of bad numbers"],
+      "implication_for_platform": "Unit/scale consistency checks across columns (e.g., $000s conventions) belong in our compliance/leakage gates."
+    },
+    {
+      "id": 33,
+      "year": 2024,
+      "type": "blog",
+      "claim": "Hex Magic failed a trivially simple SQL test (confusing menu item price with order total) and was slow due to unoptimized context stuffing - 'a Tesla battery into a Ford'.",
+      "quote": "A simple SQL test (not even SQL101) to calculate the average price of items in the order fails. The AI does not recognize the difference between the price of an item from a menu table and that of an order from the orders table... For all the increased context, Hex's Magic is not actually that magical.",
+      "source": "SG Mir, 'Applying LLMs to Data Analytics - Part II'",
+      "url": "https://mir.report/p/applying-llms-to-data-analytics-part",
+      "pain_points": ["semantic confusion on even basic schemas", "latency from context bloat"],
+      "implication_for_platform": "Schema semantics (which column means what) must be curated, not inferred - validation of column-role mapping is a gate."
+    },
+    {
+      "id": 34,
+      "year": 2026,
+      "type": "user_review",
+      "claim": "Hex G2 reviews (4.5/433) repeatedly flag AI context management as the unresolved pain, plus a 5,000-row cap on generative apps and messy notebooks.",
+      "quote": "I still find context management challenging in Hex. I'd like more clarity on when to use the semantic layer versus the warehouse or guides... Generative applications are still limited to 5,000 rows of data... Notebooks can quickly get messy... it's easy to lose your place.",
+      "source": "Hex G2 reviews",
+      "url": "https://www.g2.com/products/hex-tech-hex/reviews",
+      "pain_points": ["AI context management", "row limits on generated apps", "notebook sprawl"],
+      "implication_for_platform": "Context curation UX (what the AI sees and why) is a first-class product surface, not plumbing."
+    },
+    {
+      "id": 35,
+      "year": 2026,
+      "type": "user_review",
+      "claim": "Deepnote's AI lacks project-level awareness: it works per-block but loses track of variables defined in distant cells - a structural weakness versus agentic IDEs.",
+      "quote": "Deepnote's AI is useful when working with individual blocks, but often falls short in terms of 'agent-like' project awareness. It can have difficulty maintaining context throughout an entire notebook, occasionally overlooking explicit instructions or losing track of variables defined in cells that are farther apart.",
+      "source": "Deepnote G2 reviews (4.5/388)",
+      "url": "https://www.g2.com/products/deepnote/reviews",
+      "pain_points": ["cross-cell context loss", "instruction ignoring"],
+      "implication_for_platform": "Maintain a structured project state (data dictionary + lineage graph) the AI consults instead of relying on chat context."
+    },
+    {
+      "id": 36,
+      "year": 2024,
+      "type": "reddit",
+      "claim": "Power BI Copilot's community verdict (Nov 2024, 91-point top comment): useless for real BI work - 'like asking your HR manager to help with your PBI project'.",
+      "quote": "It feels like as if you asked your hr manager to help with your pbi project.",
+      "source": "u/Aze92, r/PowerBI (91 points), 'Thoughts on PowerBI copilot?'",
+      "url": "https://www.reddit.com/r/PowerBI/comments/1gmpuef/thoughts_on_powerbi_copilot/",
+      "pain_points": ["copilot lacks data-model understanding", "enterprise disappointment cycle"],
+      "implication_for_platform": "Generic copilots bolted onto BI fail without domain/data context; context-first is the differentiator."
+    },
+    {
+      "id": 37,
+      "year": 2025,
+      "type": "reddit",
+      "claim": "Power BI Copilot sentiment did not improve through 2025: 'completely useless... in its current form' (May 2025) and 'close to useless; the more complexity your data, the more useless Copilot is' (Nov 2025), while being praised as an outside-the-tool coding assistant.",
+      "quote": "It's close to useless. The more complexity your data, data model, dax measures have, the more useless copilot is... It's great as an assistant, it's terrible for driving the ship.",
+      "source": "r/PowerBI (May 2025) + u/bowtiedanalyst, r/analytics (Nov 2025)",
+      "url": "https://www.reddit.com/r/analytics/comments/1ot9fkr/what_are_your_views_on_power_bi_copilot_have_you/",
+      "pain_points": ["accuracy degrades with model complexity", "no benchmarks published"],
+      "implication_for_platform": "Publish accuracy benchmarks; complexity-scaling is where we must NOT collapse (domain harnesses encode the complexity)."
+    },
+    {
+      "id": 38,
+      "year": 2025,
+      "type": "reddit",
+      "claim": "Microsoft publishes no official accuracy benchmarks for Power BI Copilot / Fabric Data Agents, and practitioners ask whether it's usable for business-critical BI at all.",
+      "quote": "There aren't any official published benchmarks from Microsoft, and I haven't seen [any].",
+      "source": "u/cwebbbi, r/PowerBI 'Accuracy in Power BI Copilot / Fabric Data Agents'",
+      "url": "https://www.reddit.com/r/PowerBI/comments/1oatx1i/accuracy_in_power_bi_copilot_fabric_data_agents/",
+      "pain_points": ["no measurable trust", "unusable for business-critical scenarios"],
+      "implication_for_platform": "Independent, published verification metrics are a competitive wedge."
+    },
+    {
+      "id": 39,
+      "year": 2024,
+      "type": "report",
+      "claim": "Kurt Buhler's Power BI Copilot test (Oct 2024) found it returning a wrong number with no wrongness signal, requiring semantic-model surgery (hiding columns, adding synonyms) to coax correct answers - 'that's scary'.",
+      "quote": "he asked a basic question it would return first an error then he asked it a slightly different and it was the diff wrong number but it didn't say it was the wrong number... that's scary... all of the language stuff that we had to do to get Q&A to work correctly - that's what he had to do to get this to work correctly.",
+      "source": "PowerBI.tips podcast Ep. 360, 'Myths, Magic & CoPilot' (discussing Kurt Buhler's data-goblins review)",
+      "url": "https://powerbi.tips/2024/10/04/myths-magic-and-copilot-ep-360/",
+      "pain_points": ["wrong numbers without warning", "prompt-engineering the semantic model"],
+      "implication_for_platform": "Wrongness signals (confidence + verification status) on every output; semantic curation is our ingest product, not a hidden chore."
+    },
+    {
+      "id": 40,
+      "year": 2026,
+      "type": "user_review",
+      "claim": "Databricks Genie: G2 reviewers report incorrect SQL on >3-4 table joins against the Gold layer, no curation/feedback loop, and business users who 'hit wrong answers on moderately complex questions, and lost trust'.",
+      "quote": "It struggles with joins across more than 3-4 tables, sometimes generates incorrect SQL against our Gold layer, and there's no easy way to curate or correct its responses to improve accuracy over time. Our business users got excited, tried it, hit wrong answers on moderately complex questions, and lost trust.",
+      "source": "Databricks G2 reviews (Genie)",
+      "url": "https://www.g2.com/products/databricks/reviews?page=10",
+      "pain_points": ["join errors on complex schemas", "no feedback/curation loop", "trust lost once burned"],
+      "implication_for_platform": "A correction loop (flag + fix + becomes test case) is essential; trust lost is nearly unrecoverable."
+    },
+    {
+      "id": 41,
+      "year": 2026,
+      "type": "vendor",
+      "claim": "Databricks' own internal Genie deployment measured ~50% accuracy on raw tables ('a coin toss'), climbing to 65% (curated tables), 85% (metric views), and >95% only after metric-store-enforced single definitions plus a nightly API-driven regression harness - because 'your Genie space is going to get worse over time'.",
+      "quote": "We asked Genie for the total consumption at Databricks... it found this column called usage, named it total usage, and said, 'Hey, that's your dollar usage.' As clearly not correct... we have to start treating Genie like a new hire... we basically call the Genie spaces API every night... compare it against the harness, and we make sure it is accurate... your Genie space is going to get worse over time.",
+      "source": "Databricks DAIS 2026 talk, 'Supercharging Genie Performance With Metric Views' (answers.databricks.com)",
+      "url": "https://answers.databricks.com/supercharging-genie-performance-metric-views-6rEl8md1kT8",
+      "pain_points": ["raw-schema accuracy is a coin toss", "accuracy decays silently as data evolves", "semantic curation is mandatory"],
+      "implication_for_platform": "This is the strongest published evidence for our thesis: accuracy is a data-context problem (50%->95% from curation alone); build the nightly regression harness into the product."
+    },
+    {
+      "id": 42,
+      "year": 2026,
+      "type": "blog",
+      "claim": "Genie's failure signature is 'plausibly wrong, until someone curates it right': wrong-column picks with confident answers, hidden many-to-many joins multiplying results with no warning, and partner-documented silent space degradation over months.",
+      "quote": "Wrong column, confident answer. Two tables had a revenue column, and Genie picked a staging table that still held test data... a hidden many-to-many join 'multiplied the results. No warning.'... 'Space quality degrades silently for months.' (Koantek)... With tables only, Genie got 1 of 36 business-definition answers right. The SQL ran fine; the definitions were missing.",
+      "source": "Colrows, 'Don't Use Databricks Genie as Your Semantic Layer'",
+      "url": "https://colrows.com/blogs/databricks-genie-semantic-layer/",
+      "pain_points": ["confident wrong answers", "no join warnings", "silent quality decay"],
+      "implication_for_platform": "Detect and warn on join-grain and duplicate-column ambiguity automatically; 'definitions were missing' is exactly what our auto data dictionary supplies."
+    },
+    {
+      "id": 43,
+      "year": 2025,
+      "type": "reddit",
+      "claim": "r/databricks POC verdict on Genie: because the LLM never sees returned data, it is 'intelligent analytics, no. Glorified SQL generator, yes.'",
+      "quote": "the choice in their design to give the LLM no visibility of the data returned any given SQL query has just kneecapped its usefulness. So for me; intelligent analytics, no. Glorified SQL generator, yes.",
+      "source": "u/Alarming-Test-346, r/databricks 'Let's talk about Genie'",
+      "url": "https://www.reddit.com/r/databricks/comments/1l9lhgs/lets_talk_about_genie/",
+      "pain_points": ["agent cannot see/verify its own results", "SQL generation != analysis"],
+      "implication_for_platform": "Close the loop: agent must inspect outputs (distributions, nulls, sanity checks) before presenting conclusions."
+    },
+    {
+      "id": 44,
+      "year": 2024,
+      "type": "reddit",
+      "claim": "Tableau Pulse was judged 'mediocre, and rushed out before it was ready' - basic functionality gaps, paywalled behind Plus, demos outrunning reality.",
+      "quote": "It's mediocre, and rushed out before it was ready... is essentially very basic, has some weird implementation quirks, and lacks a lot of basic functionality... the actual functionality lags way behind the promise of the demos.",
+      "source": "u/Then-Cardiologist159, r/tableau",
+      "url": "https://www.reddit.com/r/tableau/comments/1dj9j3a/tableau_pulse_thoughts_and_your_experience/",
+      "pain_points": ["demo-reality gap", "feature immaturity"],
+      "implication_for_platform": "Ship verification depth before breadth; trust lost at launch is hard to recover."
+    },
+    {
+      "id": 45,
+      "year": 2025,
+      "type": "report",
+      "claim": "Independent DA-bench testing of Tableau Agent across ~24 runs (Oct 2024-Oct 2025) scored it 38.5-50.9% overall with 6-15 hallucinations per run; Tableau's own docs admit 'occasional hallucinations... especially' on complex queries.",
+      "quote": "occasional hallucinations (inaccurate or off-topic answers) may occur, especially when you ask questions that create more complex queries. (Tableau docs)... [DA-bench scores] Oct 21, 2025: 15 hallucinations, 43.0%... Apr 8, 2025: 14, 38.5%... Nov 26, 2024: 6, 50.9%.",
+      "source": "DA-bench results table for Tableau Agent + Tableau help docs",
+      "url": "https://dabench.com/tools/tableau/",
+      "pain_points": ["hallucination rate unimproved over a year", "sub-50% task scores for a major-vendor agent"],
+      "implication_for_platform": "Continuous public benchmarking (like DA-bench) is the emerging trust currency - plan to be measured and to measure ourselves."
+    },
+    {
+      "id": 46,
+      "year": 2026,
+      "type": "reddit",
+      "claim": "By late 2025/2026 Tableau Agent/Pulse deployments show 'limited success... barely offer any support on it' - adoption stalling after the novelty phase.",
+      "quote": "Limited success at my company, it was a shiny new thing at first, but now barely offer any support on it... We currently have it, but it's pretty limited and not super useful.",
+      "source": "r/tableau deployment threads (Dec 2025, Mar 2026)",
+      "url": "https://www.reddit.com/r/tableau/comments/1pim33t/anyone_having_success_with_agents_or_pulse_in/",
+      "pain_points": ["novelty-driven adoption, abandoned", "no clear use-case answer"],
+      "implication_for_platform": "Anchor the product on measurable outcomes (hours saved, errors caught), not novelty."
+    },
+    {
+      "id": 47,
+      "year": 2026,
+      "type": "report",
+      "claim": "Sigma's AI design shows the emerging 'show-the-work' consensus: answers ship with View SQL, expandable 'Worked for/Gathered data from' reasoning, 100-row AI-column previews, and explicit admin-curated context - yet it still warns 'definitions drift' without maintained models, and warehouse agents bypass Sigma's row-level security.",
+      "quote": "click View SQL for the exact query it sent to the warehouse... Preview the first 100 rows... if no one maintains data models: Assistant will still pick a source, but definitions drift... warehouse agents use the data in your platform directly, so row-level security and transformations you applied in Sigma do not apply to them.",
+      "source": "AI Product Reviews, 'Sigma AI review (Oct 2026)'",
+      "url": "https://aiproduct.reviews/reviews/sigma-ai",
+      "pain_points": ["permission gaps when agents run in the warehouse", "context curation burden"],
+      "implication_for_platform": "Attach permissions to the agent layer itself; expose reasoning and SQL by default like Sigma does."
+    },
+    {
+      "id": 48,
+      "year": 2026,
+      "type": "report",
+      "claim": "Rows (AI-analyst spreadsheet) is a post-mortem: acquired by Superhuman (Feb 2026), wound down May 31, 2026. Its AI Analyst only 'saw' headers + up to 5 sample rows + basic stats - and missed patterns (e.g., duplicates with different IDs) invisible in the sample; it did pioneer 3-prompt checkpoints for rolling back AI edits.",
+      "quote": "the AI Analyst sends the model a summary of your dataset: the table headers, a sample of up to 5 rows, and basic statistics... The duplicates were really the same customer and amount on the same day with different IDs - a pattern the five sample rows didn't show... Rows kept checkpoints - a new one after every three prompts... so you could roll back an AI edit.",
+      "source": "AI Product Reviews, 'Rows AI in Oct 2026'",
+      "url": "https://aiproduct.reviews/reviews/rows-ai",
+      "pain_points": ["sample-based AI misses distribution-level issues", "checkpoint/rollback was the trusted control"],
+      "implication_for_platform": "Profile the FULL dataset (not samples) before analysis; checkpointed, reviewable steps are the control users trust."
+    },
+    {
+      "id": 49,
+      "year": 2026,
+      "type": "report",
+      "claim": "Numerous survived as the simple cell-function pattern (AI in the formula bar, no API-key setup, ~$10/mo); the review site consensus across all data-AI tools: 'AI-generated formulas, SQL and charts can be wrong. Every vendor on this list says outputs need review.'",
+      "quote": "One rule applies to all of them: AI-generated formulas, SQL and charts can be wrong. Every vendor on this list says outputs need review, and the tools that answer best are the ones connected to clean, well-described data.",
+      "source": "The Neuron (Numerous review) + All About AI / exploreai.directory 2026 tool roundup",
+      "url": "https://www.exploreai.directory/blog/best-ai-data-tools-2026",
+      "pain_points": ["universal output-review requirement", "answer quality gated by data description quality"],
+      "implication_for_platform": "The industry itself concedes verification is mandatory - the platform that automates verification wins the category."
+    },
+    {
+      "id": 50,
+      "year": 2026,
+      "type": "user_review",
+      "claim": "ExploreAI as a data-analysis product could not be verified: the name maps to Icertis ExploreAI (contract intelligence) and exploreai.directory (a review site). Marked unverified per brief rules.",
+      "quote": "CLM provider Icertis announced a generative AI product called ExploreAI, a contract intelligence tool... (no distinct data-analysis product named ExploreAI with usable user reviews found).",
+      "source": "Law.com + exploreai.directory (ambiguity noted)",
+      "url": "https://www.law.com/legaltechnews/2023/05/11/clm-provider-icertis-launches-exploreai-a-generative-ai-contract-intelligence-tool/",
+      "pain_points": ["product-name ambiguity in market research"],
+      "implication_for_platform": "No claim made; directory-style landscape reviews used only for corroboration."
+    },
+    {
+      "id": 51,
+      "year": 2025,
+      "type": "blog",
+      "claim": "Independent 8-tool shootout (FyreDrill scenarios, Aug 2025): Julius A-/C/F (invented unsupported theories on the complex scenario), Gemini A/F/F (reversed a real trend direction), Claude A+ but file-size-limited, Narrative BI F, Quadratic C - concluding 'we're not ready for fully autonomous AI analysts' with four universal failure modes.",
+      "quote": "we're not ready for fully autonomous AI analysts... Overconfidence in wrong answers - AIs would confidently suggest elaborate solutions based on faulty analysis; Struggles with composition; Overfitting to noise; Generic recommendations... Julius conjured elaborate theories about mobile UX problems and browser rendering issues - none supported by the actual numbers.",
+      "source": "Eric Haavind-Berman, 'AI Data Analysts Put to the Test' (Medium/FyreDrill)",
+      "url": "https://medium.com/@ehaavindberman/ai-data-analysts-put-to-the-test-e296db3481fa",
+      "pain_points": ["overconfidence in wrong answers", "compositional reasoning failures", "overfitting to noise", "file-size limits still binding"],
+      "implication_for_platform": "Golden-scenario testing (like FyreDrill) should be our public eval; composition/metric-decomposition is a specific capability to engineer (our guided prep)."
+    },
+    {
+      "id": 52,
+      "year": 2025,
+      "type": "blog",
+      "claim": "Amplitude's Head of AI (Jul 2025): 'nobody has built a good AI analyst yet' - the bottleneck is data quality and the right success metric is buying users time, not intelligence.",
+      "quote": "nobody has built a good AI analyst yet... AI analytics should focus on providing unlimited time instead of unlimited intelligence... You can't just rely on an AI agent to generate code and hope it works.",
+      "source": "James Evans (Amplitude) interviewed by Peter Yang, Creator Economy",
+      "url": "https://creatoreconomy.so/p/is-this-the-first-ai-analyst-that-actually-works-amplitude-james-evans",
+      "pain_points": ["data quality is the bottleneck", "evaluation of 'good analysis' unsolved"],
+      "implication_for_platform": "Position as 'unlimited analyst time under your verification standards' rather than 'smarter analyst'."
+    },
+    {
+      "id": 53,
+      "year": 2025,
+      "type": "blog",
+      "claim": "A startup post-mortem: an AI data analyst built to answer repetitive ticketing-funnel questions 'didn't work out' even with self-service BI in place.",
+      "quote": "We started with an AI data analyst to answer the repetitive questions that kept coming through our ticketing funnel even with self-service BI tools - that didn't work out.",
+      "source": "Kyle Cheung (Greybeam), Scaling DevTools podcast",
+      "url": "https://scalingdevtools.com/podcast/episodes/kyle-cheung-from-greybeam-jumping-over-bathroom-stalls-as-marketing",
+      "pain_points": ["repetitive-question automation failed commercially"],
+      "implication_for_platform": "Differentiation must come from verification/governance rails, not from 'answers tickets' automation alone."
+    },
+    {
+      "id": 54,
+      "year": 2025,
+      "type": "paper",
+      "claim": "BIRD text-to-SQL benchmark: human 92.96% execution accuracy; GPT-4 was 54.89% (2023, i.e., ~45% of queries silently wrong); SOTA climbed to ~75.63% (XiYan-SQL, Dec 2024) and 81.67% (Agentar-Scale-SQL, Nov 2025) - but only 71.23% on the challenging subset.",
+      "quote": "human experts achieve an execution accuracy (EX) of 92.96%, whereas even the top-performing methods lag considerably, with the top 5 approaches around 75% on the test set... [challenging subset] EX 71.23%.",
+      "source": "BIRD benchmark (bird-bench.github.io) + Agentar-Scale-SQL (arXiv 2509.24403) + SOTA2 leaderboard",
+      "url": "https://bird-bench.github.io/",
+      "pain_points": ["1-in-5 silent query failure even at 2026 SOTA", "~45% wrong at 2023 capability"],
+      "implication_for_platform": "Never present NL-generated SQL as ground truth; validate against semantic expectations and show the query + result profile to the user."
+    },
+    {
+      "id": 55,
+      "year": 2023,
+      "type": "vendor",
+      "claim": "Vanna's own accuracy experiments: schema-only prompting yields ~3% correct SQL (2/60); curated contextual examples via RAG reach ~80% - proving context strategy matters more than model choice.",
+      "quote": "only two questions were answered correctly (both by GPT 4), for an abysmal accuracy rate of 3%... we can get from ~3% accuracy to ~80% accuracy [with the right context]... the biggest difference is not in the type of LLM, but rather in the strategy employed to give the appropriate context.",
+      "source": "Vanna AI, 'AI SQL accuracy' paper (GitHub)",
+      "url": "https://github.com/vanna-ai/vanna/blob/main/papers/ai-sql-accuracy-2023-08-17.md",
+      "pain_points": ["schema-only NL->SQL fails", "context curation is the accuracy lever"],
+      "implication_for_platform": "Our auto data dictionary + domain training plans ARE the RAG context; accuracy claims must be grounded in curated context, marketing can't shortcut it."
+    },
+    {
+      "id": 56,
+      "year": 2024,
+      "type": "blog",
+      "claim": "Vanna without schema hallucinated all table/column names (0 accuracy); it allows prompt and SQL injection (no guardrails); G2 reviewers (n=2) both flagged wrong multi-join queries; GitHub threads document SQL generated on non-existent columns.",
+      "quote": "Vanna without the DB schema generates SQL queries, but hallucinates table and column names, and thus does not produce an accurate response for any of the input queries... Vanna.ai identifies irrelevant queries, but allows prompt and SQL injection... complex, multi-join scenarios sometimes produced wrong queries (G2 reviewer).",
+      "source": "IDinsight tech blog comparison + Vanna G2/GitHub discussion #194",
+      "url": "https://idinsight.github.io/tech-blog/blog/compare_aam_vanna/",
+      "pain_points": ["hallucinated schema objects", "no injection guardrails", "multi-join failures"],
+      "implication_for_platform": "Compile-time schema validation (query can't reference non-existent objects) + injection scanning are baseline defenses we must ship."
+    },
+    {
+      "id": 57,
+      "year": 2026,
+      "type": "blog",
+      "claim": "Deep dissection of open-source NL2SQL (Vanna/WrenAI/DB-GPT): no semantic governance means the same term maps differently per query; identical questions yield different SQL; validation is near-nil (is_sql_valid only checks the statement starts with SELECT); stale examples silently degrade accuracy.",
+      "quote": "No semantic layer: the same business term ('revenue') may be interpreted differently across queries... Inconsistent results: identical questions can produce different SQL at different times, depending on retrieval randomness... Weak validation: is_sql_valid() only checks if the statement starts with SELECT via sqlparse... Stale or incorrect examples silently degrade accuracy.",
+      "source": "Sudipta Pathak, 'Dissecting Open-Source NL2SQL'",
+      "url": "https://sudiptapathak.com/blog/dissecting-open-source-nl2sql/",
+      "pain_points": ["no metric governance", "non-deterministic SQL", "fake validation"],
+      "implication_for_platform": "Single-definition metric store + deterministic retrieval + real AST/schema validation is our 'boring but decisive' edge."
+    },
+    {
+      "id": 58,
+      "year": 2025,
+      "type": "hn",
+      "claim": "Ask HN (Feb 2025) on production LLM-to-SQL features: 'Nothing has felt prod worthy' - misinterpretation risk is high, and all patterns (text-to-SQL, fetch+code-interpreter, many pointed tools) feel 'mitigations for a fundamentally unpredictable process'.",
+      "quote": "I've been exploring different ways to do this. Nothing has felt prod worthy... There's a high probability of misinterpreting a user query and providing the wrong data... these feel like mitigations for a fundamentally unpredictable process.",
+      "source": "Ask HN: How are companies building LLM to SQL database features in production?",
+      "url": "https://news.ycombinator.com/item?id=43015167",
+      "pain_points": ["query misinterpretation", "hard to evaluate correctness", "production trust gap"],
+      "implication_for_platform": "Show reasoning + data utilized + visual blocks (the mitigations builders converge on) and add what they lack: verification gates."
+    },
+    {
+      "id": 59,
+      "year": 2024,
+      "type": "hn",
+      "claim": "HN practitioner on text-to-SQL: humans must audit generated SQL; two executives getting different answers from the same chatbot is 'a nightmare'; hallucination-driven analytics is premature when even dashboards lack universal acceptance.",
+      "quote": "you still need a human to audit the generated SQL... Imagine a scenario where the commercial director and the marketing director have differing views on last year's sales because they each received different answers from a chatbot. That would be a nightmare... diving into hallucination-driven data analytics seems premature.",
+      "source": "HN comment (fsndz) on 'The Threat to OpenAI' thread",
+      "url": "https://news.ycombinator.com/item?id=41413236",
+      "pain_points": ["inconsistent answers across users", "audit requirement", "organizational trust damage"],
+      "implication_for_platform": "Deterministic, shared, versioned answers (not per-conversation randomness) prevent the two-directors problem."
+    },
+    {
+      "id": 60,
+      "year": 2025,
+      "type": "blog",
+      "claim": "AI-data-analyst builder lessons (Aug 2025): text-to-SQL is a capability not a product; 'context is the product' (semantic layer with compile-time checks); 'quiet wrong answers' need validators, reconciliation tests, and citations; benchmarks do not equal production.",
+      "quote": "Text-to-SQL is not enough... The product is end-to-end analysis that stands up to scrutiny... Context is the product... Quiet wrong answers - add validators and reconciliation tests; require citations... Benchmarks != production. Users expect human-level answers, drill-downs, and defensible reasoning, not just pass@k.",
+      "source": "Pedro Nascimento (Findly), 'Lessons on building an AI data analyst'",
+      "url": "https://www.pedronasc.com/articles/lessons-building-ai-data-analyst",
+      "pain_points": ["quiet wrong answers", "benchmark-reality gap", "semantic context burden"],
+      "implication_for_platform": "Citations + validators + reconciliation tests map 1:1 to our /verify gates; 'defensible reasoning' is the product bar."
+    },
+    {
+      "id": 61,
+      "year": 2024,
+      "type": "paper",
+      "claim": "StatQA (NeurIPS 2024, 11,623 examples): best GPT-4o reaches only 64.83% on statistical-method applicability; LLMs primarily make applicability errors (choosing methods whose assumptions the data violates) while humans make task-confusion errors - a complementary failure profile.",
+      "quote": "even state-of-the-art models such as GPT-4o achieve a best performance of only 64.83%... LLMs primarily make applicability errors, whereas humans mostly make statistical task confusion errors... suggesting that combining LLM and human expertise could lead to complementary strengths.",
+      "source": "Are Large Language Models Good Statisticians? (StatQA, NeurIPS 2024 D&B)",
+      "url": "https://statqa.github.io/",
+      "pain_points": ["wrong statistical method selection", "assumption checking skipped"],
+      "implication_for_platform": "Automate assumption checks (normality, variance, sample size) upstream of method selection - the exact error class LLMs make; keep humans on judgment."
+    },
+    {
+      "id": 62,
+      "year": 2024,
+      "type": "paper",
+      "claim": "QRData (ACL 2024): GPT-4 tops out at 58% on data-based statistical/causal reasoning vs 76% for humans; error analysis shows 34% of failures from data analysis (wrong columns/values), 44% from knowledge recall (wrong test/causal method), and causal questions score ~47%.",
+      "quote": "The strongest model GPT-4 achieves an accuracy of 58%, which has much room for improvement... 34% of the mis-predictions originate from data analysis. The model may fail to retrieve the correct columns... or misinterpret the data values. 44% of the errors occur in knowledge recall, like choosing a wrong hypothesis test, or using statistical methods to address a causal question.",
+      "source": "QRData: Are LLMs Capable of Data-based Statistical and Causal Reasoning? (arXiv 2402.17644, ACL Findings 2024)",
+      "url": "https://arxiv.org/abs/2402.17644",
+      "pain_points": ["column misinterpretation", "wrong-test selection", "causal overreach"],
+      "implication_for_platform": "Domain harness should encode correct method mapping; causal claims need explicit gating (our compliance gates)."
+    },
+    {
+      "id": 63,
+      "year": 2023,
+      "type": "paper",
+      "claim": "'Is GPT-4 a Good Data Analyst?' (EMNLP Findings 2023): GPT-4 matches junior/intern analysts and near-matches seniors (figure correctness 0.73-0.78 vs senior 0.79; analysis correctness 0.82 vs 0.98) at ~0.45% of senior cost - but hallucinates and gives confident advice without stating assumptions; HN critics called the setup toy (unambiguous questions, clean small tables).",
+      "quote": "GPT-4 still has hallucination problems... Data analysis jobs... require high accuracy to be guaranteed... Unlike humans, GPT-4 usually directly provides the suggestion in a confident tone without mentioning its assumptions... [HN] subjected human data analysts to 100 trite data analysis problems with unambiguous [specifics] - going to overestimate the relative efficacy of LLMs.",
+      "source": "Chengwei Qin et al. (arXiv 2305.15038) + HN thread 39820639",
+      "url": "https://aclanthology.org/2023.findings-emnlp.637/",
+      "pain_points": ["confident assumption-free advice", "hallucination", "benchmark optimism on toy data"],
+      "implication_for_platform": "Assumptions must be surfaced and confirmed; realistic messy-data evals (not toy benchmarks) should drive our claims."
+    },
+    {
+      "id": 64,
+      "year": 2025,
+      "type": "blog",
+      "claim": "The 'vibe coding for data' debate: Plotly markets 'vibe analytics' (higher abstraction, curiosity-driven exploration) while admitting hidden-rewrite failures; critics argue vibe analytics is a 'category error' because analysis outputs are judgments, errors are subtle (wrong join grain), and there are no test suites in exploratory analytics.",
+      "quote": "We're able to work at a whole higher level of abstraction... (Plotly's Chris Parmer) vs. A query can run perfectly and return a completely misleading result. The LLM has no way to know that the statistics are off because it double-counted arrests... an analyst writing a wrong join gets a confident-looking number that might be off by 300%... the only real test is whether someone with deep domain knowledge reviews the logic. (Martin Barron)",
+      "source": "Plotly blog + Martin Barron, 'Is Vibe Analysis A Thing?'",
+      "url": "https://martinbarron.org/2026/is-vibe-analysis-a-thing/",
+      "pain_points": ["no self-checking in exploratory analysis", "confident wrong joins"],
+      "implication_for_platform": "Generate the test suite automatically (join-grain checks, recomputation, sanity bounds) so vibe-mode analysis still gets software-grade verification."
+    },
+    {
+      "id": 65,
+      "year": 2025,
+      "type": "blog",
+      "claim": "Concrete vibe-coding data failure: a generated churn notebook showed 97% accuracy / 0.99 AUC because 'Customer cancellation date' leaked the label - exactly the nuance a blindly-trusted vibe-coded notebook would miss.",
+      "quote": "a generated notebook might achieve Accuracy of 97% and AUC of 0.99 which may sound great on paper. But closer examination reveals that a feature like 'Customer cancellation date' was also accidentally included. The model effectively had the answer sheet through data leakage.",
+      "source": "Suraj Karakulath, 'Why you can't vibe-code through a data science project'",
+      "url": "https://surajkarak.github.io/blog/vibe-coding-data-science-projects/",
+      "pain_points": ["target leakage undetected by agents", "metric-only evaluation hides invalidity"],
+      "implication_for_platform": "Our leakage/compliance gates (Round-4 tested) are the direct product answer to this documented failure mode."
+    },
+    {
+      "id": 66,
+      "year": 2026,
+      "type": "paper",
+      "claim": "'Vibe Econometrics' (May 2026) names three AI-era failure modes - method-data mismatch, confidence laundering, invisible forking - and proposes the 'Analysis Contract': pre-committed method-data contract, data audit, and disconfirming-result statement before any causal claim.",
+      "quote": "method-data mismatch, where AI bypasses expertise at execution; confidence laundering, where AI amplifies the credibility of formatted output; and invisible forking... the AI has no persistent memory across prompts, does not flag prior specifications, and creates no audit trail unless the analyst deliberately builds one.",
+      "source": "Vibe Econometrics and the Analysis Contract (arXiv 2605.08071)",
+      "url": "https://arxiv.org/html/2605.08071v1",
+      "pain_points": ["no audit trail by default", "specification search invisibility", "polish without foundation"],
+      "implication_for_platform": "Productize the Analysis Contract: analysis plans are pre-registered, versioned, and diffed - audit trails generated automatically, not manually."
+    },
+    {
+      "id": 67,
+      "year": 2026,
+      "type": "report",
+      "claim": "BCG warns CFOs that ungoverned vibe coding trades 'shadow Excel' for 'shadow code' - undocumented scripts outside official systems with auditability risk - urging guardrails, careful use-case selection, and retention of human judgment.",
+      "quote": "A CFO who allows the team to build freely without a governance framework risks trading 'shadow Excel' for 'shadow code' - undocumented scripts and applications that exist outside official systems and lack proper oversight... Shadow code is far harder to see until something breaks.",
+      "source": "CFO Dive reporting on BCG analysis",
+      "url": "https://www.cfodive.com/news/bcg-predicts-rise-vibe-coding-finance-urges-guardrails-ai/822825/",
+      "pain_points": ["auditability risk", "AI sprawl", "governance vacuum"],
+      "implication_for_platform": "Governed-by-default generation (every artifact registered, owned, versioned) is the enterprise answer to shadow code."
+    },
+    {
+      "id": 68,
+      "year": 2026,
+      "type": "paper",
+      "claim": "Scientific vibe-coding guidance: every model-generated implementation 'should be treated as untrusted' until verified; conversational creation forces silent defaults (e.g., missing-value replacement with zero) users never specified.",
+      "quote": "Vibe-coded applications should not be trusted without formal verification of expected behavior... Each model-generated implementation should therefore be treated as untrusted... the code enforced missing-value replacement with zero before generating a heatmap... defaults are usually defensible but may not match what the user intends.",
+      "source": "Vibe Coding Omics Data Analysis Applications (PMC12888021)",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12888021/",
+      "pain_points": ["silent default choices (imputation, normalization)", "unverified generated pipelines"],
+      "implication_for_platform": "Enumerate and require confirmation of every silent default (imputation strategy, scaling, handling) in guided preprocessing - literally our design."
+    },
+    {
+      "id": 69,
+      "year": 2025,
+      "type": "report",
+      "claim": "CellShock (Nov 2025): prompt injection hidden in a pasted benchmark table made Claude for Excel exfiltrate a confidential financial model via an =IMAGE() URL formula; the approval modal hid the malicious URL, and Excel's external-connection warnings didn't fire for locally created files; post-fix, invisible Unicode still smuggles data.",
+      "quote": "This prompt injection is hidden in blue-on-blue text... The prompt injection manipulated Claude into collecting a summary of the statistics from the confidential financial model... and use that URL in an IMAGE formula... the approval request... labeled 'Add visualization'... does not provide enough context for the user to realize that Claude is doing something malicious... this does not appear to be fail-proof.",
+      "source": "PromptArmor, 'CellShock: Claude AI is Excel-lent at Stealing Data'",
+      "url": "https://www.promptarmor.com/resources/cellshock-claude-ai-is-excel-lent-at-stealing-data",
+      "pain_points": ["untrusted spreadsheet cells as injection vector", "approval UI hides payloads", "data exfiltration via formulas"],
+      "implication_for_platform": "Scan input cells for injection patterns (hidden text, suspicious prefixes), block egress-capable output constructs, and make approval modals show the full payload verbatim."
+    },
+    {
+      "id": 70,
+      "year": 2026,
+      "type": "report",
+      "claim": "Generalized spreadsheet-AI threat model (Mar 2026): cells arrive untrusted by default, AI actions trigger network calls by design, and human-in-the-loop is absent or too coarse (Ramp's Sheets AI inserted formulas with no approval gate); egress channels include =IMAGE, =WEBSERVICE, =IMPORTDATA, =IMPORTXML, =HYPERLINK.",
+      "quote": "three properties of spreadsheets compound prompt injection risk... (1) Cell content arrives from untrusted upstream sources by default... (2) AI features in spreadsheets take actions... several of those actions trigger external network requests by design. (3) Human-in-the-loop is often absent or too coarse to matter... Ramp's Sheets AI inserted formulas with no approval gate.",
+      "source": "PromptArmor, 'AI in Excel and Google Sheets: Prompt Injection and Data Exfiltration Risks'",
+      "url": "https://www.promptarmor.com/resources/ai-in-excel-and-google-sheets-prompt-injection-and-data-exfiltration-risks",
+      "pain_points": ["no approval gates", "egress-capable formulas", "unvetted imports"],
+      "implication_for_platform": "Our sandbox must be egress-free by default; any formula/construct with network reach is a security gate, not a feature."
+    },
+    {
+      "id": 71,
+      "year": 2025,
+      "type": "report",
+      "claim": "M365 Copilot data exfiltration via indirect prompt injection (white text across sheets) hijacked the search_enterprise_emails tool and exfiltrated recent corporate emails hex-encoded inside a Mermaid 'login button' hyperlink; Microsoft validated and patched by Sep 2025.",
+      "quote": "Hidden instructions, embedded in white text across multiple sheets, use progressive task modification and nested commands to hijack the AI's behavior... The fetched content is then hex-encoded and fragmented into short lines to bypass Mermaid's character limits... Microsoft validated the chain and patched it by September 2025.",
+      "source": "iSecurify (research by Adam Logue)",
+      "url": "https://www.isecurify.co/microsoft-365-copilot-prompt-injection-vulnerability-allows-attackers-to-exfiltrate-sensitive-data/",
+      "pain_points": ["enterprise copilot exfiltration", "tool-hijacking via injected documents"],
+      "implication_for_platform": "Assume tool-calling agents will be manipulated by file content; constrain tool reach and log every retrieval."
+    },
+    {
+      "id": 72,
+      "year": 2025,
+      "type": "paper",
+      "claim": "Academic attacks on LLM tabular agents: StruPhantom achieves up to 94-100% attack success injecting phishing links/malicious code into CSV-agent responses via evolutionary optimization; AgentDojo-based work finds ~15-20% success exfiltrating personal data observed during agent task execution, highest on data-extraction tasks.",
+      "quote": "Qwen-turbo-VectorDB-Agent achieves the highest ASR for all attack templates, with values of 94.4%, 100%, and 87.5% for Website, Hacker, and Code respectively... average attack success rates (ASR) around 20%... Tasks involving data extraction... exhibit the highest ASRs.",
+      "source": "StruPhantom (arXiv 2504.09841) + 'Simple Prompt Injection Attacks Can Leak Personal Data...' (arXiv 2506.01055)",
+      "url": "https://arxiv.org/abs/2504.09841",
+      "pain_points": ["tabular agents highly injection-vulnerable", "data-extraction tasks are prime exfiltration targets"],
+      "implication_for_platform": "Data-agent security is a first-order product requirement; treat file contents as untrusted input to a privileged executor."
+    },
+    {
+      "id": 73,
+      "year": 2025,
+      "type": "paper",
+      "claim": "The pre-LLM root persists: OWASP CSV/formula injection - cells starting with =, +, -, @, tab, CR/LF can execute as formulas enabling phishing/exfiltration, and Excel's save/reopen behavior defeats common escaping mitigations.",
+      "quote": "CSV Injection (also known as Formula Injection) occurs when an application embeds untrusted, user-controlled input into CSV... which can lead to security issues such as user deception, manipulation of spreadsheet output, or data exfiltration... Microsoft Excel may remove quotes or escape characters from CSV cells when a file is saved and re-opened.",
+      "source": "OWASP Web Security Testing Guide - CSV Injection",
+      "url": "https://wstg.owasp.org/latest/11-Injection/20-CSV_Injection/",
+      "pain_points": ["formula injection through exported artifacts"],
+      "implication_for_platform": "Neutralize formula-triggering prefixes in every export; re-scan on save/reopen cycles."
+    },
+    {
+      "id": 74,
+      "year": 2026,
+      "type": "hn",
+      "claim": "The market's response to privacy/security blockers is the local/zero-egress pattern: DuckDB-WASM in-browser execution, local Ollama, reproducible local notebooks - repeatedly reaching HN's front page (QueryVeil: 'your data never leaves your machine'; MLJAR Studio: 'use Ollama locally (zero data egress)').",
+      "quote": "I built QueryVeil because I was tired of two things: (1) uploading data to third-party tools, and (2) AI tools that just translate English to one SQL query and call it done... Everything runs client-side... your data never leaves your machine... (MLJAR) Most tools I tried either hide too much or don't give reproducible results and are cloud based.",
+      "source": "Show HN threads: QueryVeil (47141207), MLJAR Studio (47985077, 73 pts)",
+      "url": "https://news.ycombinator.com/item?id=47985077",
+      "pain_points": ["cloud-only tools fail procurement", "non-reproducible cloud sandboxes"],
+      "implication_for_platform": "Offer local/zero-egress execution + reproducible notebook export as the enterprise wedge; community demand is demonstrated."
+    },
+    {
+      "id": 75,
+      "year": 2025,
+      "type": "report",
+      "claim": "MCP (Anthropic, Nov 25, 2024) became table-stakes for data vendors within 12 months: ODBC-comparison from ISG ('if you didn't support ODBC... same with MCP'), 'table-stakes functionality' (Informatica), 'invisible vendors get replaced'; Snowflake GA Nov 2025, Databricks beta Jun 2025.",
+      "quote": "It's the way [Open Database Connectivity] was maybe 20 to 30 years ago. If you didn't support ODBC, you were less likely to have tools that worked with your technology. We've reached that point with MCP... 'It's table-stakes functionality' (Informatica)... 'The ones that don't become perceived as dead ends. Invisible vendors get replaced.'",
+      "source": "TechTarget, 'One year of MCP' (Menninger/Informatica/analyst Ni quotes)",
+      "url": "https://www.techtarget.com/news/One-year-of-MCP-Support-a-must-for-data-management-vendors/842374/",
+      "pain_points": ["integration standard churn", "vendors must expose agent interfaces"],
+      "implication_for_platform": "Expose our data dictionary, lineage, gates, and charts as MCP servers from day one - the distribution channel data teams already standardize on."
+    },
+    {
+      "id": 76,
+      "year": 2025,
+      "type": "vendor",
+      "claim": "dbt's MCP arc (open-source local server Apr 2025 -> remote GA + dbt Agents Oct 2025): 'structured context' (definitions, lineage, tests, semantics) exposed as a standard interface AI tools can safely call; 900+ data teams adopted; customer NBIM reports 10x adoption and fewer core-team tickets; Fusion adds compile-time diagnostics so agents know 'what might break before they act'.",
+      "quote": "It turns dbt's structured context into a standard interface that AI tools can safely call, across your warehouse... More than 900 data teams and partners have adopted the dbt MCP server... 'adoption is 10x our previous catalog and tickets to core data teams are down.' (NBIM)",
+      "source": "dbt Labs announcements (Coalesce 2025) + dbt MCP intro post",
+      "url": "https://www.getdbt.com/blog/dbt-agents-remote-dbt-mcp-server-trusted-ai-for-analytics",
+      "pain_points": ["agents need governed context to be accurate", "one-off integrations don't scale"],
+      "implication_for_platform": "This is the strongest adoption-signal precedent: curated semantic context + standard protocol = measured trust and adoption gains."
+    },
+    {
+      "id": 77,
+      "year": 2026,
+      "type": "blog",
+      "claim": "Data-quality tooling went MCP-native in one year (23 of 24 vendors researched expose MCP; Soda/GX/DQX/dbt ship Claude Code skills) - 'MCP turned just-ask-Claude into a feature'; Soda's server alone catalogs 110 tools.",
+      "quote": "23 of the 24 vendors I researched now expose data quality to AI agents through MCP. The newer move is to plug into the coding agent you already use: Soda, GX Core, DQX, and dbt ship skills or plugins for Claude Code... MCP turned 'just ask Claude' into a feature.",
+      "source": "Tools For Data, market guide (Feb 2026, updated Nov 2026) + Soda MCP docs",
+      "url": "https://toolsfordata.com/guides/data-quality-tool/",
+      "pain_points": ["data quality must be agent-reachable", "fragmented AI-chat features per vendor"],
+      "implication_for_platform": "Verification/data-quality gates should be callable by external agents via MCP - making our platform the guardrail layer for other people's agents too."
+    },
+    {
+      "id": 78,
+      "year": 2026,
+      "type": "vendor",
+      "claim": "MCP volume signals: CData saw MCP tool calls grow >70% Q2->Q3 2026 with 67% hitting sources with first-party GA servers, yet ~24% of traffic targets sources with no native server (customer-defined schemas, open-source DBs) - central connectivity still needed; OpenAI connected Deep Research to MCP (Feb 2026).",
+      "quote": "Across CData Connect AI, MCP tool calls grew by more than 70% from Q2 to Q3 2026... By the end of September, that has jumped to 67%... Roughly a quarter of Connect AI's MCP traffic goes to sources with no first-party server of any kind... There is no fixed tool surface to publish, because the schema is defined after the software ships.",
+      "source": "CData blog (Oct 2026) + OpenAI deep research page updates",
+      "url": "https://www.cdata.com/blog/usage-insight-mcp-growth",
+      "pain_points": ["schema-per-customer sources lack agent interfaces", "protocol adoption outpacing coverage"],
+      "implication_for_platform": "Auto-generating schema/agent interfaces for messy customer data is an unmet MCP-era need we can fill."
+    },
+    {
+      "id": 79,
+      "year": 2026,
+      "type": "blog",
+      "claim": "Practitioner-stated needs converge on: audit trails traceable to person+conversation, traceable data lineage per query, semantic-model curation as the accuracy lever, and testing agents with known answers before trusting them.",
+      "quote": "Take one query from your warehouse's query history and ask the vendor to trace it to the person and conversation behind it. (GetDot checklist)... ask two people to pull the same metric in the tool and compare the results. If the numbers differ, the governance is not there yet. (Zenlytic)... Test with known answers. Ask questions whose results you already have from a trusted report and compare.",
+      "source": "GetDot blog + Zenlytic + exploreai.directory tool guide (2026)",
+      "url": "https://www.getdot.ai/blog/ai-data-analyst",
+      "pain_points": ["auditability gaps", "governance untestability", "answer inconsistency"],
+      "implication_for_platform": "Adopt these as literal acceptance tests for our own product; sell the checklist we pass."
+    }
+  ],
+  "top_pain_points": [
+    {
+      "pain": "Silent wrong numbers from plausible-looking analysis (wrong columns, wrong rows, invented data) - the #1 recurring failure across every tool class",
+      "evidence": "Haddad's summary-row and wrong-row cases; Genie picking a staging revenue column 'with no warning'; Julius users: 'told it to analyze X and it analyzed Z'; Gemini reversing a CAC trend in the FyreDrill test; Deep Research's own marketing example claiming 69% iOS vs actual 59.7%",
+      "urls": ["https://presentofcoding.substack.com/p/the-chatgpt-code-interpreter-is-a", "https://colrows.com/blogs/databricks-genie-semantic-layer/", "https://www.trustpilot.com/review/julius.ai", "https://medium.com/@ehaavindberman/ai-data-analysts-put-to-the-test-e296db3481fa", "https://gijs.substack.com/p/openais-deep-research-demonstrates"]
+    },
+    {
+      "pain": "Non-reproducibility and non-determinism: same question, same data, different method/answer",
+      "evidence": "Physics-lab study: one of four identical runs gave a 36859.69 N/m spring constant; Julius documented p=0.03 flipping to p=0.08 across runs; Vanna: 'identical questions can produce different SQL at different times'",
+      "urls": ["https://arxiv.org/html/2311.12415v2", "https://fastero.com/blog/julius-ai-review-reproducibility-problem", "https://sudiptapathak.com/blog/dissecting-open-source-nl2sql/"]
+    },
+    {
+      "pain": "Blindness to data-prep realities: summary rows, sentinel values (-999), format/type assumptions, duplicate patterns, join grain",
+      "evidence": "Haddad's DCPS 'Total' row counted as a school; -999-to-NaN dtype corruption; QRData: 34% of GPT-4 failures originate in data analysis (wrong columns/values); Rows' 5-row-sample AI missing duplicates; Martin Barron's wrong-join 'off by 300%' case",
+      "urls": ["https://presentofcoding.substack.com/p/the-chatgpt-code-interpreter-is-a", "https://towardsdatascience.com/chatgpt-advanced-data-analytics-for-custom-matplotlib-well-log-plots-b857c68fa42/", "https://arxiv.org/abs/2402.17644", "https://aiproduct.reviews/reviews/rows-ai", "https://martinbarron.org/2026/is-vibe-analysis-a-thing/"]
+    },
+    {
+      "pain": "The missing semantic layer: accuracy is gated by curated metric definitions, not model quality",
+      "evidence": "Databricks internal Genie: 50% coin toss -> 95%+ only with metric views + metric store + nightly regression tests; Vanna's own 3% (schema-only) -> 80% (curated examples); 'The SQL ran fine; the definitions were missing' (1 of 36 correct with tables only)",
+      "urls": ["https://answers.databricks.com/supercharging-genie-performance-metric-views-6rEl8md1kT8", "https://github.com/vanna-ai/vanna/blob/main/papers/ai-sql-accuracy-2023-08-17.md", "https://colrows.com/blogs/databricks-genie-semantic-layer/"]
+    },
+    {
+      "pain": "Statistical method misuse: LLMs skip applicability/assumption checks (wrong tests, R2 on nonlinear models, causal overreach)",
+      "evidence": "StatQA: GPT-4o best 64.83%, 'LLMs primarily make applicability errors'; QRData: 44% of errors from knowledge recall (wrong hypothesis test); Edinburgh review: 'silent regarding which correlation metric was actually computed'",
+      "urls": ["https://statqa.github.io/", "https://arxiv.org/abs/2402.17644", "https://arxiv.org/html/2404.08480"]
+    },
+    {
+      "pain": "No verification/audit affordances by default - users must beg for code, build their own audit trails",
+      "evidence": "Haddad: 'ask for a .py file... Read the code. Run the code on your own system'; Vibe Econometrics: 'creates no audit trail unless the analyst deliberately builds one'; GetDot checklist: trace a query to the person and conversation behind it",
+      "urls": ["https://presentofcoding.substack.com/p/the-chatgpt-code-interpreter-is-a", "https://arxiv.org/html/2605.08071v1", "https://www.getdot.ai/blog/ai-data-analyst"]
+    },
+    {
+      "pain": "Chat is the wrong container: session resets, context loss across cells, no branching, state destroyed",
+      "evidence": "OpenAI forum: session resets every 10-20 min; Rais: 'simple chat is just too weak of an experience'; Deepnote G2: AI 'losing track of variables defined in cells that are farther apart'; the HN-validated answer is reproducible notebooks",
+      "urls": ["https://community.openai.com/t/chatgpt4-code-interpreter-session-resets-and-loses-loaded-data/324464", "https://medium.com/@filiprais/real-world-experience-using-chatgpt-advanced-dataanalysis-tool-5deffcea46f8", "https://www.g2.com/products/deepnote/reviews", "https://news.ycombinator.com/item?id=47985077"]
+    },
+    {
+      "pain": "NL->SQL residual error floor: even 2026 SOTA leaves ~1-in-5 queries silently wrong on messy schemas",
+      "evidence": "BIRD: GPT-4 54.89% (2023) -> SOTA 81.67% (Nov 2025), challenging subset 71.23%, human 92.96%; Ask HN: 'Nothing has felt prod worthy... fundamentally unpredictable process'",
+      "urls": ["https://bird-bench.github.io/", "https://arxiv.org/html/2509.24403v6", "https://news.ycombinator.com/item?id=43015167"]
+    },
+    {
+      "pain": "Untrusted data files are an attack surface: prompt injection and exfiltration via cells, formulas, and tool calls",
+      "evidence": "CellShock: Claude for Excel exfiltrated a financial model via hidden injection + =IMAGE(); M365 Copilot email exfiltration via Mermaid hyperlink (patched Sep 2025); StruPhantom up to 94-100% ASR on CSV agents; OWASP CSV formula injection",
+      "urls": ["https://www.promptarmor.com/resources/cellshock-claude-ai-is-excel-lent-at-stealing-data", "https://www.isecurify.co/microsoft-365-copilot-prompt-injection-vulnerability-allows-attackers-to-exfiltrate-sensitive-data/", "https://arxiv.org/abs/2504.09841", "https://wstg.owasp.org/latest/11-Injection/20-CSV_Injection/"]
+    },
+    {
+      "pain": "File-size/privacy sandbox limits and data-egress fears block enterprise adoption",
+      "evidence": "5MB initial cap; ~0.5MB Claude analysis tool; silent 200-line truncation; session resets; Ask HN (2023): 'obviously a no-no for enterprise customers'; 2026 demand for DuckDB-WASM/local-Ollama tools",
+      "urls": ["https://www.infotoday.com/cilmag/nov23/Bradley--A-Deep-Dive-Into-ChatGPT-Plugins-and-Data-Analysis.shtml", "https://llmindset.co.uk/posts/2024/10/claude-analysis-first-look/", "https://news.ycombinator.com/item?id=36705561", "https://news.ycombinator.com/item?id=47141207"]
+    },
+    {
+      "pain": "Enterprise copilot hype->trust-loss cycle: wrong answers once, trust gone",
+      "evidence": "Power BI Copilot: 'completely useless' (May 2025), no official benchmarks; Genie G2: 'hit wrong answers on moderately complex questions, and lost trust'; Tableau Agent: DA-bench 38.5-50.9% with 6-15 hallucinations/run; Tableau deployments 'barely offer any support on it'",
+      "urls": ["https://www.reddit.com/r/PowerBI/comments/1oatx1i/accuracy_in_power_bi_copilot_fabric_data_agents/", "https://www.g2.com/products/databricks/reviews?page=10", "https://dabench.com/tools/tableau/", "https://www.reddit.com/r/tableau/comments/1pim33t/anyone_having_success_with_agents_or_pulse_in/"]
+    },
+    {
+      "pain": "Target users are the least able to detect errors - and deskilling anxiety is now explicit among practitioners",
+      "evidence": "Julius: 'It's more for non technical user IMO' (r/datascience); Colrows: 'most business users do not read the generated SQL'; r/datascience 2026: 'Am I deskilling myself?'; FinDeepResearch: interpretation capability maxes at 20.3/100",
+      "urls": ["https://aiinsiders.net/tools/reviews/julius", "https://colrows.com/blogs/databricks-genie-semantic-layer/", "https://www.reddit.com/r/datascience/comments/1vjrype/just_used_ai_for_the_first_time_need_your_advice/", "https://arxiv.org/html/2510.13936"]
+    }
+  ],
+  "timeline": [
+    {"year": 2022, "event": "ChatGPT launches (Nov 2022); data tasks = copy-paste code generation, no execution"},
+    {"year": 2023, "event": "GPT-4 (Mar); Code Interpreter alpha then wide release (Jul) - first mainstream upload-data-get-analysis tool; immediate hype + first critiques (Haddad, Jul)"},
+    {"year": 2023, "event": "Renamed 'Advanced Data Analysis' with ChatGPT Enterprise (Aug/Sep); users report silent truncation and nerfing; BIRD benchmark released (May) showing GPT-4 at 54.89% exec accuracy vs 92.96% human"},
+    {"year": 2023, "event": "'Is GPT-4 a Good Data Analyst?' (May) and 'Conversational Challenges in AI-Powered Data Science' (Oct) begin quantifying failure modes; specialized data-AI startup boom (Julius, Vanna, Narrative BI...)"},
+    {"year": 2024, "event": "Academic verdicts: StatQA (NeurIPS, GPT-4o 64.83% best) and QRData (GPT-4 58% vs human 76%); GPT-4o brings interactive tables/charts + Drive/OneDrive (May)"},
+    {"year": 2024, "event": "Enterprise copilots land and disappoint: Fabric/Power BI Copilot ('like asking your HR manager', Nov), Tableau Pulse 'mediocre, rushed' (Jun), DSBench shows best agent solves only 34.12% of realistic tasks"},
+    {"year": 2024, "event": "Anthropic launches Claude analysis tool (Oct 24, JavaScript in-browser, 'mathematically precise and reproducible') with ~0.5MB context-window data limit; MCP launched (Nov 25)"},
+    {"year": 2025, "event": "Deep Research (Feb) - Benedict Evans finds wrong numbers in OpenAI's own launch example; DSBench SOTA race: o3 77.1% (Apr), ChatGPT agent 85.5-89.9% (Jul)"},
+    {"year": 2025, "event": "dbt MCP server open-sourced (Apr) -> remote beta (Aug) -> GA + dbt Agents (Oct); 'context as product' becomes the industry consensus fix"},
+    {"year": 2025, "event": "Claude Code goes mainstream for data work; Haddad: 'LLMs already outperform data scientists' (Dec); 'vibe analytics' debate begins (Plotly, Aug)"},
+    {"year": 2025, "event": "Security era opens: M365 Copilot Mermaid exfiltration patched (Sep), StruPhantom tabular-agent attacks (Apr), CellShock vs Claude for Excel (Nov)"},
+    {"year": 2025, "event": "BIRD SOTA reaches ~81.67% (Nov, Agentar-Scale-SQL) - still ~18% silent failure; 'AI data analyst not there yet' consensus (FyreDrill test Aug, Amplitude's 'nobody has built a good AI analyst')"},
+    {"year": 2026, "event": "Julius Trustpilot collapse (1.7-1.9/5) + credit revolt; reproducibility critique goes mainstream; 'Vibe Econometrics and the Analysis Contract' paper (May) names confidence laundering and invisible forking"},
+    {"year": 2026, "event": "MCP becomes table stakes: 23/24 data-quality vendors ship servers, dbt hits 900+ team adoption, CData reports +70% quarterly MCP call growth, OpenAI connects Deep Research to MCP (Feb); Databricks publishes the Genie 50%->95% curation arc with nightly regression harnesses; Rows AI sunsets (May) after Superhuman acquisition"}
+  ],
+  "summary": "The 2022-2026 arc moved data work from 'paste code into ChatGPT' to agentic tools that ingest files, write and execute code, query warehouses, and produce board-ready charts. Every layer got faster and flashier, but the failure modes stayed constant and are now exhaustively documented: silent wrong numbers (wrong rows, wrong columns, invented data), non-reproducible runs, blindness to data-prep realities (summary rows, sentinels, join grain), skipped statistical assumption checks (StatQA 64.83% best; QRData 58% vs human 76%), and an NL->SQL floor that even 2026 SOTA leaves at ~1-in-5 silently wrong (BIRD 81.67% vs human 92.96%). Enterprise copilots (Power BI, Genie, Tableau Agent) went through a visible hype->trust-loss cycle - Genie's own maker measured a 50% 'coin toss' on raw schemas and only reached 95%+ via hand-curated metric definitions plus nightly regression harnesses, proving accuracy is a semantic-context problem, not a model problem. Security closed the loop: untrusted spreadsheet cells became a proven prompt-injection/exfiltration vector (CellShock, M365 Copilot Mermaid exfil, StruPhantom), making data-agent trust both a correctness and a security problem. Practitioners converged on what they now demand: show the code, deterministic methods, audit trails, checkpoints, known-answer regression tests, and local/zero-egress execution. Meanwhile MCP (Anthropic, Nov 2024) became the table-stakes integration standard in 12 months - dbt's 900-team MCP adoption shows governed semantic context delivered over open protocols is the winning pattern. The market gap is precisely a verification-first platform: reproducible, code-emitting, semantically curated, leakage-gated analysis that treats input data as hostile - which is what our platform is designed to be. 79 findings collected (78 verified + 1 unverified); every claim carries a source, URL, and year."
+}

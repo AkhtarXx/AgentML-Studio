@@ -1,0 +1,146 @@
+{
+  "dataset": "Give Me Some Credit (Kaggle 2011) cs-training.csv, GitHub mirror",
+  "expected_industry": "banking",
+  "variants": [
+    {
+      "dataset_name": "Give Me Some Credit Kaggle 2011 cs-training",
+      "rows_submitted": 100000,
+      "seconds": 13.313,
+      "routed_industry": "banking",
+      "routing_decision_industry": "banking",
+      "sub_domain": "credit_risk_and_default",
+      "confidence": 1.0,
+      "row_count_in_profile": 100000,
+      "column_count": 12,
+      "findings_rows_used": 10000,
+      "gate_results_total": 7,
+      "gate_failures": [],
+      "findings": [
+        {
+          "finding_id": "BNK-FIND-01",
+          "severity": "critical",
+          "title": "Quantitative Weight of Evidence (WoE) & Information Value (IV) Screening",
+          "metric": "max_information_value_iv",
+          "value": "1.1103"
+        },
+        {
+          "finding_id": "BNK-FIND-09",
+          "severity": "warning",
+          "title": "Monotone WoE Scorecard Binning & GBDT monotone_constraints Vector",
+          "metric": "monotone_woe_bins",
+          "value": "{'top_feature': 'RevolvingUtilizationOfUnsecuredLines', 'iv': 1.1103, 'bins': [{'bin': '[0, 0.0030246]', 'n': 1000, 'goods': 974, 'bads': 26, 'woe': 1.0139}, {'"
+        },
+        {
+          "finding_id": "BNK-FIND-02",
+          "severity": "warning",
+          "title": "Amex Utilization, LTV & Home Credit Payment-to-Income Distress Scan",
+          "metric": "distressed_borrower_share_pct",
+          "value": "51.35"
+        },
+        {
+          "finding_id": "BNK-FIND-04",
+          "severity": "insight",
+          "title": "Basel III / IFRS 9 Expected Credit Loss (EL = PD * LGD * EAD) & Event Rate",
+          "metric": "expected_credit_loss_or_event_rate",
+          "value": "6.93"
+        },
+        {
+          "finding_id": "BNK-FIND-07",
+          "severity": "warning",
+          "title": "Impossible Values, Sentinel Codes & Out-of-Bounds Audit",
+          "metric": "impossible_or_sentinel_columns",
+          "value": "{'columns': ['RevolvingUtilizationOfUnsecuredLines', 'NumberOfTime30-59DaysPastDueNotWorse', 'NumberOfTimes90DaysLate', 'NumberOfTime60-89DaysPastDueNotWorse'],"
+        },
+        {
+          "finding_id": "BNK-FIND-12",
+          "severity": "warning",
+          "title": "Key-Field Missingness & Thin-File Screen (Moderate 5-50% Band)",
+          "metric": "moderate_missing_columns",
+          "value": "{'columns': [{'column': 'MonthlyIncome', 'missing_share': 0.1981, 'string_na_in_sample': 1953}], 'threshold': 0.05}"
+        },
+        {
+          "finding_id": "BNK-FIND-16",
+          "severity": "insight",
+          "title": "Model-Tier Hint (Materiality / Complexity / Uncertainty)",
+          "metric": "model_tier_hint",
+          "value": "{'materiality': 'Materiality: no exposure/amount column detected in this sample.', 'complexity': 'Complexity: 11 candidate feature columns, 6 high-cardinality ("
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "warning",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "metric": "max_feature_correlations",
+          "value": "{'numeric_features_evaluated': 12, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': '"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "metric": "feature_distribution_moments",
+          "value": "{'columns_profiled': 12, 'transform_recommended_columns': ['SeriousDlqin2yrs (log1p / Box-Cox, skew=3.39)', 'RevolvingUtilizationOfUnsecuredLines (log1p / Box-C"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "metric": "normalized_shannon_entropy",
+          "value": "{'total_columns': 12, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'': 1.0, 'SeriousDlqin2yrs': 0.0"
+        },
+        {
+          "finding_id": "core_stat_zero_inflation",
+          "severity": "warning",
+          "title": "CORE Zero-Inflation Screen",
+          "metric": "zero_value_share",
+          "value": "{'zero_inflated_columns': [{'column': 'SeriousDlqin2yrs', 'zero_share': 0.9307, 'rows': 10000}, {'column': 'NumberOfTime30-59DaysPastDueNotWorse', 'zero_share':"
+        }
+      ],
+      "what_to_ignore_matched": [],
+      "agent_checklist_items": 8,
+      "source_url": "https://raw.githubusercontent.com/JLZml/Credit-Scoring-Data-Sets/master/3.%20Kaggle/Give%20Me%20Some%20Credit/cs-training.csv",
+      "member_file": "gmsc_cs_training.csv",
+      "rows_seen": 150000,
+      "rows_used": 100000,
+      "expected_industry": "banking"
+    }
+  ],
+  "ground_truth": {
+    "rows_harness_saw": {
+      "used_rows": 100000,
+      "used_positive_rate": 0.06666,
+      "used_target_counts": {
+        "1": 6666,
+        "0": 93334
+      },
+      "used_sentinel_counts": {
+        "NumberOfTime30-59DaysPastDueNotWorse": 182,
+        "NumberOfTimes90DaysLate": 182,
+        "NumberOfTime60-89DaysPastDueNotWorse": 182
+      },
+      "used_monthly_income_nulls": 0,
+      "used_unnamed_first_column": true
+    },
+    "full_file": {
+      "full_rows": 150000,
+      "full_target_counts": {
+        "target_1": 10026,
+        "target_0": 139974
+      },
+      "full_positive_rate": 0.06684,
+      "full_sentinel_counts": {
+        "sentinel_NumberOfTime30-59DaysPastDueNotWorse_98": 264,
+        "sentinel_NumberOfTimes90DaysLate_98": 264,
+        "sentinel_NumberOfTime60-89DaysPastDueNotWorse_98": 264,
+        "sentinel_NumberOfTime30-59DaysPastDueNotWorse_96": 5,
+        "sentinel_NumberOfTimes90DaysLate_96": 5,
+        "sentinel_NumberOfTime60-89DaysPastDueNotWorse_96": 5
+      },
+      "full_monthly_income_nulls": 0,
+      "full_monthly_income_null_rate": 0.0,
+      "full_dependents_nulls": 0,
+      "full_age_under_18": 1,
+      "full_util_max": 50708.0,
+      "full_util_over_1_5": 600,
+      "full_util_over_100": 223
+    }
+  }
+}

@@ -1,0 +1,339 @@
+{
+ "domain": "banking",
+ "agent": "banking-agent",
+ "datasets": [
+  {
+   "name": "amex_credit_default",
+   "modeled_after": "Kaggle American Express Default Prediction",
+   "rows": 12,
+   "cols": 9,
+   "expected_sub_domain": "credit_risk_and_default",
+   "flaw_injected": "repeated customer statements (4 customers x 3 monthly statements) - random K-Fold splits the same customer across train/test",
+   "expected_detection": "BNK-GATE-06 must detect the longitudinal panel and mandate GroupKFold by customer_ID",
+   "detected": true,
+   "notes": "Gate 06 passes with 'Repeated entity rows detected ... MUST enforce GroupKFold by entity ID'; BNK-FIND-03 reports 'max records per entity=3'. Round 7: BNK-FIND-13 near-perfect-separation warning (P_2 separates the 12-row toy panel's defaults at KS=1.0 - honest on a hand-aligned extract) and BNK-FIND-16 model-tier hint."
+  },
+  {
+   "name": "home_credit_default_risk",
+   "modeled_after": "Kaggle Home Credit Default Risk (application_train)",
+   "rows": 12,
+   "cols": 11,
+   "expected_sub_domain": "credit_risk_and_default",
+   "flaw_injected": "EXT_SOURCE_1 bureau score 58% missing (thin-file) + DAYS_EMPLOYED=365243 pensioner sentinel",
+   "expected_detection": "BNK-GATE-04 fails on EXT_SOURCE_1; BNK-FIND-07 flags the DAYS_EMPLOYED sentinel",
+   "detected": true,
+   "notes": "Gate 04 affected_columns includes EXT_SOURCE_1; BNK-FIND-07 (new) lists DAYS_EMPLOYED sentinel > 100000 (365243). Round 7: BNK-FIND-13 near-perfect-separation warning (AMT_CREDIT KS=1.0 on the toy extract) and BNK-FIND-16 model-tier hint."
+  },
+  {
+   "name": "ieee_cis_payment_fraud",
+   "modeled_after": "Kaggle IEEE-CIS Fraud Detection (Vesta card-not-present)",
+   "rows": 20,
+   "cols": 11,
+   "expected_sub_domain": "transaction_fraud_and_aml",
+   "flaw_injected": "extreme class imbalance - population fraud_rate=3.5% passed via metadata (1 fraud in 20-row sample)",
+   "expected_detection": "BNK-GATE-05 must fail and steer to PR-AUC / KS / top-4% capture instead of ROC-AUC",
+   "detected": true,
+   "notes": "Gate 05 fails with 'metadata event rate=0.0350' and recommends PR-AUC; TransactionID quarantined in what_to_ignore."
+  },
+  {
+   "name": "lending_club_p2p",
+   "modeled_after": "LendingClub accepted-loans tape (2007-2018)",
+   "rows": 12,
+   "cols": 11,
+   "expected_sub_domain": "credit_risk_and_default",
+   "flaw_injected": "post-default leakage columns recoveries + charge_off_date (populated only after charge-off)",
+   "expected_detection": "BNK-GATE-01 blocker fails; both columns quarantined in what_to_ignore; BNK-FIND-01 escalates to critical",
+   "detected": true,
+   "notes": "Gate 01 blocker lists both columns; BNK-FIND-01 severity=critical with recoveries and charge_off_date in affected_columns. Round 7: BNK-FIND-13 near-perfect-separation warning (int_rate KS=1.0: grade-aligned rates encode the charge-off label on the toy tape) and BNK-FIND-16 model-tier hint."
+  },
+  {
+   "name": "give_me_some_credit",
+   "modeled_after": "Kaggle Give Me Some Credit (SeriousDlqin2yrs)",
+   "rows": 12,
+   "cols": 10,
+   "expected_sub_domain": "credit_risk_and_default",
+   "flaw_injected": "famous 96/98 delinquency-count sentinels, age=0, RevolvingUtilizationOfUnsecuredLines=3210",
+   "expected_detection": "BNK-FIND-07 must flag sentinel counts, impossible age, and extreme utilization",
+   "detected": true,
+   "notes": "BNK-FIND-07 (new) flags NumberOfTime30_59DaysPastDueNotWorse=98, NumberOfTimes90DaysLate=96, age=0, RUOUL=3210; MonthlyIncome 25% nulls stay below Gate-04 threshold."
+  },
+  {
+   "name": "default_of_credit_card_clients_taiwan",
+   "modeled_after": "UCI Default of Credit Card Clients (Taiwan 2005)",
+   "rows": 12,
+   "cols": 12,
+   "expected_sub_domain": "credit_risk_and_default",
+   "flaw_injected": "no customer/entity key - GroupKFold and per-customer paneling impossible",
+   "expected_detection": "BNK-GATE-06 must fail with missing-entity guidance mentioning GroupKFold",
+   "detected": true,
+   "notes": "Required harness fix: Gate 06 previously mistook the target column default_payment_next_month (contains 'month') for a temporal split key; targets are now excluded. Gate 06 now fails with 'No customer entity ID ... GroupKFold'."
+  },
+  {
+   "name": "german_credit_statlog",
+   "modeled_after": "UCI Statlog German Credit Data",
+   "rows": 12,
+   "cols": 12,
+   "expected_sub_domain": "credit_risk_and_default",
+   "flaw_injected": "none (clean specificity control); target `class` coded 1=good / 2=bad",
+   "expected_detection": "all blocker/warning gates green; 1/2 coding decoded to 33.33% event rate (not 100%)",
+   "detected": true,
+   "notes": "Required harness fix: 1=good/2=bad coding previously mapped BOTH classes to 'bad' (100% event rate, false imbalance in Gate 05/WoE/EL). Gates 01/02/05 now pass and BNK-FIND-04 reports 33.33%."
+  },
+  {
+   "name": "ulb_credit_card_fraud_paysim_graph",
+   "modeled_after": "ULB credit card fraud rendered as PaySim mobile-money transaction graph",
+   "rows": 12,
+   "cols": 11,
+   "expected_sub_domain": "transaction_fraud_and_aml",
+   "flaw_injected": "post-outcome column fraud_confirmed_after_review (equals isFraud; only knowable after investigation)",
+   "expected_detection": "BNK-GATE-01 blocker fails; column quarantined in what_to_ignore; BNK-FIND-01 IV leakage critical",
+   "detected": true,
+   "notes": "Required harness fix: fraud_confirmed_after_review was previously treated as just another target-like column; new post-outcome leakage tokens now block it (IV >> 0.5 confirmed). Round 7: new BNK-FIND-13 fires CRITICAL on the PaySim simulator signature itself - balance features encode the label (amount==oldbalanceOrg and newbalanceOrig==0 on 100% of fraud rows vs 30% of non-fraud), reported with the AUC-PR 0.9997->0.386 single-ablation caveat."
+  },
+  {
+   "name": "fannie_mae_single_family_loans",
+   "modeled_after": "Fannie Mae Single-Family Loan Acquisition + Performance data",
+   "rows": 12,
+   "cols": 12,
+   "expected_sub_domain": "loan_portfolio_and_deposits",
+   "flaw_injected": "temporal leakage - disbursement_date recorded after application_date (post-observation-point field)",
+   "expected_detection": "BNK-FIND-05 must flag application vs disbursement observation-point leakage",
+   "detected": true,
+   "notes": "BNK-FIND-05 (new) warning on [application_date, disbursement_date] with Out-of-Time remediation; Gates 01/03 stay green. Round 7: BNK-FIND-13 (orig_interest_rate KS=1.0) and BNK-FIND-15 label-maturity warning (disbursement_date + orig_loan_term: recent vintages' defaults may not have matured)."
+  },
+  {
+   "name": "freddie_mac_mortgage",
+   "modeled_after": "Freddie Mac Single-Family monthly loan-level performance tape",
+   "rows": 12,
+   "cols": 13,
+   "expected_sub_domain": "loan_portfolio_and_deposits",
+   "flaw_injected": "post-outcome column next_payment_status (next window's delinquency state)",
+   "expected_detection": "BNK-GATE-01 blocker fails on next_payment_status; quarantined in what_to_ignore; BNK-FIND-01 lists it as suspicious",
+   "detected": true,
+   "notes": "Required harness fix: next-window status columns previously escaped the leakage lexicon; Gate 01 blocker now fails and what_to_ignore matches next_payment_status. Round 7: BNK-FIND-15 label-maturity warning (orig_date + orig_term) - defaults on the newest origination cohorts are right-censored."
+  },
+  {
+   "name": "fico_heloc",
+   "modeled_after": "FICO HELOC Home Equity Line of Credit (xML Challenge)",
+   "rows": 12,
+   "cols": 12,
+   "expected_sub_domain": "credit_risk_and_default",
+   "flaw_injected": "FICO HELOC sentinel codes -9 (no record) / -8 (invalid) / -7 (not found) across trade features",
+   "expected_detection": "BNK-FIND-07 flags sentinel-coded columns; RiskPerformance recognized as supervised target",
+   "detected": true,
+   "notes": "Required harness fixes: HELOC signature affinity (was ~0 -> routed GENERAL) and RiskPerformance target tokens (enables BNK-FIND-01 IV screening). BNK-FIND-07 lists ExternalRiskEstimate, MSinceOldestTradeLine, MaxDelq2PublicRecLast12M, NetFractionInstallBurden. Round 7: BNK-FIND-13 near-perfect-separation warning (ExternalRiskEstimate KS=1.0 on the hand-aligned 12-row extract) and BNK-FIND-16 model-tier hint."
+  },
+  {
+   "name": "bnp_paribas_cardif_claims",
+   "modeled_after": "Kaggle BNP Paribas Cardif Claims Management (credit-protection insurance)",
+   "rows": 12,
+   "cols": 11,
+   "expected_sub_domain": "credit_risk_and_default",
+   "flaw_injected": "currency-mixed claim_amount strings (EUR/USD/GBP/JPY/INR) without FX normalization",
+   "expected_detection": "BNK-FIND-06 must flag mixed currency denominations on claim_amount",
+   "detected": true,
+   "notes": "BNK-FIND-06 (new) warning on claim_amount with symbol evidence $/EUR/GBP/JPY/INR; harness now also parses European '12.500,00' and YEN/INR/WON symbol strings correctly."
+  },
+  {
+   "name": "santander_customer_transaction",
+   "modeled_after": "Kaggle Santander Customer Transaction Prediction (anonymized var_* features)",
+   "rows": 16,
+   "cols": 12,
+   "expected_sub_domain": "transaction_fraud_and_aml",
+   "flaw_injected": "high-cardinality surrogate key ID_code unique per row (row-memorization trap)",
+   "expected_detection": "ID_code quarantined in what_to_ignore + unique-key entropy audit finding",
+   "detected": true,
+   "notes": "Required harness fixes: Santander signature affinity (was 0 -> routed GENERAL) and ID_code surrogate-token quarantine; sota entropy finding reports ID_code as unique identifier."
+  },
+  {
+   "name": "ifrs9_ecl_basel_enterprise_portfolio",
+   "modeled_after": "IFRS 9 ECL provisioning tape (Basel III enterprise wholesale portfolio)",
+   "rows": 12,
+   "cols": 12,
+   "expected_sub_domain": "credit_risk_and_default",
+   "flaw_injected": "impossible probability pd_1yr = 1.5 (150%) mixed with decimal probabilities",
+   "expected_detection": "BNK-FIND-07 must flag pd_1yr out of bounds; Basel EL still computed on positive EAD",
+   "detected": true,
+   "notes": "BNK-FIND-07 flags 'probability > 1.0 (PD/LGD scale mix)' on pd_1yr; BNK-FIND-04 computes positive portfolio EL despite the anomaly. Round 7: BNK-FIND-13 (lgd_downturn KS=1.0 on the toy portfolio) and BNK-FIND-16 tier hint (material wholesale exposure)."
+  },
+  {
+   "name": "aml_wire_structuring_surveillance",
+   "modeled_after": "SWIFT MT-103 wire surveillance / FinCEN CTR structuring typologies",
+   "rows": 12,
+   "cols": 10,
+   "expected_sub_domain": "transaction_fraud_and_aml",
+   "flaw_injected": "AML structuring - three wires clustered in the [$8,000, $10,000) band below the CTR threshold",
+   "expected_detection": "BNK-FIND-03 must report structuring band hits and elevate to warning severity",
+   "detected": true,
+   "notes": "BNK-FIND-03 severity=warning with 'structuring band [$8k-$10k) hits=3'; structuring_alert/sar_filed now matched in target critical-field guidance. Round 7: BNK-FIND-13 (jurisdiction_risk_score KS=1.0) and BNK-FIND-16 model-tier hint."
+  },
+  {
+   "name": "scorecard_monotonic_woe_binning",
+   "modeled_after": "Siddiqi Credit Risk Scorecards / Moody's Analytics ML scorecard binning",
+   "rows": 20,
+   "cols": 8,
+   "expected_sub_domain": "credit_risk_and_default",
+   "flaw_injected": "hard_inquiries_12m has W-shaped WoE: 0-inquiry thin-files and 6-9-inquiry credit-hungry applicants both default while 1-2-inquiry applicants are safest; all companion drivers stay monotone",
+   "expected_detection": "BNK-FIND-09 must escalate to warning naming hard_inquiries_12m and pin its monotone_constraint to 0 while monotone companions keep directed constraints",
+   "detected": true,
+   "notes": "BNK-FIND-09 severity=warning; strongly_non_monotone=['hard_inquiries_12m'] (2 reversals, cumulative magnitude 3.04); monotone_constraints: credit_utilization +1, monthly_income -1, hard_inquiries_12m 0; BNK-FIND-01 now runs on the 5-10-bin quantile engine. Round 7: BNK-FIND-13 (monthly_income KS=1.0 on the synthetic panel) and BNK-FIND-16 tier hint."
+  },
+  {
+   "name": "portfolio_psi_drift_monitoring",
+   "modeled_after": "Siddiqi PSI monitoring / Freddie Mac vintage cohort scorecards",
+   "rows": 20,
+   "cols": 8,
+   "expected_sub_domain": "credit_risk_and_default",
+   "flaw_injected": "ext_source_2 collapses from 0.55-0.80 (first 14 monthly cohorts) to 0.02-0.12 (last 6) while bureau_score / annual_income / loan_amount stay stable",
+   "expected_detection": "BNK-FIND-08 must fire at warning with ext_source_2 in the >=0.25 major-shift band; the stable features must stay out of the drift map",
+   "detected": true,
+   "notes": "BNK-FIND-08 warning on the 70/30 chronological split of statement_date (n_ref=14, n_act=6): ext_source_2 PSI=1.59; bureau_score/annual_income/loan_amount all <0.10 and absent; 0.10/0.25 bands and the du Pisanie & Visagie Type-I-error caveat ride in the remediation text."
+  },
+  {
+   "name": "hmda_home_mortgage_disclosure",
+   "modeled_after": "FFIEC Home Mortgage Disclosure Act (HMDA) loan-application registry",
+   "rows": 12,
+   "cols": 12,
+   "expected_sub_domain": "credit_risk_and_default",
+   "flaw_injected": "applicant_sex (1=male, 2=female) drives denials: female approval 1/6 vs male 5/6 (AIR=0.20); applicant_race is a direct protected class; applicant_age + zip_code are ECOA/BISG proxies",
+   "expected_detection": "BNK-GATE-07 must fail (warning) listing all four columns, cite the ECOA/CFPB adverse-action duty, and compute AIR=0.20 below the four-fifths threshold",
+   "detected": true,
+   "notes": "Gate 07 fails with AIR=0.20 on application_denied; evidence carries group favorable rates (male 0.8333 vs female 0.1667); details cite 12 CFR 1002.5 / 1002.9(b)(2) and CFPB Circulars 2022-03 & 2023-03. The real UCI Taiwan extract (SEX/MARRIAGE/AGE, AIR=0.33) also fires as a true positive."
+  },
+  {
+   "name": "scorecard_pd_calibration_monitoring",
+   "modeled_after": "Basel PD calibration monitoring (Souza et al. Brier / isotonic recalibration)",
+   "rows": 12,
+   "cols": 8,
+   "expected_sub_domain": "credit_risk_and_default",
+   "flaw_injected": "pd_model predicts 1.5-5.2% for everyone while realized defaults run 33.3%; no lgd column (silent 45% assumption); undrawn_commitment ignored by raw drawn-only EAD",
+   "expected_detection": "BNK-FIND-04 must report a miscalibrated Brier + decile reliability table, disclose the LGD=45% assumption, and fold CCF 0.75 x undrawn into EAD",
+   "detected": true,
+   "notes": "FIND-04: Brier=0.304 vs base-rate 0.222; mean PD=3.24% vs observed=33.33%; reliability d1-d4 shows observed 0%->100% against predicted 1.8%->4.8%; MISCALIBRATED verdict with isotonic/Platt action; Total EAD=3,528,750 = drawn 3,090,000 + 0.75 x 465,000 undrawn; LGD=45% assumption echoed. Round 7: BNK-FIND-13 (bureau_score KS=1.0 on the toy monitoring window) and BNK-FIND-16 tier hint."
+  },
+  {
+   "name": "aml_multi_day_smurfing_wire_tape",
+   "modeled_after": "FinCEN structuring typologies / IRS IRM 4.26.13 smurfing (multi-day, any-amount)",
+   "rows": 12,
+   "cols": 9,
+   "expected_sub_domain": "transaction_fraud_and_aml",
+   "flaw_injected": "SMRFUS33 wires 3 x ~$4.2k within 5 days ($12,650 total) - zero rows inside the [$8k,$10k) single-row CTR-proximity band",
+   "expected_detection": "BNK-FIND-03 must catch the cluster via per-originator rolling 7-day aggregation; band hits=0 proves the legacy single-row detector is blind to it",
+   "detected": true,
+   "notes": "FIND-03 warning: 'Multi-day structuring aggregation: 1 entity window(s) ... $12,650 across 3 txns from SMRFUS33 within 4 days' with band hits=0; control remitter BOFAUS3N ($9.5k window sum) does not fire; dollar-weighted event share 15.9% (VDR anchor) plus alert-budget guidance (85-95% FP, 2-4% actionable, top-K capture). Round 7: BNK-FIND-13 (jurisdiction_risk_score KS=1.0) and BNK-FIND-16 model-tier hint."
+  }
+ ],
+ "totals": {
+  "datasets": 20,
+  "assertions": 706,
+  "passed": 35,
+  "xfail": 0
+ },
+ "accuracy": {
+  "routing": 1.0,
+  "sub_domain": 1.0,
+  "flaw_detection_recall": 1.0
+ },
+ "bugs_fixed": [
+  {
+   "file": "services/banking_harness/harness.py",
+   "description": "BNK-GATE-06 proposed target columns (e.g. Taiwan default_payment_next_month via its 'month' token) as GroupKFold/OOT split keys; target columns are now excluded from entity/temporal split-key candidates."
+  },
+  {
+   "file": "services/banking_harness/harness.py",
+   "description": "UCI German Credit 1=good/2=bad `class` coding collapsed both classes into the positive event (100% event rate and false imbalance); added _detect_one_two_target_coding used by BNK-GATE-05, BNK-FIND-01 (WoE/IV) and BNK-FIND-04 (EL)."
+  },
+  {
+   "file": "services/banking_harness/harness.py",
+   "description": "_parse_dirty_number misparsed European '12.500,00' amounts (12500 read as 1250000) and dropped yen/rupee/won symbols; now applies last-separator-wins normalization and strips the full currency-symbol set, consistent with the core profiler."
+  },
+  {
+   "file": "services/banking_harness/harness.py",
+   "description": "FICO HELOC RiskPerformance was never recognized as a supervised target (no IV screening or imbalance gating); added riskperformance/risk_performance to target tokens."
+  },
+  {
+   "file": "services/banking_harness/harness.py",
+   "description": "Post-outcome/next-window columns (next_payment_status, fraud_confirmed_after_review) escaped the leakage quarantine; leakage tokens extended with precise next-window/post-outcome terms, tripping blocker BNK-GATE-01 and what_to_ignore."
+  },
+  {
+   "file": "services/banking_harness/harness.py",
+   "description": "Anonymized Santander (ID_code/target/var_N) and FICO HELOC schemas scored ~0 banking affinity and routed to GENERAL; added two narrow schema-signature rules in detect_affinity (0.9 each)."
+  },
+  {
+   "file": "services/banking_harness/harness.py",
+   "description": "No detector existed for observation-point temporal leakage, mixed-currency amounts, or sentinel/impossible values; added BNK-FIND-05 (application vs disbursement), BNK-FIND-06 (mixed currency), BNK-FIND-07 (sentinels -7/-8/-9, 96/98 counts, DAYS_EMPLOYED 365243, underage age, PD>1, extreme utilization)."
+  },
+  {
+   "file": "services/banking_harness/playbooks.py",
+   "description": "Field-guidance spec gaps: leakage ignore spec now covers post-outcome tokens; surrogate-ID spec now matches ID_code; target critical spec now matches class/loan_status/credit_risk/seriousdlqin2yrs/default_payment_next_month/sar_filed/structuring_alert; bureau critical spec now matches credit_history; credit_risk sub-domain keywords extended with delq/riskperformance."
+  },
+  {
+   "file": "services/banking_harness/harness.py",
+   "description": "B1: BNK-FIND-01's 2-bin median split could not evidence WoE monotonicity or match scorecard IV practice; replaced with a 5-10-bin quantile engine (auto-capped to 3 bins under 5 events, min-population bin merging, explicit missing bin, Laplace smoothing) plus PAVA monotone coarse-classing, and added BNK-FIND-09 emitting the per-bin WoE table, reversal diagnostics, and a LightGBM/XGBoost monotone_constraints vector that fires (warning) on strongly non-monotone top features (>=2 direction reversals, >=1.25 cumulative wrong-direction movement)."
+  },
+  {
+   "file": "services/banking_harness/harness.py",
+   "description": "B2: PSI existed only as playbook prose; added BNK-FIND-08 computing per-feature PSI on a 70/30 chronological split (reference-quantile bins with 0.5 smoothing, 0.10 investigate / 0.25 major-shift bands, >=5-row actual-window guard, OOT recalibration guidance) including the documented small-sample Type-I-error caveat."
+  },
+  {
+   "file": "services/banking_harness/harness.py",
+   "description": "B3: zero ECOA/Reg B coverage; added BNK-GATE-07 with token-only protected-class matching (avoids 'trace_id' contains-'race' substring collisions), age/geography proxy caveats (12 CFR 1002.12 permitted-but-restricted), adverse-action reason-code duty (12 CFR 1002.9(b)(2), CFPB Circulars 2022-03 & 2023-03), and a four-fifths adverse-impact-ratio computation with structured evidence (per-group favorable rates)."
+  },
+  {
+   "file": "services/banking_harness/harness.py",
+   "description": "B4: BNK-FIND-04 silently assumed PD=5%/LGD=45%; it now discloses every assumed EL parameter, computes Brier score + decile reliability table when a PD column coexists with a binary target (escalating to a MISCALIBRATED verdict with isotonic/Platt guidance), and computes EAD = drawn + CCF 0.75 x undrawn_commitment per Basel IRB."
+  },
+  {
+   "file": "services/banking_harness/harness.py",
+   "description": "B5: BNK-FIND-03 only counted single rows in the [$8k,$10k) CTR-proximity band; added per-originator rolling 7-day window aggregation flagging sums >=$10,000 built from all-sub-threshold transactions (FinCEN any-amount/any-day structuring), plus a dollar-weighted event share (VDR anchor) and alert-budget framing (top-K capture, 85-95% FP, 2-4% alert-to-SAR actionable) in the finding text."
+  },
+  {
+   "file": "services/banking_harness/harness.py",
+   "description": "Round-3 self-bug: short temporal stems substring-matched ordinary numeric features ('monthly_income' matched 'month', 'NumberOfTime30_59DaysPastDueNotWorse' matched 'time') and hijacked the PSI chronological split, firing drift on every feature; temporal detection now splits long unambiguous tokens (substring-matched) from short stems (exact-token-only)."
+  },
+  {
+   "file": "services/banking_harness/harness.py",
+   "description": "Round-3 self-bug: the initial strongly-non-monotone rule (>=1 reversal) fired on German Credit duration_months small-sample noise, breaking the clean control; tightened to the W-shape rule (>=2 reversals AND >=1.25 cumulative wrong-direction WoE movement) and deduplicated BNK-FIND-03 affected_columns."
+  },
+  {
+   "file": "services/banking_harness/playbooks.py",
+   "description": "Added the BNK-GATE-07 QualityGate spec, ECOA/Reg B fair-lending invariant + workflow step + AIR KPI to the credit-risk playbook, multi-day structuring and alert-budget invariants to the fraud/AML playbook, updated SR 11-7 citations to SR 26-2 (supersedes April 2026), extended the target lexicon (application_denied/loan_denied/is_denied), and added CFPB fair-lending and FinCEN/AML alert-economics competition insights."
+  },
+  {
+   "file": "services/banking_harness/harness.py",
+   "description": "Round 7 (P1.11): added BNK-FIND-13 PaySim-class balance-encoded label leakage + near_perfect_separation KS screen, BNK-FIND-14 accepted-only selection bias, BNK-FIND-15 label maturity, BNK-FIND-16 model-tier hint; extended BNK-FIND-07 with the GMSC 96/98 both-present sentinel pair on *_past_due/delinquency count columns; BNK-FIND-08 gained psi_bin_counts + chi_square_scaled_p via a pure-stdlib incomplete-gamma chi-square survival function; BNK-GATE-07 circular citations marked withdrawn with group_counts added to the AIR evidence; BNK-FIND-01 IV-bounds wording fixed (Siddiqi bands + 0.5 community convention)."
+  },
+  {
+   "file": "services/banking_harness/playbooks.py",
+   "description": "Round 7 fact-fix pass (master-report section 3): removed the 'Basel/SR 11-7 PSI thresholds' claim in favor of conventional Lewis-1994/Siddiqi bands with n + bin count + chi-square-scaled p reporting; relabeled the CFPB circulars 2022-03 & 2023-03 as withdrawn 2025-05-12 while keeping the 12 CFR 1002.9(b)(2) adverse-action duty; recast the four-fifths AIR as an EEOC employment-law screening convention (UGESP) - not a lending legal threshold, Reg B effects test removed 2026-07-21, counts + significance + jurisdiction required, never ratio-only pass/fail; recast IV>0.5 as a community convention not in Siddiqi's bands (investigate for leakage, never auto-reject)."
+  }
+ ],
+ "core_change_requests": [
+  "libs/harness_core/profiler.py: _infer_semantic_tags tags any column whose name contains 'month'/'date' as temporal even when it is the target (Taiwan default_payment_next_month); a core-level guard that never emits 'temporal' for columns carrying the 'target' tag would protect all 7 domains (banking compensates locally inside BNK-GATE-06).",
+  "services/orchestrator_service/orchestrator.py: OrchestrationRequest.metadata only reaches the DatasetProfile when profile is None; callers that supply a pre-built profile plus metadata silently lose population-level event rates that BNK-GATE-05 relies on for extreme-imbalance detection.",
+  "libs/harness_core/models.py: DomainFinding.severity lacks an 'info' level, forcing purely informational banking diagnostics into 'insight' and flattening the severity spectrum in compiled prompts."
+ ],
+ "remaining_gaps": [
+  "Small-sample IV inflation: on 8-20-row extracts the quantile WoE engine (like any fine binning) pushes clean-but-strong features past the 0.5 leakage-audit threshold, so BNK-FIND-01 stays critical on tiny samples where the old median split was milder; thresholds are sample-size-blind and need event-per-bin guards at production scale.",
+  "PSI/CSI, multi-day structuring, calibration, and sentinel screens all require sample_rows; schema-only profiles remain un-screened, and 12-row extracts with 70/30 splits (n_act=4) are skipped by the >=5-row actual-window guard. Round 7 shipped the sample-size-aware companion (bin counts + chi-square-scaled p per drifting feature), but the 0.10/0.25 PSI bands themselves remain conventional triage, not a statistical test.",
+  "BNK-FIND-09 fires warning on some 12-row W-shaped binning noise (BNP Cardif debt_to_income, HMDA interest_rate) that would likely coarse-class cleanly at full dataset size - treat as guidance and re-verify with production row counts.",
+  "Fair-lending coverage is detection + AIR only: standardized mean difference, BISG proxy construction, multivariate proxy testing, and the less-discriminatory-alternative search remain guidance text; AIR uses the first parseable protected attribute only, and age/zip proxies pass with info rather than failing.",
+  "3-bucket sub-domain taxonomy (anonymized behavioral Santander and BNP claims still land in the nearest bucket) and BNK-GATE-03 decimal-vs-percent ambiguity when all rates sit in [0.5, 100] - both pre-existing, unchanged in Round 3."
+ ],
+ "sota_recommendations": [
+  "Round 7 shipped the PSI sample-size companion (chi-square-scaled p + bin counts); the remaining ask is the IV>0.5 leakage threshold: event-per-bin guards so tiny extracts stop tripping leakage audits on clean features. The near-perfect-separation KS screen (BNK-FIND-13) now complements it with a drop-the-feature ablation trigger at KS>=0.95.",
+  "Promote sentinel-code statistics and temporal-column typing into the core profiler so schema-only profiles can be screened for impossible values and OOT readiness; banking's long-token vs short-stem temporal split is the pattern to copy.",
+  "Add a conditional-null leakage check (P(null | target=0) vs P(null | target=1)) to the post-event column audit described in BNK-ANG-05.",
+  "Compute SMD alongside AIR and extend the router/target lexicon for denial-style labels (application_denied) across domains once demographic or geographic fields appear."
+ ],
+ "round7_upgrades": [
+  "BNK-FIND-13 (PaySim-class balance-encoded label leakage + generic near_perfect_separation warning): fires critical when a fraud-like target coexists with PaySim-style oldbalance/newbalance org/dest columns and amount==oldbalanceOrg / newbalanceOrig==0 on events (message cites the reported AUC-PR 0.9997->0.386 single-ablation collapse, UNVERIFIED as a general result, with drop-or-time-mask remediation), and as a warning when any single feature separates events at KS>=0.95 ('too good to be true - leakage review', Wynants BMJ 2020 basis; exact KS from the IV engine's value/label pairs, >=3 events/support guards, entity-ID columns excluded).",
+  "BNK-FIND-14 (selection bias): single-class accepted/approved application-outcome column + a default target -> 'accepted-only sample: reject inference does NOT reliably fix this (Ehrhardt 2021; arXiv 2606.18479) - report selection bias; through-the-door population differs'; through-the-door samples (both outcome classes present) are the negative control.",
+  "BNK-FIND-15 (label maturity): origination/disbursement-date + observation-window columns -> 'label maturity: defaults may not have matured for recent vintages - vintage analysis required'.",
+  "BNK-FIND-16 (model_tier_hint): every banking run now emits an insight-severity tiering hint (materiality: exposure/amount sums; complexity: feature/high-cardinality counts; uncertainty: event counts) citing PRA SS1/23 principle 1 and SR 26-2 proportionality, explicitly framed as heuristics and never as regulator-mandated thresholds (L07 F10/F21).",
+  "BNK-FIND-07 sentinel family extended (L07 F14): values 96 AND 98 both present on a past-due/delinquency count column is now the named GMSC sentinel pair, with the column family widened beyond 'number*' spellings (times_past_due_90d, delinquency_count_60d) while real day-measure columns (days_past_due/dpd) keep their legitimate 90+ values.",
+  "BNK-FIND-11 now cites its evidence basis (round-7 banking lane F14 - Yeh & Lien 2009 Taiwan / GMSC 2011 undocumented EDUCATION/MARRIAGE/PAY_* category codes).",
+  "BNK-FIND-08 PSI screen: bands relabeled as conventional (Lewis 1994; Siddiqi 'rules of thumb, not definitive') and every drifting feature now reports n, bin count, and a chi-square-scaled homogeneity p-value (pure-stdlib exact incomplete-gamma chi-square survival function) as the sample-size-aware companion.",
+  "Master-report section-3 fact-fixes applied to playbooks.py + BNK-GATE-07/BNK-FIND-01 text: 'Basel/SR 11-7 PSI thresholds' -> conventional Lewis-1994 bands under SR 26-2-era monitoring; CFPB Circulars 2022-03 & 2023-03 cited as withdrawn 2025-05-12 with the 12 CFR 1002.9(b)(2) specific-reasons duty surviving; four-fifths relabeled an EEOC employment-law screening convention (UGESP), not a lending legal threshold (Reg B effects test removed, rule effective 2026-07-21), with group counts + jurisdiction field (US-ECOA / US-FHA / state / EU), never ratio-only pass/fail; IV>0.5 relabeled a community convention not in Siddiqi's bands - investigate for leakage, never auto-reject."
+ ]
+}

@@ -1,0 +1,90 @@
+{
+  "dataset_name": "UCI Online Retail (UK giftstore invoices 2010-2011)",
+  "rows_submitted": 100000,
+  "seconds": 5.477,
+  "routed_industry": "ecommerce",
+  "routing_decision_industry": "ecommerce",
+  "sub_domain": "customer_retention_clv_and_rfm",
+  "confidence": 1.0,
+  "row_count_in_profile": 100000,
+  "column_count": 8,
+  "findings_rows_used": 10000,
+  "gate_results_total": 6,
+  "gate_failures": [
+    {
+      "gate_id": "ECM-GATE-02",
+      "severity": "blocker",
+      "details": "Non-positive price, quantity, or GMV values detected: Quantity (min=-9360.0), UnitPrice (min=0.0). Isolate credit-memo/return adjustments and zero-price promos before computing AOV or basket GMV.",
+      "columns": [
+        "Quantity",
+        "UnitPrice"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "ECM-FIND-02",
+      "severity": "insight",
+      "title": "Gross-to-Net GMV Bridge & Return/Cancellation Erosion",
+      "metric": "gmv_erosion_pct",
+      "value": "1.94"
+    },
+    {
+      "finding_id": "ECM-FIND-04",
+      "severity": "insight",
+      "title": "RFM Repeat-Purchase Cadence & Average Order Value (AOV) Diagnostic",
+      "metric": "average_order_value_or_repeat_rate",
+      "value": "359.86"
+    },
+    {
+      "finding_id": "ECM-FIND-07",
+      "severity": "warning",
+      "title": "Duplicate Row / Double-Ingested Order Records",
+      "metric": "duplicate_row_count",
+      "value": "196"
+    },
+    {
+      "finding_id": "sota_stat_collinearity_and_target_leakage",
+      "severity": "insight",
+      "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+      "metric": "max_feature_correlations",
+      "value": "{'numeric_features_evaluated': 2, 'top_feature_target_pair': None, 'max_target_pearson_r': 0.0, 'max_target_spearman_rho': 0.0, 'top_feature_collinear_pair': 'Q"
+    },
+    {
+      "finding_id": "sota_stat_distribution_skew_and_transforms",
+      "severity": "warning",
+      "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+      "metric": "feature_distribution_moments",
+      "value": "{'columns_profiled': 2, 'transform_recommended_columns': ['Quantity (Yeo-Johnson, skew=-69.18)', 'UnitPrice (log1p / Box-Cox, skew=43.04)'], 'summary_moments': "
+    },
+    {
+      "finding_id": "sota_stat_entropy_and_cardinality_audit",
+      "severity": "insight",
+      "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+      "metric": "normalized_shannon_entropy",
+      "value": "{'total_columns': 8, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'InvoiceNo': 0.5734, 'StockCode':"
+    },
+    {
+      "finding_id": "core_stat_missing_value_columns",
+      "severity": "info",
+      "title": "CORE High-Missingness Column Screen",
+      "metric": "null_ratio",
+      "value": "{'columns': [{'column': 'CustomerID', 'null_ratio': 0.3492}], 'threshold': 0.2}"
+    }
+  ],
+  "what_to_ignore_matched": [],
+  "agent_checklist_items": 7,
+  "source_url": "https://raw.githubusercontent.com/Huyen-P/UCI_Online_Retail_Analysis/main/01_online_retail_main.csv",
+  "local_path": "AgentML-Studio\\benchmark\\real_data\\ecommerce\\online_retail.csv",
+  "member_file": "online_retail.csv",
+  "rows_seen": 541909,
+  "rows_used": 100000,
+  "expected_industry": "ecommerce",
+  "expected_notes": [
+    "full UCI Online Retail mirror (541,909 invoice lines; runner caps at 100k)",
+    "10,624 negative Quantity lines; 9,288 C-prefixed cancellation invoices",
+    "135,080 lines missing CustomerID (24.9%); 1,454 missing Description",
+    "2,519 zero UnitPrice lines; 10,147 exact duplicate rows",
+    "day-first InvoiceDate format (D/M/YYYY H:MM)"
+  ]
+}

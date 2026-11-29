@@ -1,0 +1,510 @@
+{
+  "domain": "accounting",
+  "agent": "accounting-agent-r3",
+  "datasets": [
+    {
+      "name": "enron_general_ledger",
+      "modeled_after": "Enron bankruptcy-era General Ledger forensic extract (JE-level double-entry audit)",
+      "rows": 12,
+      "cols": 13,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "double_entry_imbalance (JE-2001-4473: $92,000 debit vs $69,500 credit = $22,500 out of balance)",
+      "expected_detection": "unbalanced_debits_credits blocker gate FAILS + critical acct_finding_double_entry_tie_out (net_imbalance=22,500, unbalanced voucher named)",
+      "detected": true,
+      "notes": "Enron-era SPE/Raptor accounts; ERP noise columns (print_timestamp, row_id) correctly listed in what_to_ignore; SoD gate passes as positive control."
+    },
+    {
+      "name": "city_of_chicago_payments",
+      "modeled_after": "City of Chicago Payments open-data portal (municipal vendor disbursements)",
+      "rows": 14,
+      "cols": 13,
+      "expected_sub_domain": "accounts_receivable_payable_and_reconciliation",
+      "flaw_injected": "duplicate_invoice_numbers (INV-7741 paid twice = $8,400 double disbursement)",
+      "expected_detection": "acct_finding_duplicate_invoices_and_reversals warning with duplicate_exposure_amount=8,400 and cluster naming INV-7741",
+      "detected": true,
+      "notes": "Round 3b: the INV-7741 double payment now ALSO fails the promoted duplicate_invoice_or_payment warning gate (exposure carried in gate evidence). The exact (vendor, abs(amount)) layer catches it as before."
+    },
+    {
+      "name": "corporate_double_entry_journal",
+      "modeled_after": "Corporate ERP double-entry journal (Oracle/NetSuite GL_JE_LINES audit extract)",
+      "rows": 9,
+      "cols": 10,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "unbalanced_journal_entry (JE-3012 $4,600 debit with truncated credit split line)",
+      "expected_detection": "voucher-level unbalance JE-3012 named in blocker gate details and critical tie-out finding",
+      "detected": true,
+      "notes": "Round-1 harness bug (journal_entry_id matcher) fixed here; still green after the round-3 engine rewrite."
+    },
+    {
+      "name": "accounts_payable_aging",
+      "modeled_after": "Classic ERP AP aging report with GL account mapping",
+      "rows": 12,
+      "cols": 12,
+      "expected_sub_domain": "accounts_receivable_payable_and_reconciliation",
+      "flaw_injected": "missing_account_codes (3 of 12 gl_account values null = unmapped AP lines)",
+      "expected_detection": "missing_gl_or_voucher_id blocker gate FAILS with gl_account in affected_columns; profile null_ratio=0.25",
+      "detected": true,
+      "notes": "Round 3 addition: the new days-past-due recompute (C5) also fires on this fixture -- 11 of 12 rows' days_past_due are inconsistent with due_date on any single as-of date (max implied as-of = 2026-05-07), which is correct aged-TB integrity behavior (Arens Ch.16) and is asserted by test_23."
+    },
+    {
+      "name": "accounts_receivable_aging",
+      "modeled_after": "ERP AR aging + CECL bad-debt reserve schedule with customer credit limits",
+      "rows": 12,
+      "cols": 12,
+      "expected_sub_domain": "accounts_receivable_payable_and_reconciliation",
+      "flaw_injected": "negative_receivables (2 credit-balance rows) + credit_limits_exceeded (3 rows above sanctioned limit)",
+      "expected_detection": "sub-ledger integrity finding: negative_balance_count=2, credit_limit_breach_count=3, severity=warning",
+      "detected": true,
+      "notes": "Negative-balance + credit-limit scans unchanged by round 3 (no days_past_due column on this fixture, so the dpd recompute skips it)."
+    },
+    {
+      "name": "benford_forensic_journal_entries",
+      "modeled_after": "Nigrini Benford's Law forensic journal entry testing population",
+      "rows": 16,
+      "cols": 10,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "benford_first_digit_violation (fabricated entries: 75% lead with digit 9, MAD=0.1905 >> 0.015) with heavy $4.9k/$9.x k below-threshold splitting",
+      "expected_detection": "acct_finding_benford_and_thresholds warning: MAD>0.15, chi-square>15.51 (reported-only), sub_threshold_split_count=12, leading digit 9 share=0.75",
+      "detected": true,
+      "notes": "Still fires at n=16 after the C2 guard: the warning is driven by the sub-threshold trigger (a non-digit test), while the digit MADs are correctly report-only below the N=100 floor -- exactly the Nigrini small-sample policy the research prescribed."
+    },
+    {
+      "name": "intercompany_eliminations",
+      "modeled_after": "Multi-entity intercompany elimination schedule (consolidation close workbook)",
+      "rows": 12,
+      "cols": 12,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "multicurrency_without_fx_rate (USD/EUR/GBP/JPY eliminations with no fx_rate or functional amount column)",
+      "expected_detection": "multi_currency_unnormalized warning gate FAILS naming all 4 currencies and the currency column",
+      "detected": true,
+      "notes": "Eliminations balanced per voucher; new round-3 sequence-gap scan verified contiguity per entity without false positives (3-voucher entity groups are below the >=5 group floor)."
+    },
+    {
+      "name": "expense_report_audit",
+      "modeled_after": "Corporate T&E expense claim audit (ACFE duplicate-claim taxonomy)",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "duplicate_expense_claims (EMP-207 submits the same $4,850 client dinner twice) + below-approval-threshold clustering ($4.76k-$4.91k)",
+      "expected_detection": "duplicate finding: 1 cluster, exposure=4,850, both report IDs named; Benford finding sub_threshold_split_count=4",
+      "detected": true,
+      "notes": "EXP-2201/EXP-2208 are an exact-amount pair caught by the exact layer; the fuzzy layer deliberately does not double-count them. The sparse numbering (EXP-2201..2234 with 22 missing) is correctly suppressed by the sequence-gap scan's sample-like ratio guard."
+    },
+    {
+      "name": "payroll_ledger_reconciliation",
+      "modeled_after": "Payroll register to GL tie-out (ghost-employee disbursement audit)",
+      "rows": 10,
+      "cols": 11,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "payroll_tie_out_mismatch (EMP-3304 gross $5,240 vs taxes+net $4,240 = $1,000 diverted)",
+      "expected_detection": "acct_finding_payroll_tie_out warning (mismatch_count=1, row and $1,000 delta named) + blocker balance gate failing on PR-VCH-3304",
+      "detected": true,
+      "notes": "Gross-to-net tie-out unchanged by round 3."
+    },
+    {
+      "name": "multicurrency_fx_transactions",
+      "modeled_after": "Treasury multi-currency FX revaluation journal (period-end translation)",
+      "rows": 12,
+      "cols": 10,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "fx_decimal_shift_outlier (EUR rows keyed at fx_rate=150.0 instead of ~1.08)",
+      "expected_detection": "acct_finding_fx_rate_integrity warning: 2 outlier rows, fx_rate=150 vs per-currency median=1.08",
+      "detected": true,
+      "notes": "FX decimal-shift scan unchanged by round 3."
+    },
+    {
+      "name": "segregation_of_duties_violations",
+      "modeled_after": "SOX 404 GRC journal-entry access dump (preparer/approver conflict testing)",
+      "rows": 12,
+      "cols": 10,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "sod_self_approval (controller_jreese and ap_manager_mlee each self-approve 2 journal lines)",
+      "expected_detection": "segregation_of_duties_violation blocker gate FAILS naming both users; critical SoD finding sod_violation_count=4",
+      "detected": true,
+      "notes": "Round 3: the new composite JE ranking additionally scores JE-7712 at 95 (SoD 35 + rare-account 25 + rare-user 20 + round 15) and JE-7715 at 75 -- consistent escalation, no regression to the pinned block-4 assertions."
+    },
+    {
+      "name": "supplier_invoice_duplicates",
+      "modeled_after": "AP supplier invoice register with duplicate-payment recovery audit patterns",
+      "rows": 14,
+      "cols": 12,
+      "expected_sub_domain": "accounts_receivable_payable_and_reconciliation",
+      "flaw_injected": "exact_and_ocr_duplicate_invoices (INV-88341 paid twice; OCR variant INV-9012O vs INV-90120) plus a legitimate credit memo that must NOT count",
+      "expected_detection": "duplicate finding: 2 clusters, exposure=30,290, credit_memo_reversal_count=1 (accounting parentheses '(1,850.00)' parsed as reversal)",
+      "detected": true,
+      "notes": "Round 3 upgrade: the INV-9012O/INV-90120 pair is now classified as match_pattern='ocr-variant' in the pair evidence (previously it only collided on exact amount); the three-way match scan verifies invoice==PO on this fixture with zero exceptions (insight). Round 3b: the promoted duplicate_invoice_or_payment gate also fails (cluster count 2, exposure 30,290, reversal separation carried in gate evidence)."
+    },
+    {
+      "name": "month_end_close_checklist",
+      "modeled_after": "Corporate month-end financial close checklist (task-level close tracking)",
+      "rows": 14,
+      "cols": 11,
+      "expected_sub_domain": "financial_statements_and_working_capital",
+      "flaw_injected": "period_cutoff_backdated_postings (3 post-closing entries dated into the closed March period, lags 24-31 days)",
+      "expected_detection": "backdated_or_future_posting_anomaly warning gate FAILS with lag=24d/28d/31d; SoD/weekend finding backdated_cutoff_count=3, weekend_posting_count=0",
+      "detected": true,
+      "notes": "Close tasks have no voucher_id column, so the new sequence/composite scans correctly skip this schema."
+    },
+    {
+      "name": "sox_control_testing",
+      "modeled_after": "SOX 404 ICFR control testing workpapers (GRC control test results)",
+      "rows": 13,
+      "cols": 13,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "control_deficiencies (4 of 13 controls fail / report testing exceptions)",
+      "expected_detection": "acct_finding_sox_control_testing warning: control_deficiency_count=4 with control_result=fail/exception and exceptions_count named",
+      "detected": true,
+      "notes": "Control workpapers have no voucher dimension, so the new JE-population scans correctly skip them."
+    },
+    {
+      "name": "monetary_unit_sampling_audit",
+      "modeled_after": "AICPA Monetary Unit Sampling (MUS) audit sampling workpapers",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "negative_book_value_in_sampling_population (row 7 recorded_book_value = -3,750.00 credit balance polluting the MUS population)",
+      "expected_detection": "sub-ledger integrity finding: negative_balance_count=1 naming recorded_book_value=-3,750.00, severity=warning",
+      "detected": true,
+      "notes": "MUS evaluation math (tainting x interval, UML <= TM) remains a documented gap -- see remaining_gaps."
+    },
+    {
+      "name": "ocr_fuzzy_duplicate_invoices",
+      "modeled_after": "WA State Auditor AP layered duplicate-payment recovery audit (OCR-variant invoice register)",
+      "rows": 8,
+      "cols": 9,
+      "expected_sub_domain": "accounts_receivable_payable_and_reconciliation",
+      "flaw_injected": "ocr_variant_duplicate_with_amount_noise (INV-6612O vs INV-66120, normalized Levenshtein=1, 2.1% amount delta, 13 days apart)",
+      "expected_detection": "C1 fuzzy layer fires: 1 cluster, $14,538 exposure, fuzzy_duplicate_pair_count=1, ocr-variant pair evidence (amount_delta_pct=2.1, date_gap_days=13); amount-only (INV-7731/7732) and date-window (INV-8845/8846) negative controls unmatched",
+      "detected": true,
+      "notes": "Proves the exact-only grouping gap is closed: the exact (vendor, abs(amount)) layer cannot see this pair; credit memos are paired first and union-find merging prevents double-counting. Round 3b: the promoted duplicate_invoice_or_payment gate also fails on the fuzzy match (fuzzy_duplicate_pair_count=1 in gate evidence)."
+    },
+    {
+      "name": "benford_small_sample_guard",
+      "modeled_after": "Nigrini/Drake MAD critical-value small-sample reliability extract",
+      "rows": 20,
+      "cols": 10,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "benford_violation_below_reliability_floor (100% leading digit 9 at n=20; first-digit MAD 0.212, F2D MAD far above 0.0022)",
+      "expected_detection": "C2 guard: severity stays insight, digit_tests_reliable=False, suspicion_triggers=[] despite gross digit violation; chi_square_role=reported_only_never_trigger",
+      "detected": true,
+      "notes": "The negative control the research demanded: n=16 chi-square assertions (the old test_06 anti-pattern) are superseded -- digit verdicts are report-only below N=100."
+    },
+    {
+      "name": "benford_first_two_digit_population",
+      "modeled_after": "Nigrini first-two-digit conformity population (full-period GL journal extract)",
+      "rows": 108,
+      "cols": 10,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "benford_first_two_digit_violation (first-digit MAD 0.0082 < 0.015 but first-two-digit MAD 0.0195 > 0.0022 at n=108)",
+      "expected_detection": "C2 firing path: first_two_digit_mad>0.0022 is the ONLY suspicion trigger, severity warning, top spike bin 25 (actual 18.5% vs Benford 1.7%)",
+      "detected": true,
+      "notes": "108 rows (54 balanced JEs x 2 lines) because the Nigrini N>=100 floor can only be crossed with a population-size extract; amounts deliberately avoid round numbers and the $4.5k/$9k/$24k/$48k windows so the F2D test is the sole trigger."
+    },
+    {
+      "name": "isa240_rare_account_je_cluster",
+      "modeled_after": "ISA 240 para A44 / CAQ 16-query journal entry testing population",
+      "rows": 20,
+      "cols": 10,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "rare_account_rare_user_weekend_backdated_round_selfapproved JE cluster (8990-SUSPENSE posted by consultant_zk on a Sunday, 22-28 days backdated)",
+      "expected_detection": "C3 composite ranking: rare_accounts=[8990-SUSPENSE], rare_users=[consultant_zk], both suspicious vouchers score 135 (all six flags: sod 35 + rare-account 25 + rare-user 20 + weekend 20 + backdated 20 + round 15), ranked top-10; 8 clean automated JEs score 0 and are excluded",
+      "detected": true,
+      "notes": "Implements ISA 240 para A44(a)-(b) (first two fraud-JE characteristics) plus the composite scoring the GL playbook's workflow step 6 always promised; SoD + backdating gates also fail as corroboration."
+    },
+    {
+      "name": "p2p_three_way_match_exceptions",
+      "modeled_after": "SAP MM three-way match exception report (MIRO invoice vs PO vs goods receipt)",
+      "rows": 10,
+      "cols": 10,
+      "expected_sub_domain": "accounts_receivable_payable_and_reconciliation",
+      "flaw_injected": "three_way_match_exceptions (invoice 5,120 vs 4,200 PO = +21.9% over the 10% tolerance; zero/null goods receipts on 2 PO-backed invoices)",
+      "expected_detection": "C4a finding fires: 3 exceptions (1 price variance + 2 missing GR), $920 overbilling exposure, tolerance=0.10; 7 clean lines, duplicate scan, and sequence scan all stay clean (negative controls)",
+      "detected": true,
+      "notes": "Closes the doc-vs-code drift: the duplicate_invoice_and_vendor_anomaly angle text advertised this check with no executable counterpart before round 3. Round 3b: the promoted three_way_match_bypass gate also fails with the exception counts and overbilling exposure in gate evidence; duplicate and sequence gates pass as negative controls."
+    },
+    {
+      "name": "voucher_sequence_gaps",
+      "modeled_after": "SAP FI BELNR document-number sequence completeness extract (CAQ JET query #2)",
+      "rows": 20,
+      "cols": 9,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "voucher_sequence_gaps (VCH-2004 and VCH-2009 missing from a contiguous VCH-2001..2012 run within entity ENT-01 / period 2026-07)",
+      "expected_detection": "C4b finding fires: 2 missing numbers named, warning severity, grouped by (entity, fiscal period); the clean ledger otherwise produces no composite JE risk ranking (all other scans green)",
+      "detected": true,
+      "notes": "Sample-like suppressor verified on the expense dataset (67% of the number range missing => insight, not warning). Round 3b: the promoted voucher_sequence_gap gate also fails with the missing-number evidence; duplicate and three-way gates pass as not-applicable/clean."
+    },
+    {
+      "name": "materiality_scaled_duplicate_payments",
+      "modeled_after": "SAB 99 / SAB 104 materiality-scaled AP duplicate exposure workpaper",
+      "rows": 10,
+      "cols": 9,
+      "expected_sub_domain": "accounts_receivable_payable_and_reconciliation",
+      "flaw_injected": "duplicate_payments_above_materiality ($64,700 duplicate exposure vs a materiality_threshold column of $50,000)",
+      "expected_detection": "C5 severity ladder: duplicate finding escalates to CRITICAL at 129.4% of materiality; direct-call controls prove the warning band (16.2% => warning) and the insight band (6.5% => insight)",
+      "detected": true,
+      "notes": "The approval_threshold/materiality_threshold keywords existed in the affinity table since round 1 but were never consumed by any severity decision before round 3."
+    },
+    {
+      "name": "period_end_revenue_spike_cutoff",
+      "modeled_after": "SEC SAB 99 period-end revenue cut-off spike extract (daily revenue JE register)",
+      "rows": 15,
+      "cols": 8,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "period_end_revenue_spike (last 3 days carry 59.4% of period revenue; final day 235,000 clears mean + 2 sigma = 204,633)",
+      "expected_detection": "C5 spike finding fires: >=1 spike day beyond mean+2*sigma, last3_share_pct=59.35, warning severity, named revenue/posting_date columns",
+      "detected": true,
+      "notes": "Implements the 'Last-3-Days Revenue Share vs Period Daily Mean + 2*SD' check the accrual_to_cash_quality_and_cutoff angle has advertised since round 1."
+    },
+    {
+      "name": "tb_reconciliation_happy",
+      "modeled_after": "Corporate GL journal extract with trial-balance reconciliation and full IPE provenance (Round 7, P1.5)",
+      "rows": 6,
+      "cols": 9,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "none (positive control: lines reconcile to the trial-balance movement per account-period via `trial_balance` request metadata)",
+      "expected_detection": "acct_finding_tb_reconciliation info (reconciled, 5 account-periods, movement_direct sign convention) + acct_finding_extract_provenance info (9/9 IPE questions answered)",
+      "detected": true,
+      "notes": "First fixture exercising the request-metadata channel end-to-end through HarnessOrchestrator (OrchestrationRequest.metadata merges into DatasetProfile.metadata)."
+    },
+    {
+      "name": "tb_reconciliation_mismatch",
+      "modeled_after": "Corporate GL journal extract whose trial balance disagrees (classic PCAOB completeness deficiency, Round 7, P1.5)",
+      "rows": 6,
+      "cols": 9,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "tb_mismatch (1010-CASH TB balance off by $500; 6900-SUSPENSE carried on the TB with no journal lines; no provenance metadata supplied)",
+      "expected_detection": "acct_finding_tb_reconciliation warning with per-account diffs + acct_finding_extract_provenance warning ('unproven extract', 8/9 IPE questions unanswered)",
+      "detected": true,
+      "notes": "Mirrors PCAOB's #1 JE-testing deficiency (untested population completeness, Audit Focus 2025) and the ~17% IPC data/report deficiency rate (2021-2022 inspection spotlights)."
+    },
+    {
+      "name": "sap_unsigned_amounts",
+      "modeled_after": "SAP BSEG extract with unsigned DMBTR and SHKZG debit/credit indicator (Round 7, P1.5 / L08 F11)",
+      "rows": 7,
+      "cols": 10,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "unsigned_amounts_with_dc_flag (all-positive DMBTR + SHKZG S/H — a raw column sum is turnover, not balance)",
+      "expected_detection": "acct_finding_erp_sign_convention warning ('unsigned amounts + debit/credit flag — sum without sign = turnover, not balance (SAP DMBTR/WRBTR pattern)')",
+      "detected": true,
+      "notes": "Positive control inside the test: the SHKZG-signing double-entry engine still balances the extract, proving the trap is invisible to naive raw sums."
+    },
+    {
+      "name": "sap_multi_ledger_duplicates",
+      "modeled_after": "SAP ACDOCA universal journal extract with parallel ledgers (RLDNR 0L and 2L, Round 7, P1.5 / L08 F11)",
+      "rows": 8,
+      "cols": 10,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "parallel_ledger_double_counting (the same BUKRS+GJAHR+BELNR+BUZEI key appears under both ledgers)",
+      "expected_detection": "acct_finding_multi_ledger_duplicates warning ('parallel-ledger double counting — filter RLDNR', 4 duplicate keys); the header/line scan independently reports the same 4 duplicated (doc, line) keys",
+      "detected": true,
+      "notes": "Double-entry still balances (the trap is over-counting, not imbalance) — asserted as the positive control."
+    },
+    {
+      "name": "sap_two_field_join_fanout",
+      "modeled_after": "SAP BKPF/BSEG extract where BELNR legitimately repeats across fiscal years (Round 7, P1.5 / L08 F11)",
+      "rows": 4,
+      "cols": 10,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "two_field_join_fanout (company+document repeats across GJAHR 2025 and 2026 — a 2-field join on BELNR silently multiplies rows)",
+      "expected_detection": "acct_finding_header_line_reconciliation warning (2-field join signature; BELNR unique only within BUKRS+GJAHR) with zero false-positive duplicate (doc, line) keys",
+      "detected": true,
+      "notes": "The dup-line scan keys on (company, fiscal year, document, line) so legitimate cross-year document-number reuse is not miscounted as duplicate lines."
+    },
+    {
+      "name": "benford_two_digit_floor_population",
+      "modeled_after": "Nigrini first-two-digit conformity population at/above the 5,000-record floor (Round 7, P1.8 / L08 F1, F3, F5)",
+      "rows": 5400,
+      "cols": 4,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "benford_first_two_digit_violation_at_scale (first-digit shares follow Benford exactly, MAD ~ 0.0001; every amount's first two digits are d5 so the F2D MAD explodes; 770 amounts sit just under the $5k/$10k approval windows)",
+      "expected_detection": "first_two_digit_mad>0.0022 + sub_threshold_split fire at n=5,400; both-digit disagreement surfaced; top spike bin 15 carries exact repeated amounts (1500.00 x163); threshold-cluster pre-note calls the near-limit cluster a policy artefact",
+      "detected": true,
+      "notes": "First n>=5,000 fixture in the suite: proves the two-digit trigger actually fires above the Nigrini JoA 2022 floor while the first-digit test conforms (the false-comfort case of L08 F5)."
+    },
+    {
+      "name": "benford_first_digit_floor_population",
+      "modeled_after": "Nigrini first-digit nonconformity population between the two digit-test floors (Round 7, P1.8 / L08 F1, F4)",
+      "rows": 1800,
+      "cols": 4,
+      "expected_sub_domain": "general_ledger_and_journal_audit",
+      "flaw_injected": "benford_first_digit_violation (100% leading digit 9, MAD ~ 0.21 at n=1,800)",
+      "expected_detection": "first_digit_mad>0.015 fires (n=1,800 clears the 1,700 ISACA-simulation floor) while the first-two-digit trigger stays floor-suppressed below 5,000 with an explicit message",
+      "detected": true,
+      "notes": "Proves the two floors differentiate: chi-square is enormous (p ~ 0) yet stays reported-only per the Nigrini excess-power policy."
+    }
+  ],
+  "totals": {
+    "datasets": 30,
+    "rows": 7628,
+    "assertions": 511,
+    "assert_breakdown": {
+      "assert_statements_in_file": 451,
+      "test_functions": 36,
+      "executed_checks": "Round 1-3: 10 shared routing asserts (incl. 9-gate + 9-gate-result contract checks) x 24 end-to-end orchestrations (23 datasets + the AP-aging dpd-recompute pass) = 240, plus 121 dataset-specific asserts, plus ~150 catalog-completeness loop executions (15-dataset and 8-dataset catalogs). Round 7 adds 7 more orchestrations (31 total) and 166 more assert statements (451 total in the file)."
+    },
+    "tests": 36,
+    "passed": 36,
+    "xfail": 0,
+    "failed": 0
+  },
+  "accuracy": {
+    "routing": 1.0,
+    "sub_domain": 1.0,
+    "flaw_detection_recall": 1.0,
+    "notes": "23/23 round-1/3 datasets routed to ACCOUNTING via the orchestrator (all 8 round-3 fixtures at affinity 1.0 with next-best industry <= 0.25); 23/23 sub-domains matched exactly (14 GL, 8 AR/AP, 1 financial statements across both catalogs); 24/24 flaw injections caught (16 round-1/2 flaws on 15 datasets + 8 round-3 capability flaws). 0 xfails - no core-blocked detections. Round 3b: 9 declared quality gates (6 original + 3 promoted); every payload now carries 9 gate_results whose ids exactly match the 9 declared gates. Round 7 (r7-accounting): 7 new fixtures (30 catalog datasets total) all route to ACCOUNTING/GL; 5 new completeness/ERP findings + hardened Benford all fire as specified; full repo suite 913 tests, 0 failed (1 pre-existing skip), exit 0."
+  },
+  "round7": {
+    "agent": "r7-accounting (Round 7 Wave 2)",
+    "scope": "P1.5 population completeness + P1.8 Benford hardening (L08 F1-F12)",
+    "new_findings": [
+      {
+        "finding_id": "acct_finding_tb_reconciliation",
+        "trigger": "request metadata key `trial_balance` = [{account, period, balance}]; sum of lines per (account, period) compared against the TB movement (debit/credit pairs, SHKZG-signed amounts, or signed amount columns)",
+        "severities": "info when reconciled; warning with per-account diffs on mismatch; info 'completeness unproven - PCAOB's #1 JE-testing deficiency is untested population completeness (PCAOB Audit Focus 2025)' when no TB is supplied",
+        "proof": "tb_reconciliation_happy (5/5 account-periods tie, movement_direct sign convention) and tb_reconciliation_mismatch (1010-CASH off by $500 + 6900-SUSPENSE TB-only account, warning with named diffs)"
+      },
+      {
+        "finding_id": "acct_finding_extract_provenance",
+        "trigger": "any ledger/monetary extract (always computed)",
+        "severities": "info when provenance metadata is present; warning 'unproven extract' when absent (with the ~17% PCAOB 2021/2022 IPC data-report deficiency rate)",
+        "content": "row count, per-column control totals, per-period row counts, extraction date, extract parameters, and the nine recurring auditor IPE questions (L08 F10) as a machine-checkable checklist answered from provenance metadata keys",
+        "proof": "tb_reconciliation_happy answers 9/9 IPE questions (info) vs tb_reconciliation_mismatch 8/9 unanswered (warning)"
+      },
+      {
+        "finding_id": "acct_finding_erp_sign_convention",
+        "trigger": "unsigned amount column (DMBTR/WRBTR-class) plus a D/C indicator column (SHKZG-class) with no explicit debit/credit pair",
+        "severity": "warning 'unsigned amounts + debit/credit flag - sum without sign = turnover, not balance (SAP DMBTR/WRBTR pattern)'",
+        "proof": "sap_unsigned_amounts (all-positive DMBTR + SHKZG S/H); the SHKZG-signing double-entry engine still balances the extract, proving the trap is invisible to raw sums"
+      },
+      {
+        "finding_id": "acct_finding_multi_ledger_duplicates",
+        "trigger": "RLDNR/ledger column present; (company, fiscal_year, document, line) keys appearing under more than one ledger",
+        "severity": "warning 'parallel-ledger double counting - filter RLDNR' (info when single-ledger or key incomplete, naming the missing key parts)",
+        "proof": "sap_multi_ledger_duplicates (4 keys under ledgers 0L and 2L)"
+      },
+      {
+        "finding_id": "acct_finding_header_line_reconciliation",
+        "trigger": "BELNR-like document column; repeating (document, line) keys within (company, fiscal year) and/or (company, document) pairs across different fiscal years",
+        "severity": "warning on the 2-field join fan-out signature ('BELNR is only unique within company (BUKRS) + fiscal year (GJAHR)') or on duplicate doc/line keys; info with lines-per-document stats otherwise",
+        "proof": "sap_two_field_join_fanout (1 cross-year signature, 0 false-positive dup keys) and sap_multi_ledger_duplicates (4 duplicated doc/line keys)"
+      }
+    ],
+    "benford_hardening": {
+      "n_floors": {
+        "first_digit": 1700,
+        "first_two_digit": 5000,
+        "basis": "first-digit trigger floor n>=1,700 (ISACA Journal simulation basis: the MAD critical values first held <5% false-positive at n=1,700; ISACA advises 1,000+); first-two-digit trigger floor n>=5,000 (Nigrini, Journal of Accountancy Sep 2022: do not use below ~5,000 records). Floors and bases are reported in metric_value."
+      },
+      "below_floor_behavior": "both MADs are still computed and reported with explicit floor messages; no digit-test trigger may fire below its floor (never a silent pass/fail)",
+      "applicability_guard": "ID / account-number / date / FX-rate / policy-threshold columns are refused with per-column reasons (name-token classification, SAP-sig conventions documented); when no monetary column qualifies the digit tests emit a REFUSED finding instead of statistics",
+      "spike_table": "top-8 first-two-digit deviation bins, each carrying the exact repeated amounts behind the spike, plus global top-5 repeated amounts and a top-10 repeated-amount share",
+      "threshold_cluster_pre_note": "'a $X,999-style cluster just below the limit is a known policy artefact of the second-signature / delegation-of-authority rule' with near-limit exact-amount examples (L08 F3)",
+      "both_digit_policy": "first-digit AND first-two-digit are always both computed and any disagreement is surfaced (digit_tests_agree / digit_test_disagreement, L08 F5)",
+      "wording_contract": "indicator wording only ('Digit-screening INDICATOR (not a verdict)'); the word 'fraud' never appears in any Benford output (grep-tested by test_33); 'Do not rerun the digit tests after removing spike transactions' is always present on tested populations",
+      "chi_square": "p-value added (regularized incomplete-gamma survival function), still reported_only_never_trigger with the 29/29 large-n excess-power caveat (L08 F6); 0.0022 relabeled as an ISACA simulation value, not a Nigrini band",
+      "proof": "test_18 (n=108: MADs reported, triggers floor-suppressed with messages, disagreement surfaced), test_30 (n=5,400: two-digit trigger fires while the first digit conforms; spike bin 15 carries 1500.00 x163; 770 near-limit amounts with the policy-artefact pre-note), test_31 (n=1,800: first-digit trigger fires, two-digit floor-suppressed), test_32 (ID/date/rate-only schema refused), test_33 (never-'fraud' grep)"
+    },
+    "tests": {
+      "new": 10,
+      "swarm_file_total": 36,
+      "assert_statements": 451,
+      "full_suite": "913 collected, 0 failed (1 pre-existing skip), exit 0"
+    },
+    "deviations": [
+      "Benford first-digit trigger floor raised from the legacy n>=100 to n>=1,700 (ISACA simulation basis per the P1.8 instruction to 'report ISACA n=1,700 basis'); test_18 was rewritten accordingly - its n=108 population now correctly suppresses the two-digit trigger with an explicit floor message instead of firing.",
+      "The P1.5 ERP completeness checks ship as FINDINGS (acct_finding_*) rather than quality gates: the 9-gate contract is pinned by the shared _assert_routing helper across all end-to-end tests, and the trial-balance input arrives via request metadata, which the gate evaluation path does not receive.",
+      "ISACA's n=1,700 is historically the simulation basis for the 0.0022 FIRST-TWO-digit critical value (L08 F4); per the task wording it is applied as the first-digit trigger floor and reported with its basis so the distinction is visible in every payload."
+    ]
+  },
+  "gate_promotions": {
+    "round": "3b",
+    "declared_gate_count": 9,
+    "promoted": [
+      {
+        "gate_id": "duplicate_invoice_or_payment",
+        "severity": "warning",
+        "pass_fail_logic": "PASS iff zero unreversed duplicate clusters across the layered exact + fuzzy scan (credit memos paired first); N/A-pass when no counterparty + invoice-amount dimension exists",
+        "proof": "Fails on city_of_chicago_payments ($8,400), supplier_invoice_duplicates ($30,290, reversal separation in evidence) and ocr_fuzzy_duplicate_invoices (fuzzy pair); passes clean on p2p/voucher_sequence/benford populations"
+      },
+      {
+        "gate_id": "three_way_match_bypass",
+        "severity": "warning",
+        "pass_fail_logic": "PASS iff every PO-backed invoice satisfies invoice_amount <= po_amount x 1.10 and carries a positive goods-receipt amount; N/A-pass when no po_amount + invoice columns coexist",
+        "proof": "Fails on p2p_three_way_match_exceptions (1 price variance + 2 missing GRs, $920 overbilling); passes on the SAP MM-shaped core edge fixture (invoice/PO ratio 1.04)"
+      },
+      {
+        "gate_id": "voucher_sequence_gap",
+        "severity": "warning",
+        "pass_fail_logic": "PASS iff no missing document numbers in any (entity, period) group with >= 5 numbered vouchers and missing ratio <= 30%; N/A-pass when no voucher column exists",
+        "proof": "Fails on voucher_sequence_gaps (VCH-2004 & VCH-2009 missing); passes on contiguous JE/BELNR/PR-VCH populations and suppresses the sample-like expense-report extract"
+      }
+    ],
+    "kept_as_findings": [
+      "materiality / SAB 99 severity scaling (severity input, not a pass/fail control)",
+      "Benford digit tests (statistical screening, Nigrini anti-patterns at small n)",
+      "composite JE risk ranking (fixed-weight heuristic score)",
+      "period-end revenue spike (mean + 2 sigma statistical test)",
+      "rare-account / rare-user frequency strata",
+      "payroll tie-out / FX outlier / SOX control-readout scans (audit-test results over schema-specific extracts)"
+    ]
+  },
+  "bugs_fixed": [
+    {
+      "file": "services/accounting_harness/harness.py",
+      "description": "ROUND 3b (gate promotions): with the frozen gate-count pins relaxed, promoted the three round-3 checks with crisp deterministic pass/fail semantics from findings-only status to properly declared + evaluated quality gates: duplicate_invoice_or_payment (warning; layered exact + fuzzy duplicate-payment screen, credit memos paired first, cluster/exposure/reversal evidence in GateCheckResult.evidence), three_way_match_bypass (warning; invoice <= po x 1.10 and goods-receipt presence on every PO-backed line), and voucher_sequence_gap (warning; contiguous document numbering per (entity, period) group with >= 5 numbered vouchers, sample-like > 30%-missing groups excluded). Declared gate count 6 -> 9. The scan engines were extracted into shared helpers (_layered_duplicate_scan, _three_way_match_exceptions, _voucher_sequence_gap_groups) consumed by BOTH evaluate_quality_gates and compute_real_data_findings, so promoted gates and their finding twins can never drift. Deliberately NOT promoted (kept as findings because they lack crisp deterministic pass/fail semantics): materiality/SAB 99 severity scaling (a severity input, not a control), Benford digit tests (statistical screening), composite JE risk ranking (fixed-weight heuristics), period-end revenue spike (mean + 2 sigma), rare-account/rare-user frequency strata, payroll tie-out / FX outlier / SOX control-readout scans (audit-test results over schema-specific extracts)."
+    },
+    {
+      "file": "services/accounting_harness/tests/test_accounting_harness.py",
+      "description": "ROUND 3b: updated my own frozen pin in the service-suite FastAPI contract test from len(quality_gates) == 6 to == 9 (the /analyze-profile payload on the balanced GL fixture must declare all 9 gates with every gate passing -- the three promoted gates hit their not-applicable/pass paths there)."
+    },
+    {
+      "file": "services/accounting_harness/harness.py",
+      "description": "ROUND 3 (C1): replaced exact-only duplicate grouping with a layered engine -- credit-memo reversal pre-pairing, exact (vendor, abs(amount)) layer, and a fuzzy layer matching normalized invoice numbers at Levenshtein<=1 with +/-3% amount tolerance inside a 30-day invoice-date window; union-find merges layers so exposure is never double-counted; every duplicate pair now carries structured evidence (amounts, delta %, date gap, match pattern: exact/ocr-variant/normalized-equal/amount-only)."
+    },
+    {
+      "file": "services/accounting_harness/harness.py",
+      "description": "ROUND 3 (C2): completed the Benford suite -- added the 90-bin first-two-digit distribution with Nigrini's 0.0022 nonconformity MAD threshold and top-5 spike reporting; enforced the N>=100 reliability guard (digit MADs are report-only below the floor and can never be the sole suspicion trigger); permanently demoted chi-square to reported-only at all sample sizes (chi_square_role='reported_only_never_trigger'), fixing the small-sample over-rejection anti-pattern the round-1 test_06 assertion exemplified."
+    },
+    {
+      "file": "services/accounting_harness/harness.py",
+      "description": "ROUND 3 (C3): implemented the ISA 240 para A44(a)-(b) tests -- seldom-used (rare) GL accounts and infrequent (rare-user) posters detected via posting-frequency strata (count <= max(1, max_count//2) guarded by >=3 distinct entities and a max count >= 3) -- plus the additive composite per-voucher JE risk score (sod 35 / rare-account 25 / rare-user 20 / weekend 20 / backdated 20 / round 15) with a ranked top-10 in the new acct_finding_je_risk_ranking finding; the GL playbook workflow step 6 no longer promises a score nothing computes."
+    },
+    {
+      "file": "services/accounting_harness/harness.py",
+      "description": "ROUND 3 (C4): implemented the three-way match (invoice > po_amount x 1.10 price-variance and PO-backed invoices with null/zero goods receipts, with overbilling exposure) and the sequential voucher/document number gap scan (trailing-number extraction grouped by (entity, fiscal period), warning only when >=5 numbered vouchers and the missing ratio <= 30% so sample extracts are not flagged) -- both were advertised in angle/playbook text since round 1 with no executable counterpart (new findings acct_finding_three_way_match_exceptions and acct_finding_voucher_sequence_gaps)."
+    },
+    {
+      "file": "services/accounting_harness/harness.py",
+      "description": "ROUND 3 (C5): wired materiality into severity decisions -- a materiality_threshold/approval_threshold/tolerable_misstatement column is consumed as the median positive value and drives a SAB 99 exposure ladder (insight < 10% of threshold, warning 10-100%, critical > 100%) on the duplicate-payment, three-way match, composite JE risk, and revenue-spike findings; the approval_threshold column is also consumed for sub-threshold clustering (rows in [90%, 100%) of the per-row limit) instead of the hardcoded $4.5k/$9k/$24k/$48k windows when present; recomputed days-past-due from due_date on a common as-of date (max implied due+dpd) and flags rows inconsistent by >3 days; added the period-end revenue cut-off spike test (last-3-days vs daily mean + 2*sigma)."
+    },
+    {
+      "file": "services/accounting_harness/harness.py",
+      "description": "ROUND 3 bug found by the C4a fixture: the duplicate and three-way scans keyed on inv_amt_cols[0], which resolves to po_amount when the PO column precedes invoice_amount in the schema (e.g. SAP MM extracts) -- silently comparing PO to PO and missing invoice overbilling; introduced disb_amt_cols (invoice-side amounts only, excluding po_/grn_/goods_receipt companions) for the duplicate amount key, the three-way invoice side, and the composite row-amount fallback."
+    },
+    {
+      "file": "services/accounting_harness/harness.py",
+      "description": "ROUND 1 (kept for history): voucher matcher missed 'journal_entry_id'; MUS columns missing from mandatory monetary guidance; employee_id counterparty fallback for T&E duplicate claims; negative-balance + credit-limit scans; payroll gross-to-net, FX decimal-shift, and SOX ICFR deficiency findings; SOX/MUS/T&E/close keyword coverage."
+    }
+  ],
+  "core_change_requests": [
+    "services/router_service/classifier.py: _ACCOUNTING_KEYWORDS lacks SOX/ICFR control-testing (control_id, control_result, sox, icfr, remediation, exceptions_count) and MUS audit-sampling (sampling_interval, recorded_book_value, projected_misstatement, taint_percent) keywords; routing for these schemas currently depends solely on AccountingHarness.detect_affinity. Adding them to the router heuristic would keep routing robust if harness affinity is ever bypassed or capped.",
+    "libs/harness_core/profiler.py: _IDENTIFIER_TOKENS lacks journal_entry_id, control_id, sample_item_id, and close_task_id, so these keys infer 'categorical' instead of 'identifier' dtype and lose semantic tagging downstream.",
+    "libs/harness_core/profiler.py + datetime plumbing: posting timestamps with time-of-day components are truncated to date by the profiler/_parse_date, so the ISA 240/ICAEW 22:00-05:00 off-hours posting test cannot run on timestamped extracts without a core datetime dtype.",
+    "RESOLVED (round 3b, integrator + this agent): the frozen len(quality_gates) == 6 pins that forced new detections into findings-only status were relaxed by the integrator in tests/test_sota_accounting_healthcare_30.py; this agent promoted the 3 strongest checks to real gates (9 declared) and updated its own pins in tests/test_swarm_accounting.py and services/accounting_harness/tests/test_accounting_harness.py."
+  ],
+  "remaining_gaps": [
+    "Off-hours posting detection remains weekday-calendar only: the 22:00-05:00 late-night window and holiday calendars need a datetime-aware parser (currently _parse_date returns date objects); this is the last unimplemented item of the validated SOTA_ROADMAP §ACCOUNTING off-hours entry.",
+    "Duplicate detection matches within vendor buckets only -- cross-vendor duplicates (vendor-master clones, sibling vendor IDs, shared bank accounts) are still guidance-level; vendor-master hygiene (fuzzy vendor names, bank-change monitoring) needs vendor-master extracts the harness does not yet model.",
+    "Benford suite covers first-digit and first-two-digit MAD; Round 7 (P1.8) added the 1,700/5,000 trigger floors with reported bases, the ID/date/rate applicability refusal, ranked spike tables with exact repeated amounts, both-digit disagreement surfacing, the near-limit policy-artefact pre-note, and never-'fraud' wording. STILL OPEN: Nigrini's second-digit and last-two-digit (invented/rounded endings) tests, and per-GL-account-class / per-preparer partitioning of digit tests (the stratification hint now flags the need when a source column or repeated-amount concentration exists).",
+    "MUS evaluation math (tainting x sampling interval, UML = basic precision + incremental allowances, accept if UML <= TM) and the bank-to-book reconciliation equation (book + DIT - OC == bank) remain prose-only findings inputs (research gaps 16-17).",
+    "The composite JE risk score is a fixed-weight additive CAAT matrix (Arbutus/CCH pattern); no probabilistic ensemble scoring (MindBridge-style) and no learned weights -- deliberate: deterministic and inspectable, but less adaptive.",
+    "The aging recompute infers the report as-of date as max(due_date + reported days_past_due); an explicit report_date/as_of column in aging extracts would remove that inference.",
+    "Round-3 sequence-gap scan reports gaps >= 5-voucher groups with <= 30% missing ratio; real deleted-voucher forensics would want deletion-log cross-referencing rather than number-range inference alone."
+  ],
+  "sota_recommendations": [
+    "Add the cross-vendor duplicate layer (fuzzy vendor-name clustering + shared-bank-account grouping) once vendor-master extracts are modeled -- it is the classic recovery-audit vector the current within-vendor engine cannot see.",
+    "Complete the five canonical Nigrini digit tests (second-digit and last-two-digit) and partition digit analysis by GL account class and manual-vs-automated source, as the competition insights already describe.",
+    "Implement MUS evaluation math and the bank-to-book equation as executable findings, plus TATA/DSRI Beneish components when multi-period statement columns are present.",
+    "Extend _parse_date to datetime so the 22:00-05:00 off-hours JET test (ISA 240/ICAEW) can run on timestamped extracts -- needs a core profiler change (see core_change_requests)."
+  ]
+}

@@ -1,0 +1,938 @@
+"""studio/mcp_server.py — stdio MCP server + the shared studio tool layer.
+
+Wire protocol (studio/CONTRACTS.md, "mcp_server.py + cli.py"): newline-delimited
+JSON-RPC 2.0 over stdin/stdout — one JSON message per line, every response
+written and flushed immediately. stdout is protocol-only; diagnostics go to
+stderr.
+
+Methods
+-------
+    initialize                 -> {protocolVersion (echoed), capabilities, serverInfo}
+    notifications/initialized  -> accepted silently (no response, like all notifications)
+    ping                       -> {} (protocol-level liveness ping)
+    tools/list                 -> {tools: [{name, description, inputSchema}, ...]}
+    tools/call                 -> {content: [{type: "text", text: "<json result>"}]}
+
+Error handling (the loop NEVER crashes on a bad message):
+
+* unparsable line / non-object message  -> JSON-RPC error -32700 (parse error)
+* unknown method (on a request)        -> -32601 (method not found)
+* invalid tools/call arguments          -> -32602 (invalid params)
+* anything a tool raises at run time    -> -32603 (internal error, message kept)
+
+stdin EOF exits cleanly (exit code 0).
+
+Tools
+-----
+The 12 tools are implemented exactly once in :class:`StudioTools` — the JSON-RPC
+layer here and the argparse front-end in ``studio/cli.py`` share the same
+instances (one implementation, two transports). ``verify_report`` does NOT
+reimplement claim checking: it builds the request and calls
+``HarnessOrchestrator.verify_agent_report`` — the exact internal function the
+FastAPI ``POST /verify`` endpoint (services/orchestrator_service/app.py) calls —
+on the dataset's stored rows and its routed industry.
+
+Usage::
+
+    python -m studio.mcp_server [--root LAKE_ROOT]
+
+Lake root default: ``$AGENTANALYSE_LAKE_ROOT`` or ``./datalake`` (never commit
+data; the default root is gitignored).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any, Callable
+
+from pydantic import ValidationError
+
+from studio.actions import list_actions as _registry_list_actions
+from studio.charts import CHART_KINDS, make_chart
+from studio.datalake import DataLake
+
+INGEST_ROOT_ENV = "STUDIO_INGEST_ROOT"
+from studio.prep_session import PrepSession
+
+__all__ = [
+    "DEFAULT_LAKE_ROOT",
+    "LAKE_ROOT_ENV",
+    "SERVER_NAME",
+    "SERVER_VERSION",
+    "StudioMCP",
+    "StudioTools",
+    "ToolArgumentError",
+    "agent_report_from_claims",
+    "main",
+    "summarize_harness",
+]
+
+SERVER_NAME = "agentml-studio"
+SERVER_VERSION = "0.1.0"
+DEFAULT_PROTOCOL_VERSION = "2025-06-18"
+LAKE_ROOT_ENV = "AGENTANALYSE_LAKE_ROOT"
+DEFAULT_LAKE_ROOT = "datalake"
+
+#: Round 7 P0.1 — operator-only escape hatch: when set (e.g. "1"), the MCP
+#: server accepts audited `force` overrides; otherwise model-side force
+#: arguments are rejected with an actionable error.
+ALLOW_FORCE_ENV = "AGENTML_ALLOW_FORCE"
+
+#: trimmed run_harness result: the full orchestrator dict minus the compiled
+#: prompts / schema contracts (industry, sub_domain, gate failures, findings).
+_FINDING_NOTE_FIELDS = ("finding_id", "severity", "title")
+
+
+class ToolArgumentError(ValueError):
+    """Invalid tools/call arguments (mapped to JSON-RPC -32602)."""
+
+
+class _MethodNotFound(Exception):
+    """Unknown request method (mapped to JSON-RPC -32601)."""
+
+
+# ---------------------------------------------------------------------------
+# argument validators (JSON-RPC -32602 territory)
+# ---------------------------------------------------------------------------
+
+
+def _require_str(args: dict[str, Any], key: str) -> str:
+    value = args.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise ToolArgumentError(f"argument {key!r} must be a non-empty string")
+    return value
+
+
+def _optional_bool(args: dict[str, Any], key: str, default: bool = False) -> bool:
+    value = args.get(key, default)
+    if not isinstance(value, bool):
+        raise ToolArgumentError(f"argument {key!r} must be a boolean, got {value!r}")
+    return value
+
+
+def _optional_int(args: dict[str, Any], key: str, default: int | None = None) -> int | None:
+    value = args.get(key, default)
+    if value is None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ToolArgumentError(f"argument {key!r} must be an integer, got {value!r}")
+    return value
+
+
+def _optional_dict(args: dict[str, Any], key: str) -> dict[str, Any]:
+    value = args.get(key)
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ToolArgumentError(
+            f"argument {key!r} must be an object, got {type(value).__name__}"
+        )
+    return value
+
+
+def _clean_load_kwargs(load_kwargs: dict[str, Any]) -> dict[str, Any]:
+    """Drop keys that would collide with the register_file/register_url signature."""
+    reserved = {"name", "path", "url", "replace"}
+    return {key: value for key, value in load_kwargs.items() if key not in reserved}
+
+
+# ---------------------------------------------------------------------------
+# claims -> AgentReport (the verify_report argument normalization)
+# ---------------------------------------------------------------------------
+
+
+def _claim_strings(claim: dict[str, Any], keys: tuple[str, ...], index: int) -> list[str]:
+    for key in keys:
+        if key not in claim:
+            continue
+        value = claim[key]
+        if isinstance(value, str) and value.strip():
+            return [value.strip()]
+        if isinstance(value, (list, tuple)) and all(isinstance(item, str) for item in value):
+            return [item for item in value if item.strip()]
+        raise ToolArgumentError(
+            f"claims[{index}].{key} must be a string or a list of strings, got {value!r}"
+        )
+    raise ToolArgumentError(f"claims[{index}] is missing one of the keys {list(keys)}")
+
+
+def _metric_claim(claim: dict[str, Any], index: int) -> dict[str, Any]:
+    name = None
+    for key in ("name", "metric", "metric_name"):
+        value = claim.get(key)
+        if isinstance(value, str) and value.strip():
+            name = value.strip()
+            break
+    if name is None:
+        raise ToolArgumentError(
+            f"claims[{index}] looks like a declared-metric claim but carries no "
+            "'name' (nor 'metric'/'metric_name'); e.g. {\"name\": \"row_count\", \"value\": 42}"
+        )
+    computation = claim.get("computation")
+    return {
+        "name": name,
+        "value": claim.get("value"),
+        "computation": computation if isinstance(computation, str) else None,
+    }
+
+
+def _checklist_claim(claim: dict[str, Any], index: int) -> dict[str, Any]:
+    item_id = claim.get("item_id")
+    if not isinstance(item_id, str) or not item_id.strip():
+        raise ToolArgumentError(f"claims[{index}].item_id must be a non-empty string")
+    satisfied = claim.get("satisfied", claim.get("value"))
+    if not isinstance(satisfied, bool):
+        raise ToolArgumentError(f"claims[{index}] needs a boolean 'satisfied' for a checklist claim")
+    return {"item_id": item_id.strip(), "satisfied": satisfied}
+
+
+def agent_report_from_claims(claims: Any) -> Any:
+    """Normalize the MCP/CLI ``claims`` argument into an ``AgentReport``.
+
+    Accepted shapes (superset of the POST /verify ``agent_report``):
+
+    * a dict carrying any of the agent_report field names
+      (declared_metrics / gates_acknowledged / checklist_item_ids /
+      assumptions_made / leakage_columns_avoided) -> validated as the full
+      report (exact POST /verify body);
+    * any other dict -> treated as ONE claim;
+    * a list -> each item is one claim:
+      - ``{"name"|"metric", "value"}``             -> declared metric
+        (row_count, column_count, mean:<col>, null_ratio:<col>,
+        positive_class_count:<col>, class_distribution:<col>);
+      - a bare string / ``{"gate_ids": [...]}``    -> gates acknowledged;
+      - ``{"item_id", "satisfied"}``                -> checklist satisfaction claim;
+      - ``{"claim_type": "leakage_columns_avoided", "columns": [...]}``;
+      - ``{"claim_type": "assumption", ...}``      -> recorded assumption.
+    """
+    from services.orchestrator_service.verification import AgentReport
+
+    if isinstance(claims, dict):
+        report_keys = {
+            "declared_metrics",
+            "gates_acknowledged",
+            "checklist_item_ids",
+            "assumptions_made",
+            "leakage_columns_avoided",
+        }
+        if report_keys & set(claims):
+            try:
+                return AgentReport.model_validate(claims)
+            except ValidationError as exc:
+                raise ToolArgumentError(f"claims object is not a valid agent_report: {exc}") from None
+        return agent_report_from_claims([claims])
+    if not isinstance(claims, list):
+        raise ToolArgumentError(
+            "claims must be a list of claim dicts (or one POST /verify agent_report "
+            f"object), got {type(claims).__name__}"
+        )
+
+    declared: list[dict[str, Any]] = []
+    gates: list[str] = []
+    checklist: list[dict[str, Any]] = []
+    assumptions: list[str] = []
+    leakage: list[str] = []
+    for index, claim in enumerate(claims):
+        if isinstance(claim, str):
+            gates.append(claim)
+            continue
+        if not isinstance(claim, dict):
+            raise ToolArgumentError(
+                f"claims[{index}] must be a dict or a gate-id string, got {type(claim).__name__}"
+            )
+        claim_type = str(claim.get("claim_type") or claim.get("type") or "").strip().lower()
+        if claim_type in ("declared_metric", "metric", "declared_metrics"):
+            declared.append(_metric_claim(claim, index))
+        elif claim_type in ("gates_acknowledged", "gate", "gates"):
+            gates.extend(_claim_strings(claim, ("gate_ids", "gates", "gate_id", "value"), index))
+        elif claim_type in ("checklist_item", "checklist", "checklist_item_ids"):
+            checklist.append(_checklist_claim(claim, index))
+        elif claim_type in ("leakage_columns_avoided", "leakage"):
+            leakage.extend(_claim_strings(claim, ("columns", "leakage_columns_avoided", "value"), index))
+        elif claim_type in ("assumption", "assumptions_made"):
+            assumptions.extend(_claim_strings(claim, ("assumption", "assumptions", "text", "value"), index))
+        elif "item_id" in claim:
+            checklist.append(_checklist_claim(claim, index))
+        elif any(key in claim for key in ("name", "metric", "metric_name")):
+            declared.append(_metric_claim(claim, index))
+        elif any(key in claim for key in ("gate_id", "gate_ids", "gates_acknowledged", "gates")):
+            gates.extend(
+                _claim_strings(claim, ("gate_id", "gate_ids", "gates_acknowledged", "gates"), index)
+            )
+        elif "leakage_columns_avoided" in claim:
+            leakage.extend(_claim_strings(claim, ("leakage_columns_avoided",), index))
+        elif any(key in claim for key in ("assumption", "assumptions_made", "text")):
+            assumptions.extend(_claim_strings(claim, ("assumption", "assumptions_made", "text"), index))
+        else:
+            raise ToolArgumentError(
+                f"claims[{index}]={claim!r} is not a recognized claim shape; supported: "
+                "{\"name\"/\"metric\", \"value\"} declared metric (row_count, column_count, "
+                "mean:<col>, null_ratio:<col>, positive_class_count:<col>, class_distribution:<col>), "
+                "a gate-id string or {\"gate_ids\": [...]}, {\"item_id\", \"satisfied\"}, "
+                "{\"claim_type\": \"leakage_columns_avoided\", \"columns\": [...]}, or "
+                "{\"claim_type\": \"assumption\", ...}"
+            )
+    return AgentReport(
+        declared_metrics=declared,  # type: ignore[arg-type]
+        gates_acknowledged=list(dict.fromkeys(gates)),
+        checklist_item_ids=checklist,  # type: ignore[arg-type]
+        assumptions_made=assumptions,
+        leakage_columns_avoided=list(dict.fromkeys(leakage)),
+    )
+
+
+# ---------------------------------------------------------------------------
+# harness summary (shared by the MCP tool and the CLI `harness` command)
+# ---------------------------------------------------------------------------
+
+
+def summarize_harness(result: dict[str, Any]) -> dict[str, Any]:
+    """Trim a full ``DataLake.run_harness`` result to the essentials.
+
+    Keeps industry / sub_domain / confidence, the failing gates, the findings
+    (ids/severities/titles only) and the agent-checklist size; drops the
+    compiled prompts and JSON-schema contracts that make the full result huge.
+    """
+    primary = result.get("primary_harness") or {}
+    gates = [gate for gate in result.get("gates") or [] if isinstance(gate, dict)]
+    gate_failures = [
+        {
+            "gate_id": gate.get("gate_id"),
+            "severity": gate.get("severity"),
+            "details": str(gate.get("details") or "")[:300],
+            "affected_columns": list(gate.get("affected_columns") or [])[:12],
+        }
+        for gate in gates
+        if gate.get("passed") is False
+    ]
+    findings = [
+        {field: finding.get(field) for field in _FINDING_NOTE_FIELDS}
+        for finding in result.get("findings") or []
+        if isinstance(finding, dict)
+    ]
+    return {
+        "dataset": result.get("dataset"),
+        "version": result.get("version"),
+        "industry": result.get("industry"),
+        "sub_domain": result.get("sub_domain"),
+        "confidence": result.get("confidence"),
+        "cached": bool(result.get("cached")),
+        "ran_at": result.get("ran_at"),
+        "gates_total": len(gates),
+        "gate_failures": gate_failures,
+        "findings": findings,
+        "agent_checklist_count": len(primary.get("agent_checklist") or []),
+    }
+
+
+# ---------------------------------------------------------------------------
+# StudioTools — the 12 tools, transport-agnostic
+# ---------------------------------------------------------------------------
+
+
+class StudioTools:
+    """The studio tool implementations (one place; MCP and CLI both call these)."""
+
+    def __init__(self, lake: DataLake) -> None:
+        self.lake = lake
+        self.session = PrepSession(lake)
+
+    # ---- liveness / inventory ------------------------------------------------
+    def ping(self) -> dict[str, Any]:
+        return {"pong": True}
+
+    def list_datasets(self) -> list[dict[str, Any]]:
+        return [handle.model_dump() for handle in self.lake.list_datasets()]
+
+    # ---- ingest ----------------------------------------------------------------
+    def ingest_file(
+        self,
+        name: str,
+        path: str,
+        replace: bool = False,
+        load_kwargs: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        handle = self.lake.register_file(name, path, replace=replace, **(load_kwargs or {}))
+        result = handle.model_dump()
+        result["dictionary_pointer"] = self._dictionary_pointer(name)
+        return result
+
+    def ingest_url(
+        self,
+        name: str,
+        url: str,
+        replace: bool = False,
+        load_kwargs: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return self.lake.register_url(name, url, replace=replace, **(load_kwargs or {})).model_dump()
+
+    def _dictionary_pointer(self, name: str) -> dict[str, Any]:
+        dictionary = self.lake.dictionary(name)
+        return {
+            "dataset": dictionary.dataset,
+            "industry": dictionary.industry,
+            "sub_domain": dictionary.sub_domain,
+            "columns": [entry.name for entry in dictionary.columns],
+            "via": f"get_dictionary(name={name!r})",
+        }
+
+    # ---- dictionary / harness ----------------------------------------------------
+    def get_dictionary(self, name: str) -> dict[str, Any]:
+        return self.lake.dictionary(name).model_dump()
+
+    def run_harness(self, name: str, refresh: bool = False) -> dict[str, Any]:
+        return summarize_harness(self.lake.run_harness(name, refresh=refresh))
+
+    # ---- actions -----------------------------------------------------------------
+    def list_actions(self) -> list[dict[str, Any]]:
+        return [spec.model_dump() for spec in _registry_list_actions()]
+
+    def suggest_actions(self, name: str, limit: int = 10) -> list[dict[str, Any]]:
+        return self.session.suggest(name, limit=limit)
+
+    def apply_action(
+        self,
+        name: str,
+        action_id: str,
+        params: dict[str, Any] | None = None,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        return self.session.apply(name, action_id, params, force=force).model_dump()
+
+    def get_lineage(self, name: str) -> list[dict[str, Any]]:
+        return [entry.model_dump() for entry in self.lake.get_lineage(name)]
+
+    # ---- charts --------------------------------------------------------------------
+    def make_chart(
+        self,
+        name: str,
+        kind: str,
+        columns: list[str] | str | None = None,
+        version: int | None = None,
+    ) -> dict[str, Any]:
+        return make_chart(self.lake, name, kind, columns=columns, version=version)
+
+    # ---- verification ------------------------------------------------------------------
+    def verify_report(self, name: str, claims: Any) -> dict[str, Any]:
+        """Mirror the orchestrator POST /verify semantics on a stored dataset.
+
+        Re-runs the deterministic harness on the dataset's stored rows (the same
+        rows any studio report describes), forcing the dataset's ROUTED industry,
+        then cross-checks every claim via ``HarnessOrchestrator.verify_agent_report``
+        — the exact internal function the FastAPI endpoint calls. Claims the
+        harness cannot recompute come back ``unverifiable``, never ``verified``.
+        """
+        from services.orchestrator_service.orchestrator import HarnessOrchestrator
+        from services.orchestrator_service.verification import VerifyAgentReportRequest
+
+        industry = self.lake.run_harness(name).get("industry")
+        rows = self.lake.get_rows(name)
+        report = agent_report_from_claims(claims)
+        request = VerifyAgentReportRequest(
+            industry=str(industry or "general"),
+            dataset_name=name,
+            sample_rows=rows,
+            agent_report=report,
+        )
+        return HarnessOrchestrator().verify_agent_report(request).model_dump(mode="json")
+
+
+# ---------------------------------------------------------------------------
+# tool schemas (tools/list)
+# ---------------------------------------------------------------------------
+
+_LOAD_KWARGS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "description": "loader options forwarded to benchmark.real_data.runner.load_rows",
+    "properties": {
+        "max_rows": {"type": "integer", "minimum": 1, "description": "hard cap on rows loaded"},
+        "delimiter": {"type": "string", "description": "None = sniff (comma > tab > whitespace)"},
+        "has_header": {"type": "boolean", "description": "None = sniff the first row"},
+        "synthetic_header": {"type": "string", "description": "comma-joined names when the file has no header"},
+    },
+    "additionalProperties": False,
+}
+
+
+def _schema(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": required,
+        "additionalProperties": False,
+    }
+
+
+def _tool_specs() -> list[dict[str, Any]]:
+    name_prop = {"type": "string", "description": "dataset name in the lake"}
+    tools = [
+        {
+            "name": "ping",
+            "description": 'Liveness check; returns {"pong": true}.',
+            "inputSchema": _schema({}, []),
+        },
+        {
+            "name": "list_datasets",
+            "description": "List all datasets registered in the studio data lake.",
+            "inputSchema": _schema({}, []),
+        },
+        {
+            "name": "ingest_file",
+            "description": (
+                "Ingest a local csv/tsv/zip file as a new lake dataset: stores version 1, profiles it, "
+                "runs the full harness snapshot and seeds the auto data dictionary. Returns the "
+                "DatasetHandle fields plus a 'dictionary_pointer'."
+            ),
+            "inputSchema": _schema(
+                {
+                    "name": name_prop,
+                    "path": {"type": "string", "description": "path to a local csv/tsv/zip file"},
+                    "replace": {
+                        "type": "boolean",
+                        "default": False,
+                        "description": "overwrite an existing dataset of this name",
+                    },
+                    "load_kwargs": _LOAD_KWARGS_SCHEMA,
+                },
+                ["name", "path"],
+            ),
+        },
+        {
+            "name": "ingest_url",
+            "description": (
+                "Download a csv/tsv/zip dataset from a URL and register it in the lake "
+                "(returns the DatasetHandle)."
+            ),
+            "inputSchema": _schema(
+                {
+                    "name": name_prop,
+                    "url": {"type": "string", "description": "http(s) URL of a csv/tsv/zip file"},
+                    "replace": {"type": "boolean", "default": False},
+                    "load_kwargs": _LOAD_KWARGS_SCHEMA,
+                },
+                ["name", "url"],
+            ),
+        },
+        {
+            "name": "get_dictionary",
+            "description": (
+                "Auto data dictionary for one dataset: per-column dtype, semantic tags, null ratio, "
+                "unique count, sample values and harness domain notes."
+            ),
+            "inputSchema": _schema({"name": name_prop}, ["name"]),
+        },
+        {
+            "name": "run_harness",
+            "description": (
+                "Run (sqlite-cached) the full industry harness on the dataset's latest version; "
+                "returns a trimmed summary: industry, sub_domain, gate failures, finding "
+                "ids/severities/titles and the agent-checklist size."
+            ),
+            "inputSchema": _schema(
+                {
+                    "name": name_prop,
+                    "refresh": {
+                        "type": "boolean",
+                        "default": False,
+                        "description": "bypass the sqlite runs cache and re-run the full harness",
+                    },
+                },
+                ["name"],
+            ),
+        },
+        {
+            "name": "list_actions",
+            "description": (
+                "List the registered preprocessing actions: action_id, category, title, description, "
+                "params_schema and whether the action is harness-guarded."
+            ),
+            "inputSchema": _schema({}, []),
+        },
+        {
+            "name": "suggest_actions",
+            "description": (
+                "Harness-driven preprocessing suggestions for a dataset (sentinels, leakage, duplicates, "
+                "PHI gates, dirty numerics, split keys); every reason cites the finding/gate id it came from."
+            ),
+            "inputSchema": _schema(
+                {"name": name_prop, "limit": {"type": "integer", "minimum": 1, "default": 10}},
+                ["name"],
+            ),
+        },
+        {
+            "name": "apply_action",
+            "description": (
+                "Apply one preprocessing action through the guarded executor (block rules: B1 newly-failing "
+                "blocker gates, B2 resolved-target loss, B3 emptied dataset). Allowed applies save a new "
+                "version + lineage + reviewable pandas code; blocked applies record lineage only."
+            ),
+            "inputSchema": _schema(
+                {
+                    "name": name_prop,
+                    "action_id": {"type": "string", "description": "one of the list_actions action_ids"},
+                    "params": {
+                        "type": "object",
+                        "description": "action parameters (see list_actions params_schema)",
+                        "additionalProperties": True,
+                    },
+                },
+                ["name", "action_id"],
+            ),
+        },
+        {
+            "name": "get_lineage",
+            "description": (
+                "Full transformation lineage of a dataset: one record per applied action (blocked applies "
+                "included) with params, row/column diffs, gate/findings diffs and the emitted code."
+            ),
+            "inputSchema": _schema({"name": name_prop}, ["name"]),
+        },
+        {
+            "name": "make_chart",
+            "description": (
+                "Build a self-contained Vega-Lite v5 chart spec (inline data values) for a dataset: "
+                "histogram, bar, time_series, scatter, box, correlation, missingness or profile_dashboard."
+            ),
+            "inputSchema": _schema(
+                {
+                    "name": name_prop,
+                    "kind": {"type": "string", "enum": list(CHART_KINDS)},
+                    "columns": {
+                        "type": ["array", "null"],
+                        "items": {"type": "string"},
+                        "description": "column(s) to chart; null = auto-pick from the profile",
+                    },
+                    "version": {
+                        "type": ["integer", "null"],
+                        "description": "dataset version to chart; null = latest",
+                    },
+                },
+                ["name", "kind"],
+            ),
+        },
+        {
+            "name": "verify_report",
+            "description": (
+                "Re-run the deterministic harness on the dataset's rows and cross-check the agent's "
+                "claims (verified / rejected / unverifiable, each with evidence) — the orchestrator "
+                "POST /verify semantics (services/orchestrator_service/app.py)."
+            ),
+            "inputSchema": _schema(
+                {
+                    "name": name_prop,
+                    "claims": {
+                        "type": "array",
+                        "items": {},
+                        "description": (
+                            "claims to verify. Each item: {\"name\", \"value\"} declared metric "
+                            "(row_count, column_count, mean:<col>, null_ratio:<col>, "
+                            "positive_class_count:<col>, class_distribution:<col>); a gate-id string "
+                            "(gates acknowledged); {\"item_id\", \"satisfied\"} checklist claim; "
+                            "{\"claim_type\": \"leakage_columns_avoided\", \"columns\": [...]}; or "
+                            "{\"claim_type\": \"assumption\", ...}. A single POST /verify agent_report "
+                            "object is accepted too."
+                        ),
+                    },
+                },
+                ["name", "claims"],
+            ),
+        },
+    ]
+
+    # MCP tool annotations (Round 7 P0.1): every tool declares its safety
+    # posture so hosts can enforce approval policies; destructive overrides
+    # are operator-only (AGENTML_ALLOW_FORCE), never model-settable —
+    # the measured anti-pattern is a model-settable fallback flag
+    # (arXiv 2611.02527: 479/960 injected deletions executed).
+    annotations = {
+        "ping": {"readOnlyHint": True},
+        "list_datasets": {"readOnlyHint": True},
+        "get_dictionary": {"readOnlyHint": True},
+        "run_harness": {"readOnlyHint": True},
+        "list_actions": {"readOnlyHint": True},
+        "suggest_actions": {"readOnlyHint": True},
+        "get_lineage": {"readOnlyHint": True},
+        "make_chart": {"readOnlyHint": True},
+        "verify_report": {"readOnlyHint": True},
+        "ingest_file": {"readOnlyHint": False, "destructiveHint": False},
+        "ingest_url": {"readOnlyHint": False, "destructiveHint": False},
+        "apply_action": {"readOnlyHint": False, "destructiveHint": True},
+    }
+    for spec in tools:
+        ann = annotations.get(spec["name"])
+        if ann:
+            spec["annotations"] = dict(ann)
+    return tools
+
+
+# ---------------------------------------------------------------------------
+# StudioMCP — JSON-RPC 2.0 over stdio
+# ---------------------------------------------------------------------------
+
+
+def _error_response(message_id: Any, code: int, message: str) -> dict[str, Any]:
+    return {
+        "jsonrpc": "2.0",
+        "id": message_id,
+        "error": {"code": code, "message": message},
+    }
+
+
+class StudioMCP:
+    """Stdio MCP server over a :class:`StudioTools` instance."""
+
+    def __init__(
+        self,
+        root: str | Path | None = None,
+        lake: DataLake | None = None,
+        tools: StudioTools | None = None,
+        ingest_root: str | Path | None = None,
+    ) -> None:
+        # MCP clients are agents: ingest_file may only read under this folder.
+        self.ingest_root = Path(
+            ingest_root or os.environ.get(INGEST_ROOT_ENV) or Path.cwd()
+        ).resolve()
+        if tools is None:
+            if lake is None:
+                root = root or os.environ.get(LAKE_ROOT_ENV) or DEFAULT_LAKE_ROOT
+                lake = DataLake(root=root)
+            tools = StudioTools(lake)
+        self.tools = tools
+        self._handlers: dict[str, Callable[[dict[str, Any]], Any]] = {
+            spec["name"]: getattr(self, "_tool_" + spec["name"]) for spec in _tool_specs()
+        }
+
+    # ------------------------------------------------------------------ message loop
+
+    def handle_message(self, raw: str) -> dict[str, Any] | None:
+        """Handle one raw stdin line; returns the response dict or None (notification/error-silent)."""
+        try:
+            message = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            return _error_response(None, -32700, f"parse error: {exc}")
+        if not isinstance(message, dict):
+            return _error_response(None, -32700, "parse error: expected a JSON-RPC 2.0 object")
+        method = message.get("method")
+        if not isinstance(method, str) or not method.strip():
+            if "id" in message:
+                return _error_response(message.get("id"), -32601, "method not found: missing 'method'")
+            return None  # malformed notification: ignore silently
+        if "id" not in message:
+            return None  # notifications never get a response (notifications/initialized accepted here)
+        message_id = message.get("id")
+        try:
+            result = self._dispatch(method, message.get("params"))
+        except _MethodNotFound as exc:
+            return _error_response(message_id, -32601, f"method not found: {exc}")
+        except ToolArgumentError as exc:
+            return _error_response(message_id, -32602, f"invalid params: {exc}")
+        except Exception as exc:  # noqa: BLE001 — the loop must survive anything
+            return _error_response(message_id, -32603, f"{type(exc).__name__}: {exc}")
+        return {"jsonrpc": "2.0", "id": message_id, "result": result}
+
+    def serve(self, stdin: Any = None, stdout: Any = None) -> None:
+        """Read newline-delimited JSON-RPC from stdin until EOF; write responses to stdout."""
+        stream_in = stdin if stdin is not None else sys.stdin
+        stream_out = stdout if stdout is not None else sys.stdout
+        try:  # tolerate non-reconfigurable streams (tests, embeddings)
+            stream_in.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+        while True:
+            line = stream_in.readline()
+            if not line:  # EOF: exit cleanly
+                return
+            raw = line.strip()
+            if not raw:
+                continue
+            response = self.handle_message(raw)
+            if response is None:
+                continue
+            stream_out.write(json.dumps(response, ensure_ascii=True) + "\n")
+            stream_out.flush()
+
+    # ------------------------------------------------------------------ dispatch
+
+    def _dispatch(self, method: str, params: Any) -> Any:
+        if method == "initialize":
+            return self._initialize_result(params)
+        if method in ("notifications/initialized", "initialized"):
+            return {}
+        if method == "ping":
+            return {}  # protocol-level ping
+        if method == "tools/list":
+            return {"tools": _tool_specs()}
+        if method == "tools/call":
+            return self._tools_call(params)
+        raise _MethodNotFound(method)
+
+    @staticmethod
+    def _initialize_result(params: Any) -> dict[str, Any]:
+        params = params if isinstance(params, dict) else {}
+        requested = params.get("protocolVersion")
+        protocol = requested if isinstance(requested, str) and requested else DEFAULT_PROTOCOL_VERSION
+        return {
+            "protocolVersion": protocol,
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+        }
+
+    def _tools_call(self, params: Any) -> dict[str, Any]:
+        if not isinstance(params, dict):
+            raise ToolArgumentError("tools/call params must be a JSON object")
+        name = params.get("name")
+        if not isinstance(name, str) or not name:
+            raise ToolArgumentError("tools/call params.name must be a non-empty tool name")
+        handler = self._handlers.get(name)
+        if handler is None:
+            raise ToolArgumentError(
+                f"unknown tool {name!r}; available tools: {', '.join(sorted(self._handlers))}"
+            )
+        arguments = params.get("arguments")
+        if arguments is None:
+            arguments = {}
+        if not isinstance(arguments, dict):
+            raise ToolArgumentError("tools/call params.arguments must be a JSON object")
+        result = handler(arguments)
+        return {
+            "content": [{"type": "text", "text": json.dumps(result, ensure_ascii=True, default=str)}]
+        }
+
+    # ------------------------------------------------------------------ tool handlers
+    # (argument validation -> StudioTools; every ToolArgumentError -> -32602)
+
+    def _tool_ping(self, args: dict[str, Any]) -> Any:
+        return self.tools.ping()
+
+    def _tool_list_datasets(self, args: dict[str, Any]) -> Any:
+        return self.tools.list_datasets()
+
+    def _tool_list_actions(self, args: dict[str, Any]) -> Any:
+        return self.tools.list_actions()
+
+    def _tool_ingest_file(self, args: dict[str, Any]) -> Any:
+        load_kwargs = _clean_load_kwargs(_optional_dict(args, "load_kwargs"))
+        path = Path(_require_str(args, "path")).resolve()
+        if not path.is_relative_to(self.ingest_root):
+            raise ToolArgumentError(
+                f"argument 'path' must be inside the ingest root {str(self.ingest_root)!r} "
+                f"(set ${INGEST_ROOT_ENV} or --ingest-root to change it)"
+            )
+        return self.tools.ingest_file(
+            _require_str(args, "name"),
+            str(path),
+            replace=_optional_bool(args, "replace"),
+            load_kwargs=load_kwargs,
+        )
+
+    def _tool_ingest_url(self, args: dict[str, Any]) -> Any:
+        load_kwargs = _clean_load_kwargs(_optional_dict(args, "load_kwargs"))
+        return self.tools.ingest_url(
+            _require_str(args, "name"),
+            _require_str(args, "url"),
+            replace=_optional_bool(args, "replace"),
+            load_kwargs=load_kwargs,
+        )
+
+    def _tool_get_dictionary(self, args: dict[str, Any]) -> Any:
+        return self.tools.get_dictionary(_require_str(args, "name"))
+
+    def _tool_run_harness(self, args: dict[str, Any]) -> Any:
+        return self.tools.run_harness(
+            _require_str(args, "name"), refresh=_optional_bool(args, "refresh")
+        )
+
+    def _tool_suggest_actions(self, args: dict[str, Any]) -> Any:
+        limit = _optional_int(args, "limit", default=10)
+        if limit is not None and limit < 1:
+            raise ToolArgumentError(f"argument 'limit' must be >= 1, got {limit}")
+        return self.tools.suggest_actions(_require_str(args, "name"), limit=limit or 10)
+
+    def _tool_apply_action(self, args: dict[str, Any]) -> Any:
+        params = args.get("params")
+        if params is None:
+            params = {}
+        if not isinstance(params, dict):
+            raise ToolArgumentError("argument 'params' must be a JSON object")
+        # Round 7 P0.1: `force` is OPERATOR-ONLY. The input schema no longer
+        # advertises it; a model sending it anyway is rejected unless the
+        # operator exported AGENTML_ALLOW_FORCE=1 in this server's
+        # environment (model-settable fallback flags are the measured
+        # anti-pattern — arXiv 2611.02527). The CLI keeps --force because a
+        # human types it.
+        force = _optional_bool(args, "force")
+        if force and not os.environ.get(ALLOW_FORCE_ENV):
+            raise ToolArgumentError(
+                "'force' is operator-only: blocked actions cannot be overridden from the "
+                "model side. Export AGENTML_ALLOW_FORCE=1 in the server environment "
+                "to permit audited overrides via MCP, or use the CLI --force flag."
+            )
+        return self.tools.apply_action(
+            _require_str(args, "name"),
+            _require_str(args, "action_id"),
+            params=params,
+            force=force,
+        )
+
+    def _tool_get_lineage(self, args: dict[str, Any]) -> Any:
+        return self.tools.get_lineage(_require_str(args, "name"))
+
+    def _tool_make_chart(self, args: dict[str, Any]) -> Any:
+        kind = _require_str(args, "kind")
+        if kind not in CHART_KINDS:
+            raise ToolArgumentError(
+                f"argument 'kind' must be one of {', '.join(CHART_KINDS)}; got {kind!r}"
+            )
+        columns = args.get("columns")
+        if columns is not None:
+            if isinstance(columns, str):
+                columns = [columns]
+            if not isinstance(columns, list) or not all(
+                isinstance(column, str) and column for column in columns
+            ):
+                raise ToolArgumentError(
+                    "argument 'columns' must be null, a column name, or a list of column names"
+                )
+        version = args.get("version")
+        if version is not None and (isinstance(version, bool) or not isinstance(version, int)):
+            raise ToolArgumentError("argument 'version' must be null or an integer")
+        return self.tools.make_chart(
+            _require_str(args, "name"), kind, columns=columns or None, version=version
+        )
+
+    def _tool_verify_report(self, args: dict[str, Any]) -> Any:
+        if "claims" not in args:
+            raise ToolArgumentError(
+                "argument 'claims' is required (a list of claim dicts; see the tool schema)"
+            )
+        return self.tools.verify_report(_require_str(args, "name"), args["claims"])
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m studio.mcp_server`` — serve stdio MCP until stdin EOF."""
+    parser = argparse.ArgumentParser(
+        prog="python -m studio.mcp_server",
+        description="agentml studio — stdio MCP server (newline-delimited JSON-RPC 2.0)",
+    )
+    parser.add_argument(
+        "--root",
+        metavar="PATH",
+        default=None,
+        help=f"studio data lake root (default: ${LAKE_ROOT_ENV} or ./{DEFAULT_LAKE_ROOT})",
+    )
+    parser.add_argument(
+        "--ingest-root",
+        metavar="PATH",
+        default=None,
+        help=f"only files under this folder can be ingested (default: ${INGEST_ROOT_ENV} or the cwd)",
+    )
+    args = parser.parse_args(argv)
+    StudioMCP(root=args.root, ingest_root=args.ingest_root).serve()
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main())

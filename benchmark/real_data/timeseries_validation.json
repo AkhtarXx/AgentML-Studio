@@ -1,0 +1,938 @@
+{
+  "domain": "timeseries",
+  "agent": "real-timeseries-agent",
+  "generated": "2026-11-25",
+  "method": {
+    "runner": "benchmark/real_data/runner.py (run_full path: download -> load_rows -> HarnessOrchestrator.orchestrate)",
+    "max_rows": 100000,
+    "variants": "each dataset run twice on identical rows: natural file-derived name, plus neutral-name probe ('uploaded_dataset') to measure routing name-dependence",
+    "notes": "All four files have headers, so the headerless auto-named/synthetic-header dual-run does not apply; the neutral-name probe measures the same name-dependence axis. Stooq and WSJ were blocked (JS browser challenge / HTTP 401); the daily-stock dataset came from the GitHub mirror fallback and is reverse-chronological, which is a realistic real-world wrinkle."
+  },
+  "datasets": [
+    {
+      "name": "airline_passengers",
+      "dataset_variant": "natural_name",
+      "source_url": "https://raw.githubusercontent.com/jbrownlee/Datasets/master/airline-passengers.csv",
+      "rows_seen": 144,
+      "rows_used": 144,
+      "expected_industry": "timeseries",
+      "routed_industry": "general",
+      "routing_correct": false,
+      "seconds": 0.44,
+      "sub_domain": "general_tabular_eda",
+      "confidence": 0.185,
+      "gate_results_total": 2,
+      "gate_failures": [],
+      "findings_emitted": [
+        "gen_finding_numeric_summary",
+        "sota_stat_collinearity_and_target_leakage",
+        "sota_stat_distribution_skew_and_transforms",
+        "sota_stat_entropy_and_cardinality_audit"
+      ],
+      "name_probe": {
+        "dataset_name": "uploaded_dataset",
+        "routed_industry": "general",
+        "routing_correct": false,
+        "confidence": 0.185,
+        "seconds": 0.01,
+        "note": "misroute is name-independent: even the natural name 'airline_passengers' (an explicit router keyword) leaves timeseries at 0.1846, below the 0.20 min_confidence floor; all other industries score 0.0 -> general fallback"
+      },
+      "expected_behaviors": [
+        "routes to timeseries industry",
+        "monthly grid verified complete and regular (ground truth: 1949-01..1960-12, 0 missing months, 0 duplicates)",
+        "trend + seasonality / non-stationarity guidance (textbook I(1) series with multiplicative seasonality)",
+        "TS_FINDING_03 ADF/KPSS regime matrix fires for n=144 contiguous observations",
+        "'Passengers' recognized as the target series"
+      ],
+      "behaviors_caught": [],
+      "behaviors_missed": [
+        "ROUTING: routed to 'general' (generic EDA: mean=280.3, entropy, skew) - the canonical Box-Jenkins time series never reaches the time-series harness",
+        "monthly grid never verified: no temporal-grid audit exists in the general path",
+        "no trend/seasonality/stationarity guidance emitted",
+        "ADF/KPSS regime matrix never invoked (counterfactual direct TimeSeriesHarness run on the same 144 rows DOES fire it correctly: ADF t=0.815 vs -2.86 crit (cannot reject unit root), KPSS eta=2.740 vs 0.463 crit (rejects stationarity) -> regime 'Unit-root (first-difference)', rho1=0.960, mean shift +106.5%, variance ratio 3.28x - exactly the textbook diagnosis)",
+        "'Passengers' never selected as target (the TS harness would have selected it via the 'passengers' target regex - the miss is upstream in routing)"
+      ],
+      "notable_findings": [
+        "FLAGSHIP MISROUTE: a 2-column (Month, Passengers) monthly series is the minimal canonical time-series schema, yet scores 0.1846 on timeseries - below the 0.20 floor - because the only signal that fires is the dataset-name keyword (0.32*0.4=0.128); 'Month'/'Passengers' carry no structural TS markers",
+        "COUNTERFACTUAL PROOF: the flagship ADF/KPSS stationarity regime matrix works perfectly on real 144-row data when the TS harness is invoked directly - the capability exists, the router gates it off",
+        "Even under correct routing the monthly grid would still not be verified: 'YYYY-MM' strings (ISO 8601 reduced precision) fail datetime.fromisoformat in Python 3.11, so _parse_sortable_timestamp returns rank-2 strings and the grid audit computes ZERO deltas (counterfactual TS_FINDING_02: median_step_seconds=0.0)"
+      ]
+    },
+    {
+      "name": "monthly_sunspots",
+      "dataset_variant": "natural_name",
+      "source_url": "https://raw.githubusercontent.com/jbrownlee/Datasets/master/monthly-sunspots.csv",
+      "rows_seen": 2820,
+      "rows_used": 2820,
+      "expected_industry": "timeseries",
+      "routed_industry": "timeseries",
+      "routing_correct": true,
+      "seconds": 1.849,
+      "sub_domain": "demand_and_hierarchical_forecasting",
+      "confidence": 0.492,
+      "gate_results_total": 8,
+      "gate_failures": [],
+      "findings_emitted": [
+        "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY",
+        "TS_FINDING_02_TEMPORAL_GRID_AND_GAPS",
+        "TS_FINDING_05_TARGET_GAP_MISSINGNESS",
+        "TS_FINDING_03_NON_STATIONARITY_AND_AUTOCORRELATION",
+        "TS_FINDING_04_CLOSED_STORE_AND_MAD_OUTLIERS",
+        "sota_stat_collinearity_and_target_leakage",
+        "sota_stat_distribution_skew_and_transforms",
+        "sota_stat_entropy_and_cardinality_audit"
+      ],
+      "name_probe": {
+        "dataset_name": "uploaded_dataset",
+        "routed_industry": "timeseries",
+        "routing_correct": true,
+        "confidence": 0.3,
+        "seconds": 1.515,
+        "note": "column keyword 'Sunspots->sunspots' carries routing alone (0.30); the name keyword adds ~0.19"
+      },
+      "expected_behaviors": [
+        "routes to timeseries industry",
+        "235-year monthly grid (1749-01..1983-12) verified regular (ground truth: 2,820 rows, 0 missing months, 0 duplicates, sorted)",
+        "TS_FINDING_03 non-stationarity/autocorrelation fires on the solar cycle",
+        "ADF/KPSS regime matrix fires on the full 2,820-observation history",
+        "'Sunspots' recognized as the target series"
+      ],
+      "behaviors_caught": [
+        "routing to timeseries under both natural and neutral names",
+        "TS_FINDING_03 fires: warning, non_stationary_flag=true, lag-1 autocorrelation rho1=0.922, split-half variance ratio 1.48x",
+        "'Sunspots' selected as target (via first-numeric-non-entity fallback) -> TS_FINDING_05 correctly audits it (0 missing)"
+      ],
+      "behaviors_missed": [
+        "monthly grid NOT actually verified: TS_FINDING_02 emits median_step_seconds=0.0 / 0 gaps / 0 missing steps - 'YYYY-MM' strings cannot be epoch-parsed, zero deltas are computable, so the 235-year grid is claimed complete without being checked (false assurance)",
+        "ADF/KPSS regime matrix does NOT fire: n=2820 exceeds the hard-coded 40<=n<=2000 window -> heuristic split-half screen only; the joint test skips the longest real series in the suite",
+        "sub-domain 'demand_and_hierarchical_forecasting' is semantically wrong for a solar-physical series (no demand/hierarchy tokens exist, so the default won)"
+      ],
+      "notable_findings": [
+        "TS_FINDING_04 flags 19 solar-maximum months as MAD 'outlier spikes' (max robust z=5.03) - solar maxima are physical signal, not data errors",
+        "TS_FINDING_01 classifies the series as 'Erratic' demand (ADI=1.02, CV2=0.68) with a Tweedie power recommendation - intermittent-demand machinery fires on a zero-inflation-free (2.4% zeros) physical series",
+        "TS_FINDING_05 audited the right column only by luck of column order (fallback takes the first numeric non-entity column; the target regex knows 'sunspot_count' but not 'sunspots')"
+      ]
+    },
+    {
+      "name": "beijing_pm25",
+      "dataset_variant": "natural_name",
+      "source_url": "https://archive.ics.uci.edu/static/public/381/beijing+pm2+5+data.zip (PRSA_data_2010.1.1-2014.12.31.csv; the mission's /501 URL now hosts the 12-station 2013-2017 replacement dataset, so the original 43,824-row single-station file was taken from its current UCI home, ID 381)",
+      "rows_seen": 43824,
+      "rows_used": 43824,
+      "expected_industry": "timeseries",
+      "routed_industry": "timeseries",
+      "routing_correct": true,
+      "seconds": 15.014,
+      "sub_domain": "telemetry_iot_and_anomaly_detection",
+      "confidence": 0.392,
+      "gate_results_total": 8,
+      "gate_failures": [],
+      "findings_rows_used": 10000,
+      "findings_emitted": [
+        "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY",
+        "TS_FINDING_02_TEMPORAL_GRID_AND_GAPS",
+        "TS_FINDING_05_TARGET_GAP_MISSINGNESS",
+        "TS_FINDING_03_NON_STATIONARITY_AND_AUTOCORRELATION",
+        "TS_FINDING_04_CLOSED_STORE_AND_MAD_OUTLIERS",
+        "sota_stat_collinearity_and_target_leakage",
+        "sota_stat_distribution_skew_and_transforms",
+        "sota_stat_entropy_and_cardinality_audit",
+        "core_stat_zero_inflation"
+      ],
+      "name_probe": {
+        "dataset_name": "uploaded_dataset",
+        "routed_industry": "timeseries",
+        "routing_correct": true,
+        "confidence": 0.28,
+        "seconds": 9.475,
+        "note": "column token 'pm2.5->pm2_5' carries routing alone; healthcare (0.2) is runner-up"
+      },
+      "expected_behaviors": [
+        "routes to timeseries industry",
+        "TS_FINDING_05 catches the pm2.5 target-gap missingness (ground truth: 2,067 NA rows = 4.72% of 43,824; 741 = 7.41% within the 10k findings window)",
+        "complete hourly grid verified (ground truth: 43,824/43,824 hourly steps, 2010-01-01 00:00 .. 2014-12-31 23:00, 0 missing)",
+        "year/month/day/hour recognized as a composite temporal axis and composed into timestamps",
+        "weather covariates (DEWP, TEMP, PRES, Iws) classified as historical covariates",
+        "sensible sub-domain for air-quality telemetry"
+      ],
+      "behaviors_caught": [
+        "routing to timeseries under both natural and neutral names",
+        "sub-domain 'telemetry_iot_and_anomaly_detection' is apt for air-quality data"
+      ],
+      "behaviors_missed": [
+        "FLAGSHIP MISS (TS_FINDING_05 target-gap): the harness audited 'No' (the row-index column) as the target - 'pm2.5' matches neither the harness _TARGET_COL_REGEX (literal 'pm25') nor the profiler _TARGET_TOKENS, and the fallback picks the first numeric non-entity column; the 2,067 real pm2.5 NA gaps are invisible (TS_FINDING_05 would have counted 'NA' strings correctly had the right column been selected)",
+        "hourly grid NOT verified: primary temporal column is 'year' (first temporal-tagged column); '2010'-style strings are not epoch-parseable so the grid audit reports median_step_seconds=0.0 / 0 gaps without computing a single delta",
+        "year/month/day/hour are never composed into a timestamp axis - gate 02 and the grid audit operate on the 5-value 'year' column alone",
+        "TS_GATE_02 passes for vacuous reasons: 'No' (identifier-tagged row index) is taken as the entity key, making every (entity, timestamp) pair unique; on the year-only axis the 43,824 rows collapse to 5 distinct timestamps and would otherwise collide ~43,819 times",
+        "TS_FINDING_03 runs stationarity on the row-index ramp instead of pm2.5 (first_half_mean=2500.5, second_half_mean=7500.5 - literally the means of row numbers 1..5000 and 5001..10000; rho1=1.0)",
+        "weather covariates DEWP/TEMP/PRES/Iws are not recognized as historical covariates (what_to_ignore is empty; the regex knows 'temperature'/'temp_c'/'dew_point'/'pressure' variants but not 'TEMP'/'DEWP'/'PRES')"
+      ],
+      "notable_findings": [
+        "ROUTER vs HARNESS TOKENIZATION MISMATCH: the router keyword table matches 'pm2.5' (tokenized to 'pm2_5') and that signal is what routes the dataset correctly - but the harness target regex requires literal 'pm25' and never selects the column. The component that routes the data cannot be reconciled with the component that analyzes it",
+        "findings are computed on the first 10,000 of 43,824 rows (22.8%) due to the orchestrator's MAX_FINDING_ROWS cap - honestly recorded in metadata ('sample_rows_truncated_to': 10000) - but the measured NA rate in the window (7.41%) differs materially from the full-file rate (4.72%)",
+        "core_stat_zero_inflation correctly flags Is (98.8% zeros) and Ir (95.6%) - cumulative snow/rain hours are structural, not intermittent demand, but the flag is factually accurate",
+        "the distribution audit recommends log1p for pm2.5 (skew=1.83), which is genuinely correct practice for concentration data",
+        "no gate failures at all - all 8 gates pass on a dataset whose target column was never identified"
+      ]
+    },
+    {
+      "name": "appl_1980_2014",
+      "dataset_variant": "natural_name",
+      "source_url": "https://raw.githubusercontent.com/guipsamora/pandas_exercises/master/09_Time_Series/Apple_Stock/appl_1980_2014.csv (stooq.com and www.stooq.com serve a JavaScript browser challenge to non-browser clients; WSJ returns HTTP 401 - per mission fallback a GitHub mirror of a daily stock history was used)",
+      "rows_seen": 8465,
+      "rows_used": 8465,
+      "expected_industry": "timeseries",
+      "routed_industry": "timeseries",
+      "routing_correct": true,
+      "seconds": 3.892,
+      "sub_domain": "macro_and_financial_timeseries",
+      "confidence": 1.0,
+      "gate_results_total": 8,
+      "gate_failures": [
+        {
+          "gate_id": "TS_GATE_02_CHRONOLOGICAL_ORDER_AND_DUPLICATES",
+          "severity": "blocker",
+          "detail": "Detected unsorted/out-of-order timestamps in series: __univariate__ (file is newest-first)"
+        },
+        {
+          "gate_id": "TS_GATE_05_FUTURE_COVARIATE_HORIZON_AVAILABILITY",
+          "severity": "warning",
+          "detail": "Concurrent observed covariates detected without explicit horizon lag: Open, High, Low, Volume - must be shifted by at least H to prevent lookahead leakage"
+        },
+        {
+          "gate_id": "TS_GATE_06_TEMPORAL_GRID_COMPLETENESS",
+          "severity": "warning",
+          "detail": "Temporal grid is IRREGULAR: 288 gap interval(s) exceed 1.5x the median step of 86400.0s (~713 missing steps); recommends reindexing onto a complete regular frequency grid"
+        }
+      ],
+      "findings_emitted": [
+        "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY",
+        "TS_FINDING_02_TEMPORAL_GRID_AND_GAPS",
+        "TS_FINDING_05_TARGET_GAP_MISSINGNESS",
+        "TS_FINDING_03_NON_STATIONARITY_AND_AUTOCORRELATION",
+        "TS_FINDING_04_CLOSED_STORE_AND_MAD_OUTLIERS",
+        "sota_stat_collinearity_and_target_leakage",
+        "sota_stat_distribution_skew_and_transforms",
+        "sota_stat_entropy_and_cardinality_audit"
+      ],
+      "name_probe": {
+        "dataset_name": "uploaded_dataset",
+        "routed_industry": "timeseries",
+        "routing_correct": true,
+        "confidence": 1.0,
+        "seconds": 3.468,
+        "note": "schema alone (Date/Adj Close markers + OHLC structural signal) saturates the score - routing is fully name-independent here"
+      },
+      "expected_behaviors": [
+        "routes to timeseries industry",
+        "financial-markets sub-domain from the OHLC schema",
+        "weekend gaps treated as structural non-trading days and NOT flagged as missing data",
+        "OHLC semantics: Close as target, Open/High/Low/Volume as concurrent covariates with lookahead-leakage guidance",
+        "out-of-order timestamps caught (file is reverse-chronological, 2014-07-08 first, 1980-12-12 last)",
+        "stationarity assessment of the price series with the ADF/KPSS regime matrix"
+      ],
+      "behaviors_caught": [
+        "routing to timeseries at confidence 1.0 under both names (OHLC structural override + 'Adj Close' dedicated marker)",
+        "sub-domain 'macro_and_financial_timeseries' selected from {open,high,low,close} schema",
+        "TS_GATE_06 weekend exemption verified against ground truth: the 1,542 pure-weekend gap intervals are all exempted - the 288 flagged intervals and 713 missing steps are exactly the weekday NYSE exchange-holiday closures (ground-truth match is exact)",
+        "OHLC semantics fully caught: TS_GATE_05 warns Open/High/Low/Volume are concurrent observed covariates needing shift(H); what_to_ignore matches Open/High/Low/Volume; TS_FINDING_05 correctly audits Close as target (0 missing)",
+        "TS_GATE_02 blocker on unsorted timestamps (846 out-of-order transitions in TS_FINDING_02) - a genuine, correct catch on a real-world newest-first Yahoo-style export"
+      ],
+      "behaviors_missed": [
+        "SPLIT VERDICT on weekend gaps: the structural non-trading-day logic exists only in the gate path (TS_GATE_06); TS_FINDING_02 in the same payload counts ALL 1,830 gaps > 1 day (3,797 missing steps, severity 'critical') including the 1,542 pure-weekend gaps - the user receives two contradictory grid audits",
+        "the 288 flagged 'missing periods' are NYSE weekday holiday closures; the gate's remedy 'reindex onto a complete regular frequency grid' would fabricate weekend and holiday bars that never traded - equity data should be gridded on the exchange calendar (business-day frequency), which no code path recognizes",
+        "ADF/KPSS regime matrix does NOT fire on Close (n=8,465 > 2000 cap); the heuristic split-half screen runs on time-REVERSED file halves (first_half_mean=161.5 = recent high prices, second_half_mean=35.6 = 1980s lows, variance ratio 177x) - direction-blind and misleading",
+        "TS_FINDING_04 flags 1,511 price-level 'MAD outlier spikes' (max robust z=24.55) - a long-run price drift is not an anomaly in returns space; outlier detection on raw levels is the wrong transform for equity bars",
+        "TS_FINDING_01 classifies Close as 'Erratic' intermittent demand (CV2=2.07, zero_ratio=0.0) with a Tweedie power recommendation - demand-classification machinery fires on an equity price series with no zeros"
+      ],
+      "notable_findings": [
+        "best-in-suite end-to-end run: correct industry, correct financial sub-domain, a true blocker catch (unsorted timestamps), correct covariate/leakage guidance, and a weekend-exemption mechanism that verifiably works on 34 years of real daily bars",
+        "the same payload also demonstrates the harness's biggest internal inconsistency: two grid audits with different logic (finding: 1,830 gaps/3,797 steps vs gate: 288 gaps/713 steps) computed from the same rows",
+        "data-source fragility: stooq (all hosts) and WSJ both refuse non-browser clients; the mirror that works is a 1980-2014 Yahoo export in reverse-chronological order, which itself became a valuable real-data test"
+      ]
+    }
+  ],
+  "summary": {
+    "routing_accuracy": 0.75,
+    "routing_detail": "3/4 routed timeseries; airline_passengers (the canonical minimal monthly series) misroutes to general under both natural and neutral names",
+    "behavior_recall": 0.43,
+    "behavior_recall_detail": "22 expected behaviors defined across 4 datasets: 9 caught, 1 partial (AAPL weekend handling: gate path catches, finding path flags), 12 missed",
+    "avg_seconds": 5.3,
+    "avg_seconds_detail": "natural-name runs: airline 0.44, sunspots 1.85, beijing 15.01 (43,824 rows fully profiled; findings on first 10k), aapl 3.89; neutral-name probes averaged 3.62s",
+    "stationarity_regime_matrix": {
+      "fired_for": "no dataset in the live pipeline",
+      "detail": "airline (n=144) qualifies and produces the correct textbook 'Unit-root (first-difference)' regime in a counterfactual direct-harness run, but is never routed to the TS harness; sunspots (2,820) and AAPL (8,465) exceed the hard-coded 40<=n<=2000 window and fall back to the heuristic screen; beijing's series selection lands on the row-index column",
+      "verdict": "the ADF/KPSS machinery is real and correct on real data, but no real dataset in this suite reaches it through the live pipeline"
+    },
+    "surprises": [
+      "The flagship misroute is the flagship dataset: Box-Jenkins airline passengers - the most famous monthly time series in statistics - scores 0.1846 on timeseries (below the 0.20 min-confidence floor) and receives generic EDA; the explicit 'airline_passengers' router keyword fires but is not enough",
+      "ISO 8601 monthly strings ('1949-01', '1749-01') are unparseable by the harness timestamp parser (Python 3.11 fromisoformat rejects reduced-precision dates), so BOTH monthly datasets get degenerate grid audits (median_step_seconds=0.0, zero deltas) that report 'complete grid' without verifying anything",
+      "Composite date-part columns (year/month/day/hour) are never composed: Beijing's temporal axis collapses to the 'year' column (5 distinct values over 43,824 rows), the 43,824-step hourly grid is never verified, and the row-index 'No' doubles as entity key (making gate 02 vacuously pass) and as target (making stationarity analyze 1..10000)",
+      "The router and the harness tokenize 'pm2.5' differently: the router's 'pm2_5' token is what correctly routes the dataset, while the harness's literal 'pm25' regex misses the target column - the 2,067 real missing pm2.5 readings go uncaught on the exact dataset whose missingness was the target check",
+      "The structural non-trading-day logic is implemented twice with different results: TS_GATE_06 exempts all 1,542 pure-weekend gaps (verified exactly against ground truth), while TS_FINDING_02 flags all 1,830 gaps including weekends as 'critical' - one payload, two contradictory grid audits",
+      "The ADF/KPSS n<=2000 cap skips the two longest series in the suite (2,820 and 8,465 rows), and the only dataset small enough to qualify (144 rows) is misrouted before the harness ever runs",
+      "Syntetos-Boylan intermittency classification fires on every dataset including equity prices and solar indices (zero_ratio=0.0 for both) - demand machinery with no domain guard",
+      "Name-dependence measured low: 3/4 route timeseries under a fully neutral name because column-schema keywords carry them; but the airline case shows name keywords alone cannot rescue a schema with no structural markers",
+      "The orchestrator honestly records its 10k findings truncation in metadata, but on Beijing this means 77.2% of rows are excluded from findings and the NA rate measured (7.41%) differs from the true rate (4.72%)",
+      "Free financial data sources are fragile: stooq serves a JavaScript challenge on all hosts, WSJ returns 401; the working mirror (a reverse-chronological 1980-2014 Yahoo export) turned out to be a bonus real-data test that produced a genuine TS_GATE_02 blocker catch"
+    ]
+  },
+  "round5_revalidation": {
+    "generated": "2026-11-26",
+    "agent": "timeseries-agent-r5",
+    "runner": "benchmark/real_data.timeseries.run_round5 (HarnessOrchestrator.orchestrate, natural + neutral-name probe)",
+    "max_rows": 100000,
+    "cached_data": "benchmark/real_data/timeseries/data/",
+    "fixes_shipped": [
+      "P1-7 pm2.5 canonical-token target selection (core canonical_token consumed)",
+      "P1-2 'YYYY-MM' reduced-precision timestamp parsing + tz-naive UTC epochs (Windows pre-1970 safe)",
+      "P1-8/P1-9 composite date-part axis composition (core composite_temporal_axis metadata + local fallback) with row-index 'No' excluded from entity keys",
+      "P1-5 ADF/KPSS cap raised 2000 -> 5000 with a 5s wall-clock budget (numpy fast path for n >= 600, honest timeout note otherwise)",
+      "P1-4 TS_FINDING_02 reuses the gate's structural non-trading-day exemption (shared classifier + gate evidence)",
+      "P1-6 minimal canonical two-column (datetime + numeric value) series affinity floor >= 0.30"
+    ],
+    "questions": {
+      "airline_routes_to_timeseries": {
+        "natural_name": {
+          "routed": "timeseries",
+          "confidence": 0.3,
+          "correct": true
+        },
+        "neutral_name_probe": {
+          "routed": "timeseries",
+          "confidence": 0.3,
+          "correct": true
+        },
+        "before": "routed 'general' (conf 0.185) under both names - below the 0.20 floor",
+        "after": "routed 'timeseries' via the minimal-canonical-series affinity floor (P1-6)"
+      },
+      "sunspots_monthly_grid_verified": {
+        "median_step_seconds": 2678400.0,
+        "irregular_gap_intervals": 0,
+        "inferred_frequency": "monthly",
+        "gate_06_passed": true,
+        "adf_kpss_regime_matrix": {
+          "fired": true,
+          "adf_t_stat": -9.5938,
+          "kpss_eta_stat": 1.1672,
+          "stationarity_regime": "Trend-stationary (detrend; do not difference)",
+          "note": null
+        },
+        "before": "claimed complete with median_step_seconds=0.0 (zero deltas computed); ADF/KPSS skipped (n=2820 > 2000 cap)",
+        "after": "'YYYY-MM' stamps parse (P1-2); grid actually verified; ADF/KPSS runs under the raised 5000 cap + 5s budget (P1-5)"
+      },
+      "beijing_pm25_gaps_now_caught": {
+        "target_column_audited": "pm2.5",
+        "target_column_is_pm25": true,
+        "missing_rows_in_findings_sample": 409,
+        "findings_sample_rows": 8765,
+        "sample_missing_ratio": 0.0467,
+        "profile_null_ratio_full_file": 0.0472,
+        "full_file_ground_truth": "2067/43824 = 4.72% (findings run on core's stride-5 sample of the full file)",
+        "sampling_method": "core Round-5 orchestrator: systematic stride-5 sample (8,765 of 43,824 rows) instead of the Round-4 head-truncated 10k window",
+        "hourly_grid_median_step_seconds_sampled": 18000.0,
+        "sampling_stride": 5,
+        "underlying_median_step_seconds": 3600.0,
+        "hourly_grid_verified": true,
+        "hourly_grid_caveat": "verified at the findings sample's resolution: the orchestrator hands the harness a stride-5 systematic sample, so single-hour gaps below the stride are invisible in findings (the full-file ground truth 43,824/43,824 hourly steps was verified independently in the Round-4 diagnostics); gates/findings see a perfectly regular 18,000s = stride x 3,600s sampled grid with zero gaps, zero unparseable rows",
+        "composite_date_parts": [
+          "year",
+          "month",
+          "day",
+          "hour"
+        ],
+        "stationarity_target": [
+          "pm2.5"
+        ],
+        "before": "'No' (row index) audited as target; pm2.5 never selected; hourly grid unverified (median_step 0.0); stationarity ran on the 1..10000 ramp",
+        "after": "pm2.5 audited via the shared canonical tokenizer (P1-7); year/month/day/hour composed into one axis (P1-8); 'No' excluded from entity keys (P1-9)"
+      },
+      "apple_finding_gate_consistent": {
+        "finding_irregular_gap_intervals": 288,
+        "finding_estimated_missing_steps": 713,
+        "finding_weekend_gaps_exempted": 1542,
+        "gate_irregular_gap_intervals": 288,
+        "gate_estimated_missing_steps": 713,
+        "gate_weekend_gaps_exempted": 1542,
+        "finding_gate_grid_consistent": true,
+        "ground_truth": "1,542 pure-weekend gaps (exempt); 288 weekday exchange-holiday gaps / 713 steps (flagged)",
+        "before": "finding flagged ALL 1,830 gaps / 3,797 steps as critical while the gate exempted the 1,542 weekends",
+        "after": "finding reuses the gate's structural non-trading-day exemption (P1-4) - one payload, one answer"
+      }
+    },
+    "per_dataset": {
+      "airline": {
+        "natural": {
+          "dataset_name": "airline_passengers",
+          "routed_industry": "timeseries",
+          "routing_correct_to_timeseries": true,
+          "sub_domain": "demand_and_hierarchical_forecasting",
+          "confidence": 0.3,
+          "seconds": 0.688,
+          "rows_used": 144,
+          "findings_rows_used": null,
+          "grid_finding_02": {
+            "severity": "insight",
+            "median_step_seconds": 2678400.0,
+            "sampling_stride": null,
+            "underlying_median_step_seconds": null,
+            "irregular_gap_intervals": 0,
+            "estimated_missing_grid_steps": 0,
+            "structural_non_trading_gaps_exempted": 0,
+            "exempted_missing_grid_steps": 0,
+            "inferred_frequency": "monthly",
+            "duplicate_key_count": 0,
+            "out_of_order_step_count": 0,
+            "unparseable_timestamp_rows": 0,
+            "composite_date_parts": null
+          },
+          "gate_06": {
+            "passed": true,
+            "details": "Temporal grid is regular: 143 consecutive step(s) at a stable median interval of 2678400.0s across 1 entity series with no missing period gaps. Inferred sampling frequency: monthly.",
+            "evidence": {
+              "median_step_seconds": 2678400.0,
+              "sampling_stride": 1,
+              "underlying_median_step_seconds": 2678400.0,
+              "irregular_gap_intervals": 0,
+              "estimated_missing_grid_steps": 0,
+              "structural_non_trading_gaps_exempted": 0,
+              "exempted_missing_grid_steps": 0,
+              "inferred_frequency": "monthly",
+              "observed_steps": 143,
+              "entity_series_count": 1
+            }
+          },
+          "gate_02": {
+            "passed": true,
+            "details": "Verified 144 sample rows: strictly monotonic timestamps and zero duplicate keys."
+          },
+          "target_missingness_05": {
+            "severity": "insight",
+            "target_column": "Passengers",
+            "missing_target_rows": 0,
+            "sample_rows": 144,
+            "sample_missing_ratio": 0.0,
+            "profile_null_ratio": 0.0
+          },
+          "stationarity_03": {
+            "severity": "warning",
+            "affected_columns": [
+              "Passengers"
+            ],
+            "first_half_mean": 182.9028,
+            "second_half_mean": 377.6944,
+            "lag1_autocorrelation_rho1": 0.9602,
+            "adf_t_stat": 0.8154,
+            "adf_used_lag": 13,
+            "kpss_eta_stat": 2.7395,
+            "stationarity_regime": "Unit-root (first-difference the series)",
+            "adf_kpss_note": null
+          },
+          "finding_gate_grid_consistent": true
+        },
+        "probe": {
+          "dataset_name": "uploaded_dataset",
+          "routed_industry": "timeseries",
+          "routing_correct_to_timeseries": true,
+          "sub_domain": "demand_and_hierarchical_forecasting",
+          "confidence": 0.3,
+          "seconds": 0.255,
+          "rows_used": 144,
+          "findings_rows_used": null,
+          "grid_finding_02": {
+            "severity": "insight",
+            "median_step_seconds": 2678400.0,
+            "sampling_stride": null,
+            "underlying_median_step_seconds": null,
+            "irregular_gap_intervals": 0,
+            "estimated_missing_grid_steps": 0,
+            "structural_non_trading_gaps_exempted": 0,
+            "exempted_missing_grid_steps": 0,
+            "inferred_frequency": "monthly",
+            "duplicate_key_count": 0,
+            "out_of_order_step_count": 0,
+            "unparseable_timestamp_rows": 0,
+            "composite_date_parts": null
+          },
+          "gate_06": {
+            "passed": true,
+            "details": "Temporal grid is regular: 143 consecutive step(s) at a stable median interval of 2678400.0s across 1 entity series with no missing period gaps. Inferred sampling frequency: monthly.",
+            "evidence": {
+              "median_step_seconds": 2678400.0,
+              "sampling_stride": 1,
+              "underlying_median_step_seconds": 2678400.0,
+              "irregular_gap_intervals": 0,
+              "estimated_missing_grid_steps": 0,
+              "structural_non_trading_gaps_exempted": 0,
+              "exempted_missing_grid_steps": 0,
+              "inferred_frequency": "monthly",
+              "observed_steps": 143,
+              "entity_series_count": 1
+            }
+          },
+          "gate_02": {
+            "passed": true,
+            "details": "Verified 144 sample rows: strictly monotonic timestamps and zero duplicate keys."
+          },
+          "target_missingness_05": {
+            "severity": "insight",
+            "target_column": "Passengers",
+            "missing_target_rows": 0,
+            "sample_rows": 144,
+            "sample_missing_ratio": 0.0,
+            "profile_null_ratio": 0.0
+          },
+          "stationarity_03": {
+            "severity": "warning",
+            "affected_columns": [
+              "Passengers"
+            ],
+            "first_half_mean": 182.9028,
+            "second_half_mean": 377.6944,
+            "lag1_autocorrelation_rho1": 0.9602,
+            "adf_t_stat": 0.8154,
+            "adf_used_lag": 13,
+            "kpss_eta_stat": 2.7395,
+            "stationarity_regime": "Unit-root (first-difference the series)",
+            "adf_kpss_note": null
+          },
+          "finding_gate_grid_consistent": true
+        }
+      },
+      "sunspots": {
+        "natural": {
+          "dataset_name": "monthly_sunspots",
+          "routed_industry": "timeseries",
+          "routing_correct_to_timeseries": true,
+          "sub_domain": "demand_and_hierarchical_forecasting",
+          "confidence": 0.4923,
+          "seconds": 3.932,
+          "rows_used": 2820,
+          "findings_rows_used": null,
+          "grid_finding_02": {
+            "severity": "insight",
+            "median_step_seconds": 2678400.0,
+            "sampling_stride": null,
+            "underlying_median_step_seconds": null,
+            "irregular_gap_intervals": 0,
+            "estimated_missing_grid_steps": 0,
+            "structural_non_trading_gaps_exempted": 0,
+            "exempted_missing_grid_steps": 0,
+            "inferred_frequency": "monthly",
+            "duplicate_key_count": 0,
+            "out_of_order_step_count": 0,
+            "unparseable_timestamp_rows": 0,
+            "composite_date_parts": null
+          },
+          "gate_06": {
+            "passed": true,
+            "details": "Temporal grid is regular: 2819 consecutive step(s) at a stable median interval of 2678400.0s across 1 entity series with no missing period gaps. Inferred sampling frequency: monthly.",
+            "evidence": {
+              "median_step_seconds": 2678400.0,
+              "sampling_stride": 1,
+              "underlying_median_step_seconds": 2678400.0,
+              "irregular_gap_intervals": 0,
+              "estimated_missing_grid_steps": 0,
+              "structural_non_trading_gaps_exempted": 0,
+              "exempted_missing_grid_steps": 0,
+              "inferred_frequency": "monthly",
+              "observed_steps": 2819,
+              "entity_series_count": 1
+            }
+          },
+          "gate_02": {
+            "passed": true,
+            "details": "Verified 2820 sample rows: strictly monotonic timestamps and zero duplicate keys."
+          },
+          "target_missingness_05": {
+            "severity": "insight",
+            "target_column": "Sunspots",
+            "missing_target_rows": 0,
+            "sample_rows": 2820,
+            "sample_missing_ratio": 0.0,
+            "profile_null_ratio": 0.0
+          },
+          "stationarity_03": {
+            "severity": "warning",
+            "affected_columns": [
+              "Sunspots"
+            ],
+            "first_half_mean": 47.3983,
+            "second_half_mean": 55.1336,
+            "lag1_autocorrelation_rho1": 0.9217,
+            "adf_t_stat": -9.5938,
+            "adf_used_lag": 28,
+            "kpss_eta_stat": 1.1672,
+            "stationarity_regime": "Trend-stationary (detrend; do not difference)",
+            "adf_kpss_note": null
+          },
+          "finding_gate_grid_consistent": true
+        },
+        "probe": {
+          "dataset_name": "uploaded_dataset",
+          "routed_industry": "timeseries",
+          "routing_correct_to_timeseries": true,
+          "sub_domain": "demand_and_hierarchical_forecasting",
+          "confidence": 0.3,
+          "seconds": 4.796,
+          "rows_used": 2820,
+          "findings_rows_used": null,
+          "grid_finding_02": {
+            "severity": "insight",
+            "median_step_seconds": 2678400.0,
+            "sampling_stride": null,
+            "underlying_median_step_seconds": null,
+            "irregular_gap_intervals": 0,
+            "estimated_missing_grid_steps": 0,
+            "structural_non_trading_gaps_exempted": 0,
+            "exempted_missing_grid_steps": 0,
+            "inferred_frequency": "monthly",
+            "duplicate_key_count": 0,
+            "out_of_order_step_count": 0,
+            "unparseable_timestamp_rows": 0,
+            "composite_date_parts": null
+          },
+          "gate_06": {
+            "passed": true,
+            "details": "Temporal grid is regular: 2819 consecutive step(s) at a stable median interval of 2678400.0s across 1 entity series with no missing period gaps. Inferred sampling frequency: monthly.",
+            "evidence": {
+              "median_step_seconds": 2678400.0,
+              "sampling_stride": 1,
+              "underlying_median_step_seconds": 2678400.0,
+              "irregular_gap_intervals": 0,
+              "estimated_missing_grid_steps": 0,
+              "structural_non_trading_gaps_exempted": 0,
+              "exempted_missing_grid_steps": 0,
+              "inferred_frequency": "monthly",
+              "observed_steps": 2819,
+              "entity_series_count": 1
+            }
+          },
+          "gate_02": {
+            "passed": true,
+            "details": "Verified 2820 sample rows: strictly monotonic timestamps and zero duplicate keys."
+          },
+          "target_missingness_05": {
+            "severity": "insight",
+            "target_column": "Sunspots",
+            "missing_target_rows": 0,
+            "sample_rows": 2820,
+            "sample_missing_ratio": 0.0,
+            "profile_null_ratio": 0.0
+          },
+          "stationarity_03": {
+            "severity": "warning",
+            "affected_columns": [
+              "Sunspots"
+            ],
+            "first_half_mean": 47.3983,
+            "second_half_mean": 55.1336,
+            "lag1_autocorrelation_rho1": 0.9217,
+            "adf_t_stat": -9.5938,
+            "adf_used_lag": 28,
+            "kpss_eta_stat": 1.1672,
+            "stationarity_regime": "Trend-stationary (detrend; do not difference)",
+            "adf_kpss_note": null
+          },
+          "finding_gate_grid_consistent": true
+        }
+      },
+      "beijing": {
+        "natural": {
+          "dataset_name": "beijing_pm25",
+          "routed_industry": "timeseries",
+          "routing_correct_to_timeseries": true,
+          "sub_domain": "telemetry_iot_and_anomaly_detection",
+          "confidence": 0.5385,
+          "seconds": 8.402,
+          "rows_used": 43824,
+          "findings_rows_used": 10000,
+          "grid_finding_02": {
+            "severity": "insight",
+            "median_step_seconds": 18000.0,
+            "sampling_stride": 5,
+            "underlying_median_step_seconds": 3600.0,
+            "irregular_gap_intervals": 0,
+            "estimated_missing_grid_steps": 0,
+            "structural_non_trading_gaps_exempted": 0,
+            "exempted_missing_grid_steps": 0,
+            "inferred_frequency": "hourly",
+            "duplicate_key_count": 0,
+            "out_of_order_step_count": 0,
+            "unparseable_timestamp_rows": 0,
+            "composite_date_parts": [
+              "year",
+              "month",
+              "day",
+              "hour"
+            ]
+          },
+          "gate_06": {
+            "passed": true,
+            "details": "Temporal grid is regular: 8764 consecutive step(s) at a stable median interval of 18000.0s across 1 entity series with no missing period gaps. Inferred sampling frequency: hourly. Timestamps were reconstructed by composing the (year, month, day, hour) date parts. Findings rows were decimated by the orchestrator (systematic stride 5): sampled median step 18000.0s = stride x 3600.0s underlying; gaps shorter than the stride are invisible in this sample.",
+            "evidence": {
+              "median_step_seconds": 18000.0,
+              "sampling_stride": 5,
+              "underlying_median_step_seconds": 3600.0,
+              "irregular_gap_intervals": 0,
+              "estimated_missing_grid_steps": 0,
+              "structural_non_trading_gaps_exempted": 0,
+              "exempted_missing_grid_steps": 0,
+              "inferred_frequency": "hourly",
+              "observed_steps": 8764,
+              "entity_series_count": 1
+            }
+          },
+          "gate_02": {
+            "passed": true,
+            "details": "Verified 8765 sample rows: strictly monotonic timestamps and zero duplicate keys. Timestamps were reconstructed by composing the (year, month, day, hour) date-part columns into a single axis."
+          },
+          "target_missingness_05": {
+            "severity": "warning",
+            "target_column": "pm2.5",
+            "missing_target_rows": 409,
+            "sample_rows": 8765,
+            "sample_missing_ratio": 0.0467,
+            "profile_null_ratio": 0.0472
+          },
+          "stationarity_03": {
+            "severity": "warning",
+            "affected_columns": [
+              "pm2.5"
+            ],
+            "first_half_mean": 99.7159,
+            "second_half_mean": 97.5551,
+            "lag1_autocorrelation_rho1": 0.7815,
+            "adf_t_stat": null,
+            "adf_used_lag": null,
+            "kpss_eta_stat": null,
+            "stationarity_regime": null,
+            "adf_kpss_note": "joint ADF/KPSS skipped: n=8356 exceeds the 5000-observation cap; heuristic split-half screen reported"
+          },
+          "finding_gate_grid_consistent": true
+        },
+        "probe": {
+          "dataset_name": "uploaded_dataset",
+          "routed_industry": "timeseries",
+          "routing_correct_to_timeseries": true,
+          "sub_domain": "telemetry_iot_and_anomaly_detection",
+          "confidence": 0.28,
+          "seconds": 8.418,
+          "rows_used": 43824,
+          "findings_rows_used": 10000,
+          "grid_finding_02": {
+            "severity": "insight",
+            "median_step_seconds": 18000.0,
+            "sampling_stride": 5,
+            "underlying_median_step_seconds": 3600.0,
+            "irregular_gap_intervals": 0,
+            "estimated_missing_grid_steps": 0,
+            "structural_non_trading_gaps_exempted": 0,
+            "exempted_missing_grid_steps": 0,
+            "inferred_frequency": "hourly",
+            "duplicate_key_count": 0,
+            "out_of_order_step_count": 0,
+            "unparseable_timestamp_rows": 0,
+            "composite_date_parts": [
+              "year",
+              "month",
+              "day",
+              "hour"
+            ]
+          },
+          "gate_06": {
+            "passed": true,
+            "details": "Temporal grid is regular: 8764 consecutive step(s) at a stable median interval of 18000.0s across 1 entity series with no missing period gaps. Inferred sampling frequency: hourly. Timestamps were reconstructed by composing the (year, month, day, hour) date parts. Findings rows were decimated by the orchestrator (systematic stride 5): sampled median step 18000.0s = stride x 3600.0s underlying; gaps shorter than the stride are invisible in this sample.",
+            "evidence": {
+              "median_step_seconds": 18000.0,
+              "sampling_stride": 5,
+              "underlying_median_step_seconds": 3600.0,
+              "irregular_gap_intervals": 0,
+              "estimated_missing_grid_steps": 0,
+              "structural_non_trading_gaps_exempted": 0,
+              "exempted_missing_grid_steps": 0,
+              "inferred_frequency": "hourly",
+              "observed_steps": 8764,
+              "entity_series_count": 1
+            }
+          },
+          "gate_02": {
+            "passed": true,
+            "details": "Verified 8765 sample rows: strictly monotonic timestamps and zero duplicate keys. Timestamps were reconstructed by composing the (year, month, day, hour) date-part columns into a single axis."
+          },
+          "target_missingness_05": {
+            "severity": "warning",
+            "target_column": "pm2.5",
+            "missing_target_rows": 409,
+            "sample_rows": 8765,
+            "sample_missing_ratio": 0.0467,
+            "profile_null_ratio": 0.0472
+          },
+          "stationarity_03": {
+            "severity": "warning",
+            "affected_columns": [
+              "pm2.5"
+            ],
+            "first_half_mean": 99.7159,
+            "second_half_mean": 97.5551,
+            "lag1_autocorrelation_rho1": 0.7815,
+            "adf_t_stat": null,
+            "adf_used_lag": null,
+            "kpss_eta_stat": null,
+            "stationarity_regime": null,
+            "adf_kpss_note": "joint ADF/KPSS skipped: n=8356 exceeds the 5000-observation cap; heuristic split-half screen reported"
+          },
+          "finding_gate_grid_consistent": true
+        }
+      },
+      "aapl": {
+        "natural": {
+          "dataset_name": "appl_1980_2014",
+          "routed_industry": "timeseries",
+          "routing_correct_to_timeseries": true,
+          "sub_domain": "macro_and_financial_timeseries",
+          "confidence": 1.0,
+          "seconds": 4.736,
+          "rows_used": 8465,
+          "findings_rows_used": null,
+          "grid_finding_02": {
+            "severity": "critical",
+            "median_step_seconds": 86400.0,
+            "sampling_stride": null,
+            "underlying_median_step_seconds": null,
+            "irregular_gap_intervals": 288,
+            "estimated_missing_grid_steps": 713,
+            "structural_non_trading_gaps_exempted": 1542,
+            "exempted_missing_grid_steps": 3084,
+            "inferred_frequency": "daily",
+            "duplicate_key_count": 0,
+            "out_of_order_step_count": 8464,
+            "unparseable_timestamp_rows": 0,
+            "composite_date_parts": null
+          },
+          "gate_06": {
+            "passed": false,
+            "details": "Temporal grid is IRREGULAR: 288 gap interval(s) exceed 1.5x the median sampling step of 86400.0s (~713 missing grid step(s) missing from the row set). 1542 pure-weekend/non-trading gap interval(s) (~3084 steps) were exempted as structural business-day series skips; the flagged intervals are weekday closures (exchange holidays) — grid on the trading (business-day) calendar rather than fabricating calendar-day bars. Implicit missing periods corrupt `.shift(k)` lag semantics and rolling-window alignment; reindex onto a complete regular frequency grid per entity (business-day frequency for trading-calendar series).",
+            "evidence": {
+              "median_step_seconds": 86400.0,
+              "sampling_stride": 1,
+              "underlying_median_step_seconds": 86400.0,
+              "irregular_gap_intervals": 288,
+              "estimated_missing_grid_steps": 713,
+              "structural_non_trading_gaps_exempted": 1542,
+              "exempted_missing_grid_steps": 3084,
+              "inferred_frequency": "daily",
+              "observed_steps": 8464,
+              "entity_series_count": 1
+            }
+          },
+          "gate_02": {
+            "passed": false,
+            "details": "Detected unsorted/out-of-order timestamps in series: __univariate__. Must deduplicate and sort chronologically before `.shift()`/`.rolling()`."
+          },
+          "target_missingness_05": {
+            "severity": "insight",
+            "target_column": "Close",
+            "missing_target_rows": 0,
+            "sample_rows": 8465,
+            "sample_missing_ratio": 0.0,
+            "profile_null_ratio": 0.0
+          },
+          "stationarity_03": {
+            "severity": "warning",
+            "affected_columns": [
+              "Close"
+            ],
+            "first_half_mean": 161.4654,
+            "second_half_mean": 35.6479,
+            "lag1_autocorrelation_rho1": 0.9988,
+            "adf_t_stat": null,
+            "adf_used_lag": null,
+            "kpss_eta_stat": null,
+            "stationarity_regime": null,
+            "adf_kpss_note": "joint ADF/KPSS skipped: n=8465 exceeds the 5000-observation cap; heuristic split-half screen reported"
+          },
+          "finding_gate_grid_consistent": true
+        },
+        "probe": {
+          "dataset_name": "uploaded_dataset",
+          "routed_industry": "timeseries",
+          "routing_correct_to_timeseries": true,
+          "sub_domain": "macro_and_financial_timeseries",
+          "confidence": 1.0,
+          "seconds": 4.755,
+          "rows_used": 8465,
+          "findings_rows_used": null,
+          "grid_finding_02": {
+            "severity": "critical",
+            "median_step_seconds": 86400.0,
+            "sampling_stride": null,
+            "underlying_median_step_seconds": null,
+            "irregular_gap_intervals": 288,
+            "estimated_missing_grid_steps": 713,
+            "structural_non_trading_gaps_exempted": 1542,
+            "exempted_missing_grid_steps": 3084,
+            "inferred_frequency": "daily",
+            "duplicate_key_count": 0,
+            "out_of_order_step_count": 8464,
+            "unparseable_timestamp_rows": 0,
+            "composite_date_parts": null
+          },
+          "gate_06": {
+            "passed": false,
+            "details": "Temporal grid is IRREGULAR: 288 gap interval(s) exceed 1.5x the median sampling step of 86400.0s (~713 missing grid step(s) missing from the row set). 1542 pure-weekend/non-trading gap interval(s) (~3084 steps) were exempted as structural business-day series skips; the flagged intervals are weekday closures (exchange holidays) — grid on the trading (business-day) calendar rather than fabricating calendar-day bars. Implicit missing periods corrupt `.shift(k)` lag semantics and rolling-window alignment; reindex onto a complete regular frequency grid per entity (business-day frequency for trading-calendar series).",
+            "evidence": {
+              "median_step_seconds": 86400.0,
+              "sampling_stride": 1,
+              "underlying_median_step_seconds": 86400.0,
+              "irregular_gap_intervals": 288,
+              "estimated_missing_grid_steps": 713,
+              "structural_non_trading_gaps_exempted": 1542,
+              "exempted_missing_grid_steps": 3084,
+              "inferred_frequency": "daily",
+              "observed_steps": 8464,
+              "entity_series_count": 1
+            }
+          },
+          "gate_02": {
+            "passed": false,
+            "details": "Detected unsorted/out-of-order timestamps in series: __univariate__. Must deduplicate and sort chronologically before `.shift()`/`.rolling()`."
+          },
+          "target_missingness_05": {
+            "severity": "insight",
+            "target_column": "Close",
+            "missing_target_rows": 0,
+            "sample_rows": 8465,
+            "sample_missing_ratio": 0.0,
+            "profile_null_ratio": 0.0
+          },
+          "stationarity_03": {
+            "severity": "warning",
+            "affected_columns": [
+              "Close"
+            ],
+            "first_half_mean": 161.4654,
+            "second_half_mean": 35.6479,
+            "lag1_autocorrelation_rho1": 0.9988,
+            "adf_t_stat": null,
+            "adf_used_lag": null,
+            "kpss_eta_stat": null,
+            "stationarity_regime": null,
+            "adf_kpss_note": "joint ADF/KPSS skipped: n=8465 exceeds the 5000-observation cap; heuristic split-half screen reported"
+          },
+          "finding_gate_grid_consistent": true
+        }
+      }
+    },
+    "summary": {
+      "routing_accuracy": 1.0,
+      "routing_detail": "airline natural=timeseries/0.3, airline probe=timeseries/0.3, sunspots=timeseries, beijing=timeseries, aapl=timeseries",
+      "all_four_questions": {
+        "airline_routing": true,
+        "pm25_gaps_caught": true,
+        "sunspots_grid_verified": true,
+        "apple_finding_gate_consistent": true
+      }
+    }
+  }
+}

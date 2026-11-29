@@ -1,0 +1,447 @@
+{
+  "domain": "healthcare",
+  "agent": "healthcare-agent-r7",
+  "datasets": [
+    {
+      "name": "diabetes_130_hospital_readmission",
+      "modeled_after": "UCI diabetes_130_hospital_readmission (130 US hospitals, Strack et al.)",
+      "rows": 12,
+      "cols": 12,
+      "expected_sub_domain": "clinical_outcomes_and_readmission",
+      "flaw_injected": "random train/test splits across repeated patient_nbr encounters",
+      "expected_detection": "patient_level_group_kfold_enforcement gate fails on patient_nbr + longitudinal overlap finding (5 unique patients / 12 encounters)",
+      "detected": true,
+      "notes": "Real UCI column patient_nbr was invisible to the grouping gate before the fix; overlap ratio 0.5833 asserted."
+    },
+    {
+      "name": "mimic_icu_vitals",
+      "modeled_after": "MIT-LCP MIMIC-IV chartevents/icustays hourly vitals",
+      "rows": 12,
+      "cols": 12,
+      "expected_sub_domain": "icu_telemetry_and_sepsis_deterioration",
+      "flaw_injected": "impossible vitals (SpO2=104, SBP 76<DBP 88) + mixed hospital_expire_flag within one icustay_id",
+      "expected_detection": "physiological_vital_sign_impossibility blocker gate fails on O2Sat/SBP/DBP + mixed stay-label integrity finding + critical Shock Index finding",
+      "detected": true,
+      "notes": "Mixed mortality labels for the same ICU stay caught by the duplicate/mixed-label audit with finest-grain icustay_id grouping. Round 7: the credentialed schema also triggers the PhysioNet DUA warning finding + checklist item, and charttime triggers the temporal-validation mandate."
+    },
+    {
+      "name": "cms_synthetic_claims",
+      "modeled_after": "CMS DE-SynPUF / Medicare Part B carrier claims",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "medical_claims_and_billing_integrity",
+      "flaw_injected": "allowed_amount > billed_amount adjudication ceiling violations + repeated beneficiary",
+      "expected_detection": "claims_upcoding gate fails on allowed_amount; CMS finding ceiling_violation_count == 2; GroupKFold gate fails on desynpuf_id",
+      "detected": true,
+      "notes": "Round 3: H4 same-day (patient, provider, service_date) unbundling cluster for beneficiary D-1002 (2 claims on 2026-02-03) now also asserted."
+    },
+    {
+      "name": "heart_failure_clinical_records",
+      "modeled_after": "UCI heart_failure_clinical_records (Chicco & Jurman, 299 patients)",
+      "rows": 12,
+      "cols": 14,
+      "expected_sub_domain": "clinical_outcomes_and_readmission",
+      "flaw_injected": "post-outcome discharge_disposition ('Expired'/'Hospice') in a mortality model",
+      "expected_detection": "discharge_post_outcome_leakage blocker gate fails; column quarantined in what_to_ignore",
+      "detected": true,
+      "notes": "Round 3: the 'time' (follow-up days) + DEATH_EVENT pair is now ALSO caught semantically by the censoring gate (7/12 alive-at-cut patients)."
+    },
+    {
+      "name": "stroke_prediction",
+      "modeled_after": "Kaggle stroke_prediction_dataset (Fedesoriano)",
+      "rows": 12,
+      "cols": 13,
+      "expected_sub_domain": "clinical_outcomes_and_readmission",
+      "flaw_injected": "raw PHI (patient_name, ssn, mrn, dob) + rare stroke positives (1/12 = 8.3%)",
+      "expected_detection": "HIPAA blocker gate fails on all four identifiers (incl. bare dob) + class_imbalance_metric_mandate typed gate fails from value counts",
+      "detected": true,
+      "notes": "Round 3: imbalance is now a typed GATE (value-count based) in addition to the PR-AUC finding."
+    },
+    {
+      "name": "sepsis_early_warning",
+      "modeled_after": "PhysioNet Computing in Cardiology Challenge 2019 Early Sepsis Prediction",
+      "rows": 12,
+      "cols": 13,
+      "expected_sub_domain": "icu_telemetry_and_sepsis_deterioration",
+      "flaw_injected": "sensor-dropout HR=0, Temp=51.3C, negative Age=-2 + un-ordered lactate draws",
+      "expected_detection": "vitals gate fails on HR/Temp/Age; informative_missingness gate fails on Lactate; time-varying SepsisLabel NOT false-flagged",
+      "detected": true,
+      "notes": "Negative-age plausibility check added to gate 3; explicit negative assert proves no false positive on legit longitudinal sepsis labels."
+    },
+    {
+      "name": "breast_cancer_wisconsin_diagnostic",
+      "modeled_after": "UCI breast_cancer_wisconsin_diagnostic (Wolberg/Street/Mangasarian)",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "clinical_outcomes_and_readmission",
+      "flaw_injected": "high-cardinality per-row surrogate id (biopsy specimen key noise)",
+      "expected_detection": "unique-key identifier flagged in entropy audit + bare id quarantined in what_to_ignore; all 9 gate results pass (clean)",
+      "detected": true,
+      "notes": "Clean negative control: with all typed gates added this dataset still fires nothing - asserted via _assert_all_gates_pass; Round 7: 11 gate results, still all passing (no timestamps, no sepsis/mortality target)."
+    },
+    {
+      "name": "adverse_drug_events",
+      "modeled_after": "FDA FAERS spontaneous adverse event reporting system",
+      "rows": 15,
+      "cols": 11,
+      "expected_sub_domain": "clinical_outcomes_and_readmission",
+      "flaw_injected": "rare serious_outcome class (1/15 = 6.7%)",
+      "expected_detection": "rare_outcome_class_imbalance finding with PR-AUC + class_imbalance_metric_mandate typed gate fails from value counts",
+      "detected": true,
+      "notes": "Round 3: imbalance promoted to a typed GATE - the 6 declared gates stay clean and the new gate fails on serious_outcome."
+    },
+    {
+      "name": "clinical_lab_panels",
+      "modeled_after": "MIMIC-IV labevents / Ortho core-lab CMP+CBC panels",
+      "rows": 12,
+      "cols": 10,
+      "expected_sub_domain": "icu_telemetry_and_sepsis_deterioration",
+      "flaw_injected": "lab unit-of-measure mix: mg/dL and mmol/L glucose, mg/dL and umol/L creatinine in the same columns",
+      "expected_detection": "lab_unit_of_measure_mix finding flags glucose (min 4.7 / max 180) and creatinine (min 0.8 / max 132) with suspected unit pairs",
+      "detected": true,
+      "notes": "Pure-scale CKD serum_creatinine (max 9.5) asserted NOT flagged - no false positive."
+    },
+    {
+      "name": "upcoding_fraud_audit",
+      "modeled_after": "Kaggle Healthcare Provider Fraud Detection Analysis / CMS Program Integrity",
+      "rows": 14,
+      "cols": 12,
+      "expected_sub_domain": "medical_claims_and_billing_integrity",
+      "flaw_injected": "duplicate claim_id (double-billed catheterization) + >=50% high-complexity E&M share + pre-labeled upcoding flags",
+      "expected_detection": "duplicate-key finding (CLM-8847 x2) + CMS upcoding warning (high_complexity_cpt_pct = 50.0%); claims gate PASSES and reports upcoding_flag as an UNVERIFIED label",
+      "detected": true,
+      "notes": "Round 3 circularity fix: the claims gate no longer fails merely because a pre-labeled upcoding_flag column says 1 - it now passes (ceilings are clean here) and flags the label column for independent verification."
+    },
+    {
+      "name": "hipaa_phi_identifiers",
+      "modeled_after": "HIPAA Safe Harbor audit archetype (45 CFR 164.514) hospital discharge extract",
+      "rows": 10,
+      "cols": 12,
+      "expected_sub_domain": "clinical_outcomes_and_readmission",
+      "flaw_injected": "raw PHI panel: patient_name, ssn, dob, mrn, street_address, phone_number",
+      "expected_detection": "HIPAA blocker gate fails listing all six identifiers; all six quarantined in what_to_ignore",
+      "detected": true,
+      "notes": "patient_id correctly NOT treated as PHI (it is the grouping key)."
+    },
+    {
+      "name": "clinical_trial_adaptive",
+      "modeled_after": "I-SPY 2 adaptive-randomization oncology trial CRF",
+      "rows": 12,
+      "cols": 12,
+      "expected_sub_domain": "clinical_outcomes_and_readmission",
+      "flaw_injected": "right-censoring: 5/12 patients still on study at data cut (censored_flag=1)",
+      "expected_detection": "survival_right_censoring_analysis_mandate typed gate FAILS (censored_flag) + censoring finding (41.67%) mandates Kaplan-Meier/Cox; the 6 declared gates stay clean",
+      "detected": true,
+      "notes": "Round 3: censoring promoted from finding to typed gate per SOTA_ROADMAP item 2 - the gate now fails, which is the intended behavior change."
+    },
+    {
+      "name": "hospital_capacity_census",
+      "modeled_after": "HHS Protect / NHSN hospital utilization capacity census",
+      "rows": 12,
+      "cols": 12,
+      "expected_sub_domain": "clinical_outcomes_and_readmission",
+      "flaw_injected": "occupied_beds > licensed_beds with occupancy_rate = 104% (physically impossible)",
+      "expected_detection": "capacity_occupancy_overflow finding: 2 overflow rows, 2 rate>100 rows, max occupancy 104.0%",
+      "detected": true,
+      "notes": "The flaw needs the domain finding (ops context). Round 7 (P1.6): census_date makes this a time series, so the temporal_validation_mandate gate now fires (chronological split + calibration-over-time) - the remaining 10 gate results still pass; the overflow finding is unchanged."
+    },
+    {
+      "name": "chronic_kidney_disease",
+      "modeled_after": "UCI chronic_kidney_disease (Rubini, Soundarapandian)",
+      "rows": 12,
+      "cols": 12,
+      "expected_sub_domain": "icu_telemetry_and_sepsis_deterioration",
+      "flaw_injected": "negative age (-3) data entry + informative missing serum_creatinine/red_blood_cells",
+      "expected_detection": "vitals gate fails on age; informative_missingness gate fails on serum_creatinine; no unit-mix false positive",
+      "detected": true,
+      "notes": "Consistent with existing SOTA precedent routing UCI CKD to the labs/ICU telemetry bucket."
+    },
+    {
+      "name": "telemedicine_utilization",
+      "modeled_after": "FAIR Health telehealth utilization tracker",
+      "rows": 12,
+      "cols": 12,
+      "expected_sub_domain": "clinical_outcomes_and_readmission",
+      "flaw_injected": "duplicate encounter_id ENC-2207 double-charted with contradictory no_show_flag (mixed outcome labels)",
+      "expected_detection": "duplicate_records_and_mixed_outcome_labels finding (encounter_id + no_show_flag) + GroupKFold gate on repeat patients",
+      "detected": true,
+      "notes": "HIPAA gate asserted clean - de-identified surrogate ids only; 'followup_within_30d' time column correctly does NOT trip the censoring gate (no event column to pair)."
+    },
+    {
+      "name": "hipaa_safe_harbor_18_exhaustive",
+      "modeled_after": "HIPAA Safe Harbor audit archetype (45 CFR 164.514(b)(2)(i)(A)-(R))",
+      "rows": 10,
+      "cols": 10,
+      "expected_sub_domain": "clinical_outcomes_and_readmission",
+      "flaw_injected": "ip_address + patient_portal_url + license_number columns, embedded 'SSN: 123-45-6789' and email inside insurance_notes free text, unaggregated ages 94/91",
+      "expected_detection": "HIPAA blocker gate fires on all four identifier columns (10 previously-missing Safe Harbor categories) + hc_finding_safe_harbor_age_aggregation finding (2 rows >89, max 94)",
+      "detected": true,
+      "notes": "H1: value-level scan is category-aware (ssn/phone/email/ipv4) with octet validation; negative asserts prove no imbalance/censoring/calibration false fires."
+    },
+    {
+      "name": "ongoing_stay_censored_cohort",
+      "modeled_after": "MIMIC-IV admissions open-stay extract at the data cut",
+      "rows": 12,
+      "cols": 10,
+      "expected_sub_domain": "clinical_outcomes_and_readmission",
+      "flaw_injected": "6/12 stays still open at the data cut (discharge_date null while admission exists) - right-censoring with NO censor* column",
+      "expected_detection": "survival_right_censoring_analysis_mandate typed gate fails via ongoing_stay_date_logic (detection is semantic, not name-based) + censoring finding (50.0%)",
+      "detected": true,
+      "notes": "H2: closes the round-1 gap 'ongoing stays without an explicit censored_flag column go undetected'; Round 7 (P1.6): admission/discharge dates additionally fire the temporal-validation mandate."
+    },
+    {
+      "name": "sepsis_model_calibration_audit",
+      "modeled_after": "Epic Sepsis Model external validation (Wong, JAMA Intern Med 2021)",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "icu_telemetry_and_sepsis_deterioration",
+      "flaw_injected": "miscalibrated sepsis_pred_prob (~0.9 for every patient regardless of realized outcome)",
+      "expected_detection": "outcome_calibration_metric_mandate gate fails with evidence (Brier ~0.40 vs 0.25 prevalence-only baseline, ECE ~0.39, calibration slope ~0) + alert-burden finding (100% alert rate)",
+      "detected": true,
+      "notes": "H2+H3: gate computes Brier/ECE/Newton-Raphson calibration slope; details explicitly advise AGAINST Hosmer-Lemeshow (Van Calster 2019) and cite the Epic Sepsis Model failure. Round 7 (P1.7): evidence carries the bootstrap AUROC CI (200 resamples), n_pos=6<20 flag, and EPV 6/7<10 (Wynants/PROBAST)."
+    },
+    {
+      "name": "rare_sepsis_positive_cohort",
+      "modeled_after": "PhysioNet Early Sepsis Prediction low-prevalence deployment cohort",
+      "rows": 12,
+      "cols": 10,
+      "expected_sub_domain": "icu_telemetry_and_sepsis_deterioration",
+      "flaw_injected": "1 positive sepsis_label out of 12 rows (8.3% minority class)",
+      "expected_detection": "class_imbalance_metric_mandate typed gate fails from ACTUAL value counts + rare_outcome_class_imbalance finding with PR-AUC mandate",
+      "detected": true,
+      "notes": "H2: imbalance detection is value-based (any complete 0/1 column, n>=8, minority <=10%) - not literal outcome/label name triggers; calibration gate asserted quiet (no probability column)."
+    },
+    {
+      "name": "provider_peer_upcoding_zscore",
+      "modeled_after": "CMS Medicare Part B provider behavioral profiling / NCCI program-integrity audit",
+      "rows": 15,
+      "cols": 10,
+      "expected_sub_domain": "medical_claims_and_billing_integrity",
+      "flaw_injected": "provider 1730259871 bills 100% high-tier E&M CPTs (|Z|=3.32 vs 12 same-specialty peers) + 3-claim same-day (patient, provider, date) cluster; financial ceilings clean; NO upcoding_flag column",
+      "expected_detection": "provider_specialty_zscore_outliers (z_score 3.317) + same_day_unbundling_clusters in the claims finding while the claims GATE passes (non-circular detection)",
+      "detected": true,
+      "notes": "H4: proves upcoding is caught independently - without pre-labeled flags, without ceiling violations - and that unbundling clusters are distinct from duplicate claim_id double-billing (negative assert)."
+    },
+    {
+      "name": "ckd_question_mark_sentinels",
+      "modeled_after": "UCI chronic_kidney_disease real-data validation round (arff->csv ingestion, 400-row panel)",
+      "rows": 12,
+      "cols": 12,
+      "expected_sub_domain": "icu_telemetry_and_sepsis_deterioration",
+      "flaw_injected": "'?' missingness (rbc 25%) + age strings '48'/'90'/'?ty'/'60?' that used to silently skip the age>89 PHI screen",
+      "expected_detection": "hipaa gate FAILS LOUD ('age column unparseable - cannot certify Safe Harbor age>89 aggregation') + sentinel-missingness finding + lab gate sees '?'",
+      "detected": true,
+      "notes": "Round 5 (P0-3): the real-CKD bug - a 90-year-old hid behind '?'-coerced strings while gate_failures stayed empty - is now a FAIL-LOUD regression fixture."
+    },
+    {
+      "name": "diabetes130_banded_age_race_multiclass",
+      "modeled_after": "UCI diabetes_130_us_hospitals real-data validation round (100k encounters)",
+      "rows": 12,
+      "cols": 11,
+      "expected_sub_domain": "clinical_outcomes_and_readmission",
+      "flaw_injected": "'[90-100)' age band evading the >89 screen + race outside the fairness vocabulary + '<30'/'>30'/'NO' 3-class target + weight 91.7% '?'",
+      "expected_detection": "banded-age 90+ aggregation guidance + protected-attribute four-fifths finding on race/gender + multi-class macro-F1/AUC-ovr mandate + sentinel scan flags weight",
+      "detected": true,
+      "notes": "Round 5: banded ages, race/ethnicity fairness machinery, multi-class string targets, and sentinel-aware missingness."
+    },
+    {
+      "name": "sepsis_deterioration_order_proxy",
+      "modeled_after": "Epic Sepsis Model external validation (Wong, JAMA IM 2021; Kamran, NEJM AI 2024)",
+      "rows": 12,
+      "cols": 12,
+      "expected_sub_domain": "icu_telemetry_and_sepsis_deterioration",
+      "flaw_injected": "order/treatment-derived features (*_order*, antibiotic*, culture*, lactate*, vasopressor*, iv_fluid*) on a sepsis target",
+      "expected_detection": "clinician_action_proxy_feature WARNING gate fails ('re-score before first order; AUROC inflated (Epic 0.63 external)') listing all five order channels",
+      "detected": true,
+      "notes": "Round 7 (L09 F1-F2): the Epic Sepsis Model leakage mode - features that read the clinician's own suspicion - is now a typed gate, not just discharge-field leakage."
+    },
+    {
+      "name": "safe_harbor_year_only_admissions",
+      "modeled_after": "HIPAA Safe Harbor year-only date extracts (45 CFR 164.514(b)(2)(i)(C))",
+      "rows": 12,
+      "cols": 8,
+      "expected_sub_domain": "clinical_outcomes_and_readmission",
+      "flaw_injected": "admission_year carries year granularity only - chronological splits and calibration-over-time are impossible",
+      "expected_detection": "temporal_validation_mandate gate fails with the 'no temporal validity evidence' label + hc_finding_no_temporal_validity_evidence finding",
+      "detected": true,
+      "notes": "Round 7 (P1.6): Safe Harbor and temporal validation are in direct tension; year-only data gets an explicit limitation LABEL, never a pass."
+    },
+    {
+      "name": "ehr_carevue_metavision_migration",
+      "modeled_after": "MIMIC-III CareVue-to-MetaVision benchmark decay study (Nestor et al., MLHC 2019)",
+      "rows": 18,
+      "cols": 8,
+      "expected_sub_domain": "icu_telemetry_and_sepsis_deterioration",
+      "flaw_injected": "fio2 missingness collapses 88.9% -> 0.0% across the charttime median (recording practice changed with the 2008 EHR migration)",
+      "expected_detection": "hc_finding_ehr_system_change_break level-shift finding citing Nestor 2019 with leave-site-out + concept-level feature remediation",
+      "detected": true,
+      "notes": "Round 7 (P1.6): the EHR-system-change break detector - level shift in column missingness across the time median (>=30pp delta, >=8 rows per half, both conventions labeled)."
+    },
+    {
+      "name": "clinical_notes_free_text",
+      "modeled_after": "Clinical notes free-text PHI screens (LLM de-id recall < 1.0; 45 CFR 164.514)",
+      "rows": 10,
+      "cols": 8,
+      "expected_sub_domain": "clinical_outcomes_and_readmission",
+      "flaw_injected": "free-text discharge_note column that a regex PHI screen can never certify",
+      "expected_detection": "HIPAA gate FAILS with 'free text NOT certified - manual review required (45 CFR 164.514)' while the categorical chief_complaint stays unflagged",
+      "detected": true,
+      "notes": "Round 7 (P0.7a): free text is detected by name tokens (note/comment/desc/text) or long-string dtype and makes the Safe Harbor claim explicitly NOT certified."
+    }
+  ],
+  "totals": {
+    "datasets": 26,
+    "test_items": 36,
+    "assertions": 424,
+    "passed": 36,
+    "xfail": 0
+  },
+  "accuracy": {
+    "routing": 1.0,
+    "sub_domain": 1.0,
+    "flaw_detection_recall": 1.0
+  },
+  "bugs_fixed": [
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "HIPAA gate missed bare 'dob' columns (only dob_exact/date_of_birth matched) - added 'dob' to PHI_COLUMN_PATTERNS and the PHI ignore spec pattern."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "GroupKFold gate + longitudinal findings ignored real UCI/CMS patient keys 'patient_nbr' and 'desynpuf_id', so repeated patients slipped through random-split detection; added to gate 4, findings 1/3, and the critical patient-id guidance spec."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "Physiological plausibility gate did not check age: negative age (-3) or age>120 passed silently; added age bounds (0, 120] to gate 3."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "Clinical sub-domain classifier missed mortality/-cardiology/stroke schemas (DEATH_EVENT, ejection_fraction, stroke labels); heart-failure and stroke datasets mis-bucketed; added clinical_outcomes keywords."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "Affinity keywords missed famous UCI/Kaggle/FAERS/HHS schemas (WDBC cytology columns, heart failure, stroke, CKD labs, FAERS fields, hospital capacity) risking GENERAL mis-routing; added ~40 realistic-source keywords."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "No rare positive-class imbalance detection; added hc_finding_rare_outcome_class_imbalance with PR-AUC + Brier calibration mandate (minority share <= 10%)."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "No lab unit-of-measure mix detection (mg/dL vs mmol/L in one column); added hc_finding_lab_unit_of_measure_mix with per-analyte scale-separation rules and extended gate 5 lab list with hemoglobin/glucose."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "No duplicate entity-key / mixed stay-level outcome label audit; added hc_finding_duplicate_records_and_mixed_outcome_labels with time-varying SepsisLabel exemption and finest-grain stay-key attribution (icustay_id over hadm_id)."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "No right-censoring detection for ongoing/lost-to-follow-up stays; added hc_finding_survival_censoring mandating Kaplan-Meier/Cox/Fine-Gray."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "No hospital capacity overflow detection (occupancy > 100%); added hc_finding_capacity_occupancy_overflow."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "High-cardinality bare 'id' (WDBC/CKD/stroke UCI schemas) had no ignore guidance; added a high-cardinality surrogate-id ignore spec with exact 'id' match."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "Critical field guidance missed real outcome columns (readmitted, DEATH_EVENT, stroke, serious_outcome, esrd_outcome) and durations (time_in_hospital, survival_months); added to target/temporal specs."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "H1: HIPAA Safe Harbor gate covered only ~8 of the 18 identifier categories; added the 10 missing ones (fax, health-plan beneficiary/member/account numbers, certificate/license, vehicle/plate, device serial, URL, IP, biometric, full-face photo) to PHI_COLUMN_PATTERNS with the (R) surrogate-code category kept in the existing quarantine spec."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "H1: value-level PHI scan existed only for SSNs and was anchored (^...$), missing embedded values like 'SSN: 123-45-6789'; unanchored all regexes and added phone/email/IPv4 value scans with octet validation; value-hit columns are now also quarantined in what_to_ignore."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "H1: the Safe Harbor age>89->90+ aggregation rule was promised in gate remediation text but never enforced; gate 1 now fails on unaggregated ages (>=91) and the new hc_finding_safe_harbor_age_aggregation finding mandates 90+ aggregation (45 CFR 164.514(b)(2)(i)(C)); LDS/DUA + expert-determination alternatives added to remediation text."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "H2: censoring and class imbalance were name-triggered findings only; promoted both to typed gates (survival_right_censoring_analysis_mandate, class_imbalance_metric_mandate) with SEMANTIC detection - censor flags, event/time pairs (e.g. UCI heart-failure 'time' + DEATH_EVENT), and ongoing-stay date logic (admission present + discharge missing); imbalance from actual 0/1 value counts (n>=8, minority <=10%)."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "H2: calibration was prose-only and the playbooks still prescribed the Hosmer-Lemeshow test (advised against by Van Calster 2019); added typed outcome_calibration_metric_mandate gate computing Brier score, 10-bin ECE (n>=40-guarded), and a Newton-Raphson calibration slope/intercept with a separation guard, and replaced all Hosmer-Lemeshow references with calibration slope/intercept + Brier + ECE language."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "H3: alert burden / net benefit existed only as KPI text; added hc_finding_alert_burden_and_net_benefit computing alert burden % at threshold 0.5, sensitivity/PPV, sensitivity at a top-K (10%) alert budget vs random capture, and decision-curve net benefit vs treat-all (Vickers 2006; Epic Sepsis Model framing per Wong 2021)."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "H4: claims upcoding detection was circular - the gate failed whenever a pre-labeled upcoding_flag column said 1; gate 6 no longer parrots labels (reports them as UNVERIFIED), and the claims finding now computes independent provider x specialty peer-group high-tier CPT share Z-scores (|Z|>3 flagged) plus same-day (patient, provider, service_date) unbundling cluster scans."
+    },
+    {
+      "file": "services/healthcare_harness/harness.py",
+      "description": "H2 follow-up (after the integrator relaxed the frozen gate-count pins in tests/test_sota_accounting_healthcare_30.py): the 3 typed promotion gates (survival_right_censoring_analysis_mandate, class_imbalance_metric_mandate, outcome_calibration_metric_mandate) are now DECLARED QualityGate objects in get_quality_gates() - 9 declared gates matching the 9 evaluated GateCheckResults, all existing gate_ids stable - so the compiled system prompt renders their remediation through the standard QualityGate channel instead of embedding it in details."
+    }
+  ],
+  "core_change_requests": [
+    "RESOLVED by integrator (kept for the record): tests/test_sota_accounting_healthcare_30.py pinned len(quality_gates) == 6, which previously forced the 3 typed promotion gates to be evaluated-but-undeclared; the pin is now >= 6 and the gates are fully declared (9) in services/healthcare_harness/harness.py.",
+    "libs/harness_core/profiler.py: _TARGET_TOKENS does not tag DEATH_EVENT, stroke, serious_outcome, event_death_flag, or censored_flag as 'target' semantic tags, so the core sota collinearity/leakage scanner ignores these outcomes; domain harnesses must compensate with name-based heuristics. Adding these tokens to core would improve cross-domain target/leakage scanning for all 8 agents.",
+    "libs/harness_core/models.py: DatasetProfile has no unit-of-measure metadata field; a core UCUM unit column convention would let every domain run unit-consistency gates instead of per-domain analyte tables.",
+    "libs/harness_core/sota_stats.py: single-feature |Pearson r| > 0.92 leakage screen uses linear correlation only; a rank/AUROC-based single-feature leakage screen (> 0.95 AUROC) would catch monotone post-outcome leakage that linear r misses (e.g. UCI heart-failure 'time').",
+    "libs/harness_core/sota_stats.py: entropy audit only flags identifiers that are unique across ALL rows; a core duplicate-row detector (identical entity key + identical full row content) would benefit every domain harness."
+  ],
+  "remaining_gaps": [
+    "Safe Harbor screening remains lexical-plus-value-regex; free text is now honestly NOT certified (manual review mandated) but names/addresses inside free-text cells are still not value-scanned - that needs NLP-grade detection.",
+    "The 20,000-population ZIP-3 rule is warned but unimplemented (no census table); a static ZIP3 population list would let 3-digit truncation be certified.",
+    "Demographic subgroup fairness remains guidance-level in the fairness finding; SpO2 occult-hypoxemia (Sjoding 2020), race-free eGFR guidance, and cost-as-target label-bias warnings are still not computed.",
+    "Leave-site-out/source-site confound detection (L09 F8-F9) is recommended in the EHR-break finding text but not computed: no hospital_id/site column target-rate variance scan.",
+    "DE-SynPUF 'synthetic - structure-only' notice, k-anonymity/uniqueness computation over quasi-identifiers, and external-validation contract fields (model version, local-validation evidence, monitoring owner) remain open.",
+    "Calibration statistics at the 8-20 row benchmark scale are small-sample: the ECE auto-fail threshold stays n>=40-guarded and the calibration slope is skipped under (quasi-)separation; the new bootstrap CI is deterministic (seeded) but inherits the small-sample caveat it flags.",
+    "Sub-domain taxonomy is still 3 buckets: pharmacovigilance, telehealth ops, imaging, and hospital capacity fold into the nearest existing sub-domain."
+  ],
+  "sota_recommendations": [
+    "Add an automatic single-feature leakage screen (per-feature AUROC > 0.95 vs any candidate target) as a core blocker gate; it is the top technique across winning clinical competition write-ups.",
+    "Add a UCUM unit registry + unit-consistency gate to harness_core so lab/vital unit mixes are caught in every domain.",
+    "Compute the demographic fairness checks the angles already advertise (subgroup outcome rate, lab-missingness rate, SpO2<92 rate with occult-hypoxemia caveat) once race/sex/payer columns are present - the evidence base is concrete (Obermeyer 2019, Sjoding 2020, Inker 2021).",
+    "Extend the sub-domain taxonomy (pharmacovigilance, hospital_operations, imaging, telehealth) and give each a dedicated playbook with competition insights (PhysioNet, MIMIC-IV benchmarks, CMS HCC, FAERS disproportionality).",
+    "Adopt the healthcare pattern (typed gates declared AND evaluated with structured evidence payloads) in the remaining domains still shipping findings-only or prose-only mandates."
+  ],
+  "quality_gate_contract": "11 declared gates = 11 evaluated results (6 core + 3 typed promotion + 2 Round 7: temporal_validation_mandate, clinician_action_proxy_feature)",
+  "round7_changes": [
+    {
+      "item": "P0.7(a) free-text honesty",
+      "file": "services/healthcare_harness/harness.py",
+      "description": "Free-text/notes columns (name tokens note/comment/desc/text or the profiler's long-string 'text' dtype) now FAIL the HIPAA gate with the exact detail 'free text NOT certified - manual review required (45 CFR 164.514)' - a regex PHI screen cannot clear narrative text (best LLM de-id recall < 1.0)."
+    },
+    {
+      "item": "P0.7(b) MIMIC DUA warning",
+      "file": "services/healthcare_harness/harness.py",
+      "description": "MIMIC/eICU-like credentialed schemas (>=2 of subject_id/hadm_id/icustay_id/patientunitstayid coexisting) emit the WARNING finding hc_finding_physionet_dua_credentialed_schema ('PhysioNet DUA: do not route credentialed rows to third-party LLM APIs', DUA v1.5.0 policy post 2023-04-18), wired into the agent_checklist as an unsatisfied chk_finding_* warning item via a HealthcareHarness._build_agent_checklist override."
+    },
+    {
+      "item": "P0.7(c) 5-digit ZIP warning",
+      "file": "services/healthcare_harness/harness.py",
+      "description": "Any column with >=2 and >=50% ZIP-shaped 5-digit (or ZIP+4) values emits hc_finding_safe_harbor_zip_population_rule: the 20,000-population ZIP-3 rule is unimplemented (no census table); use 3-digit ZIP (rule applied manually) or suppress. 3-digit ZIPs stay quiet; id/count-named columns are excluded."
+    },
+    {
+      "item": "P1.6 temporal validation (healthcare)",
+      "file": "services/healthcare_harness/harness.py",
+      "description": "New temporal_validation_mandate gate (warning): month-or-finer timestamps (value-parsed, so time_in_hospital/ICULOS never misclassify) mandate a chronological split + calibration-over-time; Safe-Harbor year-only dates are labeled 'no temporal validity evidence' (label, not pass) with the hc_finding_no_temporal_validity_evidence finding; a level shift (>=30pp missingness delta, >=8 rows/half) across the time median emits hc_finding_ehr_system_change_break citing Nestor 2019 with leave-site-out + concept-level feature remediation."
+    },
+    {
+      "item": "P1.7 calibration & power (gate 9)",
+      "file": "services/healthcare_harness/harness.py",
+      "description": "Gate 9 now carries a power audit when a score meets a binary outcome: pure-python bootstrap AUROC with a 95% percentile CI (200 seeded resamples, deterministic), an n_pos<20 reliability flag ('no CI method is safe with few positives, especially near AUROC=1'), and the events-per-variable screen n_events/n_predictors < 10 failing the gate with the Wynants 2020 living-review/PROBAST basis in the text. Brier/ECE/slope logic unchanged."
+    },
+    {
+      "item": "L09 F1-F2 clinician-action proxy gate",
+      "file": "services/healthcare_harness/harness.py",
+      "description": "New clinician_action_proxy_feature gate (warning): columns matching *_order*/antibiotic*/culture*/lactate*/vasopressor*/iv_fluid* on a sepsis/deterioration/mortality-like target fail with 'clinician-action proxy features - re-score before first order; AUROC inflated (Epic 0.63 external)' plus the Wong 2021 / Kamran NEJM AI 2024 basis. Score/probability columns never count as the target."
+    },
+    {
+      "item": "TRIPOD+AI naming fix",
+      "file": "services/healthcare_harness/harness.py",
+      "description": "Gate 9 renamed to 'Outcome Calibration Metric Mandate Gate (calibration mandate - Van Calster 2019; TRIPOD+AI is a reporting checklist, not this gate)' - TRIPOD+AI is a reporting checklist and must not name a calibration gate; the Van Calster 2019 reference is kept."
+    }
+  ]
+}

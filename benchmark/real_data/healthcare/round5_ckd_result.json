@@ -1,0 +1,274 @@
+{
+  "dataset_name": "chronic_kidney_disease",
+  "rows_submitted": 400,
+  "seconds": 0.484,
+  "routed_industry": "healthcare",
+  "sub_domain": "icu_telemetry_and_sepsis_deterioration",
+  "confidence": 0.22,
+  "findings_rows_used": null,
+  "gate_failures": [
+    {
+      "gate_id": "hipaa_phi_unmasked_identifier",
+      "severity": "blocker",
+      "details": "HIPAA Safe Harbor PHI violation: age column unparseable — cannot certify Safe Harbor age>89 aggregation (9/400 sampled age values could not be parsed, e.g. row 30: age='?', row 73: age='?', row 112: age='?') - every unparseable age could hide a >89 value, so the aggregation rule cannot be verified. Per 45 CFR 164.514(b)(2), drop/hash direct identifiers, reduce non-year date elements, aggregate ages >89 into 90+, or use a Limited Data Set under a Data Use Agreement / expert determination instead.",
+      "columns": [
+        "age"
+      ]
+    },
+    {
+      "gate_id": "informative_missingness_lab_orders",
+      "severity": "info",
+      "details": "Informative missingness detected in clinical lab column(s) (rbc, hemo, wbcc, rbcc), counting null, 'NA'/'None' and '?' sentinel cells as not-ordered. Preserve binary `_is_ordered` flags and `hours_since_last_lab` features before causal imputation.",
+      "columns": [
+        "rbc",
+        "hemo",
+        "wbcc",
+        "rbcc"
+      ]
+    }
+  ],
+  "findings": {
+    "hc_finding_informative_missingness_labs": {
+      "severity": "warning",
+      "metric_value": {
+        "lab_missing_pct": {
+          "rbc": 38.0,
+          "hemo": 13.0,
+          "wbcc": 26.5,
+          "rbcc": 32.75
+        },
+        "outcome_positive_order_rate_pct": {},
+        "outcome_negative_order_rate_pct": {},
+        "sentinel_markers_treated_as_missing": [
+          "?",
+          "na",
+          "none"
+        ]
+      },
+      "affected_columns": [
+        "rbc",
+        "hemo",
+        "wbcc",
+        "rbcc"
+      ]
+    },
+    "hc_finding_safe_harbor_age_aggregation": {
+      "severity": "warning",
+      "metric_value": {
+        "age_column": "age",
+        "age_column_format": "numeric",
+        "rows_age_over_89": 0,
+        "max_age": null,
+        "rows_age_band_over_89": 0,
+        "bands_over_89": [],
+        "rows_age_unparseable": 9,
+        "unparseable_age_examples": [
+          "row 30: '?'",
+          "row 73: '?'",
+          "row 112: '?'",
+          "row 116: '?'",
+          "row 117: '?'"
+        ],
+        "evaluated_rows": 400,
+        "example_rows": []
+      },
+      "affected_columns": [
+        "age"
+      ]
+    },
+    "hc_finding_sentinel_marker_missingness": {
+      "severity": "warning",
+      "metric_value": {
+        "sentinel_marker_pct_by_column": {
+          "rbc": 38.0,
+          "rbcc": 32.75,
+          "wbcc": 26.5,
+          "pot": 22.0,
+          "sod": 21.75,
+          "pcv": 17.75,
+          "pc": 16.25,
+          "hemo": 13.0,
+          "su": 12.25,
+          "sg": 11.75,
+          "al": 11.5,
+          "bgr": 11.0,
+          "bu": 4.75,
+          "sc": 4.25,
+          "bp": 3.0,
+          "age": 2.25,
+          "pcc": 1.0,
+          "ba": 1.0,
+          "htn": 0.5,
+          "dm": 0.5,
+          "cad": 0.5,
+          "appet": 0.25,
+          "pe": 0.25,
+          "ane": 0.25
+        },
+        "markers_treated_as_missing": [
+          "?",
+          "na",
+          "none"
+        ],
+        "worst_column": "rbc",
+        "worst_column_pct": 38.0,
+        "evaluated_rows": 400
+      },
+      "affected_columns": [
+        "rbc",
+        "rbcc",
+        "wbcc",
+        "pot",
+        "sod",
+        "pcv",
+        "pc",
+        "hemo",
+        "su",
+        "sg",
+        "al",
+        "bgr",
+        "bu",
+        "sc",
+        "bp",
+        "age",
+        "pcc",
+        "ba",
+        "htn",
+        "dm",
+        "cad",
+        "appet",
+        "pe",
+        "ane"
+      ]
+    },
+    "hc_finding_multiclass_outcome_target": {
+      "severity": "warning",
+      "metric_value": {
+        "targets": {
+          "class": {
+            "n_classes": 3,
+            "class_distribution": {
+              "ckd": 250,
+              "notckd": 149,
+              "no notckd": 1
+            },
+            "class_share_pct": {
+              "ckd": 62.5,
+              "notckd": 37.25,
+              "no notckd": 0.25
+            },
+            "minority_class": "no notckd",
+            "minority_class_pct": 0.25,
+            "adverse_class": "no notckd",
+            "evaluated_rows": 400
+          }
+        }
+      },
+      "affected_columns": [
+        "class"
+      ]
+    },
+    "sota_stat_entropy_and_cardinality_audit": {
+      "severity": "insight",
+      "metric_value": {
+        "total_columns": 25,
+        "zero_entropy_constant_columns": [],
+        "unique_key_identifier_columns": [],
+        "sample_normalized_entropies": {
+          "age": 0.6799,
+          "bp": 0.2846,
+          "sg": 0.2736,
+          "al": 0.2507,
+          "su": 0.168,
+          "rbc": 0.1611
+        }
+      },
+      "affected_columns": [
+        "age",
+        "bp",
+        "sg",
+        "al"
+      ]
+    },
+    "core_stat_sentinel_string_columns": {
+      "severity": "warning",
+      "metric_value": {
+        "columns": [
+          {
+            "column": "rbc",
+            "sentinel_ratio": 0.38,
+            "dominant_sentinel": "?",
+            "question_mark_count": 152
+          },
+          {
+            "column": "sod",
+            "sentinel_ratio": 0.2175,
+            "dominant_sentinel": "?",
+            "question_mark_count": 87
+          },
+          {
+            "column": "pot",
+            "sentinel_ratio": 0.22,
+            "dominant_sentinel": "?",
+            "question_mark_count": 88
+          },
+          {
+            "column": "wbcc",
+            "sentinel_ratio": 0.265,
+            "dominant_sentinel": "?",
+            "question_mark_count": 106
+          },
+          {
+            "column": "rbcc",
+            "sentinel_ratio": 0.3275,
+            "dominant_sentinel": "?",
+            "question_mark_count": 131
+          }
+        ],
+        "threshold": 0.2,
+        "sentinel_tokens": [
+          "?",
+          "NA",
+          "N/A",
+          "none",
+          "null",
+          "-"
+        ],
+        "question_mark_counts": {
+          "age": 9,
+          "bp": 12,
+          "sg": 47,
+          "al": 46,
+          "su": 49,
+          "rbc": 152,
+          "pc": 65,
+          "pcc": 4,
+          "ba": 4,
+          "bgr": 44,
+          "bu": 19,
+          "sc": 17,
+          "sod": 87,
+          "pot": 88,
+          "hemo": 52,
+          "pcv": 71,
+          "wbcc": 106,
+          "rbcc": 131,
+          "htn": 2,
+          "dm": 2,
+          "cad": 2,
+          "appet": 1,
+          "pe": 1,
+          "ane": 1
+        },
+        "worst_sentinel_ratio": 0.38
+      },
+      "affected_columns": [
+        "rbc",
+        "sod",
+        "pot",
+        "wbcc",
+        "rbcc"
+      ]
+    }
+  }
+}

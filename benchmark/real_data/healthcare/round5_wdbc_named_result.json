@@ -1,0 +1,143 @@
+{
+  "dataset_name": "breast_cancer_wisconsin_diagnostic_named",
+  "rows_submitted": 569,
+  "seconds": 0.635,
+  "routed_industry": "healthcare",
+  "sub_domain": "clinical_outcomes_and_readmission",
+  "confidence": 1.0,
+  "findings_rows_used": null,
+  "gate_failures": [],
+  "findings": {
+    "hc_finding_multiclass_outcome_target": {
+      "severity": "insight",
+      "metric_value": {
+        "targets": {
+          "diagnosis": {
+            "n_classes": 2,
+            "class_distribution": {
+              "B": 357,
+              "M": 212
+            },
+            "class_share_pct": {
+              "B": 62.74,
+              "M": 37.26
+            },
+            "minority_class": "M",
+            "minority_class_pct": 37.26,
+            "adverse_class": "M",
+            "evaluated_rows": 569
+          }
+        }
+      },
+      "affected_columns": [
+        "diagnosis"
+      ]
+    },
+    "sota_stat_collinearity_and_target_leakage": {
+      "severity": "warning",
+      "metric_value": {
+        "numeric_features_evaluated": 30,
+        "top_feature_target_pair": null,
+        "max_target_pearson_r": 0.0,
+        "max_target_spearman_rho": 0.0,
+        "top_feature_collinear_pair": "radius_mean <-> perimeter_mean",
+        "max_inter_feature_pearson_r": 0.9979,
+        "collinear_pairs_gt_095": [
+          "radius_mean<->perimeter_mean (r=0.998)",
+          "radius_mean<->area_mean (r=0.987)",
+          "radius_mean<->radius_worst (r=0.970)",
+          "radius_mean<->perimeter_worst (r=0.965)",
+          "perimeter_mean<->area_mean (r=0.987)"
+        ],
+        "target_leakage_suspects_gt_092": []
+      },
+      "affected_columns": [
+        "radius_mean",
+        "perimeter_mean"
+      ]
+    },
+    "sota_stat_distribution_skew_and_transforms": {
+      "severity": "warning",
+      "metric_value": {
+        "columns_profiled": 30,
+        "transform_recommended_columns": [
+          "area_mean (log1p / Box-Cox, skew=1.64)",
+          "concavity_mean (log1p / Box-Cox, skew=1.40)",
+          "fractal_dimension_mean (log1p / Box-Cox, skew=1.30)",
+          "radius_se (log1p / Box-Cox, skew=3.08)",
+          "texture_se (log1p / Box-Cox, skew=1.64)"
+        ],
+        "summary_moments": {
+          "radius_mean": {
+            "mean": 14.1273,
+            "std": 3.521,
+            "median": 13.37,
+            "iqr": 4.08,
+            "skewness": 0.9399,
+            "excess_kurtosis": 0.8276
+          },
+          "texture_mean": {
+            "mean": 19.2896,
+            "std": 4.2973,
+            "median": 18.84,
+            "iqr": 5.63,
+            "skewness": 0.6487,
+            "excess_kurtosis": 0.7411
+          },
+          "perimeter_mean": {
+            "mean": 91.969,
+            "std": 24.2776,
+            "median": 86.24,
+            "iqr": 28.93,
+            "skewness": 0.988,
+            "excess_kurtosis": 0.9532
+          },
+          "area_mean": {
+            "mean": 654.8891,
+            "std": 351.6048,
+            "median": 551.1,
+            "iqr": 362.4,
+            "skewness": 1.6414,
+            "excess_kurtosis": 3.6098
+          },
+          "smoothness_mean": {
+            "mean": 0.0964,
+            "std": 0.0141,
+            "median": 0.0959,
+            "iqr": 0.0189,
+            "skewness": 0.4551,
+            "excess_kurtosis": 0.8379
+          }
+        }
+      },
+      "affected_columns": [
+        "radius_mean",
+        "texture_mean",
+        "perimeter_mean",
+        "area_mean",
+        "smoothness_mean"
+      ]
+    },
+    "sota_stat_entropy_and_cardinality_audit": {
+      "severity": "insight",
+      "metric_value": {
+        "total_columns": 32,
+        "zero_entropy_constant_columns": [],
+        "unique_key_identifier_columns": [
+          "ID"
+        ],
+        "sample_normalized_entropies": {
+          "ID": 1.0,
+          "diagnosis": 0.1041,
+          "radius_mean": 0.9542,
+          "texture_mean": 0.9641,
+          "perimeter_mean": 0.9815,
+          "area_mean": 0.9883
+        }
+      },
+      "affected_columns": [
+        "ID"
+      ]
+    }
+  }
+}

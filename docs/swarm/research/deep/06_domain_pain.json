@@ -1,0 +1,583 @@
+{
+  "lane": "Domain-specific data prep pain, 2015-2026 (banking/finance, healthcare, retail/e-commerce, manufacturing/supply chain, HR, accounting/audit, cross-domain)",
+  "agent": "research-lane6-domainpain",
+  "findings": [
+    {
+      "id": 1,
+      "year": 2018,
+      "type": "survey",
+      "claim": "CECL's hardest problem was data, not models: only 36% of 452 surveyed banks/credit unions felt their data archives sufficient for CECL scenarios; GARP called data 'the first big CECL challenge'; SAS and RiskSpan describe risk-vs-finance data sitting in different systems with different definitions, taking longer than expected to assemble and document.",
+      "quote": "only 36% of 452 respondents from banks and credit unions indicated that they feel their data archives are sufficient for running scenarios for CECL ... The first big CECL challenge is, of course, the data ... early, timely analysis and documentation of data (including sources, quality, history and enrichments) is needed and often takes longer and involves more resources than expected ... The process of gathering, consolidating, and organizing data from disparate systems can prove painful for most organizations.",
+      "source": "BAI/Sageworks CECL webinar writeup (survey); GARP Risk Intelligence (2020); SAS insights (~2019, vendor); RiskSpan guide (vendor); GlobalCreditData CECL survey (2019); Empyrean (vendor)",
+      "url": "https://www.bai.org/banking-strategies/preparing-for-cecl-data-requirements",
+      "pain_points": ["cross-system risk/finance data assembly", "loan-level archive sufficiency", "audit-trail and reconciliation maintenance", "manual spreadsheet processes"],
+      "implication_for_platform": "Banking affinity should generate CECL/IFRS-9-shaped evidence packs (vintage panels, quarterly cohorts, data-source reconciliations) automatically from lineage, because assembling this by hand is the documented bottleneck."
+    },
+    {
+      "id": 2,
+      "year": 2026,
+      "type": "reddit",
+      "claim": "IFRS 9 / ECL work is hated at practitioner level: a credit-risk modeler wants out of the field calling it incomprehensible; a first-time implementer at a bank says computing loans one-by-one is impossible and grouping yields 500-600 groups.",
+      "quote": "I have experience in credit risk modelling specifically IFRS9 which i really hate, I find it so complicated and cannot understand anything that goes on ... doing them one by one manually is absolutely impossible, grouping them is a good suggestion but still there would be 500/600 groups, now possible but not really practicable ... I'm beat guys Plzz help",
+      "source": "u/brosapro12 in r/ActuaryUK (2026); u/kamalaryal1426 in r/Accounting (2022)",
+      "url": "https://www.reddit.com/r/ActuaryUK/comments/1qjx7hs/credit_risk_actuary_career_switch/",
+      "pain_points": ["PD/LGD/EAD parameter assembly", "segmentation explosion", "manual life-of-loan computation"],
+      "implication_for_platform": "ECL workflows need pooled-segment tooling with automatic grouping suggestions and cash-flow stitching; the manual path is known to be impossible."
+    },
+    {
+      "id": 3,
+      "year": 2024,
+      "type": "report",
+      "claim": "BCBS 239 risk-data-aggregation compliance has under-delivered for a decade: BIS reports data lineage remains the challenging component; a 2018 study says data architecture requirements are what G-SIBs struggle with most; the ECB's 2024 RDARR guide says banks still focus on cost rather than remediating deficiencies.",
+      "quote": "Data lineage ... remains a challenging component of BCBS 239 for banks ... The data architecture requirements are what most G-SIBs are struggling with ... institutions are still focusing on the cost and implementation challenges of improving risk data aggregation and reporting, rather than the benefits of remediating long-standing deficiencies in this area.",
+      "source": "BIS implementation review of BCBS 239 principles (~2024); CBCG journal paper (2018); ECB RDARR supervisory guide (2024); EY BCBS 239 piece (2025, vendor)",
+      "url": "https://www.bis.org/publications/implementation-principles-effective-risk-data-aggregation-and-risk-reporting-bcbs-239-principles",
+      "pain_points": ["end-to-end lineage confirmation", "risk-vs-accounting reconciliation", "manual lineage exercises", "group-vs-entity aggregation"],
+      "implication_for_platform": "Auto-captured, replayable lineage is a compliance deliverable, not a nice-to-have; banks are being supervised on exactly this artifact."
+    },
+    {
+      "id": 4,
+      "year": 2020,
+      "type": "reddit",
+      "claim": "SR 11-7-era model validation makes bank modelers avoid modeling: documentation dominates the job, validation is experienced as adversarial, approval takes about a year; SR 26-2 (April 2026) formalizes data-quality assessment inside model testing, keeping the data-evidence burden.",
+      "quote": "So much documentation. And dealing with model validators is the absolute worst. The validation team at my bank is, in some sense, evaluated on how many 'findings' they ... It leads to incredible overreach and pedantry. Takes about a year to develop a decent model and get it approved. We're actually to the point at our bank where people avoid making modes because of how awful it is going through model validation.",
+      "source": "r/math 'Regrets with Quantitative Finance' (2020); Federal Reserve SR 26-2 (2026); Dawiso SR 11-7 glossary (2026)",
+      "url": "https://www.reddit.com/r/math/comments/h002wh/regrets_with_quantitative_finance/",
+      "pain_points": ["model documentation burden", "validator-developer friction", "data provenance evidence for every feature"],
+      "implication_for_platform": "Generate validator-facing documentation (data sources, quality tests, transformations, monitoring evidence) automatically from the pipeline graph so the /verify report doubles as the MRM appendix."
+    },
+    {
+      "id": 5,
+      "year": 2025,
+      "type": "reddit",
+      "claim": "Credit-risk practitioners name data quality (multi-format sources) as the top headache; the two-audit-plus-regulator structure makes banks slow to adopt new tooling.",
+      "quote": "Any bank of significantly size has model validation, two layers of audit and regulatory scrutiny (where regulators include phd holding fed econometricians) around their stress testing models and results ... Data quality, specifically multitude of data formats with each data [source].",
+      "source": "r/quantfinance 'What's broken in credit risk stress testing right now?' (2025)",
+      "url": "https://www.reddit.com/r/quantfinance/comments/1lqelyb/whats_broken_in_credit_risk_stress_testing_right/",
+      "pain_points": ["heterogeneous source formats", "sparse default data", "slow technology adoption under scrutiny"],
+      "implication_for_platform": "Multi-format ingestion with schema fingerprinting per source system is table stakes for the banking persona."
+    },
+    {
+      "id": 6,
+      "year": 2021,
+      "type": "report",
+      "claim": "Fair-lending rules forbid using protected class status in model development (except age in some cases), so first-line developers cannot directly optimize fairness; proxy-rich alternative data (geography, education, banking-services usage) creates disparate-impact risk that must be audited after the fact.",
+      "quote": "Cannot use protected class status in the development of the models (except for age in some circumstances) ... this also means automated consideration of trade offs between fairness and credit outcomes cannot be done by 'first line' model developers ... may present disparate impact risk if they are so highly correlated with a legally protected characteristic that they effectively act as a substitute.",
+      "source": "Courchane, Fed Philadelphia AI conference (2021); CRA fair-lending whitepaper (2017)",
+      "url": "https://www.philadelphiafed.org/-/media/frbp/assets/events/2021/consumer-finance/ai-conference-nov-2021/courchane-final.pdf",
+      "pain_points": ["protected-attribute exclusion during development vs required fairness testing", "BISG proxy assembly", "proxy-correlation audits", "adverse-action reason mapping"],
+      "implication_for_platform": "The banking harness needs a two-mode design: strip/flag protected-attribute and proxy columns for training, then reconstruct demographics in a segregated testing plane for AIR/four-fifths style checks."
+    },
+    {
+      "id": 7,
+      "year": 2023,
+      "type": "report",
+      "claim": "CFPB guidance (2022-2023) confirms complex/AI credit models still require specific, accurate adverse-action reasons; generic checklist forms do not comply, forcing feature-level reason attribution.",
+      "quote": "creditors who use complex algorithms, including AI or ML, in any aspect of their credit decisions must still provide a notice that discloses the specific principal reasons for taking an adverse action ... creditors cannot simply use CFPB sample adverse action forms and checklists if they do not reflect the actual reason for the denial of credit.",
+      "source": "CFPB newsroom guidance (2023, referencing Circular 2022-03); Grant Thornton summary (2023)",
+      "url": "https://www.consumerfinance.gov/archive/newsroom/cfpb-issues-guidance-on-credit-denials-by-lenders-using-artificial-intelligence",
+      "pain_points": ["per-decision feature attribution", "reason-code generation from messy feature stores"],
+      "implication_for_platform": "Keep per-row feature contribution provenance through the whole prep pipeline so reason codes can be traced to input fields, not post-hoc rationalized."
+    },
+    {
+      "id": 8,
+      "year": 2022,
+      "type": "reddit",
+      "claim": "Leakage horror stories are the genre that won't die: a colleague repeatedly got ~0.99 AUC from huge data leaks and couldn't be convinced it was a problem; in another team the leaking model was winning internally and the honest author asked how to raise it; 2026 blog coverage still treats 99%-accuracy leakage as the default suspicion.",
+      "quote": "Some people have a very hard time understanding data leakage for some reason. [he] was regularly getting AUCs of like .99 on messy data because of huge data leaks in his process. Spent hours trying to get him to understand why this was a problem to no avail ... my model is unfairly being put on a second place ... Every data scientist knows the feeling: a model comes back with 99% accuracy, and instead of celebrating, we get suspicious. Nine times out of ten, the cause is leakage.",
+      "source": "r/datascience common-mistakes thread (2022); r/datascience competing-models thread (2024); KDnuggets (2026); EverydayDataScience five-leaks measurements (+0.16 AUC target leakage, +0.30 feature-selection leak) (2026)",
+      "url": "https://www.reddit.com/r/datascience/comments/vlpi4u/what_are_the_most_common_mistakes_you_see_junior/",
+      "pain_points": ["leakage blindness", "organizational friction in calling out leaks", "leaks inflate validation and survive review"],
+      "implication_for_platform": "A leakage gate must run before results are shown (hide the scorecard like Microsoft does with SRM): single-feature AUROC screens, time-order enforcement, group-aware CV, post-outcome column detection."
+    },
+    {
+      "id": 9,
+      "year": 2019,
+      "type": "hn",
+      "claim": "Kaggle's own CEO admits competition data sometimes contains leakage and that this is a real reason ML competitions fail to produce useful models — curated benchmark pipelines leak, production pipelines leak worse.",
+      "quote": "I actually think the author's headline is often correct: there are many cases where machine learning competitions don't produce useful models. But for a completely different reason: Competitions sometimes have leakage.",
+      "source": "Anthony Goldbloom (Kaggle CEO), HN comment on 'AI competitions don't produce useful models' (2019)",
+      "url": "https://news.ycombinator.com/item?id=21031912",
+      "pain_points": ["leakage even in curated datasets", "benchmark-to-production transfer failure"],
+      "implication_for_platform": "Treat leakage detection as a first-class automated product surface, not education content; even experts miss it."
+    },
+    {
+      "id": 10,
+      "year": 2023,
+      "type": "hn",
+      "claim": "A practitioner who shipped credit-decisioning AI in 13 countries lists the structural constraints: PII-transfer consent forces internal hosting, quarterly model governance, cohort performance only visible years later.",
+      "quote": "I have implemented an AI for credit decisioning in 13 countries on a multi-billion dollar portfolio ... Since transfer of personal-identifiation data needs to be consented, it would likely be necessary to host an LLM like this internally or find a way to ensure there is no data leakage from the provider to other users on the platform ... The discussions about this with regulators and auditors will be entertaining.",
+      "source": "jsemrau, HN comment (2023)",
+      "url": "https://news.ycombinator.com/item?id=35113637",
+      "pain_points": ["cross-border PII consent constraints", "governance cadence vs model iteration speed"],
+      "implication_for_platform": "Data-residency and consent posture should be dataset metadata that gates where compute can run."
+    },
+    {
+      "id": 11,
+      "year": 2012,
+      "type": "report",
+      "claim": "HIPAA Safe Harbor de-identification requires removing 18 identifier types (names, sub-state geography, all date elements except year, ages >89 bucketed, phone/email/SSN/MRN/IP/biometrics/photos/'any other unique code'), which is the practical spec every US clinical dataset prep must satisfy.",
+      "quote": "the following identifiers ... are removed: (A) Names (B) All geographic subdivisions smaller than a state ... (C) All elements of dates (except year) ... including birth date, admission date, discharge date, death date, and all ages over 89 ... (R) Any other unique identifying number, characteristic, or code.",
+      "source": "HHS Guidance Regarding Methods for De-identification of PHI (2012, 45 CFR 164.514)",
+      "url": "https://www.hhs.gov/hipaa/for-professionals/special-topics/de-identification/index.html",
+      "pain_points": ["date removal destroys temporal features", "ZIP3 population rules", "age bucketing", "free-text PHI scrubbing"],
+      "implication_for_platform": "Ship an 18-identifier scanner that flags PHI column types and simulates utility loss (which analyses die when dates/geo are removed) before the user commits to Safe Harbor."
+    },
+    {
+      "id": 12,
+      "year": 2017,
+      "type": "report",
+      "claim": "Expert Determination de-identification is rare because experts are scarce and expensive and documentation requirements are ambiguous; NCVHS heard de-id is never perfect, is a temporary state, and reduces data utility; HN commenters mock the expert option as 'Trust me bro, it's anonymized'.",
+      "quote": "there is a shortage of experts in these methods available for hire considering the growing demand for sound de-identification of PHI ... Expert determination is not frequently used in large part as it is ambiguous and requires unspecified documentation ... an 'expert' ... can just say 'Trust me bro, it's anonymized'.",
+      "source": "NCVHS letter to HHS (2017); JMIR 'Twenty Years of the Safe Harbor Provision' (2022); HN commenter autoexec (2024)",
+      "url": "https://www.ncvhs.hhs.gov/wp-content/uploads/2013/12/2017-Ltr-Privacy-DeIdentification-Feb-23-Final-w-sig.pdf",
+      "pain_points": ["expert scarcity/cost", "ambiguous documentation standards", "utility loss from conservative de-id"],
+      "implication_for_platform": "Generate the expert-determination documentation package (methods, assumptions, risk analysis) automatically so the scarce expert reviews instead of hand-builds."
+    },
+    {
+      "id": 13,
+      "year": 2018,
+      "type": "paper",
+      "claim": "MIMIC-style per-patient date shifting (dates randomly moved to 2100-2200, one shift per patient) destroys cross-patient timing and enables silent temporal leakage: standard ML practices on date-randomized MIMIC over-estimate mortality-model performance, with 0.3 AUC deterioration evaluating 10 years later; MIMIC-IV later added anchor_year/anchor_year_group as the community workaround; SANT (2016) showed even shifted dates leak via dataset updates.",
+      "quote": "All dates in the database have been shifted to protect patient confidentiality ... randomly distributed in the future ... standard machine learning practices on the date-randomised data from MIMIC over-estimates predictive model performance on ICU mortality prediction ... a deterioration of 0.3 AUC when evaluating mortality prediction on data from 10 years later.",
+      "source": "MIMIC-III docs; MIMIC-IV v3.1 docs (2024); Nestor et al., arXiv:1811.12583 (2018); SANT/PMC5070517 (2016)",
+      "url": "https://arxiv.org/abs/1811.12583",
+      "pain_points": ["temporal CV impossible on shifted dates", "cross-patient chronology destroyed", "concept drift invisible"],
+      "implication_for_platform": "Detect date-shift artifacts (uniform future-year distributions, per-entity offsets) and auto-derive anchor-style year reconstruction before allowing temporal validation claims."
+    },
+    {
+      "id": 14,
+      "year": 2020,
+      "type": "blog",
+      "claim": "EHR data is documented for billing and compliance, not analysis: a 2015 Senate hearing said MU-era documentation requirements are compromising EHR data quality; a clinician author says required fields get fabricated; an ER physician writes that EMRs are designed to enhance billing so AI trained on them achieves enhanced billing.",
+      "quote": "the multitude of clinical, billing, and regulatory requirements for what must be documented in the EHR is compromising the quality of the data in the EHR ... when data is not available clinicians will make it up. This populates the EHR with garbage data ... modern EMRs are not designed to be a health delivery or communication tool. They are designed, first and foremost, to enhance billing. Any AI trained on these datasets can only hope to achieve enhanced billing.",
+      "source": "US Senate hearing (2015); Gregory Schmidt MD (2018); Greg Neyman MD, Emergency Medicine News letter (2020)",
+      "url": "https://www.ovid.com/jnls/em-news/fulltext/10.1097/01.eem.0000657704.50922.0b",
+      "pain_points": ["required-field fabrication", "note bloat", "billing-coded semantics"],
+      "implication_for_platform": "Healthcare harness should flag billing-derived fields and required-field constellations as low-trust signals rather than treating EHR columns as ground truth."
+    },
+    {
+      "id": 15,
+      "year": 2023,
+      "type": "reddit",
+      "claim": "Practitioners describe healthcare data cleaning as: massive free text needing distributed compute, diagnosis/procedure codes requiring auxiliary code systems, and stakeholder-dependent data quirks.",
+      "quote": "A lot of free text fields, and it is massive, pandas won't suffice, dask or pyspark possibly ... diagnosis code and procedure codes are massive and complicated and you will need additional data sources to analyze them ... You need actual stakeholders to explain some of the weird DQ issues that frequently pop up.",
+      "source": "r/datascience 'How nasty healthcare data is?' thread (2023): u/cheap-thrills2022, u/halmp, u/NCBaddict",
+      "url": "https://www.reddit.com/r/datascience/comments/12ftbhs/how_nasty_healthcare_data_is_how_did_you_clean_it/",
+      "pain_points": ["free-text scale", "code-system complexity", "institution-specific quirks"],
+      "implication_for_platform": "Ship ICD/CPT lookup tables and code-rollup helpers as first-class healthcare prep primitives."
+    },
+    {
+      "id": 16,
+      "year": 2025,
+      "type": "reddit",
+      "claim": "FHIR/HL7 interoperability still fails in practice: every vendor has its own FHIR dialect, legacy EHRs lack APIs, and HL7 messages routinely put medications in free-text sections; practitioners describe being 'mired in HL7 hell'.",
+      "quote": "Every vendor seems to have their own version of 'FHIR-compliant.' ... Data technically flows, but context gets lost — codes, formats, and metadata don't always line up ... HL7 standards are never ever ever ever adhered to in a meaningful way? Like forget dealing with date formats. I'm talking about medications buried in the text section of a non standard component, in a ccda progress note ... I've been mired in HL7 hell for the past few years ... I absolutely loathe it.",
+      "source": "r/HealthInformatics interoperability thread (2025); r/dataengineering Health Informatics/Interop Woes (2024)",
+      "url": "https://www.reddit.com/r/HealthInformatics/comments/1nze3y7/why_interoperability_in_healthcare_still_feels/",
+      "pain_points": ["vendor FHIR dialects", "content in wrong segments", "metadata/context loss"],
+      "implication_for_platform": "Ingest FHIR bundles but validate against a canonical profile and flag non-conformant resource usage before analysis."
+    },
+    {
+      "id": 17,
+      "year": 2026,
+      "type": "reddit",
+      "claim": "PHI-adjacent data cleanup still happens manually in Excel because cloud tools and AI are blocked for PHI, installs need IT tickets, and internal tools are hard to justify — the least auditable tool wins in the most regulated environment.",
+      "quote": "Every company (always been in health tech) Ive been in, the ops/admin/technical implementations teams ends up doing it manually in Excel because cloud tools / AI are a non-starter for PHI, installing anything requires an IT ticket, and building an internal tool for it is always hard to justify because the ROI is tough to quantify to leadership.",
+      "source": "u/nitro41992, r/healthIT (2026)",
+      "url": "https://www.reddit.com/r/healthIT/comments/1rkopon/how_is_your_team_handling_recurring_data_cleanup/",
+      "pain_points": ["cloud blockers for PHI", "manual Excel cleanup", "no audit trail"],
+      "implication_for_platform": "Local-first execution with full transform audit logs is the wedge: it is the only way a governed tool can replace ungoverned Excel in PHI shops."
+    },
+    {
+      "id": 18,
+      "year": 2016,
+      "type": "paper",
+      "claim": "The Oct-2015 ICD-9-to-ICD-10 US transition broke phenotype definitions: 36% of ICD-9 codes have 'convoluted' (non one-to-one) GEM mappings, forward/backward maps differ in coverage, and all automated translation methods still require human validation.",
+      "quote": "36 percent of the ICD-9-CM codes are involved in so-called convoluted mappings ... Users of the GEMs often find that they need to apply the forward and backward maps iteratively ... Regardless of the mapping method, our results suggest that automatic translation is not perfect and validation by human review is recommended.",
+      "source": "Preparing for the ICD-10-CM Transition (PMC4862764, 2016)",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4862764/",
+      "pain_points": ["phenotype continuity across the ICD-10 boundary", "iterative crosswalk application", "expert review burden"],
+      "implication_for_platform": "For clinical cohorts spanning 2015, auto-apply forward-backward GEM expansion and surface recall/precision trade-offs of the chosen mapping strategy."
+    },
+    {
+      "id": 19,
+      "year": 2022,
+      "type": "paper",
+      "claim": "Even flagship curated resources need heavy user-side curation: in UK Biobank GP data only 60.6% of sampled Read codes map precisely to ICD-10-CM; 33.4% map imprecisely; naive automated mapping skews disease prevalence.",
+      "quote": "the heterogeneous dataset contains inconsistent medical terminology that is either aligned to several ontologies within the same category or unprocessed. To make these data useful to a research community, data cleaning, curation, and standardization are needed ... 33.4% ... were mapped imprecisely.",
+      "source": "Mapping of UK Biobank clinical codes, PLOS ONE (2022)",
+      "url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0275816",
+      "pain_points": ["ontology reconciliation per user", "imprecise code mapping", "prevalence distortion"],
+      "implication_for_platform": "Provide curated crosswalk libraries with imprecision flags so cohort definitions state their mapping quality explicitly."
+    },
+    {
+      "id": 20,
+      "year": 2023,
+      "type": "hn",
+      "claim": "Cohort-origin/censoring mistakes (immortal time bias) keep producing public statistical scandals — malaria vaccine observational study, UK covid mortality classification, vaccine-mortality designs — showing index-date construction is a data-prep step that reviewers and the public keep catching.",
+      "quote": "I do think the immortal time bias is real, however ... The fact that they're reporting that older children survive a bit longer than younger children, and not mentioning this issue, is sketchy to me ... Immortal time bias is confounding 101. We know how to avoid it. Do the damned RCT!",
+      "source": "HN commenter timr on malaria-vaccine cohort study (2023); related HN threads 2022/2025",
+      "url": "https://news.ycombinator.com/item?id=38015101",
+      "pain_points": ["index-date definition errors", "censoring mishandling", "observational designs silently biased"],
+      "implication_for_platform": "Survival-analysis prep needs automated index-date/censoring audits (e.g., landmark checks, time-dependent covariate freezing) as part of /verify."
+    },
+    {
+      "id": 21,
+      "year": 2018,
+      "type": "paper",
+      "claim": "Access bureaucracy delays clinical data work by months to years before any cleaning starts: surveyed researchers report waits up to 7 years and opaque processes; a 2025 multi-site EHR case study documents 13 months to establish a single IRB, 26 months for data use agreements, 14-22 months for EHR extracts, 23 months for state data; an r/Professors rant describes 4 months of revisions for an online survey.",
+      "quote": "instances of waiting up to 7 years to receive datasets ... The process was too difficult and took too long: it was taking years. Eventually, we just gave up ... The length of time to extract internal electronic health record data from the three data-supplying sites varied, ranging from 14 to 22 months ... 4 months of revisions and requests for clarification for a motherfucking online survey. 4 FUCKING MONTHS!",
+      "source": "JMIR data-access survey (2018); Learning Health Systems multi-site case study (2025); r/Professors IRB rant (2020)",
+      "url": "https://medinform.jmir.org/2018/2/e32",
+      "pain_points": ["access latency", "opaque/inconsistent access processes", "DUA negotiation", "linkage restrictions"],
+      "implication_for_platform": "Support DUA/IRB metadata on datasets (approved uses, linkage constraints) so governance blocks are recorded once, not re-litigated per query."
+    },
+    {
+      "id": 22,
+      "year": 2020,
+      "type": "report",
+      "claim": "Sample ratio mismatch is the experimentation world's canary: Microsoft gates every A/B test on an SRM chi-square check (p<0.0005) before showing results; ~6% of Microsoft tests and ~10% of LinkedIn's triggered tests historically had SRM; the MSN carousel case showed a bot-detection algorithm caused the SRM and inverted the sign of the effect.",
+      "quote": "At Microsoft, every A/B test must first pass this Sample Ratio Mismatch (SRM) test before being analyzed for its effects ... Not only was version B more engaging — the users exposed to B engaged with it enough to confuse a bot detection algorithm which then filtered them out of the analysis ... At LinkedIn, about 10% of their zoomed-in A/B tests ... used to suffer from this bias. At Microsoft ... about 6% of A/B tests have an SRM.",
+      "source": "Microsoft Research, 'Diagnosing Sample Ratio Mismatch in A/B Testing' (2020); Kohavi et al. encyclopedia entry (2015); Kohavi et al. book ch. 21 (2020)",
+      "url": "https://www.microsoft.com/en-us/research/articles/diagnosing-sample-ratio-mismatch-in-a-b-testing/",
+      "pain_points": ["SRM diagnosis across assignment/logging/analysis stages", "bot filtering interacting with treatment", "untrustworthy experiment results"],
+      "implication_for_platform": "Auto-run SRM checks on any experiment-shaped dataset and hide metric readouts until passed, with a segment-level SRM triage view mirroring the published taxonomy."
+    },
+    {
+      "id": 23,
+      "year": 2016,
+      "type": "report",
+      "claim": "Instrumentation artifacts masquerade as product insights: Bing mobile click-rate differences across phone platforms were caused by different click-tracking methods (redirect vs async, reliable vs lossy), and MSR guidance notes client timestamps are notoriously noisy so receipt-time should be preferred.",
+      "quote": "The delta is almost all due to instrumentation artifacts for clicks — iOS used redirects (slow but reliable), Android used asynchronous click tracking (fast but lossy) ... client returned timestamps are often notoriously noisy. We would highly recommend using timestamps when receiving the log rather than the client-logged timestamps.",
+      "source": "Kohavi/Yahoo Tech Pulse slides (2016); Microsoft Research A/B data-quality guidance (2021)",
+      "url": "https://exp-platform.com/Documents/2016-12OnlineControlledExperimentsYahooTechPulseNR.pdf",
+      "pain_points": ["event-time vs receipt-time divergence", "platform-dependent telemetry loss", "post-hoc attribution of metric gaps"],
+      "implication_for_platform": "Ingestion should record both client and server timestamps and warn when analyses pick the noisy one."
+    },
+    {
+      "id": 24,
+      "year": 2023,
+      "type": "reddit",
+      "claim": "Inheriting an SRM-poisoned A/B test leaves analysts stuck between weeks of debugging and expensive re-runs, because the original team never ran SRM or A/A checks.",
+      "quote": "My employer ran a rather expensive A/B test in its operations. The issue is that they failed to check for SRM and also didn't conduct A/A test beforehand. Now I inherited a test result that is poised with SRM ... We tried to debug the SRM for a few weeks with no luck ... Now I am stuck between a rock and a hard place.",
+      "source": "r/datascience 'A/B test in real life' (2023)",
+      "url": "https://www.reddit.com/r/datascience/comments/17go3pk/ab_test_in_real_life/",
+      "pain_points": ["no pre-launch A/A validation", "SRM debugging without audit trails", "sunk-cost decisions"],
+      "implication_for_platform": "Persist assignment logs and instrumentation diffs per experiment so SRM root-cause analysis is possible after the fact."
+    },
+    {
+      "id": 25,
+      "year": 2026,
+      "type": "reddit",
+      "claim": "Bot/fake-traffic contamination poisons retail analytics and burns out analysts: a 2026 post (381 points) describes marketing presenting bot-inflated 'record breaking conversions' to leadership with 92% of leads fake; bot filtering in GA4 remains manual and inadequate; a 2021 poster had 97% of traffic at 0:00 session duration.",
+      "quote": "Its all just bots. literal thousands of keysmashes and fake domains ... 92% of the leads are completely fake. But instead of just adding a basic captcha to the landing page, my sprint task for the week is to somehow build a complex exclusion filter in looker ... I want to filter and not see data ... for users whose session is less than 15second ... there is no way to do it ... GA is literally useless for me, because I get a lot of traffic from bots.",
+      "source": "r/analytics 'being forced to build dashboards for garbage data' (2026, 381 pts); r/analytics 'Unfilterable bot traffic' (2022); r/analytics 97%-0:00 thread (2021); r/GoogleAnalytics session-filter thread (2025); r/GoogleAnalytics bot-traffic thread (2026)",
+      "url": "https://www.reddit.com/r/analytics/comments/1vx306i/being_forced_to_build_dashboards_for_garbage_data/",
+      "pain_points": ["unfilterable bot traffic", "fake conversions reaching executives", "tool-level filter gaps"],
+      "implication_for_platform": "Bot-vs-human scoring at ingest, with a permanent suspicious-traffic segment (never hard-delete) and diff views of KPIs with/without bots."
+    },
+    {
+      "id": 26,
+      "year": 2025,
+      "type": "reddit",
+      "claim": "Sessionization quietly ruins pipelines a decade after it was first posed as a hard problem: sessions crossing midnight, unstable 'stable' attributes, no expiration bound, and day-dependent session shapes; in 2015 the same problem was state explosion in memory.",
+      "quote": "About 2% of sessions cross midnight; 'Stable' attributes like device… change anyway (trust issues, anyone?); There is no expiration time, so sessions could, in theory, go on forever ... Sessions spanning multiple days now start to conspire and ruin our pipelines ... [2015] it requires me to keep a lot of data/state in memory which can get out of hand and quite intractable.",
+      "source": "r/dataengineering session-modeling thread (2025); r/analytics true-session thread (2024); r/bigdata sessionization thread (2015)",
+      "url": "https://www.reddit.com/r/dataengineering/comments/1pblo83/am_i_doing_session_modeling_wrong_or_is_everyone/",
+      "pain_points": ["gap-threshold heuristics", "midnight/window boundary effects", "incremental reprocessing"],
+      "implication_for_platform": "Offer a declarative sessionization primitive (window, cap, timezone) with deterministic late-arrival semantics instead of hand-rolled SQL."
+    },
+    {
+      "id": 27,
+      "year": 2021,
+      "type": "report",
+      "claim": "GMV has no standard definition: platforms count cancelled, unfulfilled and returned orders, shipping costs, and even brushed (fake) orders; livestream commerce returns reach ~50%; sell-side analysts apply 20-40% haircuts to reported GMV.",
+      "quote": "Every penny a customer commits to pay on a platform is counted as part of GMV—whether or not they pay, or later get the money refunded ... There is no standard definition for GMV—platforms measure their own sales figures in different ways ... I typically apply a discount rate of between 20% and 40%, depending on the platform.",
+      "source": "TechNode analysis (2021); corroborated by Shopify GMV explainer (vendor, 2024) and Recurly/CFI glossaries",
+      "url": "https://technode.com/2021/01/15/why-analysts-dont-trust-gmv-and-why-they-use-it-anyway/",
+      "pain_points": ["returns/refunds/cancellation treatment", "fake-order inflation", "cross-company incomparability"],
+      "implication_for_platform": "Metric contracts: versioned GMV/revenue/net-sales definitions with explicit refund/cancel/shipping toggles and a definitional-diff view between periods or counterparties."
+    },
+    {
+      "id": 28,
+      "year": 2022,
+      "type": "report",
+      "claim": "CDPs under-delivered on their one job (clean unified profiles): only 10% of first-generation CDP buyers considered purchases fit for purpose; average enterprises run >2 CDPs; verified 2026 buyer research finds platforms 'built for engineers, not marketers' with 'duplicate, dirty profiles — the one job it exists to do'; AU industry coverage calls it a CDP hangover.",
+      "quote": "Only 10% of marketers to have bought into the first-generation of customer data platforms believe their purchases are fit for purpose ... the average enterprise organization has more than two CDPs ... is taking five engineers on the data team to create lists or to create cohorts that the marketers could then create lists off of ... duplicate, dirty profiles — the one job it exists to do ... we don't have our data upstream sorted.",
+      "source": "Digiday/Zeta-Forrester survey (2022); Alium verified-buyer research (2026, two studies); AMI CDP hangover (2025); CMSwire (2025, vendor-adjacent)",
+      "url": "https://digiday.com/marketing/the-vast-majority-of-marketers-are-unhappy-with-their-customer-data-platforms-but-then-again-not-many-are-sure-what-they-really-are/",
+      "pain_points": ["dirty upstream inputs propagate into identity resolution", "engineer-dependent audience building", "duplicate profiles across multiple CDPs"],
+      "implication_for_platform": "Position as the upstream cleanup layer (dedup, standardization, identity key generation) that CDP/activation tools are documented to depend on."
+    },
+    {
+      "id": 29,
+      "year": 2026,
+      "type": "reddit",
+      "claim": "Multi-currency is a permanent e-commerce reconciliation tax: Shopify payout reconciliation must match order currency vs settlement vs bank currency across fees, FX differences and refund-period drift; bookkeepers hand-build Excel workbooks for missing line-item FX; channel and geography multipliers (2x per channel, 3x for multi-currency) are quoted; GA4 supports only one currency per property.",
+      "quote": "Matching orders to the correct payout ... currency, and bank deposit currency are not the same ... Accounting for FX rate differences ... Dealing with refunds or chargebacks that appear in a different payout period from the original order ... They only show the order total in USD as well as the foreign currency, but not the line items. Stupid, stupid, stupid ... Channels (each channel = 2x reconciliation work); Geographies (multi-currency = 3x accounting complexity) ... GA4 doesn't support multi-currency reporting natively.",
+      "source": "r/shopifyDev payout reconciliation (2026); r/Bookkeeping (2022); r/EcomCFO omnichannel complexity (2026); r/GoogleTagManager GA4 multi-currency (2025); r/PPC Google Ads multi-currency (2020)",
+      "url": "https://www.reddit.com/r/shopifyDev/comments/1tvxe7q/best_way_to_reconcile_shopify_payments_payouts/",
+      "pain_points": ["presentment vs settlement vs reporting currency", "FX drift between order and refund", "manual Excel bridging"],
+      "implication_for_platform": "Store triple amounts (original, converted at event date, reporting-currency restatement) and auto-detect currency-mixed columns (already a banking harness gate — extend to e-commerce)."
+    },
+    {
+      "id": 30,
+      "year": 2022,
+      "type": "paper",
+      "claim": "Process-industry ML literature states preprocessing takes longer than modeling; historian retrieval is an iterative expert exercise; naive SQL threshold filters delete useful process-upset data; compression settings, lab-data resolution, operating modes, and misleading tag names are enumerated pitfalls.",
+      "quote": "Practitioners have reported that dealing with these data pre-processing steps can take longer than building the model itself ... using a simplistic SQL WHERE clause to remove values below a threshold in the entire dataset, without closer inspection of the underlying time series, will inadvertently remove anomalies outside of the shutdown window ... that may actually be useful data.",
+      "source": "Data Quality Over Quantity: Pitfalls and Guidelines for Process Analytics, arXiv:2211.06440 (2022/2023)",
+      "url": "https://arxiv.org/pdf/2211.06440v2.pdf",
+      "pain_points": ["historian compression/deadbands", "resolution mismatch", "mode-dependent outlier rules", "calculated tags posing as raw measurements"],
+      "implication_for_platform": "Manufacturing prep needs shutdown-window detection and mode-aware outlier rules instead of global 3-sigma defaults."
+    },
+    {
+      "id": 31,
+      "year": 2026,
+      "type": "reddit",
+      "claim": "Retrofit sensor data is the nightmare in factory digitization projects: 1990s-2000s machines with retrofitted sensors stop reporting for hours then dump hundreds of readings under one timestamp, plus duplicates and meaningless spikes.",
+      "quote": "what i didnt expect was how bad the sensor data was going to be ... most readings were coming from sensors retrofitted onto machines from the 90s and early 2000s. we had sensors that would just stop reporting for 4-6 hours and then dump 200 readings at once with the SAME timestamp. duplicate readings. missing timestamps. random spikes that didnt mean anything.",
+      "source": "u/Consistent-Arm-875, r/manufacturing custom-ERP-for-textile-factory thread (2026)",
+      "url": "https://www.reddit.com/r/manufacturing/comments/1t66p0u/built_a_custom_erp_for_a_textile_factory_last/",
+      "pain_points": ["burst-after-gap writes", "clock discipline", "duplicate readings", "meaningless spikes"],
+      "implication_for_platform": "OT ingestion needs duplicate-timestamp/burst detection and gap-classification (downtime vs sensor-fail) as automated gates."
+    },
+    {
+      "id": 32,
+      "year": 2020,
+      "type": "reddit",
+      "claim": "HMI/historian scaling drift is a recurring, known trap: scaling changed in the HMI but not the historian; PLC x10 raw values logged unscaled in AVEVA historian; practitioners warn NULL (sensor fail) is not 0 (machine off) and that PLC clocks drift.",
+      "quote": "I have run into this problem a few times where you arrive at a job and find that scaling for a tag has been changed in the HMI but not the Historian ... In the PLC, the value is multiplied by 10 ... But in AVEVA Historian, it's showing up as 144 ft ... In many historians, a 0 means 'machine off,' while NULL means 'sensor fail.' Don't fill with zero.",
+      "source": "r/PLC HMI vs Historian (2020); r/Wonderware AVEVA scaling (2025); r/IndustrialAutomation cleaning workflow (2025); r/ElectricalEngineering historian DQ (2026)",
+      "url": "https://www.reddit.com/r/PLC/comments/i5f3mc/hmi_value_vs_historian_value/",
+      "pain_points": ["layer-dependent scaling", "sentinel semantics", "clock drift"],
+      "implication_for_platform": "Engineering-unit reconciliation checks per tag and explicit sentinel-vs-null policies in the manufacturing harness."
+    },
+    {
+      "id": 33,
+      "year": 2026,
+      "type": "reddit",
+      "claim": "ERP/master-data quality is the dominant supply-chain complaint: duplicate SKUs, naming inconsistency, wrong UoM, broken traceability; 'clean it in the new system' never happens; users game the system with workarounds; SAP specifically is a running sore ('tarot cards with extra steps').",
+      "quote": "The issues are usually small but painful: Duplicate SKUs created over time. Inconsistent naming conventions. Wrong units of measure ... reports don't match reality and users start losing trust ... We dont have time to clean the data before moving it, let's clean it in the new system. It never happens ... end users find a work-around less tedious process that leads to inconsistencies in the long run ... We all lived through the bad configs, the corrupted masters, and the forecasting that was basically tarot cards with extra steps.",
+      "source": "r/ERP (2026); r/SAP (2025, 2026); r/supplychain (2024 x2, 2026); r/SAP_EDI master-data series (2025)",
+      "url": "https://www.reddit.com/r/ERP/comments/1r3uv5j/whats_the_most_underestimated_part_of_erp_data/",
+      "pain_points": ["material master enrichment/ownership", "duplicate SKUs", "workaround-driven inconsistency"],
+      "implication_for_platform": "Continuous (not one-off) master-data profiling: re-run dedup/completeness gates on every refresh, since quality decays by user behavior."
+    },
+    {
+      "id": 34,
+      "year": 2026,
+      "type": "blog",
+      "claim": "UoM inconsistency silently corrupts ERP planning, valuation and procurement: a wrong UoM 'triggers nothing' while a missing material number hard-stops; the same pallet had three contradictory conversion factors across sources; SAP-era rounding errors could halt warehouse operations; a tools manufacturer carried 45,000+ duplicate materials and 14 active UoM variants.",
+      "quote": "A missing material number triggers a hard stop. An inconsistent unit of measure triggers nothing — the transaction posts, the planning run completes, the report renders cleanly ... The supplier catalogue implies 1,920 EA per pallet. The legacy ERP says 2,400. The warehouse spreadsheet implies 1,600. Every source contains numbers. The problem is not missing data. The problem is contradictory meaning ... In extreme cases, this type of rounding error can bring your warehouse operations to a halt.",
+      "source": "Panemu blog (2026); Martenweave blog (2026); SAPinsider UoM errors (2005, vendor article); Puridex case study (vendor, n.d.)",
+      "url": "https://panemu.com/blog/master-data-management-9/why-one-wrong-unit-of-measure-quietly-breaks-your-erp-462",
+      "pain_points": ["conversion-network contradictions pass row validation", "stock valuation/MRP corruption", "cycle-count reconciliation failures"],
+      "implication_for_platform": "Relational UoM validation: verify every conversion path between quantity concepts agrees within tolerance — the check row-level validators structurally cannot do."
+    },
+    {
+      "id": 35,
+      "year": 2019,
+      "type": "report",
+      "claim": "OTIF has no standard definition, so trading partners argue about numbers instead of fixing delivery: 92% of surveyed retailers/manufacturers want a standard; a Cardiff case study found a supplier reported at 77% OTIF while defensible recomputations ranged 11%-77% (true line-level: 43%), shielding a problem supplier.",
+      "quote": "In practice, however, there is no standard definition for OTIF ... Today's diversity of approaches means partners waste time arguing over the figures, rather than addressing the root causes of delivery issues ... In this study the problem supplier in reality had an OTIF of 43%, whilst the reported OTIF was 77% (73%) ... OTIF can misidentify problem suppliers, potentially hiding or even protecting them.",
+      "source": "McKinsey/Trading Partner Alliance survey (2019); Cardiff LRN paper (2021); industry blogs on customer-vs-supplier OTIF (2026)",
+      "url": "https://www.mckinsey.com/capabilities/operations/our-insights/defining-on-time-in-full-in-the-consumer-sector",
+      "pain_points": ["requested-vs-promised date basis", "order/line/case granularity", "EDI/ASN timing artifacts", "counterparty scorecard reconciliation"],
+      "implication_for_platform": "Per-counterparty OTIF metric contracts with date-basis and granularity switches; auto-reconciliation of a partner's scorecard against internal shipment records."
+    },
+    {
+      "id": 36,
+      "year": 2025,
+      "type": "reddit",
+      "claim": "HR data is messy because non-technical people design HR systems; retention obligations create constant tension over what may be transformed and at which access layer.",
+      "quote": "Part of the issue is how the data is so messy and often people who design the hr systems aren't technical leading to poor design which leads poorly entered data. Because the data is often kept for legal reasons, there's a constant tension in terms of what should be transformed and at access layer should it be transformed.",
+      "source": "r/analytics People Analytics thread (2025)",
+      "url": "https://www.reddit.com/r/analytics/comments/1jwll2f/people_analytics/",
+      "pain_points": ["poor source-system design", "legal-retention vs analytics transformation tension"],
+      "implication_for_platform": "HR affinity should default to conservative transformation with policy flags (what may be derived from legally retained records)."
+    },
+    {
+      "id": 37,
+      "year": 2026,
+      "type": "blog",
+      "claim": "HRIS attrition models carry structural survivorship/censoring bias: dashboards train only on employees who survived long enough to have stable records, so early exits are invisible; computing average tenure only over leavers is the textbook survivorship error; voluntary/involuntary attrition is routinely conflated (content-marketing sources, mechanism corroborated by survival-analysis literature).",
+      "quote": "Those elegant dashboards in Workday, SAP SuccessFactors, UKG or BambooHR usually train on employees who have survived long enough to generate stable records, which means the bias in HRIS-based attrition prediction starts before the first chart loads ... Computing 'average tenure' only over employees who have already left is a textbook survivorship error — it ignores everyone still on the payroll and badly underestimates true tenure.",
+      "source": "chro-strategy.com (2026, blog); metricgate.com survival-analysis guide (2026, blog); corroborated by standard survival-analysis literature (e.g., PMC2394262)",
+      "url": "https://www.chro-strategy.com/the-attrition-model-your-hris-builds-is-wrong-how-survivorship-bias-corrupts-workforce-forecasts",
+      "pain_points": ["minimum-tenure inclusion rules exclude early exits", "censoring mishandled as non-events", "rehire spells unlinked"],
+      "implication_for_platform": "HR harness: auto-detect label windows that leak post-termination fields, enforce censored-not-zero semantics, and separate voluntary/involuntary event types."
+    },
+    {
+      "id": 38,
+      "year": 2018,
+      "type": "reddit",
+      "claim": "Since GDPR (2018), even basic HR metrics (turnover, compa-ratio) trigger legal uncertainty about per-employee records of terminated staff; cross-border reporting requests (EU VP asking for US employees' salary + performance data) are escalated to legal by default.",
+      "quote": "for common HR metrics like turnover, hire volume, compa-ratio, etc. How are those handled under GDPR? Are those still allowed to be calculated and trended for employees ... when a person terminates, how do you handle their termination record to calculate turnover or attrition?",
+      "source": "r/gdpr HR metrics thread (2018); r/humanresources GDPR reporting thread (2023)",
+      "url": "https://www.reddit.com/r/gdpr/comments/8i8bzw/gdpr_and_hr_metrics/",
+      "pain_points": ["legal review for routine metrics", "terminated-employee record handling", "cross-border reporting requests"],
+      "implication_for_platform": "Aggregate-only views with k-anonymity thresholds as the default HR mode, plus audit logs of any row-level access."
+    },
+    {
+      "id": 39,
+      "year": 2023,
+      "type": "report",
+      "claim": "Adverse-impact analysis (four-fifths rule) is a required practical computation on applicant data, yet the EEOC stresses it is 'merely a rule of thumb' whose compliance may not be sufficient; law scholarship adds a sub-0.8 ratio is neither necessary nor sufficient — so practitioners run a fragile stat test with legal stakes.",
+      "quote": "The four-fifths rule is merely a rule of thumb ... the EEOC might not consider compliance with the rule sufficient to show that a particular selection procedure is lawful under Title VII when the procedure is challenged ... a selection ratio below four-fifths is neither necessary nor sufficient for a finding of disparate impact under current law.",
+      "source": "EEOC/NAACP-LDF technical assistance on algorithms under Title VII (2023); Washington U. law article (~2022, date unverified)",
+      "url": "https://www.naacpldf.org/wp-content/uploads/EEOC-TA-on-Title-VII-and-Use-of-Algorithms.pdf",
+      "pain_points": ["selection-rate joins across applicants/hires/protected class", "small-n instability of the 80% test", "proxy demographics"],
+      "implication_for_platform": "Provide AIR/four-fifths plus significance tests with small-n warnings, and preserve the alternatives-considered record (less discriminatory alternative search) as evidence."
+    },
+    {
+      "id": 40,
+      "year": 2026,
+      "type": "survey",
+      "claim": "External audit is stuck between sampling and analytics: small/mid-tier firms have tools but won't rely on them due to unclear guidance, defaulting to sampling or duplicating effort by doing both; Excel remains essential for the smallest firms.",
+      "quote": "many small and mid-tier firms may have tools available but are reluctant to place reliance on them in testing because of unclear guidance. They default to sampling, either at the expense of using analytics at all, or in many cases performing fully substantive procedures alongside the use of analytics, effectively duplicating effort ... Excel remains an essential tool for the smallest firms.",
+      "source": "ICAEW-commissioned survey, Analytics in External Audit (2026)",
+      "url": "https://www.caalley.com/intl_cnt/icaew/data_analytics_in_external_audit_2026.pdf",
+      "pain_points": ["unclear categorization of analytics-based tests", "duplicated audit effort", "Excel dependence"],
+      "implication_for_platform": "Map analytics outputs onto standard test categories (tests of details vs analytical procedures) so outputs slot into audit programs without regulatory ambiguity."
+    },
+    {
+      "id": 41,
+      "year": 2025,
+      "type": "paper",
+      "claim": "Journal entry testing is codified (PCAOB AS 2401: entries by unusual users, end-of-period/backdated, round numbers, self-approval) and GL analytics platforms now risk-score every transaction — but PCAOB (2023) worries auditors over-rely on client-ERP-produced information that the company could modify, or misclassify GLAT testing.",
+      "quote": "the PCAOB (2023) has also expressed concerns that auditors may (1) over rely on company ERP-produced information, which a company could modify; (2) use GLATs inappropriately, sacrificing audit quality; or (3) ignore the difference between tests of details and analytical procedures when using GLATs.",
+      "source": "Current Issues in Auditing, AAA (2025); accounting analytics textbook chapter summarizing AS 2401 tests (n.d.)",
+      "url": "https://publications.aaahq.org/cia/article/19/1/A1/13004/Data-Driven-Audits-Audit-Analytic-Platforms-and",
+      "pain_points": ["trusting client ERP extracts", "flag triage and disposition workpapers", "test classification ambiguity"],
+      "implication_for_platform": "JE-ingest profile: auto-compute weekend/backdated/self-approved/round-number/above-limit flags from creator, approver, timestamps and amounts."
+    },
+    {
+      "id": 42,
+      "year": 2022,
+      "type": "paper",
+      "claim": "Benford's law is used, misused and manually babysat in journal-entry testing: it is inappropriate below 5,000 records, removing spike-causing transactions is 'whack-a-mole', system/automated entries legitimately deviate, and in one study of 29 organizations ALL deviated from Benford on first digits.",
+      "quote": "Benford's Law-based journal entry or general ledger analytics testing is not suggested for datasets with fewer than 5,000 records ... Doing this will be like playing whack-a-mole at a carnival because removing those transactions will simply cause other new spikes and the process will repeat itself ... When Debreceny and Gray (2010) examined the journal entries of 29 organizations, the first digits of the amounts departed from Benford's Law in every one of them.",
+      "source": "Nigrini, Journal of Accountancy (2022); accounting analytics textbook chapter (n.d.)",
+      "url": "https://www.journalofaccountancy.com/issues/2022/sep/using-benfords-law-reveal-journal-entry-irregularities/",
+      "pain_points": ["minimum-sample constraints", "segmentation of JE types before testing", "false-positive triage"],
+      "implication_for_platform": "Benford gates must auto-segment JE classes (manual vs system vs top-side) and warn on n<5,000 — raw all-JE digit tests produce noise."
+    },
+    {
+      "id": 43,
+      "year": 2019,
+      "type": "reddit",
+      "claim": "Client data arrives as PDFs and manual journal entries that don't trace to subledgers; the profession has meme-ified it for seven years (2019 request, 2026 717-upvote post, 816-point top comment on manual PDF entry in 2025) while ERP-native extracts (Oracle) are called clunky, so everything funnels to Excel.",
+      "quote": "Had a client ask today if they could provide a years worth of journal entry data in PDF format. That is all. Happy Friday. ... Clients think they sent the file. Accountants know they sent a puzzle. ... As someone who deals with manual entry of data from PDFs into excel more than I would like, I truly wish I could automate more of this ... their bookkeepers enter everything as manual journal entries that don't trace back to any subledger support, and often contain nonsensical plugs.",
+      "source": "r/Accounting threads: 2019 (53 pts), 2026 (717 pts), 2025 (575 pts, top comment 816 pts), 2024, 2025 scanned-PDF, 2026 Oracle GL pulls",
+      "url": "https://www.reddit.com/r/Accounting/comments/dq5z1a/had_a_client_ask_today_if_they_could_provide_a/",
+      "pain_points": ["PDF/scanned extract -> Excel re-keying", "untraceable manual JEs", "clunky ERP reporting tools"],
+      "implication_for_platform": "A PDF/statement ingestion path with source-linkage (click a number -> its source cell/image) directly attacks the highest-volume accounting pain."
+    },
+    {
+      "id": 44,
+      "year": 2025,
+      "type": "reddit",
+      "claim": "Cross-border employee-data operations are messy in practice despite DPAs being 'in place': confusion across SCCs/IDTAs/TIAs, inconsistent legal advice, vague vendors on data location and access, security reviews keep surfacing undocumented subprocessors.",
+      "quote": "On paper, it should be fine – we've updated contracts, put DPAs in place, and our HRIS platform claims to be GDPR-ready. But in practice, it's been messy. There's a lot of confusion around transfer mechanisms like SCCs, IDTAs, and TIAs, and every lawyer we speak to gives us slightly different advice. Vendors get vague the moment we ask where employee data is stored or who has access to it.",
+      "source": "r/Compliance cross-border HR data thread (2025)",
+      "url": "https://www.reddit.com/r/Compliance/comments/1owuwin/how_do_you_manage_confidential_hr_data_across/",
+      "pain_points": ["transfer-mechanism uncertainty", "vendor opacity", "undocumented subprocessors"],
+      "implication_for_platform": "Dataset residency/access metadata with export gating: if a dataset is tagged EU-personal-data, block free-form export and log every transfer."
+    },
+    {
+      "id": 45,
+      "year": 2025,
+      "type": "reddit",
+      "claim": "AI features get bolted onto HR processors, retroactively forcing controller/processor role analysis and a legal-basis hunt after deployment.",
+      "quote": "our HR processor has added an AI feature to analyze salary data for anomalies ... they say that if we approve, we become data controllers for this AI processing. But: We don't control how the AI works ... We're expected to find a legal basis after the fact.",
+      "source": "r/gdpr HR processor AI thread (2025)",
+      "url": "https://www.reddit.com/r/gdpr/comments/1jqqjhb/hr_processor_adds_ai_functionalities/",
+      "pain_points": ["role/consent retrofits", "missing data-flow maps"],
+      "implication_for_platform": "Auto-maintain a processing-activity record (data flows, purposes, tools) so answers to compliance questions are one click, not an investigation."
+    },
+    {
+      "id": 46,
+      "year": 2024,
+      "type": "hn",
+      "claim": "De-identification skepticism spans sectors: re-identification research is extensive, HHS's own 'actual knowledge' carve-out means awareness of re-id methods doesn't count as actual knowledge, and rare categories leak identity through 'safe' aggregates (the 105-year-old example).",
+      "quote": "There is a lot of research showing how easy it can be to identify an individual using data that has been anonymized ... covered entities [can] use methods to 'anonymize' data that have been proven to be vulnerable to re-identification, then freely sell that 'anonymized' data to third parties with a nudge and a wink ... Usually there's only one such person.",
+      "source": "HN commenter autoexec (2024); HN commenter lmkg (2019)",
+      "url": "https://news.ycombinator.com/item?id=41397967",
+      "pain_points": ["rare-category leakage in aggregates", "re-id risk on released grouped stats"],
+      "implication_for_platform": "Rare-stratum detection before any grouped release (small-cell suppression/complementary suppression), a cross-domain need (health, HR, lending)."
+    }
+  ],
+  "top_pain_points": [
+    {
+      "pain": "Regulatory data-assembly and documentation mandates are the deepest prep work (CECL/IFRS 9, BCBS 239, SR 11-7/26-2): cross-system reconciliation, lineage, evidence packs; modelers avoid building models because validation takes ~a year",
+      "evidence": "BAI survey (36% ready); GARP ('the first big CECL challenge is the data'); BIS lineage quote; r/math model-validation rant; ECB RDARR guide",
+      "urls": ["https://www.bai.org/banking-strategies/preparing-for-cecl-data-requirements", "https://www.bis.org/publications/implementation-principles-effective-risk-data-aggregation-and-risk-reporting-bcbs-239-principles", "https://www.reddit.com/r/math/comments/h002wh/regrets_with_quantitative_finance/"]
+    },
+    {
+      "pain": "Leakage is ubiquitous, domain-flavored, and socially hard to raise; '0.99 AUC' stories recur in credit, healthcare, HR; even Kaggle competitions leak",
+      "evidence": "r/datascience '.99 on messy data because of huge data leaks'; competing-models thread; Kaggle CEO HN admission; KDnuggets 2026; MIMIC temporal leakage paper",
+      "urls": ["https://www.reddit.com/r/datascience/comments/vlpi4u/what_are_the_most_common_mistakes_you_see_junior/", "https://news.ycombinator.com/item?id=21031912", "https://arxiv.org/abs/1811.12583"]
+    },
+    {
+      "pain": "De-identification destroys the fields models need and creates second-order traps (MIMIC date shifts -> 0.3 AUC temporal drift; Safe Harbor date removal; scarce expensive experts)",
+      "evidence": "HHS 18-identifier spec; NCVHS expert shortage; Nestor et al. MIMIC paper; 'Trust me bro' HN quote",
+      "urls": ["https://www.hhs.gov/hipaa/for-professionals/special-topics/de-identification/index.html", "https://www.ncvhs.hhs.gov/wp-content/uploads/2013/12/2017-Ltr-Privacy-DeIdentification-Feb-23-Final-w-sig.pdf", "https://arxiv.org/abs/1811.12583"]
+    },
+    {
+      "pain": "Metric-definition ambiguity consumes analyst time and destroys trust (GMV haircuts 20-40%; OTIF 77% reported vs 43% actual; sessions; multi-currency payout reconciliation)",
+      "evidence": "TechNode GMV analysis; McKinsey OTIF survey; Cardiff OTIF case study; r/shopifyDev payout reconciliation",
+      "urls": ["https://technode.com/2021/01/15/why-analysts-dont-trust-gmv-and-why-they-use-it-anyway/", "https://www.mckinsey.com/capabilities/operations/our-insights/defining-on-time-in-full-in-the-consumer-sector", "https://orca.cardiff.ac.uk/id/eprint/147303/1/LRN%202021%20Final%20Paper.pdf"]
+    },
+    {
+      "pain": "Bot/fake-traffic contamination poisons retail analytics and SRM is the gate most teams lack (Microsoft gates all tests; 92%-fake-lead dashboard reached all-hands)",
+      "evidence": "MSR SRM article (MSN bot-detection SRM, 6%/10% rates); r/analytics garbage-data thread; GA4 filter gaps",
+      "urls": ["https://www.microsoft.com/en-us/research/articles/diagnosing-sample-ratio-mismatch-in-a-b-testing/", "https://www.reddit.com/r/analytics/comments/1vx306i/being_forced_to_build_dashboards_for_garbage_data/"]
+    },
+    {
+      "pain": "Master data (UoM, materials, dedup) silently corrupts ERP/supply-chain analytics: passes row validation, breaks conversion networks, 'reports don't match reality'",
+      "evidence": "Panemu silent-corruption post; Martenweave contradictory-pallet example; r/ERP migration thread; Puridex 45k-duplicates case",
+      "urls": ["https://panemu.com/blog/master-data-management-9/why-one-wrong-unit-of-measure-quietly-breaks-your-erp-462", "https://martenweave.github.io/blog/why-units-of-measure-are-one-of-the-most-dangerous-logistics-migration.html", "https://www.reddit.com/r/ERP/comments/1r3uv5j/whats_the_most_underestimated_part_of_erp_data/"]
+    },
+    {
+      "pain": "Clinical coding/ontology mapping is a permanent manual tax (36% convoluted ICD-9->10 mappings; 33.4% imprecise even in UK Biobank; LLM coders max ~46% exact match)",
+      "evidence": "PMC GEMs paper; PLOS ONE UK Biobank mapping study; LLM medical-coding benchmark",
+      "urls": ["https://pmc.ncbi.nlm.nih.gov/articles/PMC4862764/", "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0275816"]
+    },
+    {
+      "pain": "Access bureaucracy (IRB/DUA/portal) delays data work by months-years before any cleaning starts (7-year waits; 26-month DUAs; 13-month sIRB)",
+      "evidence": "JMIR data-access survey; Learning Health Systems multi-site case study; r/Professors IRB rant",
+      "urls": ["https://medinform.jmir.org/2018/2/e32", "https://doi.org/10.1002/lrh2.70039", "https://www.reddit.com/r/Professors/comments/jad09p/i_hate_irb_a_rant/"]
+    },
+    {
+      "pain": "EHR data is built for billing, not analysis (HL7 hell, vendor-dialect FHIR, fabricated required fields)",
+      "evidence": "Senate hearing 2015; Schmidt required-fields post; EMN letter; HL7/FHIR Reddit threads",
+      "urls": ["https://www.govinfo.gov/content/pkg/CHRG-114shrg93864/html/CHRG-114shrg93864.htm", "https://www.reddit.com/r/dataengineering/comments/19fig4i/health_informaticsinterop_woes/"]
+    },
+    {
+      "pain": "Privacy/compliance constraints regress teams to Excel: PHI cleanup in Excel because cloud is a non-starter; auditors hand-keying PDFs; least-auditable tool wins where auditability is the point",
+      "evidence": "r/healthIT PHI thread; ICAEW Excel dependence; r/Accounting PDF threads",
+      "urls": ["https://www.reddit.com/r/healthIT/comments/1rkopon/how_is_your_team_handling_recurring_data_cleanup/", "https://www.caalley.com/intl_cnt/icaew/data_analytics_in_external_audit_2026.pdf", "https://www.reddit.com/r/Accounting/comments/dq5z1a/had_a_client_ask_today_if_they_could_provide_a/"]
+    }
+  ],
+  "timeline": [
+    {"year": 2005, "event": "SAPinsider catalogs 11 unit-of-measure error classes — UoM rounding can 'bring your warehouse operations to a halt' (pre-2015 context)"},
+    {"year": 2011, "event": "SR 11-7 issued — US model-risk management regime begins; documentation/validation burden defines credit-model work through 2026"},
+    {"year": 2012, "event": "HHS HIPAA de-identification guidance — Safe Harbor 18 identifiers + Expert Determination become the de facto clinical de-id spec"},
+    {"year": 2013, "event": "BCBS 239 published after crisis-era risk-aggregation failures"},
+    {"year": 2015, "event": "ICD-9->ICD-10 US transition (Oct) — phenotype remapping burden; GEMs 36% convoluted mappings documented in 2016. Senate hearing: MU-era requirements compromising EHR data quality. Sessionization still artisanal (r/bigdata)"},
+    {"year": 2016, "event": "SANT date-shift method published to patch de-id temporal leakage; GEMs translation studies quantify human-validation tax"},
+    {"year": 2017, "event": "NCVHS letter: de-id expert shortage, Expert Determination too expensive"},
+    {"year": 2018, "event": "GDPR effective — HR metrics become a legal question; Nestor et al. show MIMIC date-randomization over-estimates performance; JMIR survey: researchers wait up to 7 years for clinical datasets"},
+    {"year": 2019, "event": "McKinsey/TPA OTIF survey (92% want a standard definition); Kaggle CEO admits competitions sometimes have leakage; GlobalCreditData CECL survey"},
+    {"year": 2020, "event": "CECL effective for large US banks; COVID renders historical loss data 'mostly irrelevant'; Microsoft gates all A/B tests on SRM; 'I hate IRB' rant; EMN letter: 'EMRs are designed... to enhance billing'"},
+    {"year": 2021, "event": "Kohavi et al. SRM chapter: LinkedIn ~10% triggered-test SRM historically, Microsoft ~6%; GARP: 'first big CECL challenge is the data'; Digiday: only 10% of CDP buyers call them fit for purpose; CFPB Circular 2022-03"},
+    {"year": 2022, "event": "JMIR: 20 years of Safe Harbor still 'unsolved'; UK Biobank mapping study (33.4% imprecise); Nigrini JoA Benford JE guidance (5,000-record minimum); TechNode GMV exposé (20-40% analyst haircuts)"},
+    {"year": 2023, "event": "EEOC technical assistance on algorithms + four-fifths; CFPB AI credit-denial guidance; public immortal-time-bias disputes (malaria vaccine); competing-models leakage thread on r/datascience"},
+    {"year": 2024, "event": "ECB RDARR supervisory guide published; MIMIC-IV v3.1 anchor_year mechanism documents the community workaround for shifted dates"},
+    {"year": 2025, "event": "Multi-site EHR study: DUAs 26 months, extracts 14-22 months; ICAEW survey: small firms duplicate sampling+analytics; CDP hangover coverage; HR cross-border SCC confusion thread; textile-factory sensor war story"},
+    {"year": 2026, "event": "SR 26-2 (April) supersedes SR 11-7, moving data-quality assessment formally inside model testing; Alium CDP complaints ('built for engineers'); r/healthIT: PHI cleanup still manual in Excel; GA4 still lacks bot/session filters; accounting PDF meme at 717 upvotes; KDnuggets still litigating 99%-accuracy leakage"}
+  ],
+  "summary": "Across six industries and eleven years, practitioner pain is remarkably consistent: regulation (CECL/IFRS 9, BCBS 239, SR 11-7->26-2, HIPAA, GDPR, ECOA/Title VII, PCAOB AS 2401) turns data preparation into evidence production — assembly, reconciliation, lineage and documentation across systems that were never integrated. Leakage is the universal horror story with domain-specific costumes (post-default columns in credit, date-shift artifacts in clinical data, survivor bias in attrition, SRM in experiments, conversion-path contradictions in UoM), and even curated benchmark pipelines (Kaggle, MIMIC) demonstrably leak. Metric definitions (GMV, OTIF, session, net revenue, 'on time') are fought rather than standardized, wasting analyst time and destroying trust in dashboards. The most actionable structural finding: privacy and compliance constraints actively push practitioners back to Excel — the least auditable tool — in exactly the environments that most need audit trails (PHI cleanup, audit PDFs, HR data), which argues for local-first, lineage-generating, verification-gated tooling in every domain harness. This strongly validates the 7-domain harness approach: every domain trap list encoded in the harness (leakage tokens, sentinel codes, censoring, UoM, SRM, Benford misuse, metric contracts) corresponds to publicly documented, recurring, emotionally-vented practitioner pain."
+}

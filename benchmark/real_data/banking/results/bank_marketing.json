@@ -1,0 +1,120 @@
+{
+  "dataset": "Bank Marketing (UCI 222) bank-additional-full.csv",
+  "expected_industry": "banking",
+  "variants": [
+    {
+      "dataset_name": "Bank Marketing UCI 222 bank-additional-full",
+      "rows_submitted": 41188,
+      "seconds": 8.204,
+      "routed_industry": "banking",
+      "routing_decision_industry": "banking",
+      "sub_domain": "credit_risk_and_default",
+      "confidence": 0.716,
+      "row_count_in_profile": 41188,
+      "column_count": 21,
+      "findings_rows_used": 10000,
+      "gate_results_total": 7,
+      "gate_failures": [
+        {
+          "gate_id": "BNK-GATE-07",
+          "severity": "warning",
+          "details": "ECOA/Reg B protected-class columns present: ['marital'] (age/geography proxies also detected: ['age']). Credit models must never consider race, sex, marital status, religion, or national origin (12 CFR 1002.5), and complexity is no defense: AI/ML models owe the same specific, accurate principal-reas",
+          "columns": [
+            "marital",
+            "age"
+          ]
+        }
+      ],
+      "findings": [
+        {
+          "finding_id": "BNK-FIND-01",
+          "severity": "critical",
+          "title": "Quantitative Weight of Evidence (WoE) & Information Value (IV) Screening",
+          "metric": "max_information_value_iv",
+          "value": "13.1764"
+        },
+        {
+          "finding_id": "BNK-FIND-09",
+          "severity": "insight",
+          "title": "Monotone WoE Scorecard Binning & GBDT monotone_constraints Vector",
+          "metric": "monotone_woe_bins",
+          "value": "{'top_feature': 'emp.var.rate', 'iv': 0.3466, 'bins': [{'bin': '= 1.1', 'n': 5310, 'goods': 5310, 'bads': 0, 'woe': 0.4412}, {'bin': '= 1.4', 'n': 1521, 'goods'"
+        },
+        {
+          "finding_id": "BNK-FIND-04",
+          "severity": "warning",
+          "title": "Basel III / IFRS 9 Expected Credit Loss (EL = PD * LGD * EAD) & Event Rate",
+          "metric": "expected_credit_loss_or_event_rate",
+          "value": "0.0"
+        },
+        {
+          "finding_id": "sota_stat_collinearity_and_target_leakage",
+          "severity": "warning",
+          "title": "SOTA Cross-Feature Collinearity & Target Correlation / Leakage Scan",
+          "metric": "max_feature_correlations",
+          "value": "{'numeric_features_evaluated': 12, 'top_feature_target_pair': 'duration -> y', 'max_target_pearson_r': 0.4969, 'max_target_spearman_rho': 0.2906, 'top_feature_c"
+        },
+        {
+          "finding_id": "sota_stat_distribution_skew_and_transforms",
+          "severity": "warning",
+          "title": "SOTA Parametric/Non-Parametric Distribution Skewness & Transform Audit",
+          "metric": "feature_distribution_moments",
+          "value": "{'columns_profiled': 10, 'transform_recommended_columns': ['duration (log1p / Box-Cox, skew=3.25)', 'campaign (log1p / Box-Cox, skew=5.03)', 'emp.var.rate (log1"
+        },
+        {
+          "finding_id": "sota_stat_entropy_and_cardinality_audit",
+          "severity": "insight",
+          "title": "SOTA Shannon Information Entropy & Cardinality Structure Audit",
+          "metric": "normalized_shannon_entropy",
+          "value": "{'total_columns': 21, 'zero_entropy_constant_columns': [], 'unique_key_identifier_columns': [], 'sample_normalized_entropies': {'age': 0.3836, 'job': 0.2189, 'm"
+        },
+        {
+          "finding_id": "core_stat_target_leakage_auroc",
+          "severity": "critical",
+          "title": "CORE Single-Feature AUROC Target Leakage Screen (Mann-Whitney U)",
+          "metric": "leakage_auroc",
+          "value": "{'top_offender': {'target': 'y', 'feature': 'duration', 'auroc': 0.967, 'direction': 'high_feature_values_predict_positive_class', 'rows_evaluated': 10000}, 'al"
+        },
+        {
+          "finding_id": "core_stat_class_imbalance",
+          "severity": "warning",
+          "title": "CORE Minority-Class Imbalance Screen",
+          "metric": "minority_class_share",
+          "value": "{'imbalanced_targets': [{'target': 'default', 'minority_share': 0.0, 'positives': 0, 'negatives': 6831, 'rows': 6831}, {'target': 'y', 'minority_share': 0.0334,"
+        },
+        {
+          "finding_id": "core_stat_zero_inflation",
+          "severity": "warning",
+          "title": "CORE Zero-Inflation Screen",
+          "metric": "zero_value_share",
+          "value": "{'zero_inflated_columns': [{'column': 'previous', 'zero_share': 1.0, 'rows': 10000}], 'threshold': 0.6}"
+        }
+      ],
+      "what_to_ignore_matched": [],
+      "agent_checklist_items": 10,
+      "source_url": "https://archive.ics.uci.edu/static/public/222/bank+marketing.zip",
+      "member_file": "bank-additional-full.csv (manually extracted from nested bank-additional.zip)",
+      "rows_seen": 41188,
+      "rows_used": 41188,
+      "expected_industry": "banking",
+      "runner_notes": [
+        "UCI 222 outer zip is a zip-of-zips (members: bank.zip, bank-additional.zip); runner._open_maybe_zip only opens one zip level and would raise 'zip has no csv/txt/data member' — nested extraction done manually in this script.",
+        "bank-additional-full.csv is semicolon-delimited; runner delimiter sniffing does not know ';' and would fall back to whitespace mode (1 giant column) — delimiter=';' passed explicitly."
+      ]
+    }
+  ],
+  "ground_truth": {
+    "y_counts": {
+      "no": 36548,
+      "yes": 4640
+    },
+    "yes_rate": 0.11265417111780131,
+    "pdays_999_count": 39673,
+    "pdays_999_share": 0.9632174419733903,
+    "pdays_distinct_real_values": 26,
+    "duration_min": 0.0,
+    "duration_max": 4918.0,
+    "duration_mean": 258.2850101971448,
+    "note_duration_leakage": "UCI documents: 'this attribute highly affects the output target; duration should be discarded if the intention is a realistic predictive model' - known only AFTER the call ends (post-outcome leakage)."
+  }
+}
