@@ -14,7 +14,7 @@ lane 14 findings F1-F6):
    cell text — L14 F1), surfaced in ``dictionary()`` domain notes.
 3. No-external-comms invariant (lethal-trifecta leg 3 absent, L14 F2):
    grep-level static tests — no outbound calls in studio/ except
-   ``runner.download`` inside ``register_url``; ``ingest_url`` is GET-only and
+   ``tabular_io.download`` inside ``register_url``; ``ingest_url`` is GET-only and
    never builds query params from row/cell values.
 4. Path confinement of the MCP ingest root (EscapeRoute, L14 F5): sibling
    prefix dirs, ``..`` traversal, symlink-to-outside, Windows short names —
@@ -28,7 +28,7 @@ lane 14 findings F1-F6):
    it interpolates ``aggs`` dict keys raw (documented finding for the
    actions/reshape.py owner).
 
-All offline: register_url flows monkeypatch ``runner.download``; no DNS.
+All offline: register_url flows monkeypatch ``tabular_io.download``; no DNS.
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ from pathlib import Path
 
 import pytest
 
-from benchmark.real_data import runner as runner_module
+from libs.harness_core import tabular_io
 from studio.actions import get_action, list_actions
 from studio.datalake import (
     MAX_DOWNLOAD_BYTES,
@@ -392,32 +392,32 @@ def test_write_csv_is_the_only_csv_writer_in_studio() -> None:
 
 
 def test_urlopen_is_reachable_only_via_register_url() -> None:
-    """The outbound socket-open lives only in runner.download (via
+    """The outbound socket-open lives only in tabular_io.download (via
     urllib.request's opener), and studio/ reaches it ONLY from
     DataLake.register_url — the registered-url path, nothing else."""
     for name, source in _studio_sources().items():
         assert "urlopen" not in source, name
         assert "urllib.request" not in source, name
 
-    download_source = inspect.getsource(runner_module.download)
+    download_source = inspect.getsource(tabular_io.download)
     assert "opener.open(req" in download_source  # the single outbound call site
     assert "urllib.request.Request(url" in download_source
 
     callers = {
-        name for name, source in _studio_sources().items() if "runner.download(" in source
+        name for name, source in _studio_sources().items() if "tabular_io.download(" in source
     }
     assert callers == {"studio/datalake.py"}
     register_url_source = inspect.getsource(DataLake.register_url)
-    assert register_url_source.count("runner.download(") == 1
+    assert register_url_source.count("tabular_io.download(") == 1
     # the SSRF guard is wired into the download, not bypassed
     assert "check_url=check_public_url" in register_url_source
     assert "max_bytes=MAX_DOWNLOAD_BYTES" in register_url_source
 
 
 def test_ingest_url_is_get_only_and_builds_no_params() -> None:
-    """runner.download issues a bare Request (GET); redirects re-run check_url;
+    """tabular_io.download issues a bare Request (GET); redirects re-run check_url;
     no studio code urlencodes or concatenates row/cell values into a URL."""
-    download_source = inspect.getsource(runner_module.download)
+    download_source = inspect.getsource(tabular_io.download)
     assert "urllib.request.Request(url" in download_source
     assert "data=" not in download_source  # no request body -> GET only
     assert "redirect_request" in download_source  # redirect targets re-checked
@@ -442,7 +442,7 @@ def test_register_url_passes_the_caller_url_through_untouched(
         Path(local_path).write_text("sku,units\nA-1,10\n", encoding="utf-8")
         return local_path
 
-    monkeypatch.setattr(runner_module, "download", fake_download)
+    monkeypatch.setattr(tabular_io, "download", fake_download)
     url = "https://example.test/skus.csv?token=abc&row=1"
     lake.register_url("skus", url, has_header=True)
 

@@ -22,6 +22,10 @@ optional so v1 reports verify unchanged:
   * ``screen_size`` — multiplicity ledger reported as verify-output context;
   * ``DeclaredMetric.evidence_rows`` — the metric is recomputed on exactly the
     declared rows (indices into sample_rows or inline dicts) where possible.
+
+An optional ``execution_evidence`` request field verifies saved training split
+and fitted imputation artifacts against the full, ordered source rows. It
+checks reproducibility, including the fit on the recorded training partition.
 """
 
 from __future__ import annotations
@@ -32,9 +36,11 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from libs.harness_core.fitted_imputation import FittedImputation, verify_fitted_imputation
 from libs.harness_core.models import AgentHarnessPayload, IndustryType
 from libs.harness_core.profiler import _is_null, parse_dirty_numeric
 from libs.harness_core.sota_stats import detect_entity_panel_columns
+from libs.harness_core.training_split import SplitManifest, verify_split_manifest
 
 # Values counted as the positive class for `positive_class_count:<column>` claims.
 _POSITIVE_CLASS_TOKENS = {"1", "true", "yes", "y", "default", "fraud", "churned", "attrited"}
@@ -109,6 +115,16 @@ class AgentReport(BaseModel):
     screen_size: int | None = None
 
 
+class ExecutionEvidence(BaseModel):
+    """Artifacts supplied with the verification request, outside the report."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    split_manifest: dict[str, Any] | None = None
+    fitted_imputation: dict[str, Any] | None = None
+    verify_imputation: bool = False
+
+
 class ClaimResult(BaseModel):
     """Per-claim verification outcome with backing evidence."""
 
@@ -129,6 +145,13 @@ class VerifyAgentReportRequest(BaseModel):
     dataset_name: str = "unnamed_dataset"
     sample_rows: list[dict[str, Any]] | None = None
     agent_report: AgentReport
+    execution_evidence: ExecutionEvidence | None = Field(
+        default=None,
+        description=(
+            "Optional split manifest and imputation artifact. When supplied, "
+            "sample_rows must contain the complete source dataset in its original order."
+        ),
+    )
 
 
 class VerifyAgentReportResponse(BaseModel):
@@ -140,6 +163,81 @@ class VerifyAgentReportResponse(BaseModel):
     industry: IndustryType
     claims: list[ClaimResult] = Field(default_factory=list)
     summary: dict[str, int] = Field(default_factory=dict)
+
+
+def check_training_execution_evidence(
+    evidence: ExecutionEvidence,
+    *,
+    dataset_name: str | None,
+    rows: list[dict[str, Any]] | None,
+    version: int | None = None,
+    declared_split: SplitProcedureClaim | None = None,
+) -> ClaimResult:
+    """Reproduce a saved partition and optionally refit imputation on its training rows."""
+    check_fit = evidence.verify_imputation or evidence.fitted_imputation is not None
+    context: dict[str, Any] = {
+        "scope": "partition_and_imputation" if check_fit else "partition"
+    }
+
+    def result(
+        status: Literal["verified", "rejected", "unverifiable"], message: str
+    ) -> ClaimResult:
+        return ClaimResult(
+            claim_type="training_execution",
+            claim_summary=message,
+            status=status,
+            evidence=context,
+        )
+
+    if evidence.split_manifest is None:
+        return result("unverifiable", "A split manifest is required to reproduce the partition")
+    try:
+        manifest = SplitManifest.model_validate(evidence.split_manifest)
+    except ValueError:
+        return result("rejected", "The submitted split manifest is malformed")
+
+    if not rows:
+        return result("unverifiable", "The complete source rows are required to check the split")
+    try:
+        verify_split_manifest(manifest, rows, dataset=dataset_name, version=version)
+    except ValueError:
+        return result("rejected", "The split manifest cannot be reproduced from the supplied dataset")
+
+    context.update(
+        {
+            "dataset_version": manifest.version,
+            "manifest_hash": manifest.manifest_hash,
+            "train_rows": len(manifest.train_indices),
+            "test_rows": len(manifest.test_indices),
+            "excluded_rows": len(manifest.excluded),
+        }
+    )
+    if declared_split is not None:
+        split_units = set()
+        if manifest.group_column is not None:
+            split_units.add("entity")
+        if manifest.time_column is not None:
+            split_units.add("time")
+        if not split_units:
+            split_units.add("row")
+        if declared_split.split_unit not in split_units or (
+            declared_split.group_column is not None
+            and declared_split.group_column != manifest.group_column
+        ):
+            return result("rejected", "The manifest contradicts the declared split procedure")
+        if check_fit and not declared_split.fit_on_train_only:
+            return result("rejected", "The report declares that fitting used rows outside training")
+
+    if not check_fit:
+        return result("verified", "The split manifest matches the partition recomputed from the source rows")
+    if evidence.fitted_imputation is None:
+        return result("unverifiable", "The split was reproduced and the imputation artifact is missing")
+    try:
+        fitted = FittedImputation.model_validate(evidence.fitted_imputation)
+        verify_fitted_imputation(rows, manifest, fitted)
+    except ValueError:
+        return result("rejected", "The imputation artifact cannot be reproduced from the training partition")
+    return result("verified", "The split and fitted imputation match the recomputed artifacts")
 
 
 def _is_positive_class(value: Any) -> bool:

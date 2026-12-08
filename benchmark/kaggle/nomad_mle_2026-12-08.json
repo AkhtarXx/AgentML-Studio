@@ -1,0 +1,68 @@
+{
+  "targets": [
+    "formation_energy_ev_natom",
+    "bandgap_energy_ev"
+  ],
+  "training_rows": 2160,
+  "prediction_rows": 240,
+  "submission_sha256": "07e3659d3fa433688f802358276305e049a9d18a6cee8803a31acce60bc371a3",
+  "selected": [
+    "geometry/extra_trees",
+    "geometry/histogram_boosting"
+  ],
+  "validation": {
+    "baseline/extra_trees": [
+      0.03691474754249347,
+      0.09808085190260594
+    ],
+    "baseline/histogram_boosting": [
+      0.03567325051214858,
+      0.09360561990395387
+    ],
+    "baseline/rbf_ridge": [
+      0.031636393921078226,
+      0.09121749162786315
+    ],
+    "geometry/extra_trees": [
+      0.0204217857077412,
+      0.08220806382042525
+    ],
+    "geometry/histogram_boosting": [
+      0.02064727434047536,
+      0.08182068086679858
+    ],
+    "geometry/rbf_ridge": [
+      0.03144366120879521,
+      0.15629831110175232
+    ]
+  },
+  "validation_rows": 432,
+  "official_grade": {
+    "competition_id": "nomad2018-predict-transparent-conductors",
+    "score": 0.04886,
+    "gold_threshold": 0.05589,
+    "silver_threshold": 0.06229,
+    "bronze_threshold": 0.06582,
+    "median_threshold": 0.06988,
+    "any_medal": true,
+    "gold_medal": true,
+    "silver_medal": false,
+    "bronze_medal": false,
+    "above_median": true,
+    "submission_exists": true,
+    "valid_submission": true,
+    "is_lower_better": true,
+    "created_at": "2026-12-08T14:01:32.782244"
+  },
+  "elapsed_seconds": 641.1731161670004,
+  "competition": "nomad2018-predict-transparent-conductors",
+  "mle_bench_commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "input_sha256": {
+    "train.csv": "6a85d60056f8737c6575c8a7c0575fee6501916cf1dbd6199b0113849352546c",
+    "train_geometry": "7e7373d49205a43e7086727d8f002b9d73cb4f61a6c6ba3a2b90326c46404728",
+    "test.csv": "806140a0eb1a9a0670bb6111a9476d921cc24ed49d7f9a4652051f973e41e877",
+    "test_geometry": "83d52fe3aa77652cc5f8b9e9e48974cd9754464527be9977d22e046ec4b680ea"
+  },
+  "source_commit": "9bd0d2d69793f68a57e7b148fd007898a0987abf",
+  "execution_environment": "Google Colab standard CPU"
+}

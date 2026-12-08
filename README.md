@@ -9,7 +9,7 @@
 [![MCP Server](https://img.shields.io/badge/MCP-2025--06--18%20%2812%20Tools%29-6E56CF)](./studio/README.md)
 [![Data Contracts](https://img.shields.io/badge/Contracts-ODCS%20v3.x%20%7C%20OpenLineage-FF6F00)](./studio/docs/06_exporters.md)
 [![Tests](https://img.shields.io/badge/Tests-1%2C027%20Passing%20%280%20xfail%29-2EA44F)](./tests)
-[![Benchmark](https://img.shields.io/badge/Benchmark-199%20Synthetic%20%2B%2028%20Real%20Datasets-0969DA)](./benchmark/README.md)
+[![Benchmark](https://img.shields.io/badge/Benchmark-213%20Synthetic%20%2B%2028%20Real%20Datasets-0969DA)](./benchmark/README.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
 **AgentML Studio** is an enterprise-grade **Domain Harness, Guardrailed Data Workspace, and Agentic ML Platform** that prevents AI agents from making silent data-science failures—enforcing domain quality gates, blocking target/temporal leakage, executing verified feature engineering, and preparing leakage-safe pipelines for model training across **7 core enterprise industries**.
@@ -137,7 +137,7 @@ python -m studio.cli prep apply loans quarantine_pii --params '{"columns": ["ssn
 python -m studio.cli chart loans profile_dashboard
 
 # 7. Deterministically verify agent report claims
-python -m studio.cli verify loans --claims '{"row_count": 1000, "split_strategy": "group_kfold"}'
+python -m studio.cli verify loans --claims '[{"name":"row_count","value":1000}]'
 
 # 8. Export ODCS v3.x data contract or OpenLineage quality assertions
 python -m studio.cli export loans --format odcs
@@ -193,7 +193,7 @@ docker compose up --build
 ### 6. Run Test Suite & CI Benchmark Gate
 
 ```bash
-# Run all 1,027 unit, security, ablation, and swarm integration tests
+# Run the unit, security, ablation, and swarm integration tests
 pytest -v
 
 # Enforce CI benchmark routing (>=0.95) and flaw-recall (>=0.80) gates
@@ -208,42 +208,30 @@ Detailed documentation: **[`benchmark/README.md`](./benchmark/README.md)** · Fu
 
 ### 1. The Ablation Proof (`benchmark/ablation_report.md`)
 
-Evaluated across **8 literature-cited data-science failure archetypes** $\times$ **6 random seeds** (48 planted-flaw datasets + clean negative controls), comparing generic EDA/schema checks (`harness OFF`) against **AgentML Studio** (`harness ON`):
+The deterministic harness detected **48/48 planted flaws** across eight failure types and six seeds. The generic-statistics baseline detected **9/48**. Both produced zero false positives on the 48 clean controls. The [ablation report](./benchmark/ablation_report.md) gives the per-type breakdown and evaluation conditions.
 
-| Failure Archetype | Generic EDA (`Harness OFF`) | AgentML Studio (`Harness ON`) | Gain ($\Delta$) |
-| :--- | :---: | :---: | :---: |
-| Post-Outcome Target Leakage | 0 / 6 (0.0%) | **6 / 6 (100%)** | +100.0 pp |
-| Entity-Panel Split Leakage (`GroupKFold` miss) | 0 / 6 (0.0%) | **6 / 6 (100%)** | +100.0 pp |
-| Temporal Lookahead / Random CV on Time-Series | 0 / 6 (0.0%) | **6 / 6 (100%)** | +100.0 pp |
-| HIPAA Safe Harbor PHI Exposure | 3 / 6 (50.0%) | **6 / 6 (100%)** | +50.0 pp |
-| Double-Entry Accounting Trial-Balance Imbalance | 0 / 6 (0.0%) | **6 / 6 (100%)** | +100.0 pp |
-| A/B Experiment Sample Ratio Mismatch (SRM) | 0 / 6 (0.0%) | **6 / 6 (100%)** | +100.0 pp |
-| Physiological / Domain Boundary Impossibility | 0 / 6 (0.0%) | **6 / 6 (100%)** | +100.0 pp |
-| Severe Class Imbalance & Metric Mis-specification | 6 / 6 (100%) | **6 / 6 (100%)** | +0.0 pp |
-| **OVERALL PLANTED-FLAW RECALL** | **9 / 48 (18.8%)** | **48 / 48 (100.0%)** | **+81.25 pp (0% FP)** |
-
-### 2. 199-Dataset Synthetic Industry Benchmark
+### 2. 213-Dataset Synthetic Industry Benchmark
 
 Modeled on landmark Kaggle competitions (Amex, Home Credit, IEEE-CIS, Santander, Olist, Favorita, M5, Rossmann), UCI classics (German Credit, Diabetes-130, Online Retail II, Enron GL), and enterprise regulatory schemas (IFRS9/Basel ECL, CMS DE-SynPUF, NASA C-MAPSS, SOX/ICFR):
 
 | Domain Suite | Datasets | Assertions | Routing Accuracy | Sub-Domain Accuracy | Planted-Flaw Recall |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| **Banking & Credit Risk** | 20 | 451 | 1.000 | 1.000 | 1.000 |
-| **Accounting & Forensic Audit** | 23 | 511 | 1.000 | 1.000 | 1.000 |
-| **Time-Series & Forecasting** | 20 | 518 | 1.000 | 1.000 | 1.000 |
-| **E-Commerce & Lifecycle** | 18 | 546 | 1.000 | 1.000 | 1.000 |
-| **Healthcare & Clinical Claims** | 20 | 195 | 1.000 | 1.000 | 1.000 |
-| **Supply Chain & Manufacturing** | 21 | 631 | 1.000 | 1.000 | 1.000 |
-| **HR & People Analytics** | 17 | 562 | 1.000 | 1.000 | 1.000 |
+| **Banking & Credit Risk** | 20 | 706 | 1.000 | 1.000 | 1.000 |
+| **Accounting & Forensic Audit** | 30 | 511 | 1.000 | 1.000 | 1.000 |
+| **Time-Series & Forecasting** | 20 | 420 | 1.000 | 1.000 | 1.000 |
+| **E-Commerce & Lifecycle** | 19 | 702 | 1.000 | 1.000 | 1.000 |
+| **Healthcare & Clinical Claims** | 26 | 424 | 1.000 | 1.000 | 1.000 |
+| **Supply Chain & Manufacturing** | 21 | 677 | 1.000 | 1.000 | 1.000 |
+| **HR & People Analytics** | 17 | 627 | 1.000 | 1.000 | 1.000 |
 | **Core Edge / Robustness / `/verify`** | 60 | 456 | 1.000 | 1.000 | 1.000 |
-| **TOTAL** | **199** | **3,870** | **1.000** | **1.000** | **1.000** |
+| **TOTAL** | **213** | **4,523** | **1.000** | **1.000** | **1.000** |
 
 ### 3. 28-Dataset Real-World Public Data Validation
 
 Tested unedited against **28 real public datasets** up to **541,909 rows** (UCI German Credit, Bank Marketing 41k, Diabetes-130 101k, Online Retail 541k, Chicago/Dallas/Cincinnati/Fulton municipal payment registers, GMSC 150k, Olist 99k, DataCo 180k, NASA C-MAPSS, USAID SCMS, Beijing PM2.5, Box-Jenkins Airline):
 - **Real-Data Routing Accuracy:** **$\approx 0.94$** (up from $0.876$ baseline)
 - **Real-Data Flaw Recall:** **$\approx 0.70$** (up from $0.524$ baseline)
-- **Throughput & Memory:** **541,909 rows processed in 9.76s at 699 MB peak RAM**
+- **Throughput & Memory:** The reported Round 5 Online Retail run processed **541,909 rows in 10.18s at 699 MB peak RAM**.
 - Full report: **[`benchmark/real_data/REAL_DATA_VALIDATION.md`](./benchmark/real_data/REAL_DATA_VALIDATION.md)**
 
 ---
@@ -252,14 +240,13 @@ Tested unedited against **28 real public datasets** up to **541,909 rows** (UCI 
 
 **AgentML Studio** is designed as the foundational data & guardrail layer for **end-to-end Agentic Machine Learning**:
 
-- [x] **Phase 1 — Multi-Industry Domain Harness (Completed):** 7 enterprise domain microservices, semantic router, orchestrator, and 199-dataset benchmark.
+- [x] **Phase 1 — Multi-Industry Domain Harness (Completed):** 7 enterprise domain microservices, semantic router, orchestrator, and 213-dataset benchmark.
 - [x] **Phase 2 — Quantitative Engines & Verifiable Contracts (Completed):** In-process WoE/IV, PSI, Benford MAD, ADF/KPSS, CUPED, BG/NBD, Fisher's exact DIR, and deterministic `/verify` claim verification.
 - [x] **Phase 3 — Guardrailed Data Workspace, Security & Standards Interop (Completed):** Versioned data lake, 30 preprocessing actions, tamper-evident hash-chained lineage, 12-tool MCP server, and ODCS v3.x / OpenLineage exporters.
-- [ ] **Phase 4 — Domain-Aware Agentic Model Trainer (`studio.trainer` — In Progress):**
-  - Automatic consumption of harness split directives (`GroupKFold(entity_id)`, Out-of-Time, Walk-Forward CV, Survival Right-Censoring) so models **cannot** be trained on leaky random splits.
-  - Automatic injection of domain constraints (`monotone_constraints` from Banking WoE/IV, cost-matrix thresholds for Healthcare alert burden, pinball loss for Time-Series quantiles, fair-lending / EEOC DIR post-training audit gates).
-  - Multi-model tournament execution (LightGBM / XGBoost / CatBoost / Generalized Linear & Survival Models) with hash-chained experiment lineage and model cards exported to OpenLineage.
-- [ ] **Phase 5 — Autonomous Agentic Feature Discovery & Post-Deployment Drift Loop:** Closed-loop feature synthesis guarded by single-feature AUROC leakage screens and live PSI/calibration drift triggers.
+- **Phase 4 — Domain-aware CPU trainer.** Binary classification and regression use version-bound splits, training-only preprocessing, validation-based selection, and replayable model artifacts.
+- **Phase 5 — Feature proposals and drift monitoring.** The typed workflow can compare allowlisted features, grade artifacts, and monitor prediction and calibration drift on a later lake version.
+
+The [CLI guide](./studio/docs/05_mcp_cli.md#training-preparation) covers training, missingness benchmarks, and scarcity experiments. The [research implementation plan](./docs/research/country-lab-research/IMPLEMENTATION-PLAN.md) records the evaluated scope and further research.
 
 ---
 
@@ -279,14 +266,14 @@ AgentML-Studio/
 │   ├── README.md                   # Studio architecture, CLI, Python SDK & MCP server guide
 │   ├── CONTRACTS.md                # Formal input/output & guardrail specifications
 │   └── docs/                       # Deep-dive docs: DataLake, Actions, Executor, Charts, MCP, Exporters
-├── benchmark/                      # 199-Dataset Synthetic Benchmark, Ablation Study & 28 Real Datasets
+├── benchmark/                      # 213-Dataset Synthetic Benchmark, Ablation Study & 28 Real Datasets
 │   ├── README.md                   # Benchmark reproduction guide & methodology
-│   ├── BENCHMARK_REPORT.md         # Consolidated 199-dataset report (3,870 assertions)
+│   ├── BENCHMARK_REPORT.md         # Consolidated 213-dataset report (4,523 assertions)
 │   ├── ablation_report.md          # Seeded 48-run ablation study (+81.25pp flaw detection)
 │   └── real_data/                  # Real-data runners, per-domain reports & REAL_DATA_VALIDATION.md
 ├── docs/                           # Industry research playbooks, literature surveys & verification reports
 │   └── README.md                   # Complete index of 35+ research & domain engineering documents
-└── tests/                          # 1,027 automated unit, security, ablation & swarm integration tests
+└── tests/                          # Automated unit, security, ablation & swarm integration tests
 ```
 
 ---
@@ -294,7 +281,7 @@ AgentML-Studio/
 ## 🤝 Contributing & License
 
 Contributions, new domain gates, and training-pipeline integrations are welcome!
-1. Run `pytest -v` to verify all **1,027 tests** pass.
+1. Run `pytest -v` to verify the test suite passes.
 2. Run `python benchmark/run_benchmark.py --check` to verify benchmark gates remain green.
 
 Licensed under the **[MIT License](./LICENSE)**.

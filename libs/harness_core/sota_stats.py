@@ -291,14 +291,14 @@ def compute_sota_statistical_findings(
     # P0-4: targets come from the profiler's disambiguated resolution (see
     # _select_target_columns); the raw name-only 'target' tag is a deprecated
     # fallback that previously let feature columns hijack these screens.
-    numeric_col_names = [
+    numeric_col_names = {
         c.name
         for c in profile.columns
         if c.dtype == "numeric"
         or "monetary" in c.semantic_tags
         or "rate_or_ratio" in c.semantic_tags
         or "balance" in c.semantic_tags
-    ]
+    }
     target_col_names = _select_target_columns(profile)
 
     # Map each column to its indexed numeric series
@@ -346,9 +346,18 @@ def compute_sota_statistical_findings(
         max_collinear_pair: tuple[str, str] | None = None
         collinear_pairs: list[str] = []
         non_target_cols = [c for c in col_list if c not in target_col_names]
-        for i in range(len(non_target_cols)):
-            for j in range(i + 1, len(non_target_cols)):
-                c1, c2 = non_target_cols[i], non_target_cols[j]
+        # This advisory screen is quadratic. Bound it on wide tables while
+        # retaining all available columns in the target leakage scan above.
+        pairwise_column_limit = 96
+        pairwise_cols = non_target_cols
+        if len(non_target_cols) > pairwise_column_limit:
+            pairwise_cols = [
+                non_target_cols[i * (len(non_target_cols) - 1) // (pairwise_column_limit - 1)]
+                for i in range(pairwise_column_limit)
+            ]
+        for i in range(len(pairwise_cols)):
+            for j in range(i + 1, len(pairwise_cols)):
+                c1, c2 = pairwise_cols[i], pairwise_cols[j]
                 m1, m2 = series_map[c1], series_map[c2]
                 common_idx = [k for k in m1 if k in m2]
                 if len(common_idx) >= 2:
@@ -381,6 +390,8 @@ def compute_sota_statistical_findings(
                 metric_name="max_feature_correlations",
                 metric_value={
                     "numeric_features_evaluated": len(col_list),
+                    "collinearity_columns_evaluated": len(pairwise_cols),
+                    "collinearity_columns_available": len(non_target_cols),
                     "top_feature_target_pair": (
                         f"{max_target_pair[0]} -> {max_target_pair[1]}" if max_target_pair else None
                     ),
@@ -395,7 +406,8 @@ def compute_sota_statistical_findings(
                 },
                 interpretation=(
                     f"Evaluated {len(col_list)} quantitative series: max feature-target Pearson r={max_target_corr:.4f} "
-                    f"(Spearman rho={max_target_spearman:.4f}), max inter-feature collinearity r={max_collinear_r:.4f}."
+                    f"(Spearman rho={max_target_spearman:.4f}). Max inter-feature collinearity "
+                    f"r={max_collinear_r:.4f} across {len(pairwise_cols)} of {len(non_target_cols)} columns."
                 ),
                 recommended_action=(
                     "Audit near-perfect target correlations (|r|>0.92) for post-outcome target leakage and prune or orthogonalize collinear pairs (|r|>0.95) via VIF / L1 regularization."

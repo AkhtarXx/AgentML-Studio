@@ -1,0 +1,153 @@
+{
+  "runtime": "Google Colab standard CPU",
+  "python": "3.13.18",
+  "numpy": "2.4.6",
+  "pandas": "2.2.3",
+  "pydantic": "2.14.4",
+  "m5": {
+    "train_last_day": 1941,
+    "test_days": [
+      1942,
+      1969
+    ],
+    "bottom_series": 30490,
+    "scored_series": 42840,
+    "inputs_sha256": {
+      "m5.zip": "cc704ba15d6802f8262e6ec7d4c6041e4ad6366a94365e8c84f721e450eed774",
+      "accuracy-winner.zip": "760cea75b23e7e2877308254f926427687349258326102ba7caa0030facde8ce",
+      "official.xlsx": "a1284eb1fd42214ae784366564c9780c1cb40c0694340468e389c9fd46432529",
+      "uncertainty-winner.csv": "5d7bc3893ba9ebf0bb8a1a9505ab06d7674694b28b3eed6ed79831cbf02b49d0"
+    },
+    "accuracy_wrmsse": {
+      "last_value": {
+        "overall": 1.7520099534183922,
+        "levels": {
+          "Level1": 1.9667960924982189,
+          "Level2": 1.9044041620974455,
+          "Level3": 1.8796221973697786,
+          "Level4": 1.9469317357864795,
+          "Level5": 1.9136246875967111,
+          "Level6": 1.8805084687908609,
+          "Level7": 1.8783350805570376,
+          "Level8": 1.7981402634460826,
+          "Level9": 1.7641530718546679,
+          "Level10": 1.4786200608507194,
+          "Level11": 1.3595516762826108,
+          "Level12": 1.2534319438900932
+        }
+      },
+      "seasonal_naive": {
+        "overall": 0.8470173528345971,
+        "levels": {
+          "Level1": 0.5600472118085318,
+          "Level2": 0.6730503567744605,
+          "Level3": 0.7176056191814401,
+          "Level4": 0.6229745118061846,
+          "Level5": 0.7081550967740209,
+          "Level6": 0.7599912080278698,
+          "Level7": 0.8291873712735345,
+          "Level8": 0.8008352764899761,
+          "Level9": 0.8881256787866874,
+          "Level10": 1.2233133912515937,
+          "Level11": 1.2045034299500617,
+          "Level12": 1.1764190818908022
+        }
+      },
+      "winner_YJ_STU": {
+        "overall": 0.52043819303068,
+        "levels": {
+          "Level1": 0.1989351499163449,
+          "Level2": 0.3097394759891226,
+          "Level3": 0.3996937699038902,
+          "Level4": 0.2766397009725401,
+          "Level5": 0.36507140516437053,
+          "Level6": 0.389643836526328,
+          "Level7": 0.4741342595730485,
+          "Level8": 0.4799394969806819,
+          "Level9": 0.5727886608879891,
+          "Level10": 0.9655813285656824,
+          "Level11": 0.9289307924860178,
+          "Level12": 0.8841604394021433
+        }
+      }
+    },
+    "accuracy_published_winner": {
+      "name": "YJ_STU",
+      "overall": 0.5204381930360308
+    },
+    "uncertainty_published_winner": {
+      "name": "Everyday Low SPLices",
+      "overall": 0.1542002796709315
+    },
+    "uncertainty_wspl": {
+      "empirical_weekday_quantiles_8_weeks": {
+        "overall": 0.23484002182808703,
+        "levels": {
+          "Level1": 0.14918019183337464,
+          "Level2": 0.1814450986557326,
+          "Level3": 0.2033452032204781,
+          "Level4": 0.16137259298187556,
+          "Level5": 0.1940157240925336,
+          "Level6": 0.19691881505697373,
+          "Level7": 0.22223404019864745,
+          "Level8": 0.21265528494978592,
+          "Level9": 0.23715255271124708,
+          "Level10": 0.3768879772196969,
+          "Level11": 0.34974353055644886,
+          "Level12": 0.33312925046024977
+        }
+      },
+      "winner_Everyday_Low_SPLices": {
+        "overall": 0.1542002796688196,
+        "levels": {
+          "Level1": 0.07363192004461616,
+          "Level2": 0.09601104630615295,
+          "Level3": 0.11306537483688842,
+          "Level4": 0.09107997057704162,
+          "Level5": 0.11204851419304322,
+          "Level6": 0.1157733314356809,
+          "Level7": 0.13642125929245885,
+          "Level8": 0.13451883503577186,
+          "Level9": 0.15891174681896758,
+          "Level10": 0.283846115890005,
+          "Level11": 0.27006012748429936,
+          "Level12": 0.2650351141109096
+        }
+      }
+    }
+  },
+  "ncaa": {
+    "test_season": 2025,
+    "input_sha256": "52410fa61be14c25e00f5b27b3c8b6dd5b450098ff50e37dc686bfbdf01c6db7",
+    "features": [
+      "seed_delta",
+      "win_rate_delta",
+      "margin_delta"
+    ],
+    "combined_brier": 0.14014046084590692,
+    "combined_games": 134,
+    "kaggle_private_winner_reference": {
+      "name": "mohammad odeh",
+      "brier": 0.10411
+    },
+    "private_scoring_subset_confirmed": false,
+    "leagues": {
+      "men": {
+        "model": "linear",
+        "brier": 0.15895112156998054,
+        "games": 67,
+        "train_games": 1382,
+        "manifest_hash": "2499c06ce8c7665aede53a90864ea41ce0e2abb9b68fc5285744feaf794592dd",
+        "prediction_hash": "628603233ee3e4fb89516eda6184c7b1321fcf98611f4d699aac014f85ca14b0"
+      },
+      "women": {
+        "model": "linear",
+        "brier": 0.12132980012183332,
+        "games": 67,
+        "train_games": 1335,
+        "manifest_hash": "bd2b46160d3503ceb8f02a0b8ddc58897d2841e27dc8b0fc9aae79d328032dde",
+        "prediction_hash": "a7d7831241976e8b8cee9f3fa2dae5d34b6377a3b0ce8008b23fa9881aab402a"
+      }
+    }
+  }
+}

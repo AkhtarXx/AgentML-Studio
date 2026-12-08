@@ -1,0 +1,46 @@
+{
+  "competition": "aerial-cactus-identification",
+  "mle_bench_commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "training_images": 14175,
+  "prediction_images": 3325,
+  "input_image_sha256": {
+    "train.zip": "2d9ea57b55da3c8dc96fd1d0a8379ea647f51843a259b152feece7db0dbab599",
+    "test.zip": "5f69395af10c521425b3baa06198d4719f141b04235c38a1afffe49b42f3d2e6"
+  },
+  "submission_sha256": "ff94c32824931ba39d78fb86b19848e766f1504d1c0572da8e977b69e3a704db",
+  "official_grade": {
+    "competition_id": "aerial-cactus-identification",
+    "score": 0.99972,
+    "gold_threshold": 1.0,
+    "silver_threshold": 1.0,
+    "bronze_threshold": 1.0,
+    "median_threshold": 0.9991,
+    "any_medal": false,
+    "gold_medal": false,
+    "silver_medal": false,
+    "bronze_medal": false,
+    "above_median": true,
+    "submission_exists": true,
+    "valid_submission": true,
+    "is_lower_better": false,
+    "created_at": "2026-12-07T12:59:28.242317"
+  },
+  "classes": [
+    0,
+    1
+  ],
+  "selected": "small_resnet",
+  "selection_metric": "roc_auc",
+  "validation_rows": 2835,
+  "validation_scores": {
+    "class_prior": 0.5,
+    "spatial_color_logistic": 0.9280829597156304,
+    "small_resnet": 0.9996291465594221
+  },
+  "resnet_best_epoch": 5,
+  "device": "cpu",
+  "epochs_tested": 5,
+  "python": "3.13.18",
+  "elapsed_seconds": 421.51039960200023,
+  "execution_environment": "Google Colab standard CPU"
+}

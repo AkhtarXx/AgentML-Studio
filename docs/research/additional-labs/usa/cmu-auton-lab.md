@@ -1,0 +1,13 @@
+# Carnegie Mellon University Auton Lab
+
+Reviewed 4 December 2026. The Auton Lab is part of Carnegie Mellon University's School of Computer Science. Its machine-learning research includes analysis of sensor and operational time series, with applications in maintenance and forecasting. [Official CMU lab page](https://www.ri.cmu.edu/robotics-groups/auton-lab/)
+
+## US2-05 MOMENT
+
+Mononito Goswami, Konrad Szafer, Arjun Choudhry, Yifu Cai and Artur Dubrawski list Carnegie Mellon University. Shuo Li lists the University of Pennsylvania. Published at ICML 2024. [PMLR proceedings](https://proceedings.mlr.press/v235/goswami24a.html) · [Author-hosted paper and affiliation block](https://moment-timeseries-foundation-model.github.io/assets/pdf/2402.03885.pdf) · [Research code](https://github.com/moment-timeseries-foundation-model/moment)
+
+**Evidence.** MOMENT pretrains a transformer on masked time-series patches, with separate evaluation for forecasting, imputation, classification and anomaly detection. The authors partitioned data before pretraining and used training splits only. In short-horizon forecasting on a subset of M3 and M4, the paper reports that statistical Theta and ETS were stronger than deeper comparators in this setting. On the UCR anomaly subset, MOMENT's ranking depended on the metric, with nearest neighbors slightly ahead on VUS-ROC but behind on adjusted best F1. These outcomes depend on the task, model adaptation and benchmark configuration. [Proceedings paper, sections 2.2 and 4.1, Tables 1 and 3](https://proceedings.mlr.press/v235/goswami24a.html)
+
+**AgentML connection.** Extend [existing masked-cell evaluation](../../../../studio/missingness.py) with a separate timestamped forecasting benchmark and explicit horizon-specific predictions. Reuse the [training split manifest](../../../../libs/harness_core/training_split.py) and add last-historical-value and, when a domain period is declared, seasonal-naive CPU baselines. Fit and score models using the same folds and masks. Capture entity, horizon, finite coverage and metric denominators. Label retrospective reconstruction separately from forecasting.
+
+**Acceptance.** Build two causal fixtures with different periodicity and an irregular-gap fixture. A mutated observation beyond an anchor cannot change any forecast issued at that anchor. Use later observations to score earlier predictions and exclude them from forecasting inputs unavailable at the anchor. When a seasonal lookback is missing, record fallback and coverage. Pair results for a public series across model IDs and report hours or step deltas, MAE, and support before considering an optional foundation-model adapter.

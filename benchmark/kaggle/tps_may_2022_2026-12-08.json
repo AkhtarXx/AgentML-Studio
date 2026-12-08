@@ -1,0 +1,62 @@
+{
+  "competition": "tabular-playground-series-may-2022",
+  "mle_bench_commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "training_rows": 800000,
+  "holdout_rows": 100000,
+  "features": 31,
+  "feature_values": 27900000,
+  "all_prepared_checksums_match": false,
+  "prepared_md5": {
+    "private/gold_submission.csv": "fd2e8a542de49e4f4b46ea1a174db71a",
+    "public/sample_submission.csv": "353457517aa847e701141e00a7a774eb",
+    "private/test.csv": "b02d9d00f1082e3e0de84009a89c800f",
+    "public/test.csv": "329806f1e483b227938f5bf05ff43d30",
+    "public/train.csv": "469a753796315e65eadb00b8b11e3141"
+  },
+  "submission_sha256": "f3270c9bc3e25f11af1791dd2023c83bf9b18f83053be04f6d6e825e0a269e68",
+  "reference_grade": {
+    "competition_id": "tabular-playground-series-may-2022",
+    "score": 0.98653,
+    "gold_threshold": 0.99823,
+    "silver_threshold": 0.99822,
+    "bronze_threshold": 0.99818,
+    "median_threshold": 0.972675,
+    "any_medal": false,
+    "gold_medal": false,
+    "silver_medal": false,
+    "bronze_medal": false,
+    "above_median": true,
+    "submission_exists": true,
+    "valid_submission": true,
+    "is_lower_better": false,
+    "created_at": "2026-12-08T13:24:56.123999"
+  },
+  "selected": "structured_lightgbm",
+  "classes": [
+    0,
+    1
+  ],
+  "validation_rows": 120000,
+  "validation": {
+    "lightgbm": {
+      "auc": 0.929795262209309,
+      "rounds": 400,
+      "features": 30,
+      "structured": false
+    },
+    "structured_lightgbm": {
+      "auc": 0.9862306202306,
+      "rounds": 399,
+      "features": 41,
+      "structured": true
+    }
+  },
+  "structured_columns": {
+    "f_27": 10
+  },
+  "elapsed_seconds": 492.54439424899965,
+  "peak_rss_kib": 1288176,
+  "execution_environment": "Google Colab standard CPU",
+  "source_dsbench_commit": "1196d6553ec200e1262841efc89cda5954ffe89f",
+  "leaderboard_top_reference": 0.99833
+}

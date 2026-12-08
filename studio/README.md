@@ -51,8 +51,10 @@ python -m studio.cli lineage credit
 
 # Generate charts & verify report claims
 python -m studio.cli chart credit profile_dashboard --html dashboard.html
-python -m studio.cli verify credit --claims '{"row_count": 1000}'
+python -m studio.cli verify credit --claims '[{"name":"row_count","value":1000}]'
 
 # Export ODCS v3.x or OpenLineage contract
 python -m studio.cli export credit --format odcs --output credit_contract.yaml
 ```
+
+For model preparation, use the [training preparation CLI](./docs/05_mcp_cli.md#training-preparation) to create replayable splits and train-only imputation artifacts from a fixed lake version.

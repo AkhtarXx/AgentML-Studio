@@ -1,0 +1,444 @@
+"""Deterministic baselines with validation-only model selection."""
+
+from __future__ import annotations
+
+import math
+import time
+from collections import Counter, defaultdict
+from itertools import groupby
+from typing import Literal
+
+import numpy as np
+from pydantic import BaseModel, ConfigDict, Field
+
+from libs.harness_core.profiler import parse_dirty_numeric
+from libs.harness_core.training_split import SplitManifest, build_split_manifest, verify_split_manifest
+from services.orchestrator_service.orchestrator import HarnessOrchestrator, OrchestrationRequest
+from studio.lineage import content_hash
+from studio.missingness import _timestamp, cell_status
+
+
+class Feature(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1)
+    operation: Literal["log_abs", "difference", "day_of_week", "lag"]
+    columns: list[str] = Field(min_length=1, max_length=2)
+
+
+class TrainingConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    task: Literal["classification", "regression"]
+    features: list[str] = Field(min_length=1)
+    derived: list[Feature] = Field(default_factory=list, max_length=12)
+    discover: bool = False
+    boosting: bool = False
+    label_review_limit: int = Field(default=10, ge=0, le=10000)
+    unavailable: list[str] = Field(default_factory=list)
+    sentinels: list[str] = Field(default_factory=list)
+    budget_seconds: float = Field(default=10, gt=0, le=3600)
+    min_group: int = Field(default=5, ge=5)
+    group_report: str | None = None
+    intended_use: str = ""
+    prediction_time: str = ""
+
+
+def _derive(rows, manifest, specs):
+    if not specs:
+        return rows
+    output = [dict(row) for row in rows]
+    for spec in specs:
+        column = spec.columns[0]
+        if spec.operation == "lag":
+            if not manifest.time_column:
+                raise ValueError("lag requires a chronological manifest")
+            entities = defaultdict(list)
+            for index, row in enumerate(rows):
+                time_value = _timestamp(row[manifest.time_column])
+                group = row[manifest.group_column] if manifest.group_column else ""
+                entities[group].append((time_value, index))
+            for series in entities.values():
+                previous = None
+                for _, simultaneous in groupby(sorted(series), key=lambda item: item[0]):
+                    positions = [index for _, index in simultaneous]
+                    for index in positions:
+                        output[index][spec.name] = previous
+                    # Simultaneous events cannot predict one another.
+                    usable = [parsed for index in positions if (parsed := parse_dirty_numeric(rows[index].get(column))) is not None]
+                    if usable:
+                        previous = float(np.median(usable))
+            continue
+        for source, row in zip(rows, output):
+            first = parse_dirty_numeric(source.get(column))
+            if spec.operation == "day_of_week":
+                raw = source.get(column)
+                try:
+                    value = int((_timestamp(raw) // 86400 + 3) % 7) if raw else None
+                except ValueError:
+                    value = None
+            elif spec.operation == "difference":
+                second = parse_dirty_numeric(source.get(spec.columns[1]))
+                value = first - second if first is not None and second is not None else None
+            else:
+                value = math.log1p(abs(first)) if first is not None else None
+            row[spec.name] = value if value is not None and math.isfinite(value) else None
+    return output
+
+
+def _fit_encoder(rows, columns, sentinels):
+    encoded = {}
+    for column in columns:
+        observed = [row[column] for row in rows if cell_status(row.get(column), numeric=False, sentinels=sentinels) == "observed"]
+        numbers = [val for value in observed if (val := parse_dirty_numeric(value)) is not None]
+        if not observed:
+            encoded[column] = {"kind": "unresolved"}
+        elif len(numbers) >= len(observed) * .85:
+            scale = max(1., max(abs(value) for value in numbers))
+            scaled = np.array(numbers) / scale
+            encoded[column] = {"kind": "numeric", "scale": scale, "fill": float(np.median(scaled)),
+                               "center": float(np.mean(scaled)), "spread": max(float(np.std(scaled)), 1e-12)}
+        else:
+            counts = Counter(str(value) for value in observed)
+            categories = sorted(counts, key=lambda value: (-counts[value], value))[:16]
+            encoded[column] = {"kind": "categorical", "categories": categories, "fill": categories[0]}
+    return encoded
+
+
+def _matrix(rows, encoder, sentinels):
+    if not rows:
+        raise ValueError("a training or evaluation partition is empty")
+    width = 1 + sum(1 + (1 if info["kind"] == "numeric" else len(info.get("categories", [])))
+                    for info in encoder.values())
+    matrix = np.empty((len(rows), width), dtype=float)
+    for index, row in enumerate(rows):
+        vector = [1.]
+        for column, info in encoder.items():
+            value = row.get(column)
+            kind = info["kind"]
+            missing = cell_status(value, numeric=False, sentinels=sentinels) != "observed"
+            if kind == "numeric":
+                parsed = None if missing else parse_dirty_numeric(value)
+                missing = parsed is None
+                x = info["fill"] if missing else parsed / info["scale"]
+                vector.append(min(max((x - info["center"]) / info["spread"], -20.), 20.))
+            elif kind == "categorical":
+                x = info["fill"] if missing else str(value)
+                vector.extend(float(x == category) for category in info["categories"])
+            vector.append(float(missing))
+        matrix[index] = vector
+    return matrix
+
+
+def _target(rows, target, task, labels=None):
+    values = [row.get(target) for row in rows]
+    if any(value is None or str(value).strip() == "" for value in values):
+        raise ValueError("train/validation/test require observed target values")
+    if task == "regression":
+        parsed = [parse_dirty_numeric(value) for value in values]
+        if any(value is None for value in parsed):
+            raise ValueError("regression requires finite numeric targets")
+        return np.array(parsed, dtype=float), []
+    encoded = [str(value) for value in values]
+    labels = labels if labels is not None else sorted(set(encoded))
+    if len(labels) != 2 or not set(encoded).issubset(labels):
+        raise ValueError("classification requires two training classes and no unseen evaluation label")
+    return np.array([value == labels[1] for value in encoded], dtype=float), labels
+
+
+def _predict(matrix, model):
+    if model["kind"] == "lightgbm":
+        import lightgbm as lgb
+
+        return lgb.Booster(model_str=model["text"]).predict(matrix, num_threads=1)
+    values = matrix @ np.array(model["weights"])
+    if model["kind"] == "logistic":
+        return 1 / (1 + np.exp(-np.clip(values, -35, 35)))
+    return values * model["scale"]
+
+
+def _fit(matrix, values, kind, deadline):
+    weights = np.zeros(matrix.shape[1])
+    scale = 1. if kind == "logistic" else max(1., float(np.max(np.abs(values))))
+    model = {"kind": kind, "scale": scale, "weights": []}
+    step = min(.25, 1 / max(1., float(np.sum(matrix * matrix)) / len(matrix)))
+    for _ in range(160):
+        if time.monotonic() >= deadline:
+            raise TimeoutError("candidate exceeded the training budget")
+        model["weights"] = weights
+        gradient = (matrix.T @ ((_predict(matrix, model) - values) / scale)) / len(matrix)
+        gradient[1:] += .015 * weights[1:]
+        weights -= step * gradient
+    model["weights"] = weights.tolist()
+    return model
+
+
+def _fit_boosting(matrix, values, task, seed, deadline):
+    import lightgbm as lgb
+
+    def check_budget(_):
+        if time.monotonic() >= deadline:
+            raise TimeoutError("LightGBM exceeded the training budget")
+
+    check_budget.before_iteration = True
+    check_budget(None)
+    booster = lgb.train(
+        {
+            "objective": "binary" if task == "classification" else "regression_l1",
+            "seed": seed % (2**31 - 1),
+            "deterministic": True, "force_col_wise": True, "num_threads": 1,
+            "verbosity": -1, "num_leaves": 31, "learning_rate": .05,
+        },
+        lgb.Dataset(matrix, label=values),
+        num_boost_round=120,
+        callbacks=[check_budget],
+    )
+    check_budget(None)
+    return {"kind": "lightgbm", "version": lgb.__version__, "text": booster.model_to_string()}
+
+
+def scores(values, predictions, task):
+    if task == "regression":
+        errors = np.abs(values - predictions)
+        return {"mae": float(np.mean(errors)), "rmse": float(np.sqrt(np.mean(errors ** 2)))}
+    probabilities = np.clip(predictions, 1e-12, 1 - 1e-12)
+    bins = np.minimum((probabilities*10).astype(int), 9)
+    ece = sum(
+        float(np.mean(mask) * abs(np.mean(probabilities[mask]) - np.mean(values[mask])))
+        for index in range(10) if np.any(mask := bins == index)
+    )
+    return {
+        "brier": float(np.mean((values - probabilities)**2)),
+        "accuracy": float(np.mean((probabilities >= .5) == values)),
+        "prevalence": float(np.mean(values)), "ece": ece,
+    }
+
+
+def _domain_exclusions(rows, config, manifest):
+    request = OrchestrationRequest(dataset_name=manifest.dataset, rows=rows, include_secondary_perspectives=False)
+    payload = HarnessOrchestrator().orchestrate(request).primary_harness
+    prohibited = set(config.unavailable)
+    for guidance in payload.what_to_ignore:
+        prohibited.update(guidance.matched_columns)
+    for gate in payload.gate_results:
+        if not gate.passed and gate.severity == "blocker" and "leak" in (gate.gate_id + gate.details).lower():
+            prohibited.update(gate.affected_columns)
+    return payload.industry.value, prohibited
+
+
+def _validate_features(manifest, config, prohibited):
+    protected = {manifest.target, manifest.group_column, manifest.time_column}
+    if len(set(config.features)) != len(config.features):
+        raise ValueError("training feature names must be unique")
+    if unknown := set(config.features) - set(manifest.columns):
+        raise ValueError(f"unknown features: {sorted(unknown)}")
+    if rejected := set(config.features).intersection(protected | prohibited):
+        raise ValueError(f"training features are target, split keys or excluded by policy: {sorted(rejected)}")
+    names = set(manifest.columns)
+    for spec in config.derived:
+        count = 2 if spec.operation == "difference" else 1
+        if (spec.name in names or len(spec.columns) != count
+                or not set(spec.columns).issubset(set(config.features) | ({manifest.time_column} if spec.operation == "day_of_week" else set()))
+                or set(spec.columns).intersection(prohibited | {manifest.target, manifest.group_column})):
+            raise ValueError(f"invalid or unavailable inputs for derived feature {spec.name!r}")
+        names.add(spec.name)
+
+
+def _propose_features(rows, manifest, config):
+    ranked = []
+    for column in config.features:
+        observed = {value for row in rows if (value := parse_dirty_numeric(row.get(column))) is not None}
+        if len(observed) > 2:
+            ranked.append((-len(observed), column))
+    numeric = [column for _, column in sorted(ranked)]
+    specs = [("log_abs", [column]) for column in numeric[:2]]
+    if len(numeric) >= 2:
+        specs.append(("difference", numeric[:2]))
+    if numeric and manifest.time_column:
+        specs.append(("lag", [numeric[0]]))
+    existing = set(manifest.columns) | {feature.name for feature in config.derived}
+    return [
+        Feature(name=f"discovered_{operation}_{index}", operation=operation, columns=columns)
+        for index, (operation, columns) in enumerate(specs)
+        if f"discovered_{operation}_{index}" not in existing
+    ]
+
+
+def _inner_split(rows, manifest, seed=None):
+    split = build_split_manifest(
+        manifest.dataset, manifest.version, rows, target=manifest.target,
+        group_column=manifest.group_column, time_column=manifest.time_column,
+        seed=manifest.seed if seed is None else seed, gap_seconds=manifest.gap_seconds, test_fraction=.25,
+    )
+    return split, [rows[index] for index in split.train_indices], [rows[index] for index in split.test_indices]
+
+
+def _subset(rows, indices, history, manifest, features):
+    if not features:
+        return [rows[index] for index in indices]
+    return _derive(history + [rows[index] for index in indices], manifest, features)[len(history):]
+
+
+def _fit_model(train, manifest, config, derived, labels, deadline, candidate="linear"):
+    train_set = _derive(train, manifest, derived)
+    state = _fit_encoder(train_set, config.features + [item.name for item in derived], config.sentinels)
+    y_train, _ = _target(train, manifest.target, config.task, labels)
+    kind = "logistic" if config.task == "classification" else "linear"
+    matrix = _matrix(train_set, state, config.sentinels)
+    if candidate == "lightgbm":
+        model = _fit_boosting(matrix, y_train, config.task, manifest.seed, deadline)
+    else:
+        model = _fit(matrix, y_train, kind, deadline)
+    return model, state
+
+
+def _partition_predictions(rows, history, manifest, config, derived, model, state):
+    transformed = _subset(rows, range(len(rows)), history, manifest, derived)
+    return _predict(_matrix(transformed, state, config.sentinels), model)
+
+
+def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingConfig) -> dict:
+    """Fit CPU baselines with a sealed outer test partition."""
+    verify_split_manifest(manifest, rows)
+    started = time.monotonic()
+    deadline = started + config.budget_seconds
+    train = [rows[index] for index in manifest.train_indices]
+    test = [rows[index] for index in manifest.test_indices]
+    inner, fit, validation = _inner_split(train, manifest)
+    industry, prohibited = _domain_exclusions(fit, config, manifest)
+    _validate_features(manifest, config, prohibited)
+    y_fit, labels = _target(fit, manifest.target, config.task)
+    y_valid, _ = _target(validation, manifest.target, config.task, labels)
+    metric = "brier" if config.task == "classification" else "mae"
+    baseline = float(np.mean(y_fit))
+    baseline_score = scores(y_valid, np.full(len(y_valid), baseline), config.task)
+    results = [{"candidate": "naive", "status": "completed", "scores": baseline_score}]
+    selected, best = "naive", baseline_score[metric]
+    archives = {}
+    variants = {"linear": []}
+    if config.derived:
+        variants["derived"] = config.derived
+    if config.discover and (proposals := _propose_features(fit, manifest, config)):
+        variants["discovered"] = proposals
+    if config.boosting:
+        try:
+            import lightgbm  # noqa: F401
+        except ModuleNotFoundError as exc:
+            if exc.name != "lightgbm":
+                raise
+            raise ValueError("boosting requires the optional AgentML Studio boosting dependency") from exc
+        variants["lightgbm"] = []
+    for name, features in variants.items():
+        try:
+            model, state = _fit_model(fit, manifest, config, features, labels, deadline, name)
+            predictions = _partition_predictions(validation, fit, manifest, config, features, model, state)
+            metrics = scores(y_valid, predictions, config.task)
+        except TimeoutError:
+            results.append({"candidate": name, "status": "timed_out"})
+            continue
+        results.append({"candidate": name, "status": "completed", "scores": metrics,
+                        "features": [feature.model_dump() for feature in features]})
+        archives[name] = (model, state, predictions)
+        if metrics[metric] < best:
+            selected, best = name, metrics[metric]
+
+    report_state = {}
+    if selected == "naive":
+        y_train, _ = _target(train, manifest.target, config.task, labels)
+        report_state = {"kind": "constant", "value": float(np.mean(y_train))}
+        predicted = np.full(len(test), report_state["value"])
+    else:
+        derived = variants[selected]
+        try:
+            model, state = _fit_model(train, manifest, config, derived, labels, deadline, selected)
+            predicted = _partition_predictions(test, train, manifest, config, derived, model, state)
+            report_state = {"model": model, "encoder": state, "derived": [item.model_dump() for item in derived]}
+        except TimeoutError:
+            results.append({"candidate": selected, "status": "final_refit_timed_out"})
+            selected = "naive"
+            y_train, _ = _target(train, manifest.target, config.task, labels)
+            report_state = {"kind": "constant", "value": float(np.mean(y_train))}
+            predicted = np.full(len(test), report_state["value"])
+
+    label_review = []
+    review_reference = []
+    reviewed_scope = 0
+    if config.task == "classification" and "linear" in archives:
+        predictions = archives["linear"][2]
+        class_support = Counter(y_valid)
+        eligible = []
+        for index, observed, predicted_label in zip(inner.test_indices, y_valid, predictions):
+            position = manifest.train_indices[index]
+            eligible.append(position)
+            confidence = float(predicted_label if observed else 1 - predicted_label)
+            if confidence < .25 and class_support[observed] >= config.min_group:
+                label_review.append({
+                    "row_index": position, "observed_label_probability": confidence,
+                    "out_of_sample_partition": inner.test_hash, "observed_class_support": class_support[observed],
+                })
+        label_review.sort(key=lambda item: item["observed_label_probability"])
+        label_review = label_review[:config.label_review_limit]
+        reviewed_scope = len(eligible)
+        generator = np.random.default_rng(manifest.seed % 2**64)
+        review_reference = generator.choice(eligible, len(label_review), replace=False).tolist()
+    actual, _ = _target(test, manifest.target, config.task, labels)
+    subgroup = []
+    if config.group_report:
+        if config.group_report not in manifest.columns:
+            raise ValueError("subgroup column is absent")
+        groups = defaultdict(list)
+        for index, row in enumerate(test):
+            groups[str(row.get(config.group_report))].append(index)
+        for key, indices in sorted(groups.items()):
+            if len(indices) >= config.min_group:
+                subgroup.append({"group": key, "support": len(indices), "scores": scores(actual[indices], predicted[indices], config.task)})
+        suppressed = sum(len(indices) < config.min_group for indices in groups.values())
+    else:
+        suppressed = 0
+    return {
+        "dataset": manifest.dataset, "version": manifest.version, "industry": industry, "numpy": np.__version__,
+        "manifest_hash": manifest.manifest_hash, "train_hash": manifest.train_hash, "test_hash": manifest.test_hash,
+        "validation_manifest": inner.model_dump(mode="json"), "config": config.model_dump(mode="json"),
+        "selected": selected, "selection_metric": metric, "validation": results, "artifact": report_state,
+        "classes": labels, "label_review": label_review, "label_review_scope": "inner validation rows",
+        "label_review_eligible": reviewed_scope, "random_review_reference": review_reference,
+        "test": {"support": len(test), "scores": scores(actual, predicted, config.task), "subgroups": subgroup,
+                 "suppressed_groups": suppressed, "predictions": predicted.tolist(),
+                 "prediction_hash": content_hash([{"prediction": float(value)} for value in predicted], ["prediction"])},
+        "seconds": time.monotonic()-started,
+    }
+
+
+
+def verify_training_run(rows, manifest: SplitManifest, report: dict) -> None:
+    """Recalculate model predictions and aggregate metrics from the recorded artifacts."""
+    verify_split_manifest(manifest, rows)
+    if (report.get("manifest_hash"), report.get("train_hash"), report.get("test_hash")) != (
+        manifest.manifest_hash, manifest.train_hash, manifest.test_hash,
+    ):
+        raise ValueError("training run does not match the supplied manifest")
+    config = TrainingConfig.model_validate(report["config"])
+    training = [rows[index] for index in manifest.train_indices]
+    test = [rows[index] for index in manifest.test_indices]
+    inner = SplitManifest.model_validate(report["validation_manifest"])
+    verify_split_manifest(inner, training, dataset=manifest.dataset, version=manifest.version)
+    _, labels = _target(training, manifest.target, config.task, report["classes"])
+    actual, _ = _target(test, manifest.target, config.task, labels)
+    artifact = report["artifact"]
+    if artifact.get("kind") == "constant":
+        expected, _ = _target(training, manifest.target, config.task, labels)
+        if artifact["value"] != float(np.mean(expected)):
+            raise ValueError("baseline disagrees with training labels")
+        predicted = np.full(len(test), artifact["value"])
+    else:
+        derived = [Feature.model_validate(feature) for feature in artifact["derived"]]
+        selected = report["selected"]
+        if selected == "lightgbm" and not config.boosting:
+            raise ValueError("training configuration did not enable LightGBM")
+        expected, fitted = _fit_model(training, manifest, config, derived, labels, math.inf, selected)
+        if artifact["encoder"] != fitted or artifact["model"] != expected:
+            raise ValueError("fitted model or encoder disagrees with training partition")
+        predicted = _partition_predictions(test, training, manifest, config, derived, expected, fitted)
+    prediction_hash = content_hash([{"prediction": float(value)} for value in predicted], ["prediction"])
+    if (prediction_hash != report["test"]["prediction_hash"] or
+            not np.array_equal(predicted, report["test"]["predictions"]) or
+            scores(actual, predicted, config.task) != report["test"]["scores"]):
+        raise ValueError("predictions or scores do not match the training artifact")

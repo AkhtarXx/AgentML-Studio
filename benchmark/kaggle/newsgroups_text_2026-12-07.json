@@ -1,0 +1,46 @@
+{
+  "dataset": "20 Newsgroups by date",
+  "train_rows": 11314,
+  "holdout_rows": 7532,
+  "removed": [
+    "headers",
+    "footers",
+    "quotes"
+  ],
+  "python": "3.13.18",
+  "sklearn": "1.6.1",
+  "selected": "char_logistic",
+  "classes": [
+    "alt.atheism",
+    "comp.graphics",
+    "comp.os.ms-windows.misc",
+    "comp.sys.ibm.pc.hardware",
+    "comp.sys.mac.hardware",
+    "comp.windows.x",
+    "misc.forsale",
+    "rec.autos",
+    "rec.motorcycles",
+    "rec.sport.baseball",
+    "rec.sport.hockey",
+    "sci.crypt",
+    "sci.electronics",
+    "sci.med",
+    "sci.space",
+    "soc.religion.christian",
+    "talk.politics.guns",
+    "talk.politics.mideast",
+    "talk.politics.misc",
+    "talk.religion.misc"
+  ],
+  "selection_metric": "log_loss",
+  "validation_rows": 2263,
+  "validation_log_loss": {
+    "class_prior": 2.990159611255758,
+    "word_complement_nb": 2.1170496166983135,
+    "word_logistic": 1.7213877976976166,
+    "char_logistic": 1.5685474574610048
+  },
+  "holdout_log_loss": 1.6224573090582899,
+  "holdout_accuracy": 0.6720658523632501,
+  "execution_environment": "Google Colab standard CPU"
+}

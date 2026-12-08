@@ -1,0 +1,31 @@
+{
+  "competition": "spooky-author-identification",
+  "mle_bench_commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "prediction_rows": 1958,
+  "submission_sha256": "e3a8ae04c1cebdb29c8d3f2377ccb241fa87a2671ea90376be02c651a6981faf",
+  "selected": "char_logistic",
+  "validation_log_loss": {
+    "class_prior": 1.0878132280935888,
+    "word_complement_nb": 0.590223283243746,
+    "word_logistic": 0.572002517257312,
+    "char_logistic": 0.525376965235197
+  },
+  "official_grade": {
+    "competition_id": "spooky-author-identification",
+    "score": 0.50988,
+    "gold_threshold": 0.16506,
+    "silver_threshold": 0.26996,
+    "bronze_threshold": 0.29381,
+    "median_threshold": 0.418785,
+    "any_medal": false,
+    "gold_medal": false,
+    "silver_medal": false,
+    "bronze_medal": false,
+    "above_median": false,
+    "submission_exists": true,
+    "valid_submission": true,
+    "is_lower_better": true,
+    "created_at": "2026-12-07T12:39:42.046423"
+  },
+  "execution_environment": "Google Colab standard CPU"
+}

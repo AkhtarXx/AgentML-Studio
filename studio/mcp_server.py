@@ -446,7 +446,7 @@ class StudioTools:
 
 _LOAD_KWARGS_SCHEMA: dict[str, Any] = {
     "type": "object",
-    "description": "loader options forwarded to benchmark.real_data.runner.load_rows",
+    "description": "loader options forwarded to libs.harness_core.tabular_io.load_rows",
     "properties": {
         "max_rows": {"type": "integer", "minimum": 1, "description": "hard cap on rows loaded"},
         "delimiter": {"type": "string", "description": "None = sniff (comma > tab > whitespace)"},

@@ -35,3 +35,9 @@ Eight code-verified industry engineering reports mapping authoritative regulatio
 - **[`github_solutions_analysis.md`](./research/github_solutions_analysis.md)** — Architectural comparison of TaskWeaver, LIDA, PandasAI, MetaGPT, and Data-Copilot.
 - **[`competition_notebooks_playbooks.md`](./research/competition_notebooks_playbooks.md)** — Winning Kaggle & Grandmaster patterns for Banking, Accounting, and Time-Series.
 - **[`additional_industries_playbooks.md`](./research/additional_industries_playbooks.md)** — Winning patterns for E-Commerce, Healthcare, Supply Chain, and HR.
+
+### 5. Lab research for AgentML Studio improvements
+
+The [country research index](./research/country-lab-research/README.md) links separate South Korea, USA, and China dossiers. The [implementation and evaluation plan](./research/country-lab-research/IMPLEMENTATION-PLAN.md) connects the papers to code paths, dependencies, and acceptance tests.
+
+The [additional lab review](./research/additional-labs/README.md) adds lab-level files for linked tables, nested JSON, table and text, graphs, forecasting, and multimodal data. The [implementation map](./research/additional-labs/IMPLEMENTATION.md) tracks the corresponding code and tests.

@@ -1,0 +1,39 @@
+{
+  "dataset": "UCI Covertype",
+  "training_rows": 464809,
+  "prediction_rows": 116203,
+  "original_features": 54,
+  "engineered_features": 5,
+  "input_sha256": "614360d0257557dd1792834a85a1cdebfadc3c4f30b011d56afee7ffb5b15771",
+  "holdout_accuracy": 0.9359052692271284,
+  "holdout_balanced_accuracy": 0.900128020623723,
+  "selected": "histogram_boosting",
+  "classes": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "training_support": [
+    169472,
+    226640,
+    28603,
+    2198,
+    7594,
+    13894,
+    16408
+  ],
+  "fit_rows": 392809,
+  "validation_rows": 72000,
+  "validation_accuracy": {
+    "class_prior": 0.48759722222222224,
+    "histogram_boosting": 0.9385694444444445
+  },
+  "best_iteration": 150,
+  "peak_rss_kib": 882980,
+  "elapsed_seconds": 251.2028434419999,
+  "execution_environment": "Google Colab standard CPU"
+}

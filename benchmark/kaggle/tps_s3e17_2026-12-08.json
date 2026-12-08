@@ -1,0 +1,42 @@
+{
+  "training_rows": 109143,
+  "holdout_rows": 27286,
+  "features": 12,
+  "feature_values": 1637148,
+  "holdout_roc_auc": 0.9634958310883254,
+  "holdout_average_precision": 0.8433457173689508,
+  "holdout_positive_rate": 0.016052187935204867,
+  "input_sha256": {
+    "train.csv": "9456af54a6bc9632058cfab04f0a5578613af0314514feeefbf1849cebfc13ee",
+    "test.csv": "9299718d2d3816b88ebb4544a35cdfa5584707a0908201eb36fa0ae10a263ec0",
+    "test_answer.csv": "ee3610ea0cc13aa46963d962d8a148c14b9c9ef09c2635459d736d109f7b70a3"
+  },
+  "elapsed_seconds": 17.861713832000078,
+  "selected": "structured_lightgbm",
+  "classes": [
+    0,
+    1
+  ],
+  "validation_rows": 16372,
+  "validation": {
+    "lightgbm": {
+      "auc": 0.9559386510622219,
+      "rounds": 23,
+      "features": 11,
+      "structured": false
+    },
+    "structured_lightgbm": {
+      "auc": 0.9588219883594447,
+      "rounds": 63,
+      "features": 18,
+      "structured": true
+    }
+  },
+  "structured_columns": {
+    "Product ID": 6
+  },
+  "competition": "playground-series-s3e17",
+  "protocol": "DSBench published split",
+  "source_dsbench_commit": "1196d6553ec200e1262841efc89cda5954ffe89f",
+  "execution_environment": "Google Colab standard CPU"
+}

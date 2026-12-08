@@ -1,0 +1,37 @@
+{
+  "dataset": "CIFAR-10",
+  "training_images": 50000,
+  "prediction_images": 10000,
+  "input_sha256": {
+    "train_parquet": "8428b53a88a11ac374111006708df51469e315a22ac6d66470afd9c78d2ae883",
+    "test_parquet": "841389e6f2d64f28bf17310e430aebac20ec3ba611a3c5e231dc93c645ce84de"
+  },
+  "holdout_accuracy": 0.6644,
+  "holdout_log_loss": 0.9825740087499296,
+  "classes": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "selected": "small_resnet",
+  "selection_metric": "log_loss",
+  "validation_rows": 10000,
+  "validation_scores": {
+    "class_prior": 2.3025850929940455,
+    "spatial_color_logistic": 1.8049383416312812,
+    "small_resnet": 0.958806887796244
+  },
+  "resnet_best_epoch": 3,
+  "device": "cpu",
+  "epochs_tested": 3,
+  "python": "3.13.18",
+  "elapsed_seconds": 650.379277297,
+  "execution_environment": "Google Colab standard CPU"
+}

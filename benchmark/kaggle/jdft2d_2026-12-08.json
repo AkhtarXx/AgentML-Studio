@@ -1,0 +1,158 @@
+{
+  "dataset": "matbench_jdft2d",
+  "folds": {
+    "fold_0": {
+      "selected": [
+        "geometry/extra_trees"
+      ],
+      "validation": {
+        "baseline/extra_trees": [
+          51.61110108648937
+        ],
+        "baseline/histogram_boosting": [
+          61.857418263527194
+        ],
+        "baseline/rbf_ridge": [
+          71.01540445512845
+        ],
+        "geometry/extra_trees": [
+          40.579932150311166
+        ],
+        "geometry/histogram_boosting": [
+          56.04821111872797
+        ],
+        "geometry/rbf_ridge": [
+          75.23357184193733
+        ]
+      },
+      "validation_rows": 102,
+      "prediction_rows": 128,
+      "mae_mev_per_atom": 24.650923883996377,
+      "median_mae_mev_per_atom": 38.49623493795267
+    },
+    "fold_1": {
+      "selected": [
+        "geometry/extra_trees"
+      ],
+      "validation": {
+        "baseline/extra_trees": [
+          47.53896180796399
+        ],
+        "baseline/histogram_boosting": [
+          58.81898052822125
+        ],
+        "baseline/rbf_ridge": [
+          53.20040072248008
+        ],
+        "geometry/extra_trees": [
+          35.783932714480095
+        ],
+        "geometry/histogram_boosting": [
+          59.51649712197521
+        ],
+        "geometry/rbf_ridge": [
+          71.39151203686367
+        ]
+      },
+      "validation_rows": 102,
+      "prediction_rows": 127,
+      "mae_mev_per_atom": 41.46419978995262,
+      "median_mae_mev_per_atom": 58.48246204757241
+    },
+    "fold_2": {
+      "selected": [
+        "geometry/extra_trees"
+      ],
+      "validation": {
+        "baseline/extra_trees": [
+          48.66656232803413
+        ],
+        "baseline/histogram_boosting": [
+          67.71719576002722
+        ],
+        "baseline/rbf_ridge": [
+          61.04001918183724
+        ],
+        "geometry/extra_trees": [
+          44.67053273286149
+        ],
+        "geometry/histogram_boosting": [
+          51.88359415413988
+        ],
+        "geometry/rbf_ridge": [
+          79.90239874079731
+        ]
+      },
+      "validation_rows": 102,
+      "prediction_rows": 127,
+      "mae_mev_per_atom": 59.64869414253182,
+      "median_mae_mev_per_atom": 76.37005941328356
+    },
+    "fold_3": {
+      "selected": [
+        "geometry/histogram_boosting"
+      ],
+      "validation": {
+        "baseline/extra_trees": [
+          60.24811492170554
+        ],
+        "baseline/histogram_boosting": [
+          82.79798655278853
+        ],
+        "baseline/rbf_ridge": [
+          75.72296797907973
+        ],
+        "geometry/extra_trees": [
+          58.2285024371962
+        ],
+        "geometry/histogram_boosting": [
+          54.50747040885432
+        ],
+        "geometry/rbf_ridge": [
+          83.8770259748066
+        ]
+      },
+      "validation_rows": 102,
+      "prediction_rows": 127,
+      "mae_mev_per_atom": 47.38916929842862,
+      "median_mae_mev_per_atom": 48.1495242703261
+    },
+    "fold_4": {
+      "selected": [
+        "geometry/extra_trees"
+      ],
+      "validation": {
+        "baseline/extra_trees": [
+          39.18630466312409
+        ],
+        "baseline/histogram_boosting": [
+          57.10655353440226
+        ],
+        "baseline/rbf_ridge": [
+          56.959070108679754
+        ],
+        "geometry/extra_trees": [
+          32.6256635648568
+        ],
+        "geometry/histogram_boosting": [
+          41.49659962384017
+        ],
+        "geometry/rbf_ridge": [
+          72.97294932476784
+        ]
+      },
+      "validation_rows": 102,
+      "prediction_rows": 127,
+      "mae_mev_per_atom": 39.84976487732703,
+      "median_mae_mev_per_atom": 54.42037335029146
+    }
+  },
+  "mean_fold_mae_mev_per_atom": 42.60055039844729,
+  "mean_fold_median_mae_mev_per_atom": 55.18373080388524,
+  "input_sha256": {
+    "jdft2d.json.gz": "26057dc4524e193e32abffb296ce819b58b6e11d1278cae329a2f97817a4eddf",
+    "splits.json": "94c17bc3dac32c67d33d69289927a5fec174497e74bbc47293e23d3d147e9a6d"
+  },
+  "elapsed_seconds": 2134.459584694,
+  "execution_environment": "Google Colab standard CPU"
+}

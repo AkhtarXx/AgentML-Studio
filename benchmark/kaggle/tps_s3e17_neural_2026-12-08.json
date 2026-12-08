@@ -1,0 +1,50 @@
+{
+  "training_rows": 109143,
+  "holdout_rows": 27286,
+  "features": 12,
+  "feature_values": 1637148,
+  "holdout_roc_auc": 0.9583639470776798,
+  "holdout_average_precision": 0.8318471555383692,
+  "holdout_positive_rate": 0.016052187935204867,
+  "input_sha256": {
+    "train.csv": "9456af54a6bc9632058cfab04f0a5578613af0314514feeefbf1849cebfc13ee",
+    "test.csv": "9299718d2d3816b88ebb4544a35cdfa5584707a0908201eb36fa0ae10a263ec0",
+    "test_answer.csv": "ee3610ea0cc13aa46963d962d8a148c14b9c9ef09c2635459d736d109f7b70a3"
+  },
+  "elapsed_seconds": 105.79483887300012,
+  "selected": "periodic_resnet",
+  "classes": [
+    0,
+    1
+  ],
+  "validation_rows": 16372,
+  "validation": {
+    "periodic_resnet": {
+      "auc": 0.9606698450219784,
+      "epochs": 8,
+      "features": 18,
+      "structured": true,
+      "epoch_auc": [
+        0.9529816699283241,
+        0.9520617256078937,
+        0.9561807099024401,
+        0.9569962248479135,
+        0.9540428655420488,
+        0.9561879535585064,
+        0.956596254305448,
+        0.9606698450219784,
+        0.9573302781201747,
+        0.9567496990864542,
+        0.9582475664333807,
+        0.9558974829502446
+      ],
+      "device": "cpu"
+    }
+  },
+  "structured_columns": {
+    "Product ID": 6
+  },
+  "execution_environment": "Google Colab standard CPU",
+  "competition": "playground-series-s3e17",
+  "protocol": "DSBench published split"
+}
