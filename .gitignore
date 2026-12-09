@@ -18,6 +18,7 @@ datalake_demo/
 benchmark/real_data/**/data/
 benchmark/real_data/_smoke/
 benchmark/real_data/_verify/
+benchmark/real_data/colab_runtime.json
 benchmark/real_data/**/*.csv
 benchmark/real_data/**/*.zip
 benchmark/real_data/**/*.rar
