@@ -1,0 +1,164 @@
+{
+  "scope": "offline application smoke, no model comparison claim",
+  "python": "3.11.9",
+  "bank_marketing": {
+    "source": "https://archive.ics.uci.edu/dataset/222/bank+marketing",
+    "member": "bank-additional-full.csv",
+    "sha256": "74adfc578bf77a7ff4bb1ba4a9f8709d9e3c6907342959c2c8416847e0afb4d8",
+    "sample_stride": 27,
+    "time_basis": "ordered source row position encoded as synthetic timestamps",
+    "rows": 1526,
+    "test_count": 305,
+    "manifest_hash": "c7f0434477198be43a9523eb07a10323812060212a6e03483b12c0fb51f38903",
+    "selected": "linear",
+    "numpy": "2.4.6",
+    "features": [
+      "euribor3m",
+      "emp.var.rate",
+      "cons.conf.idx"
+    ],
+    "scores": {
+      "brier": 0.2893563161252783,
+      "accuracy": 0.659016393442623,
+      "prevalence": 0.34098360655737703,
+      "ece": 0.2330749095657362
+    }
+  },
+  "beijing_pm25": {
+    "source": "https://doi.org/10.24432/C5JS49",
+    "member": "PRSA_data_2010.1.1-2014.12.31.csv",
+    "sha256": "40cdd29c24918e855133dce280ff59779bb0b5852898e05bafcf422a4cc0a175",
+    "rows": 1200,
+    "test_count": 240,
+    "manifest_hash": "088a2956ecbc2624f44c365bca4ddf5bd4cbecb4228357bce499b76d062fca13",
+    "mask_seed": 0,
+    "mask_strategy": "gap",
+    "masked_cells": 24,
+    "measurement": "pm2.5",
+    "mae_unit": "micrograms per cubic meter",
+    "scores": {
+      "training_statistic": {
+        "metric": "mae",
+        "value": 53.791666666666664,
+        "filled": 24,
+        "unresolved": 0,
+        "group_scores": []
+      },
+      "causal_past": {
+        "metric": "mae",
+        "value": 59.375,
+        "filled": 24,
+        "unresolved": 0,
+        "group_scores": []
+      },
+      "offline_linear": {
+        "metric": "mae",
+        "value": 54.08166666666666,
+        "filled": 24,
+        "unresolved": 0,
+        "group_scores": []
+      }
+    },
+    "rolling_forecast": {
+      "plan": {
+        "snapshot": {
+          "dataset": "beijing",
+          "version": 1
+        },
+        "time_column": "time",
+        "value_column": "pm2.5",
+        "entity_column": null,
+        "cadence_seconds": 3600,
+        "season_steps": 24,
+        "horizons": 6,
+        "stride_steps": 12,
+        "max_windows": 1000
+      },
+      "source_hash": "a1cba438cae16259b03a1704a77a734599778ffa4a4867275ed3957283ac888f",
+      "scored_window_count": 85,
+      "candidate_window_count": 98,
+      "skipped_windows": {
+        "incomplete_history": 11,
+        "incomplete_actuals": 2
+      },
+      "metrics": {
+        "last_value": [
+          {
+            "horizon": 1,
+            "count": 85,
+            "mae": 13.623529411764705,
+            "rmse": 23.19989857990002
+          },
+          {
+            "horizon": 2,
+            "count": 85,
+            "mae": 21.91764705882353,
+            "rmse": 39.35644053728317
+          },
+          {
+            "horizon": 3,
+            "count": 85,
+            "mae": 25.576470588235296,
+            "rmse": 41.59835969616789
+          },
+          {
+            "horizon": 4,
+            "count": 85,
+            "mae": 28.41176470588235,
+            "rmse": 44.67016374955172
+          },
+          {
+            "horizon": 5,
+            "count": 85,
+            "mae": 34.141176470588235,
+            "rmse": 56.02856414365801
+          },
+          {
+            "horizon": 6,
+            "count": 85,
+            "mae": 35.21176470588235,
+            "rmse": 53.789021403344115
+          }
+        ],
+        "seasonal_naive": [
+          {
+            "horizon": 1,
+            "count": 85,
+            "mae": 55.76470588235294,
+            "rmse": 86.65170308227545
+          },
+          {
+            "horizon": 2,
+            "count": 85,
+            "mae": 60.2,
+            "rmse": 96.01942205494004
+          },
+          {
+            "horizon": 3,
+            "count": 85,
+            "mae": 62.11764705882353,
+            "rmse": 94.81399747741395
+          },
+          {
+            "horizon": 4,
+            "count": 85,
+            "mae": 61.15294117647059,
+            "rmse": 92.0986683176383
+          },
+          {
+            "horizon": 5,
+            "count": 85,
+            "mae": 58.423529411764704,
+            "rmse": 89.47822607303114
+          },
+          {
+            "horizon": 6,
+            "count": 85,
+            "mae": 56.31764705882353,
+            "rmse": 85.89480570476205
+          }
+        ]
+      }
+    }
+  }
+}

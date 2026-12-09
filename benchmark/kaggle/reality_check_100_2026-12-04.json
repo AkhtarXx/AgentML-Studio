@@ -1,0 +1,2128 @@
+{
+  "cases_scored": 100,
+  "unique_competitions": 3,
+  "dataset_families": 2,
+  "python": "3.13.18",
+  "numpy": "2.4.6",
+  "pandas": "2.2.3",
+  "inputs_sha256": {
+    "m5.zip": "cc704ba15d6802f8262e6ec7d4c6041e4ad6366a94365e8c84f721e450eed774",
+    "accuracy-winner.zip": "760cea75b23e7e2877308254f926427687349258326102ba7caa0030facde8ce",
+    "official.xlsx": "a1284eb1fd42214ae784366564c9780c1cb40c0694340468e389c9fd46432529",
+    "uncertainty-winner.csv": "5d7bc3893ba9ebf0bb8a1a9505ab06d7674694b28b3eed6ed79831cbf02b49d0",
+    "ncaa.zip": "52410fa61be14c25e00f5b27b3c8b6dd5b450098ff50e37dc686bfbdf01c6db7"
+  },
+  "comparison_types": {
+    "same_holdout_winning_predictions": 2,
+    "fixed_baseline": 98
+  },
+  "groups": {
+    "m5_accuracy_historical": {
+      "cases": 29,
+      "lower_loss": 0,
+      "equal_loss": 0,
+      "higher_loss": 29,
+      "median_loss": 0.9189518056606927,
+      "median_reference_loss": 0.7254747453121272,
+      "median_paired_difference": 0.1711837249097008
+    },
+    "m5_accuracy_official": {
+      "cases": 1,
+      "lower_loss": 0,
+      "equal_loss": 0,
+      "higher_loss": 1,
+      "median_loss": 0.8470173528345971,
+      "median_reference_loss": 0.52043819303068,
+      "median_paired_difference": 0.32657915980391716
+    },
+    "m5_uncertainty_historical": {
+      "cases": 29,
+      "lower_loss": 29,
+      "equal_loss": 0,
+      "higher_loss": 0,
+      "median_loss": 0.21798241508015445,
+      "median_reference_loss": 0.5145350171016781,
+      "median_paired_difference": -0.2851996825066153
+    },
+    "m5_uncertainty_official": {
+      "cases": 1,
+      "lower_loss": 0,
+      "equal_loss": 0,
+      "higher_loss": 1,
+      "median_loss": 0.23484002182808703,
+      "median_reference_loss": 0.1542002796688196,
+      "median_paired_difference": 0.08063974215926742
+    },
+    "ncaa_men_replay": {
+      "cases": 20,
+      "lower_loss": 14,
+      "equal_loss": 0,
+      "higher_loss": 6,
+      "median_loss": 0.19489709850862943,
+      "median_reference_loss": 0.2027019319247813,
+      "median_paired_difference": -0.003263597459198228
+    },
+    "ncaa_women_replay": {
+      "cases": 20,
+      "lower_loss": 15,
+      "equal_loss": 0,
+      "higher_loss": 5,
+      "median_loss": 0.14465014817773936,
+      "median_reference_loss": 0.15202324041965917,
+      "median_paired_difference": -0.007389782498097283
+    }
+  },
+  "official_m5_level_breakdown": [
+    {
+      "id": "m5-accuracy-official-Level1",
+      "group": "m5_accuracy_official",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.5600472118085318,
+      "reference": "winner_YJ_STU",
+      "reference_loss": 0.1989351499163449,
+      "difference": 0.3611120618921869,
+      "scope": "Level1",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-accuracy-official-Level2",
+      "group": "m5_accuracy_official",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.6730503567744605,
+      "reference": "winner_YJ_STU",
+      "reference_loss": 0.3097394759891226,
+      "difference": 0.36331088078533785,
+      "scope": "Level2",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-accuracy-official-Level3",
+      "group": "m5_accuracy_official",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.7176056191814401,
+      "reference": "winner_YJ_STU",
+      "reference_loss": 0.3996937699038902,
+      "difference": 0.31791184927754984,
+      "scope": "Level3",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-accuracy-official-Level4",
+      "group": "m5_accuracy_official",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.6229745118061846,
+      "reference": "winner_YJ_STU",
+      "reference_loss": 0.2766397009725401,
+      "difference": 0.3463348108336445,
+      "scope": "Level4",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-accuracy-official-Level5",
+      "group": "m5_accuracy_official",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.7081550967740209,
+      "reference": "winner_YJ_STU",
+      "reference_loss": 0.36507140516437053,
+      "difference": 0.34308369160965035,
+      "scope": "Level5",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-accuracy-official-Level6",
+      "group": "m5_accuracy_official",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.7599912080278698,
+      "reference": "winner_YJ_STU",
+      "reference_loss": 0.389643836526328,
+      "difference": 0.3703473715015418,
+      "scope": "Level6",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-accuracy-official-Level7",
+      "group": "m5_accuracy_official",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.8291873712735345,
+      "reference": "winner_YJ_STU",
+      "reference_loss": 0.4741342595730485,
+      "difference": 0.355053111700486,
+      "scope": "Level7",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-accuracy-official-Level8",
+      "group": "m5_accuracy_official",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.8008352764899761,
+      "reference": "winner_YJ_STU",
+      "reference_loss": 0.4799394969806819,
+      "difference": 0.3208957795092942,
+      "scope": "Level8",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-accuracy-official-Level9",
+      "group": "m5_accuracy_official",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.8881256787866874,
+      "reference": "winner_YJ_STU",
+      "reference_loss": 0.5727886608879891,
+      "difference": 0.3153370178986983,
+      "scope": "Level9",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-accuracy-official-Level10",
+      "group": "m5_accuracy_official",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 1.2233133912515937,
+      "reference": "winner_YJ_STU",
+      "reference_loss": 0.9655813285656824,
+      "difference": 0.2577320626859113,
+      "scope": "Level10",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-accuracy-official-Level11",
+      "group": "m5_accuracy_official",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 1.2045034299500617,
+      "reference": "winner_YJ_STU",
+      "reference_loss": 0.9289307924860178,
+      "difference": 0.2755726374640438,
+      "scope": "Level11",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-accuracy-official-Level12",
+      "group": "m5_accuracy_official",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 1.1764190818908022,
+      "reference": "winner_YJ_STU",
+      "reference_loss": 0.8841604394021433,
+      "difference": 0.29225864248865896,
+      "scope": "Level12",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-uncertainty-official-Level1",
+      "group": "m5_uncertainty_official",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.14918019183337464,
+      "reference": "winner_Everyday_Low_SPLices",
+      "reference_loss": 0.07363192004461616,
+      "difference": 0.07554827178875848,
+      "scope": "Level1",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-uncertainty-official-Level2",
+      "group": "m5_uncertainty_official",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.1814450986557326,
+      "reference": "winner_Everyday_Low_SPLices",
+      "reference_loss": 0.09601104630615295,
+      "difference": 0.08543405234957965,
+      "scope": "Level2",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-uncertainty-official-Level3",
+      "group": "m5_uncertainty_official",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.2033452032204781,
+      "reference": "winner_Everyday_Low_SPLices",
+      "reference_loss": 0.11306537483688842,
+      "difference": 0.0902798283835897,
+      "scope": "Level3",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-uncertainty-official-Level4",
+      "group": "m5_uncertainty_official",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.16137259298187556,
+      "reference": "winner_Everyday_Low_SPLices",
+      "reference_loss": 0.09107997057704162,
+      "difference": 0.07029262240483394,
+      "scope": "Level4",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-uncertainty-official-Level5",
+      "group": "m5_uncertainty_official",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.1940157240925336,
+      "reference": "winner_Everyday_Low_SPLices",
+      "reference_loss": 0.11204851419304322,
+      "difference": 0.08196720989949037,
+      "scope": "Level5",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-uncertainty-official-Level6",
+      "group": "m5_uncertainty_official",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.19691881505697373,
+      "reference": "winner_Everyday_Low_SPLices",
+      "reference_loss": 0.1157733314356809,
+      "difference": 0.08114548362129283,
+      "scope": "Level6",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-uncertainty-official-Level7",
+      "group": "m5_uncertainty_official",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.22223404019864745,
+      "reference": "winner_Everyday_Low_SPLices",
+      "reference_loss": 0.13642125929245885,
+      "difference": 0.0858127809061886,
+      "scope": "Level7",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-uncertainty-official-Level8",
+      "group": "m5_uncertainty_official",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.21265528494978592,
+      "reference": "winner_Everyday_Low_SPLices",
+      "reference_loss": 0.13451883503577186,
+      "difference": 0.07813644991401406,
+      "scope": "Level8",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-uncertainty-official-Level9",
+      "group": "m5_uncertainty_official",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.23715255271124708,
+      "reference": "winner_Everyday_Low_SPLices",
+      "reference_loss": 0.15891174681896758,
+      "difference": 0.0782408058922795,
+      "scope": "Level9",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-uncertainty-official-Level10",
+      "group": "m5_uncertainty_official",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.3768879772196969,
+      "reference": "winner_Everyday_Low_SPLices",
+      "reference_loss": 0.283846115890005,
+      "difference": 0.09304186132969189,
+      "scope": "Level10",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-uncertainty-official-Level11",
+      "group": "m5_uncertainty_official",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.34974353055644886,
+      "reference": "winner_Everyday_Low_SPLices",
+      "reference_loss": 0.27006012748429936,
+      "difference": 0.0796834030721495,
+      "scope": "Level11",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-uncertainty-official-Level12",
+      "group": "m5_uncertainty_official",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.33312925046024977,
+      "reference": "winner_Everyday_Low_SPLices",
+      "reference_loss": 0.2650351141109096,
+      "difference": 0.0680941363493402,
+      "scope": "Level12",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    }
+  ],
+  "ncaa_2025_reference": {
+    "games": 134,
+    "brier_all_games": 0.14014046084590692,
+    "winner_private_brier": 0.10411,
+    "private_scoring_subset_confirmed": false
+  },
+  "cases": [
+    {
+      "id": "m5-accuracy-official-overall",
+      "group": "m5_accuracy_official",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.8470173528345971,
+      "reference": "winner_YJ_STU",
+      "reference_loss": 0.52043819303068,
+      "difference": 0.32657915980391716,
+      "scope": "overall",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-uncertainty-official-overall",
+      "group": "m5_uncertainty_official",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.23484002182808703,
+      "reference": "winner_Everyday_Low_SPLices",
+      "reference_loss": 0.1542002796688196,
+      "difference": 0.08063974215926742,
+      "scope": "overall",
+      "test_days": [
+        1942,
+        1969
+      ],
+      "comparison": "same_holdout_winning_predictions"
+    },
+    {
+      "id": "m5-accuracy-origin-1129",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.845590798125054,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.6743095939353091,
+      "difference": 0.1712812041897449,
+      "test_days": [
+        1130,
+        1157
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 34064,
+      "max_level_weight_dropped": 7.814861020094543e-05
+    },
+    {
+      "id": "m5-uncertainty-origin-1129",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.1919651293972243,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.47254408907297063,
+      "difference": -0.2805789596757463,
+      "test_days": [
+        1130,
+        1157
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 34064,
+      "max_level_weight_dropped": 7.814861020094543e-05
+    },
+    {
+      "id": "m5-accuracy-origin-1157",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.9569779924251476,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.7660037032343542,
+      "difference": 0.1909742891907934,
+      "test_days": [
+        1158,
+        1185
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 34172,
+      "max_level_weight_dropped": 2.6549283786758693e-05
+    },
+    {
+      "id": "m5-uncertainty-origin-1157",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.24289629858052872,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.5390325297330747,
+      "difference": -0.29613623115254595,
+      "test_days": [
+        1158,
+        1185
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 34172,
+      "max_level_weight_dropped": 2.6549283786758693e-05
+    },
+    {
+      "id": "m5-accuracy-origin-1185",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.7621878201463095,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.7254747453121272,
+      "difference": 0.03671307483418229,
+      "test_days": [
+        1186,
+        1213
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 34865,
+      "max_level_weight_dropped": 3.5496438122284424e-05
+    },
+    {
+      "id": "m5-uncertainty-origin-1185",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.20492705586729013,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.41747844084736335,
+      "difference": -0.21255138498007323,
+      "test_days": [
+        1186,
+        1213
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 34865,
+      "max_level_weight_dropped": 3.5496438122284424e-05
+    },
+    {
+      "id": "m5-accuracy-origin-1213",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.9340748754769868,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.6805089570084389,
+      "difference": 0.2535659184685478,
+      "test_days": [
+        1214,
+        1241
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 34942,
+      "max_level_weight_dropped": 1.3522438690238836e-05
+    },
+    {
+      "id": "m5-uncertainty-origin-1213",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.19541517136983808,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.5404955229937797,
+      "difference": -0.3450803516239416,
+      "test_days": [
+        1214,
+        1241
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 34942,
+      "max_level_weight_dropped": 1.3522438690238836e-05
+    },
+    {
+      "id": "m5-accuracy-origin-1241",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.8301797230634763,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.782285860836556,
+      "difference": 0.04789386222692027,
+      "test_days": [
+        1242,
+        1269
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 35196,
+      "max_level_weight_dropped": 5.481263892159749e-05
+    },
+    {
+      "id": "m5-uncertainty-origin-1241",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.23988208353625762,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.4471221535053182,
+      "difference": -0.20724006996906058,
+      "test_days": [
+        1242,
+        1269
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 35196,
+      "max_level_weight_dropped": 5.481263892159749e-05
+    },
+    {
+      "id": "m5-accuracy-origin-1269",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.741910618503312,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.6920398809437053,
+      "difference": 0.04987073755960669,
+      "test_days": [
+        1270,
+        1297
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 35758,
+      "max_level_weight_dropped": 4.570205457532506e-05
+    },
+    {
+      "id": "m5-uncertainty-origin-1269",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.19815241056669852,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.413624577949606,
+      "difference": -0.21547216738290748,
+      "test_days": [
+        1270,
+        1297
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 35758,
+      "max_level_weight_dropped": 4.570205457532506e-05
+    },
+    {
+      "id": "m5-accuracy-origin-1297",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.7961013251984436,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.6731094701780611,
+      "difference": 0.12299185502038246,
+      "test_days": [
+        1298,
+        1325
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 36137,
+      "max_level_weight_dropped": 3.186618559658516e-05
+    },
+    {
+      "id": "m5-uncertainty-origin-1297",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.198064621627554,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.4340052093776021,
+      "difference": -0.23594058775004811,
+      "test_days": [
+        1298,
+        1325
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 36137,
+      "max_level_weight_dropped": 3.186618559658516e-05
+    },
+    {
+      "id": "m5-accuracy-origin-1325",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.7923369842818467,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.6685610497472498,
+      "difference": 0.1237759345345969,
+      "test_days": [
+        1326,
+        1353
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 36549,
+      "max_level_weight_dropped": 1.97991469582659e-05
+    },
+    {
+      "id": "m5-uncertainty-origin-1325",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.19452827227177247,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.4480739175743466,
+      "difference": -0.2535456453025742,
+      "test_days": [
+        1326,
+        1353
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 36549,
+      "max_level_weight_dropped": 1.97991469582659e-05
+    },
+    {
+      "id": "m5-accuracy-origin-1353",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.8274570352881372,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.6723723924680391,
+      "difference": 0.15508464282009804,
+      "test_days": [
+        1354,
+        1381
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 37302,
+      "max_level_weight_dropped": 0.00012952465744464625
+    },
+    {
+      "id": "m5-uncertainty-origin-1353",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.21798241508015445,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.469693496542069,
+      "difference": -0.25171108146191457,
+      "test_days": [
+        1354,
+        1381
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 37302,
+      "max_level_weight_dropped": 0.00012952465744464625
+    },
+    {
+      "id": "m5-accuracy-origin-1381",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 1.0351462248122978,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.7935281666021172,
+      "difference": 0.24161805821018056,
+      "test_days": [
+        1382,
+        1409
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 37396,
+      "max_level_weight_dropped": 1.2892616291892978e-05
+    },
+    {
+      "id": "m5-uncertainty-origin-1381",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.2596007494070058,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.578158365130328,
+      "difference": -0.31855761572332225,
+      "test_days": [
+        1382,
+        1409
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 37396,
+      "max_level_weight_dropped": 1.2892616291892978e-05
+    },
+    {
+      "id": "m5-accuracy-origin-1409",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 1.3170024374761022,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 1.073221358018703,
+      "difference": 0.24378107945739913,
+      "test_days": [
+        1410,
+        1437
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 36878,
+      "max_level_weight_dropped": 1.9799524685448766e-05
+    },
+    {
+      "id": "m5-uncertainty-origin-1409",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.3282864725738213,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.6425167385532113,
+      "difference": -0.31423026597939,
+      "test_days": [
+        1410,
+        1437
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 36878,
+      "max_level_weight_dropped": 1.9799524685448766e-05
+    },
+    {
+      "id": "m5-accuracy-origin-1437",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.9684022999209648,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.9511413681808919,
+      "difference": 0.017260931740072927,
+      "test_days": [
+        1438,
+        1465
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 37107,
+      "max_level_weight_dropped": 8.002901352677227e-05
+    },
+    {
+      "id": "m5-uncertainty-origin-1437",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.23392342933061497,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.5422381709504832,
+      "difference": -0.30831474161986827,
+      "test_days": [
+        1438,
+        1465
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 37107,
+      "max_level_weight_dropped": 8.002901352677227e-05
+    },
+    {
+      "id": "m5-accuracy-origin-1465",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 1.1228503876218825,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.8815039796945242,
+      "difference": 0.2413464079273583,
+      "test_days": [
+        1466,
+        1493
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 37763,
+      "max_level_weight_dropped": 9.364175369896977e-06
+    },
+    {
+      "id": "m5-uncertainty-origin-1465",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.2971219828316659,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.6316856589636674,
+      "difference": -0.33456367613200144,
+      "test_days": [
+        1466,
+        1493
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 37763,
+      "max_level_weight_dropped": 9.364175369896977e-06
+    },
+    {
+      "id": "m5-accuracy-origin-1493",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.8101283177238315,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.6641106158135294,
+      "difference": 0.14601770191030217,
+      "test_days": [
+        1494,
+        1521
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 38721,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-uncertainty-origin-1493",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.20344261092989882,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.46372652750493226,
+      "difference": -0.26028391657503347,
+      "test_days": [
+        1494,
+        1521
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 38721,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-accuracy-origin-1521",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.8858531932982062,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.67443679648161,
+      "difference": 0.21141639681659619,
+      "test_days": [
+        1522,
+        1549
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 38654,
+      "max_level_weight_dropped": 6.33469369593076e-06
+    },
+    {
+      "id": "m5-uncertainty-origin-1521",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.19856643998144038,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.4854384071235811,
+      "difference": -0.2868719671421407,
+      "test_days": [
+        1522,
+        1549
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 38654,
+      "max_level_weight_dropped": 6.33469369593076e-06
+    },
+    {
+      "id": "m5-accuracy-origin-1549",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.7795578202966937,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.66948046519614,
+      "difference": 0.11007735510055372,
+      "test_days": [
+        1550,
+        1577
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 39014,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-uncertainty-origin-1549",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.20734089495100771,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.436021641520599,
+      "difference": -0.2286807465695913,
+      "test_days": [
+        1550,
+        1577
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 39014,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-accuracy-origin-1577",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 1.0509686305974484,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.8476399457526442,
+      "difference": 0.20332868484480415,
+      "test_days": [
+        1578,
+        1605
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 39036,
+      "max_level_weight_dropped": 3.660376020619971e-06
+    },
+    {
+      "id": "m5-uncertainty-origin-1577",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.2693780406410055,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.5801471532011079,
+      "difference": -0.31076911256010237,
+      "test_days": [
+        1578,
+        1605
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 39036,
+      "max_level_weight_dropped": 3.660376020619971e-06
+    },
+    {
+      "id": "m5-accuracy-origin-1605",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 1.1578261964423333,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.8767656127137422,
+      "difference": 0.2810605837285911,
+      "test_days": [
+        1606,
+        1633
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 38971,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-uncertainty-origin-1605",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.27134286950923947,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.608433021797298,
+      "difference": -0.3370901522880585,
+      "test_days": [
+        1606,
+        1633
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 38971,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-accuracy-origin-1633",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.7528613187337455,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.734953684383226,
+      "difference": 0.017907634350519563,
+      "test_days": [
+        1634,
+        1661
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 38778,
+      "max_level_weight_dropped": 1.472782270028894e-06
+    },
+    {
+      "id": "m5-uncertainty-origin-1633",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.20527656531266048,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.4256812267312499,
+      "difference": -0.22040466141858944,
+      "test_days": [
+        1634,
+        1661
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 38778,
+      "max_level_weight_dropped": 1.472782270028894e-06
+    },
+    {
+      "id": "m5-accuracy-origin-1661",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.8208277021191536,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.7056726259756957,
+      "difference": 0.11515507614345788,
+      "test_days": [
+        1662,
+        1689
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 38726,
+      "max_level_weight_dropped": 8.883433183060063e-06
+    },
+    {
+      "id": "m5-uncertainty-origin-1661",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.21219505847087894,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.4556490243564785,
+      "difference": -0.2434539658855996,
+      "test_days": [
+        1662,
+        1689
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 38726,
+      "max_level_weight_dropped": 8.883433183060063e-06
+    },
+    {
+      "id": "m5-accuracy-origin-1689",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.9248858392494936,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.7089050743787642,
+      "difference": 0.21598076487072948,
+      "test_days": [
+        1690,
+        1717
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 38826,
+      "max_level_weight_dropped": 2.392323754318859e-06
+    },
+    {
+      "id": "m5-uncertainty-origin-1689",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.2068943848298109,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.5145350171016781,
+      "difference": -0.3076406322718672,
+      "test_days": [
+        1690,
+        1717
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 38826,
+      "max_level_weight_dropped": 2.392323754318859e-06
+    },
+    {
+      "id": "m5-accuracy-origin-1717",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.9189518056606927,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.6876618055975872,
+      "difference": 0.23129000006310552,
+      "test_days": [
+        1718,
+        1745
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 39526,
+      "max_level_weight_dropped": 9.543544348122879e-07
+    },
+    {
+      "id": "m5-uncertainty-origin-1717",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.20010110365731118,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.5359168717853794,
+      "difference": -0.33581576812806824,
+      "test_days": [
+        1718,
+        1745
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 39526,
+      "max_level_weight_dropped": 9.543544348122879e-07
+    },
+    {
+      "id": "m5-accuracy-origin-1745",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 1.0394355068271908,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.9045978045349735,
+      "difference": 0.13483770229221725,
+      "test_days": [
+        1746,
+        1773
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 39374,
+      "max_level_weight_dropped": 2.2043725425024974e-06
+    },
+    {
+      "id": "m5-uncertainty-origin-1745",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.31448263390584175,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.5561832450206827,
+      "difference": -0.24170061111484098,
+      "test_days": [
+        1746,
+        1773
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 39374,
+      "max_level_weight_dropped": 2.2043725425024974e-06
+    },
+    {
+      "id": "m5-accuracy-origin-1773",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 1.4114211761403113,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 1.2051849754500705,
+      "difference": 0.20623620069024073,
+      "test_days": [
+        1774,
+        1801
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 38851,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-uncertainty-origin-1773",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.3383854183948942,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.6539798763367247,
+      "difference": -0.3155944579418305,
+      "test_days": [
+        1774,
+        1801
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 38851,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-accuracy-origin-1801",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 1.1120616897607816,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 1.059832476289569,
+      "difference": 0.052229213471212566,
+      "test_days": [
+        1802,
+        1829
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 38826,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-uncertainty-origin-1801",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.256340763187422,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.6418559458694987,
+      "difference": -0.3855151826820767,
+      "test_days": [
+        1802,
+        1829
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 38826,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-accuracy-origin-1829",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 1.0210616191533772,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.8396559072133559,
+      "difference": 0.1814057119400213,
+      "test_days": [
+        1830,
+        1857
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 39189,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-uncertainty-origin-1829",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.286615944166702,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.5718156266733173,
+      "difference": -0.2851996825066153,
+      "test_days": [
+        1830,
+        1857
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 39189,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-accuracy-origin-1857",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.8889390146039075,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.7177552896942067,
+      "difference": 0.1711837249097008,
+      "test_days": [
+        1858,
+        1885
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 40042,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-uncertainty-origin-1857",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.22119169952690224,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.49328428442733335,
+      "difference": -0.2720925849004311,
+      "test_days": [
+        1858,
+        1885
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 40042,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-accuracy-origin-1885",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.9227813292786914,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.6546479879345316,
+      "difference": 0.2681333413441598,
+      "test_days": [
+        1886,
+        1913
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 40387,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-uncertainty-origin-1885",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.19581638724129516,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.5156587640807594,
+      "difference": -0.31984237683946426,
+      "test_days": [
+        1886,
+        1913
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 40387,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-accuracy-origin-1913",
+      "group": "m5_accuracy_historical",
+      "metric": "WRMSSE",
+      "model": "seasonal_naive",
+      "loss": 0.869700695906911,
+      "reference": "four_week_weekday_mean",
+      "reference_loss": 0.7524207350556087,
+      "difference": 0.11727996085130232,
+      "test_days": [
+        1914,
+        1941
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 41043,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "m5-uncertainty-origin-1913",
+      "group": "m5_uncertainty_historical",
+      "metric": "WSPL",
+      "model": "empirical_weekday_quantiles_8_weeks",
+      "loss": 0.2279721414957386,
+      "reference": "seasonal_naive_repeated_at_all_quantiles",
+      "reference_loss": 0.485162647829763,
+      "difference": -0.2571905063340244,
+      "test_days": [
+        1914,
+        1941
+      ],
+      "comparison": "fixed_baseline",
+      "positive_weight_series": 41043,
+      "max_level_weight_dropped": 0.0
+    },
+    {
+      "id": "ncaa-men-2005",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.17948757217236155,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.18726254360644606,
+      "difference": -0.00777497143408451,
+      "season": 2005,
+      "games": 64,
+      "train_games": 128,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "a91e62e51c13eb162eb796eaa53f0decd6d0541997fe0af48552e01fb8eaf7fe",
+      "prediction_hash": "6586e18346c3e109b19c9c36a4f7b5b76c1457540015293aaf21c125d8226314"
+    },
+    {
+      "id": "ncaa-men-2006",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.1981273985705817,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.2107548975339248,
+      "difference": -0.012627498963343087,
+      "season": 2006,
+      "games": 64,
+      "train_games": 192,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "e3388927b3e57eb49cbb374455e3bfc4fb08e214876c60dcab64ce559cfc97b0",
+      "prediction_hash": "54f0e350572eeae9bf034d225eb8ea2ad30b46cfc6cdce26bf0f774245ae4986"
+    },
+    {
+      "id": "ncaa-men-2007",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.14070997302445273,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.13436066151010465,
+      "difference": 0.006349311514348088,
+      "season": 2007,
+      "games": 64,
+      "train_games": 256,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "29b0673b278072b218bae2b32c6f6113cede47aaceb307669d1adec6abdc16f8",
+      "prediction_hash": "9a6b2b7a211df1f4909d5978d4d1b4714477345594c44f24f9340cfda6bf7e90"
+    },
+    {
+      "id": "ncaa-men-2008",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.15902087367835738,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.17739737601580635,
+      "difference": -0.018376502337448974,
+      "season": 2008,
+      "games": 64,
+      "train_games": 320,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "4dae1acd15467b3f392298c70ae5b9fc6ec9a66f4b452948f324be5893c56409",
+      "prediction_hash": "15d32e0abb82d8d12d3b0dbce6086ea14ff88c88e510c1988d53417cb17aeabb"
+    },
+    {
+      "id": "ncaa-men-2009",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.16870873722610177,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.16464746137753664,
+      "difference": 0.004061275848565138,
+      "season": 2009,
+      "games": 64,
+      "train_games": 384,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "f1b01fbcc99cf4ffce670af340cf23887d7ab563cecd225505367ccb6dac7647",
+      "prediction_hash": "c5cc6d2e31c7df4d3c95049670fc29a1c547742e239fe4cc1974bed89e1b24af"
+    },
+    {
+      "id": "ncaa-men-2010",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.19158199342268362,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.20714518294315742,
+      "difference": -0.015563189520473808,
+      "season": 2010,
+      "games": 64,
+      "train_games": 448,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "89be2a6df946cb7336e6ebba1165f9666bc7a016aab6251c599d6beace650f15",
+      "prediction_hash": "991f2f6cf5b1c8d69b2e6fac7c4a5ece21b9e63d0e6c5638aae36ce0dd348fc8"
+    },
+    {
+      "id": "ncaa-men-2011",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.2271744467300306,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.21799498411559232,
+      "difference": 0.009179462614438277,
+      "season": 2011,
+      "games": 67,
+      "train_games": 512,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "79e006b3f74ba956ccfee676c0005917f33c568ece262fdf47a91a333823692a",
+      "prediction_hash": "8e09c1a3e9aaa0e9ccb430d615af5b4a7a79793a48ffe996c65a7f9b8d1b9a6b"
+    },
+    {
+      "id": "ncaa-men-2012",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.19822359059542344,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.19825868090640517,
+      "difference": -3.509031098172799e-05,
+      "season": 2012,
+      "games": 67,
+      "train_games": 579,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "ed73203bfdbce05dd05530d0551a9d4c0bf0f7241cc9777f75b42d662e2442d7",
+      "prediction_hash": "a02720ead62d03407edfd017d620d080392127310f364d885e06a86a34f46279"
+    },
+    {
+      "id": "ncaa-men-2013",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.21328634824399303,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.21866721574244152,
+      "difference": -0.005380867498448488,
+      "season": 2013,
+      "games": 67,
+      "train_games": 646,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "7c619eabefb589950adee084aa5973ad962dbeb14e339f64bdcf0e2256a825b3",
+      "prediction_hash": "23fd66ffdbb2bc0f461a4d54021baf1dbb0fec2f7c08256c1dfb81f599989b43"
+    },
+    {
+      "id": "ncaa-men-2014",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.21831739497150066,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.22912542109294373,
+      "difference": -0.010808026121443076,
+      "season": 2014,
+      "games": 67,
+      "train_games": 713,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "fd5f5c941adad8bc0a3cd2c74dc1dfbed28912fec56e9a97192ee1204cbeae7f",
+      "prediction_hash": "0c842f8ccc53fd4e1789445b416b600d0a69549a6318e78bd35470369fa4e18e"
+    },
+    {
+      "id": "ncaa-men-2015",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.16994977358313337,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.17329220978513415,
+      "difference": -0.0033424362020007814,
+      "season": 2015,
+      "games": 67,
+      "train_games": 780,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "42a4ab10f3e6eb3442b75e59f3554835a1505d9155a6921b73829f83936aff64",
+      "prediction_hash": "a04e0e5b59757bb31f76edfe3fd0b45cf147110e7bdb0d81785c0f4a72a352d6"
+    },
+    {
+      "id": "ncaa-men-2016",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.19166679844667717,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.20891161104605319,
+      "difference": -0.01724481259937602,
+      "season": 2016,
+      "games": 67,
+      "train_games": 847,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "73482e8976f227d300e27492c0e62050d7c894809fa7e7a205cd27999a830fb8",
+      "prediction_hash": "17ba036e1fda20061e5a8f0c5a3238a5d7b188064f086186f0db8230ede3477a"
+    },
+    {
+      "id": "ncaa-men-2017",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.18118599774037458,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.18148436797657017,
+      "difference": -0.0002983702361955831,
+      "season": 2017,
+      "games": 67,
+      "train_games": 914,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "7f9e84d1dfde1f17f4dc718cf7ac1507c2a52ffb497537ea87f7ec1de7687041",
+      "prediction_hash": "f8f5bfb464003f33ce3f28b1c5209fdc3cdf3cb25a877d05ee689f380d631190"
+    },
+    {
+      "id": "ncaa-men-2018",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.2093066610631707,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.21249141977956637,
+      "difference": -0.0031847587163956748,
+      "season": 2018,
+      "games": 67,
+      "train_games": 981,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "66dccfd2f576d3d4f23a6594b0017c8bf39c24ccf79545cc0bff67513012b8fd",
+      "prediction_hash": "0f6534fa1d96f0eeaf0608fde623fbef75e6e0280634ee06d9ccdd7555d478eb"
+    },
+    {
+      "id": "ncaa-men-2019",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.17568727854235058,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.1783967869524151,
+      "difference": -0.0027095084100645095,
+      "season": 2019,
+      "games": 67,
+      "train_games": 1048,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "5a171e3f6658e9050a3c945c938bdf04edf4227b6d730368ce6cb03af6fa45e9",
+      "prediction_hash": "d80fcf704d01073809a77573e2dbac2b7853d1f375cf9075b647aef8dff14184"
+    },
+    {
+      "id": "ncaa-men-2021",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.21948255795770122,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.23760841464460472,
+      "difference": -0.018125856686903502,
+      "season": 2021,
+      "games": 66,
+      "train_games": 1115,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "4274f33b633c626cf018dfff69e786159788194fd54b3ad62af8d5d2fd452133",
+      "prediction_hash": "1200c2559785dfc85de3f4d3b1a72f7b62640c85b85850b4834f55d8e600466e"
+    },
+    {
+      "id": "ncaa-men-2022",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.23111459144933624,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.227612664717691,
+      "difference": 0.003501926731645233,
+      "season": 2022,
+      "games": 67,
+      "train_games": 1181,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "e77078a3dd69bfc2ada682362797b178459b3b017e2c5b0a8eb541c3f75d4bca",
+      "prediction_hash": "d856bd5d228511a9243ddbee9b7a176599b9694ac03bc399424c6f63918f2585"
+    },
+    {
+      "id": "ncaa-men-2023",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.20579504547896124,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.21000103491308333,
+      "difference": -0.004205989434122093,
+      "season": 2023,
+      "games": 67,
+      "train_games": 1248,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "a59b2074c5c279e8e8658bc34d62d5b248e47925a79cdc88fce0d8d7eee54c14",
+      "prediction_hash": "33a3a6f72de1bc42235becd309901e886fb87df3edc5cbfe5ba5d08593eef130"
+    },
+    {
+      "id": "ncaa-men-2024",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.19849620782162142,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.19799343538687542,
+      "difference": 0.0005027724347460016,
+      "season": 2024,
+      "games": 67,
+      "train_games": 1315,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "e90d708b10a7790c6102010c8ac8ad5c06d01e5e297e11d34c7934540eefcf3f",
+      "prediction_hash": "6c4c96df2bb30ae036dc8dea950193079f69267a68249113ea8cfedd85e91b09"
+    },
+    {
+      "id": "ncaa-men-2025",
+      "group": "ncaa_men_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.15895112156998054,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.15424562498103883,
+      "difference": 0.004705496588941704,
+      "season": 2025,
+      "games": 67,
+      "train_games": 1382,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "2499c06ce8c7665aede53a90864ea41ce0e2abb9b68fc5285744feaf794592dd",
+      "prediction_hash": "628603233ee3e4fb89516eda6184c7b1321fcf98611f4d699aac014f85ca14b0"
+    },
+    {
+      "id": "ncaa-women-2005",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.16432560559682183,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.1492802968410343,
+      "difference": 0.015045308755787523,
+      "season": 2005,
+      "games": 63,
+      "train_games": 126,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "50d57e17caaa28db128e2c9fa3ee43ac69e0df986c5cd4a50d7a1751319ba413",
+      "prediction_hash": "0535fb8123ed5695c48cb4c68a10cdd469e17c8a83c912ca3e6fc6e59e4dad24"
+    },
+    {
+      "id": "ncaa-women-2006",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.1271564067254123,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.14193433286727541,
+      "difference": -0.014777926141863101,
+      "season": 2006,
+      "games": 63,
+      "train_games": 189,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "3d346c93ebd978aed45b59fd6d4b9dd34425d65c955adb0ca74755ecc30f36c8",
+      "prediction_hash": "9edfdb947435f6c91e22d439e2bd37ffd062a50ada970eb5d58d6efb30af7aca"
+    },
+    {
+      "id": "ncaa-women-2007",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.17681854773347516,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.16513281058481624,
+      "difference": 0.01168573714865892,
+      "season": 2007,
+      "games": 63,
+      "train_games": 252,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "c42de652f27ca36b034edc5b742ae6eff8eb0eec43574e565f6f88aa4127ea68",
+      "prediction_hash": "0eb8a71594d92e571c3da7b5ebd36f1bc06c439f547d724d857b069e0b07bec7"
+    },
+    {
+      "id": "ncaa-women-2008",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.12170593916336099,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.1255061095518305,
+      "difference": -0.003800170388469512,
+      "season": 2008,
+      "games": 63,
+      "train_games": 315,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "cb166288c3ba8045e4a25e2707f8571a6e400f0c2765955eb4659bb10e727abd",
+      "prediction_hash": "8604715f0c567a9226c04c91685d975d78dc1157845e64bff651da172f880e07"
+    },
+    {
+      "id": "ncaa-women-2009",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.15576680470469792,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.1647429940552447,
+      "difference": -0.008976189350546782,
+      "season": 2009,
+      "games": 63,
+      "train_games": 378,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "d81fd8e5b2b01af083d62017936d2a5da4fc37a49b2f57f72eff760755c2f5a6",
+      "prediction_hash": "73ee2c758384339d344d02ee6d3b55454d0ccdc657843b017d9777c3c7676c14"
+    },
+    {
+      "id": "ncaa-women-2010",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.13755569690359146,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.15476618399828404,
+      "difference": -0.017210487094692584,
+      "season": 2010,
+      "games": 63,
+      "train_games": 441,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "dc3566050c55416b9f34b2e52ab81ae885c16a6ace11b78029cef190d0b39188",
+      "prediction_hash": "6fac75839094f8e19a4921468d0acdcde0a5113e364aad53cb244be59c47f3ff"
+    },
+    {
+      "id": "ncaa-women-2011",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.14136565144743427,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.1549201138628096,
+      "difference": -0.013554462415375335,
+      "season": 2011,
+      "games": 63,
+      "train_games": 504,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "cebe8a09623f5042e033b3c538b1d0fd5eb0c7ad8be88f166e76c8cd3601d257",
+      "prediction_hash": "8b6a14b44fd903a4846d94c6b503479575c0454d2b936f82397fb820470eb9f3"
+    },
+    {
+      "id": "ncaa-women-2012",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.12800873806459875,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.14132008882967312,
+      "difference": -0.013311350765074365,
+      "season": 2012,
+      "games": 63,
+      "train_games": 567,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "e23dd07b765d9087b75baf409dad53818a4dd8b4f5e89a0059a0e8c3dd4fe480",
+      "prediction_hash": "fb8461fd57e9384b37562e61d71f5053e7864b130040e41e539627f024b1a44a"
+    },
+    {
+      "id": "ncaa-women-2013",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.14962993031985486,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.15503062863868147,
+      "difference": -0.005400698318826613,
+      "season": 2013,
+      "games": 63,
+      "train_games": 630,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "8accb265e7be09631fdb06eddf5dc38cbd94309e51e22e8077aee667572d3596",
+      "prediction_hash": "14eff5b7ffa8e8a9cf9833857d2c3de643c26a8a6aa7cc7115652d724c61e385"
+    },
+    {
+      "id": "ncaa-women-2014",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.14242837873559644,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.15824241533789055,
+      "difference": -0.015814036602294107,
+      "season": 2014,
+      "games": 63,
+      "train_games": 693,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "e8ff83ddaf346f5d0078eb9915103f42aae354c5a01d38369f7c4dfe33a0afa3",
+      "prediction_hash": "2eac1466c1458ceac2c0f4fcc3f856b380a4e41a889c41ced84438879fcb3031"
+    },
+    {
+      "id": "ncaa-women-2015",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.12179897954408153,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.14849008219572596,
+      "difference": -0.026691102651644427,
+      "season": 2015,
+      "games": 63,
+      "train_games": 756,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "1cd89ef30b38e8e2250c073ac98565700915291258216b0c595ffe05134d3983",
+      "prediction_hash": "2228674124b19031e06e31fcaa038ed5c773288f65698773a6a1a270e2aa9c66"
+    },
+    {
+      "id": "ncaa-women-2016",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.1705123790665603,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.16774562592951076,
+      "difference": 0.002766753137049549,
+      "season": 2016,
+      "games": 63,
+      "train_games": 819,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "6d99db0606074d86894001f76183d1155bf41ecd5d7718e3e05dcf6e931bac6a",
+      "prediction_hash": "6078b3416cc182ea81bf8dd60ba44e6830763a1607b49266fa66bb67f8e38ccd"
+    },
+    {
+      "id": "ncaa-women-2017",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.1482240976007957,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.14523609582665242,
+      "difference": 0.0029880017741432674,
+      "season": 2017,
+      "games": 63,
+      "train_games": 882,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "7667ae84fb3a310ba0497f96409ac0857d67e614b54fcda78cd18b8a430c97c7",
+      "prediction_hash": "0d07fca735db969e60d0b15245163422bdd3bb198fa165e220f37cf3c20b2216"
+    },
+    {
+      "id": "ncaa-women-2018",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.1629633977179264,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.1642832372507366,
+      "difference": -0.001319839532810202,
+      "season": 2018,
+      "games": 63,
+      "train_games": 945,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "4a931ccaf4e39465216df29239747c36e666d705755d28ac4bb4c03a899af36e",
+      "prediction_hash": "a925ec55e0697fdd2e6ee20d66e9a283c2d62f43e46788b8cb59b1dfde5d2841"
+    },
+    {
+      "id": "ncaa-women-2019",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.13259959474939897,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.13653663062347693,
+      "difference": -0.003937035874077954,
+      "season": 2019,
+      "games": 63,
+      "train_games": 1008,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "d1fa8e5315c318c01eefd8391ac83e003ec224c18082ca0f9825fd69d1d8dc22",
+      "prediction_hash": "e837d3f3003e39e74d1a2b4c55ab3f527664618e2a9f83231439d5ca939b2247"
+    },
+    {
+      "id": "ncaa-women-2021",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.1468719176198823,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.14605084159032114,
+      "difference": 0.000821076029561163,
+      "season": 2021,
+      "games": 63,
+      "train_games": 1071,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "8769a663fe576fb48a1cf75f95631e8ce0d2a006047c43fe459db91d2d374bd7",
+      "prediction_hash": "3bd7dbe77da487e977c8789fba15aa623d8fb24a9b61f2bfd887bf3810b955bf"
+    },
+    {
+      "id": "ncaa-women-2022",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.1570603041930393,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.17330852589001028,
+      "difference": -0.016248221696970988,
+      "season": 2022,
+      "games": 67,
+      "train_games": 1134,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "f6e39d99eb32ed44255628150de73d23c6b97f983d25b7f9864ba56ffee773d4",
+      "prediction_hash": "cc66b8bd526b82e29606ef7fb0fdd21987065b0e807457d4b6a9af0881c24a08"
+    },
+    {
+      "id": "ncaa-women-2023",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.1597001398389013,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.17227065383772394,
+      "difference": -0.012570513998822641,
+      "season": 2023,
+      "games": 67,
+      "train_games": 1201,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "39080fb34a470d4b0e6b245782a8459c8b409774ed32a0681cf9382c0a292b30",
+      "prediction_hash": "52365a95aeee0b556d0686a93157e077d125ecb761928f9fbebafc271448bed5"
+    },
+    {
+      "id": "ncaa-women-2024",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.12409393480667293,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.13058909084139916,
+      "difference": -0.006495156034726238,
+      "season": 2024,
+      "games": 67,
+      "train_games": 1268,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "97d0f62c685a71a1c9f6a3208bfc44082083835213b4705095f7c979f308b022",
+      "prediction_hash": "491b077f721c3eb83335464070c75ba77bc70e75607807b07560e4d10c5496f6"
+    },
+    {
+      "id": "ncaa-women-2025",
+      "group": "ncaa_women_replay",
+      "metric": "Brier",
+      "model": "linear",
+      "loss": 0.12132980012183332,
+      "reference": "fixed_seed_logistic",
+      "reference_loss": 0.12961420908330165,
+      "difference": -0.008284408961468329,
+      "season": 2025,
+      "games": 67,
+      "train_games": 1335,
+      "comparison": "fixed_baseline",
+      "manifest_hash": "bd2b46160d3503ceb8f02a0b8ddc58897d2841e27dc8b0fc9aae79d328032dde",
+      "prediction_hash": "a7d7831241976e8b8cee9f3fa2dae5d34b6377a3b0ce8008b23fa9881aab402a"
+    }
+  ],
+  "execution_environment": "Google Colab standard CPU"
+}

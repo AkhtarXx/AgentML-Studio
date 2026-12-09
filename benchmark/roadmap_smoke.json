@@ -1,0 +1,63 @@
+{
+  "scope": "offline application smoke, no model comparison claim",
+  "python": "3.11.9",
+  "bank_marketing": {
+    "source": "https://archive.ics.uci.edu/dataset/222/bank+marketing",
+    "member": "bank-additional-full.csv",
+    "sha256": "74adfc578bf77a7ff4bb1ba4a9f8709d9e3c6907342959c2c8416847e0afb4d8",
+    "sample_stride": 27,
+    "time_basis": "ordered source row position encoded as synthetic timestamps",
+    "rows": 1526,
+    "test_count": 305,
+    "manifest_hash": "c7f0434477198be43a9523eb07a10323812060212a6e03483b12c0fb51f38903",
+    "selected": "linear",
+    "numpy": "2.4.6",
+    "features": [
+      "euribor3m",
+      "emp.var.rate",
+      "cons.conf.idx"
+    ],
+    "scores": {
+      "brier": 0.2893563161252783,
+      "accuracy": 0.659016393442623,
+      "prevalence": 0.34098360655737703,
+      "ece": 0.2330749095657362
+    }
+  },
+  "beijing_pm25": {
+    "source": "https://doi.org/10.24432/C5JS49",
+    "member": "PRSA_data_2010.1.1-2014.12.31.csv",
+    "sha256": "40cdd29c24918e855133dce280ff59779bb0b5852898e05bafcf422a4cc0a175",
+    "rows": 1200,
+    "test_count": 240,
+    "manifest_hash": "088a2956ecbc2624f44c365bca4ddf5bd4cbecb4228357bce499b76d062fca13",
+    "mask_seed": 0,
+    "mask_strategy": "gap",
+    "masked_cells": 24,
+    "measurement": "pm2.5",
+    "mae_unit": "micrograms per cubic meter",
+    "scores": {
+      "training_statistic": {
+        "metric": "mae",
+        "value": 53.791666666666664,
+        "filled": 24,
+        "unresolved": 0,
+        "group_scores": []
+      },
+      "causal_past": {
+        "metric": "mae",
+        "value": 59.375,
+        "filled": 24,
+        "unresolved": 0,
+        "group_scores": []
+      },
+      "offline_linear": {
+        "metric": "mae",
+        "value": 54.08166666666666,
+        "filled": 24,
+        "unresolved": 0,
+        "group_scores": []
+      }
+    }
+  }
+}

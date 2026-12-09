@@ -2,7 +2,7 @@
 
 Small synthetic rows (12-row flawed banking dataset with a leakage column and
 sentinel strings), tmp_path lake roots, NO network (register_url is tested by
-monkeypatching benchmark.real_data.runner.download / load_rows plumbing).
+monkeypatching tabular_io.download / load_rows plumbing).
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from benchmark.real_data import runner as runner_module
+from libs.harness_core import tabular_io
 from studio import lineage
 from studio.datalake import DataLake, check_public_url
 from studio.types import DataDictionary, DatasetHandle, LineageEntry
@@ -219,8 +219,17 @@ def test_register_file_with_header_csv(lake: DataLake, tmp_path: Path) -> None:
     assert lake.latest_version("cities") == 1
 
 
-def test_register_url_uses_runner_helpers(lake: DataLake, tmp_path: Path, monkeypatch) -> None:
-    """register_url must reuse runner.download + runner.load_rows (plumbing test, no network)."""
+@pytest.mark.parametrize("content", ["", "\n \t\n"])
+def test_register_file_rejects_blank_content(lake: DataLake, tmp_path: Path, content: str) -> None:
+    path = tmp_path / "empty.csv"
+    path.write_text(content, encoding="utf-8")
+
+    with pytest.raises(ValueError, match="no rows loaded"):
+        lake.register_file("empty", path)
+
+
+def test_register_url_uses_tabular_io_helpers(lake: DataLake, tmp_path: Path, monkeypatch) -> None:
+    """register_url must reuse tabular_io.download + tabular_io.load_rows (plumbing test, no network)."""
     payload = tmp_path / "payload.csv"
     payload.write_text("sku,units\nA-1,10\nB-2,7\n", encoding="utf-8")
     seen: dict[str, str] = {}
@@ -231,7 +240,7 @@ def test_register_url_uses_runner_helpers(lake: DataLake, tmp_path: Path, monkey
         Path(local_path).write_bytes(payload.read_bytes())
         return local_path
 
-    monkeypatch.setattr(runner_module, "download", fake_download)
+    monkeypatch.setattr(tabular_io, "download", fake_download)
     handle = lake.register_url("skus", "https://example.test/skus.csv", has_header=True)
 
     assert seen["url"] == "https://example.test/skus.csv"

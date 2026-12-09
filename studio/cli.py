@@ -1,9 +1,9 @@
 """studio/cli.py — argparse front-end to the studio (agent: studio-mcp-cli).
 
-Every subcommand is a thin shell over :class:`studio.mcp_server.StudioTools`
-(the same 12 tool implementations the MCP server exposes), so the CLI and the
-MCP surface can never drift apart. Human mode prints stdlib-formatted tables;
-``--json`` prints ``json.dumps`` payloads for machines.
+The CLI and MCP server share :class:`studio.mcp_server.StudioTools` for dataset
+operations. The training-prep commands work with versioned split and fit
+artifacts. Human mode prints stdlib-formatted tables, and ``--json`` prints
+JSON payloads for machines.
 
 Exit codes: 0 success, 1 handled error (friendly message on stderr).
 
@@ -18,6 +18,10 @@ Subcommands::
     prep list-actions
     prep suggest NAME [--limit N]
     prep apply NAME ACTION_ID --params '<json>' [--force]
+    prep split NAME --target COLUMN [--output FILE]
+    prep fit-imputer NAME --manifest FILE --columns COLUMN [--output FILE]
+    prep apply-imputer NAME --manifest FILE --state FILE --partition train|test
+    prep verify-training NAME --manifest FILE [--state FILE]
     lineage NAME
     chart NAME KIND [--columns a,b] [--version N] [--html OUT] [--ascii COLUMN]
     verify NAME --claims '<json>'
@@ -35,16 +39,29 @@ reports the path on stderr so stdout stays machine-parseable.
 from __future__ import annotations
 
 import argparse
+import csv
+import hashlib
 import json
 import os
 import sys
 from pathlib import Path
 from typing import Any
 
+from libs.harness_core.fitted_imputation import (
+    FittedImputation,
+    apply_fitted_imputation,
+    fit_imputation,
+)
 from libs.harness_core.models import AgentHarnessPayload
+from libs.harness_core.training_split import SplitManifest, build_split_manifest
+from services.orchestrator_service.verification import (
+    ExecutionEvidence,
+    check_training_execution_evidence,
+)
 from studio.charts import ascii_preview, render_html
 from studio.datalake import DataLake
 from studio.exporters import dump_odcs_yaml, export_odcs, export_openlineage_assertions
+from studio.lineage import canonical_json
 from studio.mcp_server import (
     DEFAULT_LAKE_ROOT,
     LAKE_ROOT_ENV,
@@ -191,6 +208,52 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
     else:
         print(f"ingested {handle.get('name')!r} from {source}")
         _print_handle(handle)
+    return 0
+
+
+def _cmd_warehouse_connect(args: argparse.Namespace) -> int:
+    from studio.warehouse_catalog import connect_action
+
+    try:
+        if args.action == "session":
+            from studio.warehouse_session import warehouse_console
+
+            return warehouse_console(args, lambda: _tools_for(args).lake,
+                                     lambda result: _dump_json(result, compact=args.json))
+        if args.commands:
+            raise CliUsageError("--commands requires the session action")
+        _dump_json(connect_action(args, lambda: _tools_for(args).lake), compact=args.json)
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+def _cmd_warehouse_sync(args: argparse.Namespace) -> int:
+    import time
+    from contextlib import nullcontext
+    from itertools import count
+
+    from studio.warehouse import CONFIG_ENV, load_job, sync_job, warehouse_sync_session
+
+    config = args.config or os.environ.get(CONFIG_ENV)
+    if not config:
+        raise CliUsageError(f"Pass --config or set {CONFIG_ENV}")
+    if args.runs < 1 or ((args.watch or args.runs > 1) and args.interval < 1):
+        raise CliUsageError("Use a positive run count and an interval of at least one second for repeated sync")
+    job = load_job(config, args.job)
+    lake = _tools_for(args).lake
+    iterations = count() if args.watch else range(args.runs)
+    session = (warehouse_sync_session(job)
+               if not args.watch and args.runs > 1 and job.provider in {"databricks", "snowflake"}
+               else nullcontext())
+    try:
+        with session as read_rows:
+            for index in iterations:
+                if index:
+                    time.sleep(args.interval)
+                _dump_json(sync_job(lake, args.job, job, read_rows=read_rows), compact=True)
+    except KeyboardInterrupt:
+        return 130
     return 0
 
 
@@ -432,6 +495,548 @@ def _cmd_prep_apply(args: argparse.Namespace) -> int:
     return 0
 
 
+def _write_training_result(args: argparse.Namespace, payload: Any) -> None:
+    if not args.output:
+        _dump_json(payload, compact=args.json)
+        return
+    serialized = json.dumps(payload, ensure_ascii=True, indent=2, allow_nan=False)
+    with Path(args.output).open("x", encoding="utf-8") as output:
+        output.write(serialized + "\n")
+
+
+def _training_snapshot(args: argparse.Namespace) -> tuple[SplitManifest, list[dict[str, Any]]]:
+    manifest = SplitManifest.model_validate_json(Path(args.manifest).read_text(encoding="utf-8-sig"))
+    if manifest.dataset != args.name:
+        raise CliUsageError(f"manifest dataset {manifest.dataset!r} does not match {args.name!r}")
+    return manifest, _tools_for(args).lake.get_snapshot_rows(args.name, manifest.version)
+
+
+def _cmd_prep_split(args: argparse.Namespace) -> int:
+    lake = _tools_for(args).lake
+    version = args.version if args.version is not None else lake.latest_version(args.name)
+    rows = lake.get_snapshot_rows(args.name, version)
+    manifest = build_split_manifest(
+        args.name, version, rows, target=args.target, test_fraction=args.test_fraction,
+        seed=args.seed, group_column=args.group_column, time_column=args.time_column,
+        cutoff=args.cutoff, gap_seconds=args.gap_seconds,
+    )
+    _write_training_result(args, manifest.model_dump(mode="json"))
+    return 0
+
+
+def _cmd_prep_fit_imputer(args: argparse.Namespace) -> int:
+    manifest, rows = _training_snapshot(args)
+    state = fit_imputation(rows, manifest, columns=args.columns, statistic=args.statistic)
+    _write_training_result(args, state.model_dump(mode="json"))
+    return 0
+
+
+def _cmd_prep_apply_imputer(args: argparse.Namespace) -> int:
+    manifest, rows = _training_snapshot(args)
+    state = FittedImputation.model_validate_json(Path(args.state).read_text(encoding="utf-8-sig"))
+    transformed = apply_fitted_imputation(rows, manifest, state, partition=args.partition)
+    _write_training_result(args, transformed)
+    return 0
+
+
+def _cmd_prep_verify_training(args: argparse.Namespace) -> int:
+    manifest, rows = _training_snapshot(args)
+    fitted = json.loads(Path(args.state).read_text(encoding="utf-8-sig")) if args.state else None
+    evidence = ExecutionEvidence(
+        split_manifest=manifest.model_dump(mode="json"),
+        fitted_imputation=fitted,
+        verify_imputation=args.require_imputer,
+    )
+    claim = check_training_execution_evidence(
+        evidence, dataset_name=args.name, rows=rows, version=manifest.version,
+    )
+    _dump_json(claim.model_dump(mode="json"), compact=args.json)
+    return 0 if claim.status == "verified" else 1
+
+
+
+
+def _read_config(path: str | None) -> dict[str, Any]:
+    if not path:
+        return {}
+    value = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    if not isinstance(value, dict):
+        raise CliUsageError(f"{path} must contain a JSON object")
+    return value
+
+
+def _cmd_drift(args: argparse.Namespace) -> int:
+    from studio.data_quality import DriftPolicy, compare_versions
+
+    lake = _tools_for(args).lake
+    candidate = DriftPolicy.model_validate(_read_config(args.candidate_policy)) if args.candidate_policy else None
+    result = compare_versions(
+        lake, args.name, reference_version=args.reference_version,
+        candidate_version=args.version if args.version is not None else lake.latest_version(args.name),
+        policy=DriftPolicy.model_validate(_read_config(args.policy)), candidate_policy=candidate,
+    )
+    _write_training_result(args, result)
+    return 0
+
+
+def _verified_materialization(args, artifact, rows, kind, lake):
+    provenance = {"kind": kind, "origin_version": "1", "output_hash": artifact["output_hash"],
+                  "artifact_hash": hashlib.sha256(canonical_json(artifact).encode("utf-8")).hexdigest(),
+                  "input_hash": artifact.get("source_hash") or artifact["anchor_hash"]}
+    receipt = {"status": "verified", **provenance, "rows": len(rows)}
+    if args.register_as:
+        if args.output:
+            raise CliUsageError("use stdout for the receipt when registering a new dataset")
+        handle = lake.register_rows(args.register_as, rows, provenance=provenance)
+        receipt["registered"] = handle.model_dump(mode="json")
+    _write_training_result(args, receipt)
+
+
+def _cmd_relate(args: argparse.Namespace) -> int:
+    from studio.relational import RelationalPlan, build_relational_features, verify_relational_features
+
+    if args.register_as and not args.verify_run:
+        raise CliUsageError("--register-as requires a saved --verify-run artifact")
+    lake = _tools_for(args).lake
+    if args.verify_run:
+        artifact = _read_config(args.verify_run)
+        rows = verify_relational_features(lake, artifact)
+        _verified_materialization(args, artifact, rows, "point_in_time_join", lake)
+    else:
+        plan = RelationalPlan.model_validate(_read_config(args.plan))
+        _write_training_result(args, build_relational_features(lake, plan))
+    return 0
+
+
+def _cmd_project_json(args: argparse.Namespace) -> int:
+    from studio.json_projection import ProjectionPlan, project_json, verify_projection
+
+    if args.register_as and not args.verify_run:
+        raise CliUsageError("--register-as requires a saved --verify-run artifact")
+    source = Path(args.source)
+    if args.verify_run:
+        artifact = _read_config(args.verify_run)
+        rows = verify_projection(source, artifact)
+        lake = _tools_for(args).lake if args.register_as else None
+        _verified_materialization(args, artifact, rows, "json_projection", lake)
+    else:
+        plan = ProjectionPlan.model_validate(_read_config(args.plan))
+        _write_training_result(args, project_json(source, plan))
+    return 0
+
+
+def _cmd_forecast(args: argparse.Namespace) -> int:
+    from studio.forecast import ForecastPlan, benchmark_forecast, verify_forecast
+
+    lake = _tools_for(args).lake
+    if args.verify_run:
+        artifact = _read_config(args.verify_run)
+        verify_forecast(lake, artifact)
+        _write_training_result(args, {"status": "verified", "source_hash": artifact["source_hash"]})
+        return 0
+    plan = ForecastPlan.model_validate(_read_config(args.plan))
+    report = benchmark_forecast(lake, plan)
+    _write_training_result(args, report)
+    return 0 if report["status"] == "scored" else 1
+
+
+def _cmd_graph_audit(args: argparse.Namespace) -> int:
+    from studio.graph_audit import GraphPlan, audit_graph, verify_graph
+
+    lake = _tools_for(args).lake
+    if args.verify_run:
+        artifact = _read_config(args.verify_run)
+        verify_graph(lake, artifact)
+        _write_training_result(args, {"status": "verified", "edge_hash": artifact["edge_hash"]})
+    else:
+        plan = GraphPlan.model_validate(_read_config(args.plan))
+        _write_training_result(args, audit_graph(lake, plan))
+    return 0
+
+
+def _cmd_benchmark_imputation(args: argparse.Namespace) -> int:
+    from libs.harness_core.training_split import verify_split_manifest
+    from studio.missingness import evaluate_imputation
+
+    manifest, rows = _training_snapshot(args)
+    verify_split_manifest(manifest, rows)
+    if args.column not in manifest.columns or args.column == manifest.target:
+        raise CliUsageError("imputation benchmark requires an observed feature column")
+    result = evaluate_imputation(
+        [rows[index] for index in manifest.train_indices], [rows[index] for index in manifest.test_indices],
+        column=args.column, numeric=not args.categorical, fraction=args.fraction,
+        seed=manifest.seed, strategy=args.strategy, covariate=args.covariate, time_column=manifest.time_column,
+        group_column=manifest.group_column, sentinels=tuple(args.sentinel or []),
+        neighbors=_read_config(args.neighbor_graph) if args.neighbor_graph else None,
+    )
+    result["manifest_hash"] = manifest.manifest_hash
+    _write_training_result(args, result)
+    return 0
+
+
+def _cmd_train(args: argparse.Namespace) -> int:
+    from studio.trainer import TrainingConfig, train_baseline, verify_training_run
+
+    manifest, rows = _training_snapshot(args)
+    if args.verify_run:
+        verify_training_run(rows, manifest, _read_config(args.verify_run))
+        _write_training_result(args, {"status": "verified", "manifest_hash": manifest.manifest_hash})
+    else:
+        config = TrainingConfig.model_validate(_read_config(args.config))
+        _write_training_result(args, train_baseline(rows, manifest, config))
+    return 0
+
+
+def _read_prediction_rows(path, required):
+    with Path(path).open(newline="", encoding="utf-8-sig") as stream:
+        reader = csv.DictReader(stream)
+        if not required.issubset(reader.fieldnames or []) or len(set(reader.fieldnames)) != len(reader.fieldnames):
+            raise ValueError("CSV requires distinct headers with all requested columns")
+        return list(reader)
+
+
+def _cmd_normalize_text(args: argparse.Namespace) -> int:
+    import shutil
+    from tempfile import TemporaryFile
+    from studio.text_normalization import TokenNormalizer, read_sentences
+
+    if Path(args.train).samefile(args.predict):
+        raise ValueError("Normalization training and prediction files must be independent")
+    destination = Path(args.output)
+    if destination.exists():
+        raise ValueError("Normalization requires a new output file")
+    normalizer = TokenNormalizer(args.language)
+    result = normalizer.fit(args.train)
+    count = 0
+    with TemporaryFile(mode="w+", encoding="utf-8", newline="") as stream:
+        for sentence, rows in read_sentences(args.predict):
+            normalized = normalizer.predict_sentence([row[1] for row in rows])
+            for (token_id, _), after in zip(rows, normalized, strict=True):
+                stream.write(json.dumps({"id": f"{sentence}_{token_id}", "after": after}, ensure_ascii=False) + "\n")
+            count += len(rows)
+        if not count:
+            raise ValueError("Expected at least one prediction token")
+        stream.seek(0)
+        with destination.open("x", encoding="utf-8", newline="") as output:
+            shutil.copyfileobj(stream, output)
+    result["prediction_rows"] = count
+    _dump_json(result, compact=args.json)
+    return 0
+
+
+def _cmd_text_multilabel_train(args: argparse.Namespace) -> int:
+    from studio.text_multilabel import classify_multilabel
+
+    fields = {*args.labels, args.id, args.text_column}
+    if len(fields) != len(args.labels) + 2:
+        raise ValueError("Text, label and identifier columns must be distinct")
+    train = _read_prediction_rows(args.train, fields)
+    test = _read_prediction_rows(args.predict, {args.id, args.text_column})
+    ids = [row[args.id] for row in test]
+    if any(not value for value in ids) or len(set(ids)) != len(ids) or set(ids) & {row[args.id] for row in train}:
+        raise ValueError("Expected unique prediction IDs disjoint from training")
+    labels = [[int(row[name] or "missing label") for name in args.labels] for row in train]
+    result = classify_multilabel(
+        [row[args.text_column] or "" for row in train], labels,
+        [row[args.text_column] or "" for row in test], seed=args.seed, hash_features=args.hash_features,
+    )
+    result["probabilities"] = result["probabilities"].tolist()
+    result["prediction_ids"] = ids
+    result["labels"] = args.labels
+    _write_training_result(args, result)
+    return 0
+
+
+def _cmd_text_train(args: argparse.Namespace) -> int:
+    from studio.text import classify_text
+
+    if args.target == args.id or args.text_column in {args.target, args.id}:
+        raise ValueError("Text, target and identifier columns must be distinct")
+    train = _read_prediction_rows(args.train, {args.text_column, args.target})
+    test = _read_prediction_rows(args.predict, {args.text_column, args.id})
+    ids = [row[args.id] for row in test]
+    if any(not identifier for identifier in ids) or len(set(ids)) != len(ids):
+        raise ValueError("Prediction identifiers must be nonempty and unique")
+    result = classify_text(
+        [row[args.text_column] for row in train], [row[args.target] for row in train],
+        [row[args.text_column] for row in test], seed=args.seed, max_features=args.max_features,
+        metric=args.metric,
+    )
+    result["probabilities"] = result["probabilities"].tolist()
+    result["prediction_ids"] = ids
+    _write_training_result(args, result)
+    return 0
+
+
+def _cmd_image_train(args: argparse.Namespace) -> int:
+    from studio.image import classify_images, load_rgb_zip
+
+    if args.id == args.target:
+        raise ValueError("Image identifier and target columns must be distinct")
+    train = _read_prediction_rows(args.train_labels, {args.id, args.target})
+    test = _read_prediction_rows(args.predict_ids, {args.id})
+    fit_ids = [row[args.id] for row in train]
+    prediction_ids = [row[args.id] for row in test]
+    labels = [row[args.target] for row in train]
+    if any(not value or not value.strip() for value in (*fit_ids, *prediction_ids, *labels)):
+        raise ValueError("Image identifiers and training labels must be nonempty")
+    if set(fit_ids) & set(prediction_ids):
+        raise ValueError("Training and prediction image identifiers overlap")
+    result = classify_images(
+        load_rgb_zip(args.train_images, fit_ids, size=args.size), labels,
+        load_rgb_zip(args.predict_images, prediction_ids, size=args.size),
+        metric=args.metric, seed=args.seed, epochs=args.epochs, flip=args.horizontal_flip,
+    )
+    result["prediction_ids"] = prediction_ids
+    result["probabilities"] = result["probabilities"].tolist()
+    _write_training_result(args, result)
+    return 0
+
+
+def _cmd_audio_train(args: argparse.Namespace) -> int:
+    from studio.audio import classify_audio, group_validation_indices, load_audio_zip
+
+    columns = [args.id, args.target, *([args.group] if args.group else [])]
+    if len(set(columns)) != len(columns):
+        raise ValueError("Audio identifier, label and group columns must be distinct")
+    train = _read_prediction_rows(args.train_labels, set(columns))
+    test = _read_prediction_rows(args.predict_ids, {args.id})
+    fit_ids = [row[args.id] for row in train]
+    prediction_ids = [row[args.id] for row in test]
+    labels = [row[args.target] for row in train]
+    groups = [row[args.group] for row in train] if args.group else []
+    if any(not value or not value.strip() for value in (*fit_ids, *prediction_ids, *labels, *groups)):
+        raise ValueError("Audio identifiers, labels and groups must be nonempty")
+    if set(fit_ids) & set(prediction_ids):
+        raise ValueError("Training and prediction audio identifiers overlap")
+    validation = group_validation_indices(labels, groups, args.seed) if args.group else None
+    signal = {"duration": args.duration, "rate": args.sample_rate}
+    result = classify_audio(
+        load_audio_zip(args.train_audio, fit_ids, **signal), labels,
+        load_audio_zip(args.predict_audio, prediction_ids, **signal),
+        seed=args.seed, epochs=args.epochs, validation_indices=validation,
+    )
+    result["prediction_ids"] = prediction_ids
+    result["probabilities"] = result["probabilities"].tolist()
+    _write_training_result(args, result)
+    return 0
+
+
+def _cmd_multiclass_train(args: argparse.Namespace) -> int:
+    import numpy as np
+    from libs.harness_core.profiler import parse_dirty_numeric
+    from studio.multiclass import classify_numeric
+
+    fields = {*args.features, args.id, args.target}
+    if len(fields) != len(args.features) + 2:
+        raise ValueError("Multiclass features, target and identifier must be distinct")
+    train = _read_prediction_rows(args.train, fields)
+    test = _read_prediction_rows(args.predict, fields - {args.target})
+    labels = [row[args.target] for row in train]
+    ids = [row[args.id] for row in test]
+    if any(value is None or not value.strip() for value in (*labels, *ids)) or len(set(ids)) != len(ids):
+        raise ValueError("Multiclass labels and prediction identifiers must be present, with unique prediction IDs")
+    if set(ids) & {row[args.id] for row in train}:
+        raise ValueError("Training and prediction row identifiers overlap")
+
+    def numeric(rows):
+        matrix = np.full((len(rows), len(args.features)), np.nan)
+        for i, row in enumerate(rows):
+            for j, field in enumerate(args.features):
+                value = row[field]
+                if value is None or value.strip().casefold() in {"", "na", "nan"}:
+                    continue
+                parsed = parse_dirty_numeric(value)
+                if parsed is None:
+                    raise ValueError(f"Invalid numeric value in feature {field!r} at CSV row {i + 2}")
+                matrix[i, j] = parsed
+        return matrix
+
+    result = classify_numeric(numeric(train), labels, numeric(test), seed=args.seed)
+    result["prediction_ids"] = ids
+    result["probabilities"] = result["probabilities"].tolist()
+    _write_training_result(args, result)
+    return 0
+
+
+def _cmd_multiclass_histogram(args: argparse.Namespace) -> int:
+    import numpy as np
+    from studio.multiclass_histogram import classify_histogram, load_numeric_csv
+
+    train, ids, labels = load_numeric_csv(args.train, args.features, args.id, args.target)
+    prediction, prediction_ids, _ = load_numeric_csv(args.predict, args.features, args.id)
+    if np.intersect1d(ids, prediction_ids, assume_unique=True).size:
+        raise ValueError("Training and prediction row identifiers overlap")
+    result = classify_histogram(train, labels, prediction, seed=args.seed, rounds=args.rounds, threads=args.threads)
+    result["predictions"] = result["predictions"].tolist()
+    result["prediction_ids"] = prediction_ids.tolist()
+    _write_training_result(args, result)
+    return 0
+
+
+def _cmd_crystal_train(args: argparse.Namespace) -> int:
+    from ase.io import read
+    from studio.crystal import crystal_feature_sets, predict_crystal_properties
+
+    columns = {*args.targets, args.id, args.geometry}
+    if len(columns) != len(args.targets) + 2:
+        raise ValueError("Crystal targets, geometry and identifier columns must be distinct")
+    train = _read_prediction_rows(args.train, columns)
+    prediction = _read_prediction_rows(args.predict, {args.id, args.geometry})
+    ids = [row[args.id] for row in prediction]
+    if any(not identifier for identifier in ids) or len(set(ids)) != len(ids):
+        raise ValueError("Prediction identifiers must be nonempty and unique")
+
+    def paths(manifest, rows):
+        if any(not row[args.geometry] for row in rows):
+            raise ValueError("Every crystal row must provide a geometry path")
+        return [(Path(manifest).parent / row[args.geometry]).resolve() for row in rows]
+
+    fit_paths, predict_paths = paths(args.train, train), paths(args.predict, prediction)
+    if set(fit_paths).intersection(predict_paths):
+        raise ValueError("Prediction and training cannot reuse the same geometry file")
+
+    def encode(files):
+        return crystal_feature_sets(({} for _ in files), (read(path, format=args.format) for path in files))
+
+    labels = [[float(row[target]) for target in args.targets] for row in train]
+    result = predict_crystal_properties(encode(fit_paths), labels, encode(predict_paths),
+                                        metric=args.metric, seed=args.seed, threads=args.threads)
+    result["predictions"] = result["predictions"].tolist()
+    result["prediction_ids"] = ids
+    result["targets"] = args.targets
+    _write_training_result(args, result)
+    return 0
+
+
+def _cmd_large_tabular_train(args: argparse.Namespace) -> int:
+    import pandas as pd
+    from studio.large_tabular import classify_large
+
+    fields = {*args.features, args.id, args.target}
+    if len(fields) != len(args.features) + 2:
+        raise ValueError("Features, identifier and target must be distinct")
+    train = pd.read_csv(args.train, usecols=fields, dtype={args.id: "string"})
+    prediction = pd.read_csv(args.predict, usecols=fields - {args.target}, dtype={args.id: "string"})
+    ids, labels = prediction[args.id], train[args.target]
+    if ids.isna().any() or ids.duplicated().any() or labels.isna().any() or ids.isin(train[args.id]).any():
+        raise ValueError("Expected nonmissing labels and unique prediction IDs disjoint from training")
+    result = classify_large(train[args.features], labels, prediction[args.features], seed=args.seed,
+                            rounds=args.rounds, threads=args.threads, neural_epochs=args.neural_epochs)
+    result["prediction_ids"] = ids.tolist()
+    result["probabilities"] = result["probabilities"].tolist()
+    _write_training_result(args, result)
+    return 0
+
+
+def _cmd_wide_train(args: argparse.Namespace) -> int:
+    import numpy as np
+    from scipy.sparse import load_npz
+    from studio.wide import classify_wide
+
+    def load_matrix(filename):
+        path = Path(filename)
+        if path.suffix.lower() == ".npy":
+            return np.load(path, allow_pickle=False, mmap_mode="r")
+        if path.suffix.lower() == ".npz":
+            return load_npz(path)
+        raise ValueError("Feature matrices must be NumPy .npy or SciPy sparse .npz files")
+
+    if Path(args.train).samefile(args.predict):
+        raise ValueError("Train and predict require independent matrix files")
+    label_path = Path(args.labels)
+    if label_path.suffix.lower() != ".npy":
+        raise ValueError("Labels must be a NumPy .npy vector")
+    result = classify_wide(load_matrix(args.train), np.load(label_path, allow_pickle=False),
+                           load_matrix(args.predict), seed=args.seed)
+    result["probabilities"] = result["probabilities"].tolist()
+    _write_training_result(args, result)
+    return 0
+
+
+def _cmd_document_restore(args: argparse.Namespace) -> int:
+    import numpy as np
+    from PIL import Image
+    from studio.restoration import restore_documents
+
+    def page_paths(directory):
+        return {p.name: p for p in sorted(Path(directory).iterdir())
+                if p.suffix.lower() == ".png" and p.is_file()}
+
+    def images(paths):
+        for path in paths:
+            with Image.open(path) as image:
+                yield np.array(image.convert("L"))
+
+    noisy, clean, prediction = (page_paths(directory) for directory in (
+        args.train_noisy, args.train_clean, args.predict
+    ))
+    if noisy.keys() != clean.keys():
+        raise ValueError("Noisy and clean training pages must have matching filenames")
+    training_paths = {p.resolve() for sources in (noisy, clean) for p in sources.values()}
+    if training_paths.intersection(p.resolve() for p in prediction.values()):
+        raise ValueError("Prediction and training cannot use the same image files")
+    destination = Path(args.output_directory)
+    if destination.exists():
+        raise ValueError("Document restoration requires a new output directory")
+    outcome = restore_documents(
+        images(noisy.values()), images(clean[name] for name in noisy), images(prediction.values()),
+        epochs=args.epochs, seed=args.seed,
+    )
+    destination.mkdir()
+    for name, page in zip(prediction, outcome.pop("pages"), strict=True):
+        Image.fromarray(np.rint(page * 255).astype(np.uint8)).save(destination / name)
+    outcome["prediction_pages"] = list(prediction)
+    (destination / "restoration.json").write_text(json.dumps(outcome, indent=2, allow_nan=False) + "\n",
+                                                    encoding="utf-8")
+    _dump_json(outcome, compact=args.json)
+    return 0
+
+
+def _cmd_scarcity(args: argparse.Namespace) -> int:
+    from studio.scarcity import ScarcityConfig, run_scarcity_experiment, verify_synthetic_artifact
+    from studio.trainer import TrainingConfig
+
+    manifest, rows = _training_snapshot(args)
+    training = TrainingConfig.model_validate(_read_config(args.training_config))
+    experiment = ScarcityConfig.model_validate(_read_config(args.config))
+    if args.verify_run:
+        artifact = _read_config(args.verify_run)["synthetic"]
+        verify_synthetic_artifact(rows, manifest, training, experiment, artifact)
+        _write_training_result(args, {"status": "verified", "synthetic_hash": artifact["hash"]})
+    else:
+        _write_training_result(args, run_scarcity_experiment(rows, manifest, training, experiment))
+    return 0
+
+
+def _cmd_monitor(args: argparse.Namespace) -> int:
+    from studio.monitor import monitor_model
+
+    manifest = SplitManifest.model_validate(_read_config(args.manifest))
+    if manifest.dataset != args.name:
+        raise CliUsageError("manifest dataset does not match the requested dataset")
+    result = monitor_model(_tools_for(args).lake, manifest, _read_config(args.training_run),
+                           candidate_version=args.version, drift_threshold=args.psi_threshold,
+                           calibration_delta=args.calibration_delta)
+    _write_training_result(args, result)
+    return 1 if result["status"] == "blocked" else 0
+
+
+def _cmd_workflow(args: argparse.Namespace) -> int:
+    from studio.workflow import Workflow, grade_workflow, run_workflow
+
+    lake = _tools_for(args).lake
+    config = Workflow.model_validate(_read_config(args.plan))
+    version = args.version if args.version is not None else lake.latest_version(args.name)
+    if args.verify_run:
+        result = grade_workflow(lake, args.name, version, _read_config(args.verify_run), task=config.objective.task)
+        _write_training_result(args, result)
+        return 0 if result["complete"] else 1
+    result = run_workflow(lake, args.name, version, config)
+    _write_training_result(args, result)
+    return 0 if result["status"] == "verified" else 1
+
+
 def _cmd_lineage(args: argparse.Namespace) -> int:
     tools = _tools_for(args)
     entries = tools.get_lineage(args.name)
@@ -545,6 +1150,20 @@ def _build_parser() -> _Parser:
     ingest.add_argument("--max-rows", type=int, metavar="N", default=None, help="row cap for the loader")
     ingest.set_defaults(func=_cmd_ingest)
 
+    from studio.warehouse_catalog import add_connect_arguments
+
+    connect = leaf("warehouse-connect", "test a cloud connection, browse data and prepare a warehouse job")
+    add_connect_arguments(connect)
+    connect.set_defaults(func=_cmd_warehouse_connect)
+    warehouse = leaf("warehouse-sync", "materialize a configured warehouse query as a dataset version")
+    warehouse.add_argument("job", help="job alias from the operator's warehouse configuration")
+    warehouse.add_argument("--config", metavar="FILE", help="warehouse configuration JSON")
+    frequency = warehouse.add_mutually_exclusive_group()
+    frequency.add_argument("--runs", type=int, default=1)
+    frequency.add_argument("--watch", action="store_true", help="refresh repeatedly until interrupted")
+    warehouse.add_argument("--interval", type=int, default=60, help="seconds between repeated refreshes")
+    warehouse.set_defaults(func=_cmd_warehouse_sync)
+
     ls = leaf("ls", "list registered datasets")
     ls.set_defaults(func=_cmd_ls)
 
@@ -600,6 +1219,256 @@ def _build_parser() -> _Parser:
     prep_apply.add_argument("--params", metavar="JSON", default="{}", help="action params JSON object")
     prep_apply.add_argument("--force", action="store_true", help="override a block (audited)")
     prep_apply.set_defaults(func=_cmd_prep_apply)
+
+    split = prep_leaf("split", "create a reproducible training and test split manifest")
+    split.add_argument("name", metavar="NAME")
+    split.add_argument("--version", type=int, help="dataset version (default: latest)")
+    split.add_argument("--target", required=True, metavar="COLUMN")
+    split.add_argument("--group-column", metavar="COLUMN")
+    split.add_argument("--time-column", metavar="COLUMN")
+    split.add_argument("--cutoff", metavar="ISO_TIME", help="first allowed test time")
+    split.add_argument("--gap-seconds", type=int, default=0, help="excluded time before the cutoff")
+    split.add_argument("--test-fraction", type=float, default=0.2)
+    split.add_argument("--seed", type=int, default=0)
+    split.add_argument("--output", metavar="FILE", help="create a new JSON manifest file")
+    split.set_defaults(func=_cmd_prep_split)
+
+    fit = prep_leaf("fit-imputer", "fit imputation statistics on the manifest's training rows")
+    fit.add_argument("name", metavar="NAME")
+    fit.add_argument("--manifest", required=True, metavar="FILE")
+    fit.add_argument("--columns", nargs="+", required=True, metavar="COLUMN")
+    fit.add_argument("--statistic", choices=("mean", "median", "mode"), default="median")
+    fit.add_argument("--output", metavar="FILE", help="create a new JSON fit-state file")
+    fit.set_defaults(func=_cmd_prep_fit_imputer)
+
+    apply_imputer = prep_leaf("apply-imputer", "apply fitted imputation to one partition")
+    apply_imputer.add_argument("name", metavar="NAME")
+    apply_imputer.add_argument("--manifest", required=True, metavar="FILE")
+    apply_imputer.add_argument("--state", required=True, metavar="FILE")
+    apply_imputer.add_argument("--partition", choices=("train", "test"), required=True)
+    apply_imputer.add_argument("--output", metavar="FILE", help="create a new JSON rows file")
+    apply_imputer.set_defaults(func=_cmd_prep_apply_imputer)
+
+    verify_training = prep_leaf("verify-training", "recompute training preparation evidence")
+    verify_training.add_argument("name", metavar="NAME")
+    verify_training.add_argument("--manifest", required=True, metavar="FILE")
+    verify_training.add_argument("--state", metavar="FILE")
+    verify_training.add_argument("--require-imputer", action="store_true")
+    verify_training.set_defaults(func=_cmd_prep_verify_training)
+
+    benchmark_imputation = prep_leaf("benchmark-imputation", "compare missing-value reconstruction baselines")
+    benchmark_imputation.add_argument("name", metavar="NAME")
+    benchmark_imputation.add_argument("--manifest", required=True, metavar="FILE")
+    benchmark_imputation.add_argument("--column", required=True)
+    benchmark_imputation.add_argument("--categorical", action="store_true")
+    benchmark_imputation.add_argument("--strategy", choices=("random", "covariate", "gap"), default="random")
+    benchmark_imputation.add_argument("--fraction", type=float, default=.2)
+    benchmark_imputation.add_argument("--covariate")
+    benchmark_imputation.add_argument("--sentinel", action="append")
+    benchmark_imputation.add_argument("--neighbor-graph", metavar="JSON_FILE")
+    benchmark_imputation.add_argument("--output", metavar="FILE")
+    benchmark_imputation.set_defaults(func=_cmd_benchmark_imputation)
+
+    drift = leaf("drift", "compare schema and data against a reference version")
+    drift.add_argument("name", metavar="NAME")
+    drift.add_argument("--reference-version", type=int, required=True)
+    drift.add_argument("--version", type=int)
+    drift.add_argument("--policy", metavar="JSON_FILE")
+    drift.add_argument("--candidate-policy", metavar="JSON_FILE")
+    drift.add_argument("--output", metavar="FILE")
+    drift.set_defaults(func=_cmd_drift)
+
+    relate = leaf("relate", "join versioned feature tables at each anchor prediction time")
+    relate_mode = relate.add_mutually_exclusive_group(required=True)
+    relate_mode.add_argument("--plan", metavar="JSON_FILE")
+    relate_mode.add_argument("--verify-run", metavar="JSON_FILE")
+    relate.add_argument("--register-as", metavar="NAME", help="register a new dataset after replay")
+    relate.add_argument("--output", metavar="FILE")
+    relate.set_defaults(func=_cmd_relate)
+
+    projection = leaf("project-json", "project a nested JSON record array into tabular data")
+    projection.add_argument("--source", required=True, metavar="FILE")
+    projection_mode = projection.add_mutually_exclusive_group(required=True)
+    projection_mode.add_argument("--plan", metavar="JSON_FILE")
+    projection_mode.add_argument("--verify-run", metavar="JSON_FILE")
+    projection.add_argument("--register-as", metavar="NAME", help="register a new dataset after replay")
+    projection.add_argument("--output", metavar="FILE")
+    projection.set_defaults(func=_cmd_project_json)
+
+    forecast = leaf("forecast", "benchmark matched rolling-origin forecasting baselines")
+    forecast_mode = forecast.add_mutually_exclusive_group(required=True)
+    forecast_mode.add_argument("--plan", metavar="JSON_FILE")
+    forecast_mode.add_argument("--verify-run", metavar="JSON_FILE")
+    forecast.add_argument("--output", metavar="FILE")
+    forecast.set_defaults(func=_cmd_forecast)
+
+    graph = leaf("graph-audit", "audit typed and chronological graph edges from pinned tables")
+    graph_mode = graph.add_mutually_exclusive_group(required=True)
+    graph_mode.add_argument("--plan", metavar="JSON_FILE")
+    graph_mode.add_argument("--verify-run", metavar="JSON_FILE")
+    graph.add_argument("--output", metavar="FILE")
+    graph.set_defaults(func=_cmd_graph_audit)
+
+    train = leaf("train", "fit or verify a domain-aware classification or regression baseline")
+    train.add_argument("name", metavar="NAME")
+    train.add_argument("--manifest", required=True, metavar="FILE")
+    train_mode = train.add_mutually_exclusive_group(required=True)
+    train_mode.add_argument("--config", metavar="JSON_FILE")
+    train_mode.add_argument("--verify-run", metavar="JSON_FILE")
+    train.add_argument("--output", metavar="FILE")
+    train.set_defaults(func=_cmd_train)
+
+    text_train = leaf("text-train", "select a multiclass text model and predict CSV rows")
+    text_train.add_argument("--train", required=True, metavar="CSV")
+    text_train.add_argument("--predict", required=True, metavar="CSV")
+    text_train.add_argument("--text-column", required=True)
+    text_train.add_argument("--target", required=True)
+    text_train.add_argument("--id", required=True)
+    text_train.add_argument("--seed", type=int, default=42)
+    text_train.add_argument("--max-features", type=int, default=100_000)
+    text_train.add_argument("--metric", choices=["log_loss", "roc_auc"], default="log_loss")
+    text_train.add_argument("--output", metavar="FILE")
+    text_train.set_defaults(func=_cmd_text_train)
+
+    normalize_text = leaf("normalize-text", "learn written-to-spoken normalization from token CSVs")
+    normalize_text.add_argument("--train", required=True, metavar="CSV_OR_ZIP")
+    normalize_text.add_argument("--predict", required=True, metavar="CSV_OR_ZIP")
+    normalize_text.add_argument("--language", choices=["en", "ru"], required=True)
+    normalize_text.add_argument("--output", required=True, metavar="JSONL")
+    normalize_text.set_defaults(func=_cmd_normalize_text)
+
+    multilabel = leaf("text-multilabel-train", "select a sparse classifier for overlapping binary text labels")
+    multilabel.add_argument("--train", required=True, metavar="CSV")
+    multilabel.add_argument("--predict", required=True, metavar="CSV")
+    multilabel.add_argument("--text-column", required=True)
+    multilabel.add_argument("--id", required=True)
+    multilabel.add_argument("--labels", nargs="+", required=True)
+    multilabel.add_argument("--hash-features", type=int, default=131072)
+    multilabel.add_argument("--seed", type=int, default=42)
+    multilabel.add_argument("--output", metavar="FILE")
+    multilabel.set_defaults(func=_cmd_text_multilabel_train)
+
+    image_train = leaf("image-train", "select an image classifier from labeled ZIP images")
+    image_train.add_argument("--train-labels", required=True, metavar="CSV")
+    image_train.add_argument("--train-images", required=True, metavar="ZIP")
+    image_train.add_argument("--predict-ids", required=True, metavar="CSV")
+    image_train.add_argument("--predict-images", required=True, metavar="ZIP")
+    image_train.add_argument("--target", required=True)
+    image_train.add_argument("--id", required=True)
+    image_train.add_argument("--metric", choices=["log_loss", "roc_auc"], default="log_loss")
+    image_train.add_argument("--seed", type=int, default=42)
+    image_train.add_argument("--size", type=int, default=32)
+    image_train.add_argument("--epochs", type=int, default=5)
+    image_train.add_argument("--horizontal-flip", action="store_true")
+    image_train.add_argument("--output", metavar="FILE")
+    image_train.set_defaults(func=_cmd_image_train)
+
+    audio_train = leaf("audio-train", "select an audio classifier from labeled WAV archives")
+    audio_train.add_argument("--train-labels", required=True, metavar="CSV")
+    audio_train.add_argument("--train-audio", required=True, metavar="ZIP")
+    audio_train.add_argument("--predict-ids", required=True, metavar="CSV")
+    audio_train.add_argument("--predict-audio", required=True, metavar="ZIP")
+    audio_train.add_argument("--id", required=True)
+    audio_train.add_argument("--target", required=True)
+    audio_train.add_argument("--group", help="Training CSV source recording or speaker column")
+    audio_train.add_argument("--duration", type=float, default=1.0)
+    audio_train.add_argument("--sample-rate", type=int, default=16000)
+    audio_train.add_argument("--seed", type=int, default=42)
+    audio_train.add_argument("--epochs", type=int, default=5)
+    audio_train.add_argument("--output", metavar="FILE")
+    audio_train.set_defaults(func=_cmd_audio_train)
+
+    multiclass = leaf("multiclass-train", "select a probabilistic classifier for numerical CSV features")
+    multiclass.add_argument("--train", required=True, metavar="CSV")
+    multiclass.add_argument("--predict", required=True, metavar="CSV")
+    multiclass.add_argument("--id", required=True)
+    multiclass.add_argument("--target", required=True)
+    multiclass.add_argument("--features", nargs="+", required=True)
+    multiclass.add_argument("--seed", type=int, default=42)
+    multiclass.add_argument("--output", metavar="FILE")
+    multiclass.set_defaults(func=_cmd_multiclass_train)
+
+    histogram = leaf("multiclass-histogram", "train a histogram classifier for large numeric CSV tables")
+    histogram.add_argument("--train", required=True, metavar="CSV")
+    histogram.add_argument("--predict", required=True, metavar="CSV")
+    histogram.add_argument("--id", required=True)
+    histogram.add_argument("--target", required=True)
+    histogram.add_argument("--features", nargs="+", required=True)
+    histogram.add_argument("--seed", type=int, default=42)
+    histogram.add_argument("--rounds", type=int, default=180)
+    histogram.add_argument("--threads", type=int, default=2)
+    histogram.add_argument("--output", metavar="FILE")
+    histogram.set_defaults(func=_cmd_multiclass_histogram)
+
+    crystal = leaf("crystal-train", "predict numerical properties from periodic crystal structures")
+    crystal.add_argument("--train", required=True, metavar="CSV")
+    crystal.add_argument("--predict", required=True, metavar="CSV")
+    crystal.add_argument("--id", default="id")
+    crystal.add_argument("--geometry", default="geometry")
+    crystal.add_argument("--targets", nargs="+", required=True)
+    crystal.add_argument("--format", help="ASE input format, inferred from filenames by default")
+    crystal.add_argument("--metric", choices=["mae", "rmsle"], default="mae")
+    crystal.add_argument("--threads", type=int, default=2)
+    crystal.add_argument("--seed", type=int, default=42)
+    crystal.add_argument("--output", metavar="FILE")
+    crystal.set_defaults(func=_cmd_crystal_train)
+
+    large = leaf("large-tabular-train", "select a binary classifier for large mixed-type CSV tables")
+    large.add_argument("--train", required=True, metavar="CSV")
+    large.add_argument("--predict", required=True, metavar="CSV")
+    large.add_argument("--id", required=True)
+    large.add_argument("--target", required=True)
+    large.add_argument("--features", nargs="+", required=True)
+    large.add_argument("--rounds", type=int, default=600)
+    large.add_argument("--neural-epochs", type=int, default=0)
+    large.add_argument("--threads", type=int, default=2)
+    large.add_argument("--seed", type=int, default=42)
+    large.add_argument("--output", metavar="FILE")
+    large.set_defaults(func=_cmd_large_tabular_train)
+
+    wide = leaf("wide-train", "select a binary classifier for dense or sparse numeric feature matrices")
+    wide.add_argument("--train", required=True, metavar="MATRIX")
+    wide.add_argument("--labels", required=True, metavar="NPY")
+    wide.add_argument("--predict", required=True, metavar="MATRIX")
+    wide.add_argument("--seed", type=int, default=42)
+    wide.add_argument("--output", metavar="FILE")
+    wide.set_defaults(func=_cmd_wide_train)
+
+    restoration = leaf("document-restore", "restore grayscale PNGs from labeled noisy/clean image pairs")
+    restoration.add_argument("--train-noisy", required=True, metavar="DIRECTORY")
+    restoration.add_argument("--train-clean", required=True, metavar="DIRECTORY")
+    restoration.add_argument("--predict", required=True, metavar="DIRECTORY")
+    restoration.add_argument("--output-directory", required=True, metavar="DIRECTORY")
+    restoration.add_argument("--epochs", type=int, default=5)
+    restoration.add_argument("--seed", type=int, default=42)
+    restoration.set_defaults(func=_cmd_document_restore)
+
+    scarcity = leaf("scarcity", "compare training-only augmentation or scarce-label baselines")
+    scarcity.add_argument("name", metavar="NAME")
+    scarcity.add_argument("--manifest", required=True, metavar="FILE")
+    scarcity.add_argument("--training-config", required=True, metavar="JSON_FILE")
+    scarcity.add_argument("--config", required=True, metavar="JSON_FILE")
+    scarcity.add_argument("--verify-run", metavar="JSON_FILE")
+    scarcity.add_argument("--output", metavar="FILE")
+    scarcity.set_defaults(func=_cmd_scarcity)
+
+    monitor = leaf("monitor", "replay a fitted model on a later version and check drift")
+    monitor.add_argument("name", metavar="NAME")
+    monitor.add_argument("--manifest", required=True, metavar="FILE")
+    monitor.add_argument("--training-run", required=True, metavar="FILE")
+    monitor.add_argument("--version", type=int, required=True)
+    monitor.add_argument("--psi-threshold", type=float, default=.25)
+    monitor.add_argument("--calibration-delta", type=float, default=.05)
+    monitor.add_argument("--output", metavar="FILE")
+    monitor.set_defaults(func=_cmd_monitor)
+
+    workflow = leaf("workflow", "execute and grade a bounded typed analysis plan")
+    workflow.add_argument("name", metavar="NAME")
+    workflow.add_argument("--version", type=int)
+    workflow.add_argument("--plan", required=True, metavar="JSON_FILE")
+    workflow.add_argument("--verify-run", metavar="JSON_FILE")
+    workflow.add_argument("--output", metavar="FILE")
+    workflow.set_defaults(func=_cmd_workflow)
 
     lineage = leaf("lineage", "print the transformation lineage of a dataset")
     lineage.add_argument("name", metavar="NAME")

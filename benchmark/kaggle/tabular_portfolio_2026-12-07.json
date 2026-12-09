@@ -1,0 +1,174 @@
+{
+  "runtime": "Google Colab standard CPU",
+  "datasets": {
+    "ames": {
+      "dataset": "ames",
+      "python": "3.13.18",
+      "numpy": "2.4.6",
+      "lightgbm": "4.6.0",
+      "result": {
+        "rows": 1460,
+        "features": 79,
+        "feature_values": 115340,
+        "test_rows": 292,
+        "input_sha256": "1e18addf81e5e4d347cc17ee6075bbe4a42b7fa26b9e5b063e8f692a5f929d41",
+        "manifest_hash": "56857bb30d1b7f2764f40e7f1c2bd7be42ccabd49205cb5e0d2d566acd986c89",
+        "metric": "mae",
+        "candidates": [
+          {
+            "candidate": "naive",
+            "status": "completed",
+            "scores": {
+              "mae": 51079.27768655783,
+              "rmse": 68597.50949061118
+            }
+          },
+          {
+            "candidate": "linear",
+            "status": "completed",
+            "scores": {
+              "mae": 19039.715884536206,
+              "rmse": 34326.31990848069
+            },
+            "features": []
+          },
+          {
+            "candidate": "lightgbm",
+            "status": "completed",
+            "scores": {
+              "mae": 16058.872052318515,
+              "rmse": 27317.24343676292
+            },
+            "features": []
+          }
+        ],
+        "selected": "lightgbm",
+        "holdout": {
+          "mae": 17181.164180726464,
+          "rmse": 31453.6502518606
+        },
+        "train_seconds": 13.21349288600004,
+        "verified": true,
+        "elapsed_seconds": 18.199750337999944
+      }
+    },
+    "arcene": {
+      "dataset": "arcene",
+      "python": "3.13.18",
+      "numpy": "2.4.6",
+      "lightgbm": "4.6.0",
+      "result": {
+        "rows": 200,
+        "features": 10000,
+        "feature_values": 2000000,
+        "test_rows": 100,
+        "input_sha256": "c7a40e39edf23a9b744eb570592d6e917fd9a1976aaf20ad581e09afd47d5220",
+        "manifest_hash": "080df7ad719296a90efc246709a0d4ad33e0949d9726e1938d4ea32a9a595471",
+        "metric": "brier",
+        "candidates": [
+          {
+            "candidate": "naive",
+            "status": "completed",
+            "scores": {
+              "brier": 0.2609777777777778,
+              "accuracy": 0.48,
+              "prevalence": 0.52,
+              "ece": 0.10666666666666669
+            }
+          },
+          {
+            "candidate": "linear",
+            "status": "completed",
+            "scores": {
+              "brier": 0.15677507425781503,
+              "accuracy": 0.84,
+              "prevalence": 0.52,
+              "ece": 0.22925692954364196
+            },
+            "features": []
+          },
+          {
+            "candidate": "lightgbm",
+            "status": "completed",
+            "scores": {
+              "brier": 0.13635499885559088,
+              "accuracy": 0.8,
+              "prevalence": 0.52,
+              "ece": 0.17434017901504484
+            },
+            "features": []
+          }
+        ],
+        "selected": "lightgbm",
+        "holdout": {
+          "brier": 0.22637573173362377,
+          "accuracy": 0.66,
+          "prevalence": 0.44,
+          "ece": 0.1800100892790343
+        },
+        "train_seconds": 64.25052200000005,
+        "verified": true,
+        "elapsed_seconds": 103.24223958800007
+      }
+    },
+    "miniboone": {
+      "dataset": "miniboone",
+      "python": "3.13.18",
+      "numpy": "2.4.6",
+      "lightgbm": "4.6.0",
+      "result": {
+        "rows": 130064,
+        "features": 50,
+        "feature_values": 6503200,
+        "test_rows": 26013,
+        "input_sha256": "af4573ca81797ca1c5bfc623f0fdf26ed07e626e2717c322224f96e8795f8752",
+        "manifest_hash": "c6c30849817b8420292e86b4cdf8bd680116cf8edbfea131147ea45ce605f94b",
+        "metric": "brier",
+        "candidates": [
+          {
+            "candidate": "naive",
+            "status": "completed",
+            "scores": {
+              "brier": 0.20063142712623763,
+              "accuracy": 0.7222158151693384,
+              "prevalence": 0.2777841848306616,
+              "ece": 0.003360898333950535
+            }
+          },
+          {
+            "candidate": "linear",
+            "status": "completed",
+            "scores": {
+              "brier": 0.14960750598365855,
+              "accuracy": 0.8311997847230231,
+              "prevalence": 0.2777841848306616,
+              "ece": 0.16821372589823877
+            },
+            "features": []
+          },
+          {
+            "candidate": "lightgbm",
+            "status": "completed",
+            "scores": {
+              "brier": 0.04755876831391198,
+              "accuracy": 0.9349171568062122,
+              "prevalence": 0.2777841848306616,
+              "ece": 0.012465374614083516
+            },
+            "features": []
+          }
+        ],
+        "selected": "lightgbm",
+        "holdout": {
+          "brier": 0.0462806411608554,
+          "accuracy": 0.9372621381616884,
+          "prevalence": 0.2818975127820705,
+          "ece": 0.014312334115890312
+        },
+        "train_seconds": 394.74630437999997,
+        "verified": true,
+        "elapsed_seconds": 626.5927545409999
+      }
+    }
+  }
+}

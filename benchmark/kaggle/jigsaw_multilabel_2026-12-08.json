@@ -1,0 +1,60 @@
+{
+  "competition": "jigsaw-toxic-comment-classification-challenge",
+  "mle_bench_commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "training_rows": 159571,
+  "prediction_rows": 153164,
+  "labels": [
+    "toxic",
+    "severe_toxic",
+    "obscene",
+    "threat",
+    "insult",
+    "identity_hate"
+  ],
+  "holdout_auc_by_label": {
+    "toxic": 0.96127485803513,
+    "severe_toxic": 0.9838841430481088,
+    "obscene": 0.9765467664993777,
+    "threat": 0.9888313028244045,
+    "insult": 0.9707502486756228,
+    "identity_hate": 0.9851075888073079
+  },
+  "official_grade": {
+    "competition_id": "jigsaw-toxic-comment-classification-challenge",
+    "score": 0.97773,
+    "gold_threshold": 0.9874,
+    "silver_threshold": 0.98668,
+    "bronze_threshold": 0.98639,
+    "median_threshold": 0.98079,
+    "any_medal": false,
+    "gold_medal": false,
+    "silver_medal": false,
+    "bronze_medal": false,
+    "above_median": false,
+    "submission_exists": true,
+    "valid_submission": true,
+    "is_lower_better": false,
+    "created_at": "2026-12-08T14:43:45.097345"
+  },
+  "submission_sha256": "c12e23d2daa408a1cf4e95839dce79e92990cbb6cb0573548c8fc8fe7a20dbcf",
+  "selected": "character",
+  "validation_macro_auc": {
+    "word": 0.9742459527042412,
+    "character": 0.9824964138368079,
+    "blend": 0.9821063799864086
+  },
+  "validation_rows": 31915,
+  "positive_labels": [
+    15294,
+    1595,
+    8449,
+    478,
+    7877,
+    1405
+  ],
+  "hash_features": 131072,
+  "peak_rss_kib": 2777208,
+  "elapsed_seconds": 579.1378231549998,
+  "execution_environment": "Google Colab standard CPU",
+  "scored_rows": 63978
+}

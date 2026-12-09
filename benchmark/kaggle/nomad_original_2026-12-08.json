@@ -1,0 +1,57 @@
+{
+  "targets": [
+    "formation_energy_ev_natom",
+    "bandgap_energy_ev"
+  ],
+  "training_rows": 2400,
+  "prediction_rows": 600,
+  "submission_sha256": "10b831e6e1ff629944c1a80051553c59f10288b655104bf0d868faae75fcd4fc",
+  "selected": [
+    "geometry/extra_trees",
+    "geometry/histogram_boosting"
+  ],
+  "validation": {
+    "baseline/extra_trees": [
+      0.03915234210144121,
+      0.10424042936055046
+    ],
+    "baseline/histogram_boosting": [
+      0.03751129243134632,
+      0.10204945851424227
+    ],
+    "baseline/rbf_ridge": [
+      0.036338833454864015,
+      0.09603291145541583
+    ],
+    "geometry/extra_trees": [
+      0.027899156809329723,
+      0.08661203061655443
+    ],
+    "geometry/histogram_boosting": [
+      0.03024340632658322,
+      0.08581671463384424
+    ],
+    "geometry/rbf_ridge": [
+      0.02846699097207495,
+      0.09346130700514316
+    ]
+  },
+  "validation_rows": 480,
+  "rmsle_by_target": {
+    "formation_energy_ev_natom": 0.022729971720735147,
+    "bandgap_energy_ev": 0.09555275884353641
+  },
+  "mean_rmsle": 0.059141365282135774,
+  "elapsed_seconds": 714.0506360939999,
+  "competition": "nomad2018-predict-transparent-conductors",
+  "protocol": "original Kaggle holdout",
+  "source_commit": "8ab1dd297a3692a3ec24fa9528c18bd0883ce85f",
+  "input_sha256": {
+    "train.csv": "2be6168b578c4be91b7380e7404a2b58912790d8e03c51b28f4f279f2d8bb872",
+    "train_geometry": "38b1e70c74c0c13512640b0191c24fa80b78ba228a3a425b1416a66516a9bd3a",
+    "test.csv": "9662ace5143d2d5b96904acaf0b5de1b87930178ce5fd762960ac7b695a32e84",
+    "test_geometry": "185eae910de036e939fe609f0e374c53ab970d0cd8e56663c67668ca48176654",
+    "labeled_test.csv": "9662ace5143d2d5b96904acaf0b5de1b87930178ce5fd762960ac7b695a32e84"
+  },
+  "execution_environment": "Google Colab standard CPU"
+}

@@ -1,0 +1,44 @@
+{
+  "m5_daily": {
+    "validation_windows": 29,
+    "validation_median_wrmsse": {
+      "seasonal_naive": 0.9189518056606927,
+      "four_week_weekday_mean": 0.7254747453121272
+    },
+    "selected": "four_week_weekday_mean",
+    "holdout_days": [
+      1942,
+      1969
+    ],
+    "holdout_wrmsse": {
+      "last_value": 1.7520099534183922,
+      "seasonal_naive": 0.8470173528345971,
+      "four_week_weekday_mean": 0.7343366623136086,
+      "winner_YJ_STU": 0.52043819303068
+    },
+    "input_sha256": "cc704ba15d6802f8262e6ec7d4c6041e4ad6366a94365e8c84f721e450eed774"
+  },
+  "m4_hourly": {
+    "series": 414,
+    "horizon": 48,
+    "season_steps": 24,
+    "validation_windows": 1242,
+    "validation_mae": {
+      "last_value": 1214.6270028180354,
+      "seasonal_naive": 347.69862537749935,
+      "seasonal_mean": 489.58147636455647
+    },
+    "selected": "seasonal_naive",
+    "holdout_windows": 414,
+    "holdout_mae": {
+      "last_value": 1218.064774557166,
+      "seasonal_naive": 353.85625,
+      "seasonal_mean": 338.52920008763084
+    },
+    "inputs_sha256": {
+      "m4-hourly-train.csv": "ea59b7783573c49077a835ab6465c7d66f1474783360f310988a9a737fbca62f",
+      "m4-hourly-test.csv": "71a57fccb15e534d973626ada4fb87febf789e9317715b7cc6dd3b5f90db6f42"
+    }
+  },
+  "execution_environment": "Google Colab standard CPU"
+}

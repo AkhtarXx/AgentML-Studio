@@ -1,0 +1,33 @@
+{
+  "competition": "random-acts-of-pizza",
+  "mle_bench_commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "training_rows": 2878,
+  "prediction_rows": 1162,
+  "validation_rows": 576,
+  "selected": "text_and_metadata",
+  "validation_roc_auc": {
+    "class_prior": 0.5,
+    "text": 0.5993152344191605,
+    "metadata": 0.6754308047610589,
+    "text_and_metadata": 0.6899174728274037
+  },
+  "submission_sha256": "b67b9e79cff2a5e017143ba5eede7048432195122541037e94162e2e769b9137",
+  "official_grade": {
+    "competition_id": "random-acts-of-pizza",
+    "score": 0.69748,
+    "gold_threshold": 0.97908,
+    "silver_threshold": 0.76482,
+    "bronze_threshold": 0.6921,
+    "median_threshold": 0.5995950000000001,
+    "any_medal": true,
+    "gold_medal": false,
+    "silver_medal": false,
+    "bronze_medal": true,
+    "above_median": true,
+    "submission_exists": true,
+    "valid_submission": true,
+    "is_lower_better": false,
+    "created_at": "2026-12-08T13:41:49.415285"
+  },
+  "execution_environment": "Google Colab standard CPU"
+}

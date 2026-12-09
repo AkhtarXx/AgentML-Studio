@@ -26,6 +26,7 @@ from services.orchestrator_service.verification import (
     VerifyAgentReportRequest,
     VerifyAgentReportResponse,
     check_agent_report_claims,
+    check_training_execution_evidence,
 )
 from services.router_service.classifier import DomainRouterClassifier, RoutingDecision
 
@@ -489,6 +490,15 @@ class HarnessOrchestrator:
             sample_rows=rows,
             report=request.agent_report,
         )
+        if request.execution_evidence is not None:
+            claims.append(
+                check_training_execution_evidence(
+                    request.execution_evidence,
+                    dataset_name=request.dataset_name,
+                    rows=rows,
+                    declared_split=request.agent_report.split_procedure,
+                )
+            )
         summary = {"verified": 0, "rejected": 0, "unverifiable": 0}
         for claim in claims:
             summary[claim.status] += 1

@@ -1,0 +1,240 @@
+{
+  "runtime": "Google Colab standard CPU",
+  "cases": {
+    "arcene": {
+      "dataset": "arcene",
+      "training_rows": 100,
+      "holdout_rows": 100,
+      "feature_values": 2000000,
+      "stored_nonzero_values": null,
+      "input_sha256": "c7a40e39edf23a9b744eb570592d6e917fd9a1976aaf20ad581e09afd47d5220",
+      "selected": "strong_ridge_logistic",
+      "classes": [
+        -1,
+        1
+      ],
+      "features": 10000,
+      "storage": "dense",
+      "validation_folds": 5,
+      "validation_brier": {
+        "class_prior": 0.246625,
+        "ridge_logistic": 0.17102600433834117,
+        "strong_ridge_logistic": 0.1557904087998865,
+        "correlation_128_ridge": 0.17297791159777376,
+        "correlation_1024_ridge": 0.1686108567200595,
+        "rbf_svm": 0.16834267509075937
+      },
+      "fold_brier": {
+        "class_prior": [
+          0.24765625,
+          0.24765625,
+          0.24765625,
+          0.24765625,
+          0.24250000000000002
+        ],
+        "ridge_logistic": [
+          0.08688095178352416,
+          0.19149831441660833,
+          0.14457525539457397,
+          0.14739997924840958,
+          0.28477552084858976
+        ],
+        "strong_ridge_logistic": [
+          0.1047948645144747,
+          0.16834741532712938,
+          0.12259391063842037,
+          0.14186311937390364,
+          0.2413527341455044
+        ],
+        "correlation_128_ridge": [
+          0.1637855107756812,
+          0.1335770563676289,
+          0.17332167815834645,
+          0.1688015589875766,
+          0.2254037536996357
+        ],
+        "correlation_1024_ridge": [
+          0.18359258711197993,
+          0.14352577545043838,
+          0.231376374609164,
+          0.0963491450980207,
+          0.18821040133069442
+        ],
+        "rbf_svm": [
+          0.16961846909500294,
+          0.19833352810213895,
+          0.15954944141343835,
+          0.14784361241451124,
+          0.16636832442870536
+        ]
+      },
+      "holdout": {
+        "brier": 0.11574535087663225,
+        "balanced_accuracy": 0.8198051948051948,
+        "roc_auc": 0.9155844155844156
+      },
+      "holdout_prior": {
+        "brier": 0.24640000000000006,
+        "balanced_accuracy": 0.5,
+        "roc_auc": 0.5
+      },
+      "python": "3.13.18",
+      "sklearn": "1.6.1",
+      "elapsed_seconds": 5.678955792000124
+    },
+    "dexter": {
+      "dataset": "dexter",
+      "training_rows": 300,
+      "holdout_rows": 300,
+      "feature_values": 12000000,
+      "stored_nonzero_values": 56167,
+      "input_sha256": "70400df292178d8d3627411a5631a4cb13fb6b19da4a200b9a206f25255cddcc",
+      "selected": "correlation_128_ridge",
+      "classes": [
+        -1,
+        1
+      ],
+      "features": 20000,
+      "storage": "sparse_csr",
+      "validation_folds": 5,
+      "validation_brier": {
+        "class_prior": 0.25,
+        "ridge_logistic": 0.09185041914254544,
+        "strong_ridge_logistic": 0.11724950498662229,
+        "correlation_128_ridge": 0.06129624277234253,
+        "correlation_1024_ridge": 0.06815485753353268,
+        "rbf_svm": 0.4893729920028479
+      },
+      "fold_brier": {
+        "class_prior": [
+          0.25,
+          0.25,
+          0.25,
+          0.25,
+          0.25
+        ],
+        "ridge_logistic": [
+          0.08995095840622651,
+          0.050177990126999535,
+          0.1195625306163576,
+          0.0946894532806768,
+          0.10487116328246678
+        ],
+        "strong_ridge_logistic": [
+          0.11855813417623598,
+          0.0846998805891265,
+          0.13849541314242975,
+          0.1161169037106628,
+          0.12837719331465638
+        ],
+        "correlation_128_ridge": [
+          0.06564969848581526,
+          0.07918916540211553,
+          0.07544500846403374,
+          0.02246342443783825,
+          0.06373391707190988
+        ],
+        "correlation_1024_ridge": [
+          0.057458869055563154,
+          0.06395928746178516,
+          0.07504247290940692,
+          0.04869081555777313,
+          0.09562284268313495
+        ],
+        "rbf_svm": [
+          0.498500876789914,
+          0.4953829029573863,
+          0.4565313901089433,
+          0.4985151552646799,
+          0.49793463489331596
+        ]
+      },
+      "holdout": {
+        "brier": 0.06482225615325078,
+        "balanced_accuracy": 0.9166666666666666,
+        "roc_auc": 0.9750222222222222
+      },
+      "holdout_prior": {
+        "brier": 0.25,
+        "balanced_accuracy": 0.5,
+        "roc_auc": 0.5
+      },
+      "python": "3.13.18",
+      "sklearn": "1.6.1",
+      "elapsed_seconds": 7.557400119999784
+    },
+    "gisette": {
+      "dataset": "gisette",
+      "training_rows": 6000,
+      "holdout_rows": 1000,
+      "feature_values": 35000000,
+      "stored_nonzero_values": null,
+      "input_sha256": "430bb631b3e494659f13763c117f06f5aa8a269b0d8e13ccf5b71d95303f3808",
+      "selected": "correlation_1024_ridge",
+      "classes": [
+        -1,
+        1
+      ],
+      "features": 5000,
+      "storage": "dense",
+      "validation_folds": 5,
+      "validation_brier": {
+        "class_prior": 0.25,
+        "ridge_logistic": 0.01880362439814467,
+        "strong_ridge_logistic": 0.01866863077565345,
+        "correlation_128_ridge": 0.04589125394812685,
+        "correlation_1024_ridge": 0.016623346836099125
+      },
+      "fold_brier": {
+        "class_prior": [
+          0.25,
+          0.25,
+          0.25,
+          0.25,
+          0.25
+        ],
+        "ridge_logistic": [
+          0.019767442537958663,
+          0.014201871428866131,
+          0.016376785350804487,
+          0.025809244229420943,
+          0.017862778443673132
+        ],
+        "strong_ridge_logistic": [
+          0.018583226504944213,
+          0.014904961205081503,
+          0.01676478495311086,
+          0.025257287739865204,
+          0.01783289347526547
+        ],
+        "correlation_128_ridge": [
+          0.04076397591269403,
+          0.04287690594121951,
+          0.043124797829607285,
+          0.05978461281986674,
+          0.042905977237246685
+        ],
+        "correlation_1024_ridge": [
+          0.01919411094819684,
+          0.01264774634985037,
+          0.01210217694209312,
+          0.02299459020102805,
+          0.016178109739327262
+        ]
+      },
+      "holdout": {
+        "brier": 0.015317221681195656,
+        "balanced_accuracy": 0.982,
+        "roc_auc": 0.997796
+      },
+      "holdout_prior": {
+        "brier": 0.25,
+        "balanced_accuracy": 0.5,
+        "roc_auc": 0.5
+      },
+      "python": "3.13.18",
+      "sklearn": "1.6.1",
+      "elapsed_seconds": 48.39409718700017
+    }
+  }
+}

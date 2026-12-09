@@ -1,0 +1,39 @@
+{
+  "competition": "tabular-playground-series-may-2022",
+  "mle_bench_commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "prepared_md5": {
+    "private/gold_submission.csv": "fd2e8a542de49e4f4b46ea1a174db71a",
+    "public/sample_submission.csv": "353457517aa847e701141e00a7a774eb",
+    "private/test.csv": "0ad7146d50d6a3043b98e9471835db59",
+    "public/test.csv": "a15b39583b2c38e02f986251d0292851",
+    "public/train.csv": "40ef2671fc5bde862789ff7cfcc48c20"
+  },
+  "input_mismatch_counts": {
+    "public/train.csv": {},
+    "public/test.csv": {}
+  },
+  "effective_inputs_match": true,
+  "results": [
+    {
+      "name": "neural-output",
+      "submission_sha256": "d967bdbcce37b1aa2701fcbfa1dfc12c427af6ea168fde8bf9ef183639704666",
+      "official_grade": {
+        "competition_id": "tabular-playground-series-may-2022",
+        "score": 0.99418,
+        "gold_threshold": 0.99823,
+        "silver_threshold": 0.99822,
+        "bronze_threshold": 0.99818,
+        "median_threshold": 0.972675,
+        "any_medal": false,
+        "gold_medal": false,
+        "silver_medal": false,
+        "bronze_medal": false,
+        "above_median": true,
+        "submission_exists": true,
+        "valid_submission": true,
+        "is_lower_better": false,
+        "created_at": "2026-12-08T13:44:01.752962"
+      }
+    }
+  ]
+}

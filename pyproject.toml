@@ -33,6 +33,18 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+warehouse = ["sqlglot>=27,<32", "google-cloud-bigquery>=3,<4", "snowflake-connector-python>=3.16,<5", "redshift-connector>=2,<3", "databricks-sql-connector>=4,<5"]
+boosting = ["lightgbm>=4.6,<5"]
+text = ["scikit-learn>=1.5,<2"]
+text-normalization = ["num2words>=0.5.14,<0.6"]
+multiclass = ["scikit-learn>=1.5,<2"]
+wide = ["scikit-learn>=1.6,<2"]
+large-tabular = ["pandas>=2.2,<4", "lightgbm>=4.6,<5", "scikit-learn>=1.5,<2"]
+tabular-neural = ["torch>=2.4,<3", "pandas>=2.2,<4", "scikit-learn>=1.5,<2"]
+crystal = ["ase>=3.26,<4", "scikit-learn>=1.5,<2", "pandas>=2.2,<4"]
+image = ["torch>=2.4,<3", "Pillow>=10,<13", "scikit-learn>=1.5,<2"]
+restore = ["torch>=2.4,<3", "Pillow>=10,<13", "scipy>=1.11,<2"]
+audio = ["torch>=2.4,<3", "scipy>=1.11,<2", "scikit-learn>=1.5,<2"]
 dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",

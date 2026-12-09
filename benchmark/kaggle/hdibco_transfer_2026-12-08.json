@@ -1,0 +1,33 @@
+{
+  "training_dataset": "Denoising Dirty Documents, MLE-bench public split",
+  "test_dataset": "H-DIBCO 2018, complete ten-page benchmark",
+  "training_pages": 115,
+  "test_pages": 10,
+  "test_pixels": 14225300,
+  "input_sha256": {
+    "noisy.parquet": "2a9b704d667f8ef40361cd483ed439d1b0a19566b8115fb39092a530097078f6",
+    "clean.parquet": "2cce2e5297cdbadc0e846b2a5248353011109be44be43bd036e05b7ea16bb7a7",
+    "dibco2018_Dataset.zip": "5a4eba97a2ffc3e7ef9bb231b9d40937a3275ebd01106d477a16fc719ca21e33",
+    "dibco2018-GT.zip": "ed8d50e77ce4e08c690aa15cad2070172d67d4aa5a7a5f036edd8b47dca4d5f4"
+  },
+  "binarization_threshold": 0.5,
+  "restored": {
+    "pixel_rmse": 0.2036136358087866,
+    "foreground_micro_f1": 0.41288786951768547
+  },
+  "identity": {
+    "pixel_rmse": 0.3563791298970006,
+    "foreground_micro_f1": 0.3934725169914031
+  },
+  "selected": "compact_unet",
+  "validation_rmse": {
+    "identity": 0.1633455590058433,
+    "sauvola": 0.18224286794228223,
+    "local_background": 0.1001809688431993,
+    "compact_unet": 0.04854877673272468
+  },
+  "validation_pages": 23,
+  "unet_best_epoch": 4,
+  "device": "cpu",
+  "execution_environment": "Google Colab standard CPU"
+}

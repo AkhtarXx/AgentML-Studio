@@ -1,0 +1,95 @@
+{
+  "competition": "tabular-playground-series-dec-2021",
+  "mle_bench_commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "training_rows": 3600000,
+  "prediction_rows": 400000,
+  "original_feature_values": 216000000,
+  "original_features": 54,
+  "engineered_features": 5,
+  "submission_sha256": "5b0fbde3d6fa8c4864d6b454876bce85ee8bd7027b17747e876da184338448d2",
+  "official_grade": {
+    "competition_id": "tabular-playground-series-dec-2021",
+    "score": 0.9601,
+    "gold_threshold": 0.9566,
+    "silver_threshold": 0.95658,
+    "bronze_threshold": 0.95658,
+    "median_threshold": 0.95342,
+    "any_medal": true,
+    "gold_medal": true,
+    "silver_medal": false,
+    "bronze_medal": false,
+    "above_median": true,
+    "submission_exists": true,
+    "valid_submission": true,
+    "is_lower_better": false,
+    "created_at": "2026-12-08T14:43:52.413083"
+  },
+  "selected": "histogram_boosting",
+  "classes": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "training_support": [
+    1320866,
+    2036254,
+    176184,
+    333,
+    1,
+    10237,
+    56125
+  ],
+  "fit_rows": 3528000,
+  "validation_rows": 72000,
+  "validation_accuracy": {
+    "class_prior": 0.565625,
+    "histogram_boosting": 0.959875
+  },
+  "best_iteration": 101,
+  "peak_rss_kib": 3769360,
+  "elapsed_seconds": 1026.616435461,
+  "leaderboard_top_reference": 0.95672,
+  "holdout_balanced_accuracy": 0.6976762048020436,
+  "holdout_by_class": {
+    "1": {
+      "rows": 147270,
+      "recall": 0.9644937869219801
+    },
+    "2": {
+      "rows": 225833,
+      "recall": 0.9715630576576497
+    },
+    "3": {
+      "rows": 19528,
+      "recall": 0.8780213027447767
+    },
+    "4": {
+      "rows": 44,
+      "recall": 0.11363636363636363
+    },
+    "6": {
+      "rows": 1189,
+      "recall": 0.46173254835996635
+    },
+    "7": {
+      "rows": 6136,
+      "recall": 0.7966101694915254
+    }
+  },
+  "execution_environment": "Google Colab standard CPU",
+  "prepared_md5": {
+    "public": {
+      "sample_submission.csv": "d7b1e1f35677df7cce6942a8c053633f",
+      "test.csv": "3427fd7ec4244230795e37dac986916a",
+      "train.csv": "f5b8080079184e0eb10ef7b6b2f1fec7"
+    },
+    "private": {
+      "test.csv": "0819faab160bc678ff4e04b799caf748"
+    }
+  },
+  "source_commit": "9bd0d2d69793f68a57e7b148fd007898a0987abf"
+}

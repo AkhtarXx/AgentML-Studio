@@ -1,0 +1,399 @@
+{
+  "source": "https://github.com/openai/mle-bench",
+  "commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "split": "experiments/splits/split75.txt",
+  "tasks": [
+    {
+      "competition": "3d-object-detection-for-autonomous-vehicles",
+      "tier": "high",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "AI4Code",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "aerial-cactus-identification",
+      "tier": "low",
+      "official_grading": "graded",
+      "result": "cactus_image_2026-12-07.json"
+    },
+    {
+      "competition": "alaska2-image-steganalysis",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "aptos2019-blindness-detection",
+      "tier": "low",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "billion-word-imputation",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "bms-molecular-translation",
+      "tier": "high",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "cassava-leaf-disease-classification",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "cdiscount-image-classification-challenge",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "chaii-hindi-and-tamil-question-answering",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "champs-scalar-coupling",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "denoising-dirty-documents",
+      "tier": "low",
+      "official_grading": "graded",
+      "result": "denoising_2026-12-08.json"
+    },
+    {
+      "competition": "detecting-insults-in-social-commentary",
+      "tier": "low",
+      "official_grading": "graded",
+      "result": "insults_2026-12-08.json"
+    },
+    {
+      "competition": "dog-breed-identification",
+      "tier": "low",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "dogs-vs-cats-redux-kernels-edition",
+      "tier": "low",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "facebook-recruiting-iii-keyword-extraction",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "freesound-audio-tagging-2019",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "google-quest-challenge",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "google-research-identify-contrails-reduce-global-warming",
+      "tier": "high",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "h-and-m-personalized-fashion-recommendations",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "herbarium-2020-fgvc7",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "herbarium-2021-fgvc8",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "herbarium-2022-fgvc9",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "histopathologic-cancer-detection",
+      "tier": "low",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "hms-harmful-brain-activity-classification",
+      "tier": "high",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "hotel-id-2021-fgvc8",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "hubmap-kidney-segmentation",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "icecube-neutrinos-in-deep-ice",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "imet-2020-fgvc7",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "inaturalist-2019-fgvc6",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "iwildcam-2019-fgvc6",
+      "tier": "high",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "iwildcam-2020-fgvc7",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "jigsaw-toxic-comment-classification-challenge",
+      "tier": "low",
+      "official_grading": "graded",
+      "result": "jigsaw_multilabel_2026-12-08.json"
+    },
+    {
+      "competition": "jigsaw-unintended-bias-in-toxicity-classification",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "kuzushiji-recognition",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "leaf-classification",
+      "tier": "low",
+      "official_grading": "graded",
+      "result": "leaf_2026-12-08.json"
+    },
+    {
+      "competition": "learning-agency-lab-automated-essay-scoring-2",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "lmsys-chatbot-arena",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "mlsp-2013-birds",
+      "tier": "low",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "multi-modal-gesture-recognition",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "new-york-city-taxi-fare-prediction",
+      "tier": "low",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "nfl-player-contact-detection",
+      "tier": "high",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "nomad2018-predict-transparent-conductors",
+      "tier": "low",
+      "official_grading": "graded",
+      "result": "nomad_mle_2026-12-08.json"
+    },
+    {
+      "competition": "osic-pulmonary-fibrosis-progression",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "petfinder-pawpularity-score",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "plant-pathology-2020-fgvc7",
+      "tier": "low",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "plant-pathology-2021-fgvc8",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "predict-volcanic-eruptions-ingv-oe",
+      "tier": "high",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "random-acts-of-pizza",
+      "tier": "low",
+      "official_grading": "graded",
+      "result": "pizza_2026-12-08.json"
+    },
+    {
+      "competition": "ranzcr-clip-catheter-line-classification",
+      "tier": "low",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "rsna-2022-cervical-spine-fracture-detection",
+      "tier": "high",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "rsna-breast-cancer-detection",
+      "tier": "high",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "rsna-miccai-brain-tumor-radiogenomic-classification",
+      "tier": "high",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "seti-breakthrough-listen",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "siim-covid19-detection",
+      "tier": "high",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "siim-isic-melanoma-classification",
+      "tier": "low",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "smartphone-decimeter-2022",
+      "tier": "high",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "spooky-author-identification",
+      "tier": "low",
+      "official_grading": "graded",
+      "result": "spooky_text_2026-12-07.json"
+    },
+    {
+      "competition": "stanford-covid-vaccine",
+      "tier": "high",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "statoil-iceberg-classifier-challenge",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "tabular-playground-series-dec-2021",
+      "tier": "low",
+      "official_grading": "graded",
+      "result": "cover_mle_2026-12-08.json"
+    },
+    {
+      "competition": "tabular-playground-series-may-2022",
+      "tier": "low",
+      "official_grading": "graded",
+      "result": "tps_may_neural_verified_2026-12-08.json",
+      "baseline_result": "tps_may_verified_2026-12-08.json",
+      "reference_result": "tps_may_2022_2026-12-08.json"
+    },
+    {
+      "competition": "tensorflow-speech-recognition-challenge",
+      "tier": "medium",
+      "official_grading": "graded",
+      "result": "speech_audio_2026-12-08.json"
+    },
+    {
+      "competition": "tensorflow2-question-answering",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "text-normalization-challenge-english-language",
+      "tier": "low",
+      "official_grading": "graded",
+      "result": "normalization_en_templates_2026-12-08.json",
+      "baseline_result": "normalization_en_2026-12-08.json"
+    },
+    {
+      "competition": "text-normalization-challenge-russian-language",
+      "tier": "low",
+      "official_grading": "graded",
+      "result": "normalization_ru_templates_2026-12-08.json",
+      "baseline_result": "normalization_ru_2026-12-08.json"
+    },
+    {
+      "competition": "tgs-salt-identification-challenge",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "the-icml-2013-whale-challenge-right-whale-redux",
+      "tier": "low",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "tweet-sentiment-extraction",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "us-patent-phrase-to-phrase-matching",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "uw-madison-gi-tract-image-segmentation",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "ventilator-pressure-prediction",
+      "tier": "medium",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "vesuvius-challenge-ink-detection",
+      "tier": "high",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "vinbigdata-chest-xray-abnormalities-detection",
+      "tier": "high",
+      "official_grading": "pending"
+    },
+    {
+      "competition": "whale-categorization-playground",
+      "tier": "medium",
+      "official_grading": "pending"
+    }
+  ]
+}

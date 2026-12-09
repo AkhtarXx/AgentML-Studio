@@ -1233,6 +1233,21 @@ def _findings_by_id(profile: DatasetProfile, rows: list[dict[str, Any]]) -> dict
     return {f.finding_id: f for f in compute_sota_statistical_findings(profile, rows)}
 
 
+def test_wide_collinearity_cap_keeps_all_features_in_target_scan() -> None:
+    rng = random.Random(9)
+    rows = []
+    for i in range(60):
+        row = {f"feature_{j:03d}": rng.random() for j in range(101)}
+        row["feature_019"] = i % 2 + rng.random() * .01
+        row["is_default"] = i % 2
+        rows.append(row)
+    profile = profile_tabular_data("wide_leakage_probe", rows)
+    finding = _findings_by_id(profile, rows)["sota_stat_collinearity_and_target_leakage"].metric_value
+    assert finding["collinearity_columns_available"] == 101
+    assert finding["collinearity_columns_evaluated"] == 96
+    assert finding["top_feature_target_pair"] == "feature_019 -> is_default"
+
+
 def test_core_auroc_leakage_screen_fires_on_leaky_feature() -> None:
     rows = _leaky_rows(200)
     profile = profile_tabular_data("auroc_leakage_probe", rows)

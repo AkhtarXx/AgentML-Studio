@@ -1,0 +1,42 @@
+{
+  "competition": "denoising-dirty-documents",
+  "mle_bench_commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "training_pages": 115,
+  "prediction_pages": 29,
+  "holdout_pixels": 5789880,
+  "holdout_identity_rmse": 0.15241734468084842,
+  "input_sha256": {
+    "noisy.parquet": "2a9b704d667f8ef40361cd483ed439d1b0a19566b8115fb39092a530097078f6",
+    "clean.parquet": "2cce2e5297cdbadc0e846b2a5248353011109be44be43bd036e05b7ea16bb7a7"
+  },
+  "submission_sha256": "fdd0d63a095b084cfd6ae01d9d4f82c9ff2920ef0103c8a65c4f24a1429414f5",
+  "official_grade": {
+    "competition_id": "denoising-dirty-documents",
+    "score": 0.04476,
+    "gold_threshold": 0.01794,
+    "silver_threshold": 0.02609,
+    "bronze_threshold": 0.04517,
+    "median_threshold": 0.07325,
+    "any_medal": true,
+    "gold_medal": false,
+    "silver_medal": false,
+    "bronze_medal": true,
+    "above_median": true,
+    "submission_exists": true,
+    "valid_submission": true,
+    "is_lower_better": true,
+    "created_at": "2026-12-08T12:53:57.510061"
+  },
+  "selected": "compact_unet",
+  "validation_rmse": {
+    "identity": 0.1633455590058433,
+    "sauvola": 0.18224286794228223,
+    "local_background": 0.1001809688431993,
+    "compact_unet": 0.04854877673272468
+  },
+  "validation_pages": 23,
+  "unet_best_epoch": 4,
+  "device": "cpu",
+  "elapsed_seconds": 208.968361361,
+  "execution_environment": "Google Colab standard CPU"
+}

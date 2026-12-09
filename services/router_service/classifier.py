@@ -913,6 +913,9 @@ def _heuristic_score_and_signals(
             signals.append(f"dataset_name:{kw}")
 
     col_names_lower = {c.name.lower() for c in profile.columns}
+    amex_schema = industry in {IndustryType.BANKING, IndustryType.TIMESERIES, IndustryType.SUPPLY_CHAIN} and (
+        _is_amex_schema(col_names_lower)
+    )
 
     for col in profile.columns:
         col_tokens = _normalize_tokens(col.name)
@@ -922,7 +925,7 @@ def _heuristic_score_and_signals(
             if kw in col_tokens or kw == low_col:
                 matched_in_col.append((kw, weight))
         if industry == IndustryType.TIMESERIES and (
-            (re.match(r"^d_\d+$", low_col) and not _is_amex_schema(col_names_lower))
+            (re.match(r"^d_\d+$", low_col) and not amex_schema)
             or low_col.startswith(("lag_", "rolling_"))
         ):
             matched_in_col.append(("ts_lag_or_day_col", 0.25))
@@ -930,13 +933,13 @@ def _heuristic_score_and_signals(
             re.match(r"^l\d+_s\d+_[fd]\d+$", low_col)
             or (
                 re.match(r"^s_\d+$", low_col)
-                and not _is_amex_schema(col_names_lower)
+                and not amex_schema
                 and any(k in col_names_lower for k in ("unit_number", "time_in_cycles", "op_setting_1", "rul"))
             )
         ):
             matched_in_col.append(("sensor_station_col", 0.18))
         elif industry == IndustryType.BANKING and (
-            re.match(r"^v\d+$", low_col) or (_is_amex_schema(col_names_lower) and re.match(r"^[pdbsr]_\d+$", low_col))
+            re.match(r"^v\d+$", low_col) or (amex_schema and re.match(r"^[pdbsr]_\d+$", low_col))
         ):
             matched_in_col.append(("banking_coded_col", 0.18))
 

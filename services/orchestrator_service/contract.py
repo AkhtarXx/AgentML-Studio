@@ -98,6 +98,17 @@ def build_agent_report_contract(
         "x-contract-version": CONTRACT_SCHEMA_VERSION,
         "x-verification-endpoint": "/verify",
         "x-verifiable-metrics": list(VERIFIABLE_METRIC_NAMES),
+        "x-execution-evidence": {
+            "request_property": "execution_evidence",
+            "claim_type": "training_execution",
+            "description": (
+                "Supply a saved split_manifest and, optionally, fitted_imputation "
+                "alongside the report. Include the complete, ordered source rows "
+                "as sample_rows. The verifier reproduces the partition and can "
+                "refit imputation using its training rows. Use verify_imputation "
+                "to require the fit artifact when it is missing."
+            ),
+        },
         "additionalProperties": False,
         "required": [
             "declared_metrics",

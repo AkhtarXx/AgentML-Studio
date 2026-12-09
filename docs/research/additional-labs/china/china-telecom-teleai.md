@@ -1,0 +1,13 @@
+# China Telecom Institute of Artificial Intelligence
+
+Reviewed 4 December 2026. TeleAI is China Telecom’s Institute of Artificial Intelligence. The proceedings affiliate the principal research group for this paper with TeleAI and list Chongqing University and Beihang University as collaborators. The project publishes a table-to-report benchmark and explicitly notes that a portion of the dataset is available in its public distribution. [TeleAI institutional announcement](https://www.teleai.com.cn/learnMore/newsDetail?newsId=c375b71a709e41ff867c54616e6dcd56) · [Author-maintained dataset page](https://modelscope.cn/datasets/TeleAI/TeleTableBench)
+
+## CN2-02 T2R-BENCH for grounded table reports
+
+**Paper.** Jie Zhang, Changzai Pan, Sishi Xiong, Kaiwen Wei, Yu Zhao, Xiangyu Li, Jiaxin Peng, Xiaoyan Gu, Jian Yang, Wenhan Chang, Zhenhe Wu, Jiang Zhong, Shuangyong Song, and Xuelong Li. *T2R-BENCH: A Benchmark for Real World Table-to-Report Task*. EMNLP 2025. Use the proceedings record for the final title and author list. [ACL Anthology](https://aclanthology.org/2025.emnlp-main.1141/) · [Full proceedings PDF](https://aclanthology.org/2025.emnlp-main.1141.pdf) · [Authors’ project](https://github.com/Tele-AI/TeleTableBench)
+
+**Evidence.** The paper studies question-guided narrative report generation from industrial tables, including multi-table and multi-sheet layouts. The 457-table bilingual benchmark covers 19 secondary industry categories and four industrial table types. The authors report an overall DeepSeek-R1 score of 62.71% under their evaluation protocol for reports, a benchmark composite under specific models and evaluation rules. [Paper §§2–5](https://aclanthology.org/2025.emnlp-main.1141.pdf)
+
+**AgentML application.** Add a structured evidence format for reports. A numeric claim binds dataset and version, aggregation, column, filters or group key, unit, and scope. Recompute simple counts, sums and approved rates against the immutable source. Reserve free-form narrative judgment for a separate review. For multi-table claims, make the author declare the join and denominator. [Existing claim verification](../../../../services/orchestrator_service/verification.py) · [Workflow evidence](../../../../studio/workflow.py)
+
+**Acceptance.** Build a bilingual fixture with two worksheets or equivalent versioned tables. Plant a correct count, a wrong filtered count, a stale version, a denominator error caused by a nonunique join, and an interpretation with no corroborating data. Verify only the correct structured claim. Preserve unsupported, failed, and verified states and the source digest independently of the prose language.

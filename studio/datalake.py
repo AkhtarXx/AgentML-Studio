@@ -71,7 +71,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from benchmark.real_data import runner as runner
+from libs.harness_core import tabular_io
 from libs.harness_core.models import DatasetProfile
 from libs.harness_core.profiler import _NULL_STRINGS, parse_dirty_numeric, profile_tabular_data
 from studio import lineage
@@ -170,7 +170,7 @@ def check_public_url(url: str) -> None:
 
     Round 7 P0.6 — operator egress allowlist: when ``$STUDIO_URL_ALLOWLIST``
     is set (comma-separated host names), the URL's host must be on the list.
-    ``runner.download`` re-runs this check on every redirect target, so a
+    ``tabular_io.download`` re-runs this check on every redirect target, so a
     redirecting or metadata URL cannot bypass either gate. Unset/empty means
     no allowlist restriction (the scheme + public-IP checks always apply).
     """
@@ -299,11 +299,11 @@ class DataLake:
             )
         return row
 
-    def _case_insensitive_conflict(self, name: str) -> str | None:
-        with closing(self._connect()) as conn:
-            row = conn.execute(
-                "SELECT name FROM datasets WHERE name = ? COLLATE NOCASE", (name,)
-            ).fetchone()
+    @staticmethod
+    def _case_insensitive_conflict(conn: sqlite3.Connection, name: str) -> str | None:
+        row = conn.execute(
+            "SELECT name FROM datasets WHERE name = ? COLLATE NOCASE", (name,)
+        ).fetchone()
         return row[0] if row else None
 
     def _version_exists(self, name: str, version: int) -> bool:
@@ -870,8 +870,8 @@ class DataLake:
 
         Everything that can fail (profiling, the harness run) happens on a temp CSV
         first; only then are files moved into place and the registry updated, so a
-        failure leaves the previous version intact. ``before_commit`` runs between
-        the two phases (replace=True uses it to drop the old dataset).
+        failure leaves the previous version intact. Registration rechecks the
+        destination under the SQLite write transaction before publishing files.
         """
         columns = self._columns_of(rows)
         self.root.mkdir(parents=True, exist_ok=True)
@@ -894,45 +894,40 @@ class DataLake:
             result["version"] = version
             result["sample_rows_key"] = "all"
 
-            if before_commit is not None:
-                before_commit()
-            dataset_dir = self._dataset_dir(name)
-            dataset_dir.mkdir(parents=True, exist_ok=True)
-            csv_path = self._version_path(name, version)
-            os.replace(tmp_csv, csv_path)
+            with closing(self._connect()) as conn:
+                if before_commit is not None:
+                    conn.execute("BEGIN IMMEDIATE")
+                    before_commit(conn)
+                dataset_dir = self._dataset_dir(name)
+                dataset_dir.mkdir(parents=True, exist_ok=True)
+                csv_path = self._version_path(name, version)
+                os.replace(tmp_csv, csv_path)
+                self._write_profile(name, profile)
+                self._write_snapshot(name, version, "all", result)
+                self._write_ingest_scan(name, scan)
+
+                now = _now_iso()
+                conn.execute(
+                    "INSERT OR REPLACE INTO versions (dataset, version, row_count, column_count, path, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (name, version, len(rows), len(columns), str(csv_path), now),
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO datasets (name, row_count, column_count, storage_path, "
+                    "registered_at, latest_version, industry, sub_domain) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        name, len(rows), len(columns), str(dataset_dir), registered_at,
+                        version, result["industry"], result["sub_domain"],
+                    ),
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO runs (dataset, version, sample_rows_key, result_json, created_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (name, version, "all", json.dumps(result, ensure_ascii=False, default=str), now),
+                )
+                conn.commit()
         finally:
             tmp_csv.unlink(missing_ok=True)
-        self._write_profile(name, profile)
-        self._write_snapshot(name, version, "all", result)
-        self._write_ingest_scan(name, scan)
-
-        now = _now_iso()
-        with closing(self._connect()) as conn:
-            conn.execute(
-                "INSERT OR REPLACE INTO versions (dataset, version, row_count, column_count, path, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (name, version, len(rows), len(columns), str(csv_path), now),
-            )
-            conn.execute(
-                "INSERT OR REPLACE INTO datasets (name, row_count, column_count, storage_path, "
-                "registered_at, latest_version, industry, sub_domain) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    name,
-                    len(rows),
-                    len(columns),
-                    str(dataset_dir),
-                    registered_at,
-                    version,
-                    result["industry"],
-                    result["sub_domain"],
-                ),
-            )
-            conn.execute(
-                "INSERT OR REPLACE INTO runs (dataset, version, sample_rows_key, result_json, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (name, version, "all", json.dumps(result, ensure_ascii=False, default=str), now),
-            )
-            conn.commit()
 
         return DatasetHandle(
             name=name,
@@ -965,12 +960,10 @@ class DataLake:
             )
         return rows
 
-    def _drop_dataset(self, name: str) -> None:
-        with closing(self._connect()) as conn:
-            conn.execute("DELETE FROM datasets WHERE name = ?", (name,))
-            conn.execute("DELETE FROM versions WHERE dataset = ?", (name,))
-            conn.execute("DELETE FROM runs WHERE dataset = ?", (name,))
-            conn.commit()
+    def _drop_dataset(self, conn: sqlite3.Connection, name: str) -> None:
+        conn.execute("DELETE FROM datasets WHERE name = ?", (name,))
+        conn.execute("DELETE FROM versions WHERE dataset = ?", (name,))
+        conn.execute("DELETE FROM runs WHERE dataset = ?", (name,))
         dataset_dir = self._dataset_dir(name)
         if dataset_dir.exists():
             shutil.rmtree(dataset_dir, ignore_errors=True)
@@ -984,24 +977,25 @@ class DataLake:
         profile_meta: dict[str, Any],
     ) -> DatasetHandle:
         name = self._validate_name(name)
-        existing = self._dataset_row(name)
-        if existing is not None and not replace:
-            raise ValueError(
-                f"dataset {name!r} is already registered in this lake "
-                f"(row_count={existing['row_count']}, latest_version={existing['latest_version']}); "
-                "pass replace=True to overwrite it"
-            )
-        case_twin = self._case_insensitive_conflict(name)
-        if case_twin is not None and case_twin != name:
-            raise ValueError(
-                f"dataset name {name!r} differs only by case from registered {case_twin!r}; "
-                "lake names are case-insensitive — use the exact registered name"
-            )
-        def reset() -> None:
-            if existing is not None:
+        def check_name(conn: sqlite3.Connection) -> str | None:
+            case_twin = self._case_insensitive_conflict(conn, name)
+            if case_twin == name and not replace:
+                raise ValueError(f"dataset {name!r} is already registered in this lake; pass replace=True to overwrite it")
+            if case_twin is not None and case_twin != name:
+                raise ValueError(
+                    f"dataset name {name!r} differs only by case from registered {case_twin!r}; "
+                    "lake names are case-insensitive — use the exact registered name"
+                )
+            return case_twin
+
+        with closing(self._connect()) as conn:
+            check_name(conn)
+
+        def reset(conn: sqlite3.Connection) -> None:
+            if check_name(conn) is not None:
                 # replace=True: full reset (old versions, runs cache, lineage and files).
                 # Runs only after the new version was built, so a failure keeps the old data.
-                self._drop_dataset(name)
+                self._drop_dataset(conn, name)
             elif self._dataset_dir(name).exists():
                 # Orphaned directory without a registry row: start from a clean slate.
                 shutil.rmtree(self._dataset_dir(name), ignore_errors=True)
@@ -1016,18 +1010,21 @@ class DataLake:
         )
 
     def register_rows(
-        self, name: str, rows: list[dict[str, Any]], replace: bool = False
+        self, name: str, rows: list[dict[str, Any]], replace: bool = False,
+        *, provenance: dict[str, str] | None = None,
     ) -> DatasetHandle:
         """Register an in-memory list of dict rows as a new dataset (version 1)."""
         safe_rows = self._validate_rows(name, rows, allow_empty=False)
-        meta = {"lake_registered_from": "rows", "lake_registered_at": _now_iso()}
+        meta: dict[str, Any] = {"lake_registered_from": "rows", "lake_registered_at": _now_iso()}
+        if provenance is not None:
+            meta["lake_materialization"] = dict(provenance)
         return self._register(name, safe_rows, replace=replace, profile_meta=meta)
 
     def register_file(
         self, name: str, path: str | Path, replace: bool = False, **load_kwargs: Any
     ) -> DatasetHandle:
-        """Register rows from a local csv/tsv/zip file (benchmark.real_data.runner.load_rows)."""
-        rows, total_seen, member = runner.load_rows(str(path), **load_kwargs)
+        """Register rows from a local csv/tsv/zip file (tabular_io.load_rows)."""
+        rows, total_seen, member = tabular_io.load_rows(str(path), **load_kwargs)
         if not rows:
             raise ValueError(
                 f"no rows loaded from {str(path)!r} (load_kwargs={load_kwargs}); "
@@ -1044,12 +1041,12 @@ class DataLake:
     def register_url(
         self, name: str, url: str, replace: bool = False, **load_kwargs: Any
     ) -> DatasetHandle:
-        """Download a dataset file and register it (runner.download + runner.load_rows)."""
+        """Download a dataset file and register it (tabular_io.download + tabular_io.load_rows)."""
         local_path = self._download_path(url)
-        runner.download(
+        tabular_io.download(
             url, str(local_path), max_bytes=MAX_DOWNLOAD_BYTES, check_url=check_public_url
         )
-        rows, total_seen, member = runner.load_rows(str(local_path), **load_kwargs)
+        rows, total_seen, member = tabular_io.load_rows(str(local_path), **load_kwargs)
         if not rows:
             raise ValueError(
                 f"no rows loaded from {url!r} (downloaded to {local_path}); "
@@ -1069,10 +1066,9 @@ class DataLake:
         safe = re.sub(r"[^A-Za-z0-9_\-.]", "_", basename)[:80] or "download"
         return self.downloads_dir / f"{digest}_{safe}"
 
-    def get_rows(self, name: str, version: int | None = None) -> list[dict[str, Any]]:
-        """Read back a stored version as best-effort typed rows (see module docstring)."""
-        name = self._validate_name(name)
-        self._require_dataset(name)
+    def _read_version_rows(
+        self, name: str, version: int | None,
+    ) -> tuple[list[dict[str, str]], int, int]:
         latest = self.latest_version(name)
         if version is None:
             version = latest
@@ -1092,7 +1088,19 @@ class DataLake:
                 f"version file for {name!r} v{version} is missing ({csv_path}); "
                 "the lake store is corrupted"
             )
-        raw_rows = self._read_csv(csv_path)
+        return self._read_csv(csv_path), version, latest
+
+    def get_snapshot_rows(self, name: str, version: int) -> list[dict[str, Any]]:
+        """Read stored CSV values for a fixed version without inferring column types."""
+        raw_rows, _, _ = self._read_version_rows(name, version)
+        return [
+            {key: None if value == "" else value for key, value in row.items()}
+            for row in raw_rows
+        ]
+
+    def get_rows(self, name: str, version: int | None = None) -> list[dict[str, Any]]:
+        """Read back a stored version as best-effort typed rows (see module docstring)."""
+        raw_rows, version, latest = self._read_version_rows(name, version)
         if version == latest:
             profile = self._stored_profile(name)
         else:
@@ -1130,7 +1138,10 @@ class DataLake:
         name = self._validate_name(name)
         return int(self._require_dataset(name)["latest_version"])
 
-    def save_version(self, name: str, rows: list[dict[str, Any]]) -> int:
+    def save_version(
+        self, name: str, rows: list[dict[str, Any]], *,
+        expected_version: int | None = None, provenance: dict[str, str] | None = None,
+    ) -> int:
         """Store ``rows`` as the NEXT version of a registered dataset; returns the version.
 
         Writes ``data_v{N}.csv``, updates the registry, and refreshes the
@@ -1140,6 +1151,9 @@ class DataLake:
         """
         name = self._validate_name(name)
         registry = self._require_dataset(name)
+        previous_version = int(registry["latest_version"])
+        if expected_version is not None and previous_version != expected_version:
+            raise ValueError("Dataset version changed during refresh")
         safe_rows = self._validate_rows(name, rows, allow_empty=True)
         carried_meta: dict[str, Any] = {}
         stored = self._stored_profile(name)
@@ -1155,13 +1169,22 @@ class DataLake:
             if isinstance(pinned, str) and pinned:
                 carried_meta["target_column"] = pinned
         meta = {**carried_meta, "lake_last_saved_at": _now_iso()}
-        new_version = int(registry["latest_version"]) + 1
+        if provenance is not None:
+            meta["lake_materialization"] = dict(provenance)
+        new_version = previous_version + 1
+
+        def verify_previous(conn: sqlite3.Connection) -> None:
+            current = conn.execute("SELECT latest_version FROM datasets WHERE name = ?", (name,)).fetchone()
+            if current is None or int(current[0]) != previous_version:
+                raise ValueError("Dataset version changed during refresh")
+
         self._store_version(
             name,
             safe_rows,
             version=new_version,
             registered_at=registry["registered_at"],
             profile_meta=meta,
+            before_commit=verify_previous,
         )
         return new_version
 
