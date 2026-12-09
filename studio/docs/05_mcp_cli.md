@@ -27,6 +27,7 @@ cleanly (code 0). `tools/call` returns
 | `list_datasets` | — | `[DatasetHandle]` |
 | `ingest_file` | `name`, `path`, `replace?`, `load_kwargs?` | DatasetHandle fields + `dictionary_pointer` (column names, `via: get_dictionary(name)`) |
 | `ingest_url` | `name`, `url`, `replace?`, `load_kwargs?` | DatasetHandle |
+| `sync_warehouse` | `job` | Version and row count for an operator-configured [warehouse job](warehouse.md). Available when `STUDIO_WAREHOUSE_CONFIG` is set. |
 | `get_dictionary` | `name` | DataDictionary (dtype, tags, null ratio, unique count, samples, domain notes) |
 | `run_harness` | `name`, `refresh?` | trimmed harness summary: industry, sub_domain, gate failures, findings (id/severity/title), `agent_checklist_count` |
 | `list_actions` | — | `[ActionSpec]` (action_id, category, params_schema, harness_guarded) |

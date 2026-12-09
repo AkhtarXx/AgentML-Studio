@@ -211,6 +211,52 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_warehouse_connect(args: argparse.Namespace) -> int:
+    from studio.warehouse_catalog import connect_action
+
+    try:
+        if args.action == "session":
+            from studio.warehouse_session import warehouse_console
+
+            return warehouse_console(args, lambda: _tools_for(args).lake,
+                                     lambda result: _dump_json(result, compact=args.json))
+        if args.commands:
+            raise CliUsageError("--commands requires the session action")
+        _dump_json(connect_action(args, lambda: _tools_for(args).lake), compact=args.json)
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+def _cmd_warehouse_sync(args: argparse.Namespace) -> int:
+    import time
+    from contextlib import nullcontext
+    from itertools import count
+
+    from studio.warehouse import CONFIG_ENV, load_job, sync_job, warehouse_sync_session
+
+    config = args.config or os.environ.get(CONFIG_ENV)
+    if not config:
+        raise CliUsageError(f"Pass --config or set {CONFIG_ENV}")
+    if args.runs < 1 or ((args.watch or args.runs > 1) and args.interval < 1):
+        raise CliUsageError("Use a positive run count and an interval of at least one second for repeated sync")
+    job = load_job(config, args.job)
+    lake = _tools_for(args).lake
+    iterations = count() if args.watch else range(args.runs)
+    session = (warehouse_sync_session(job)
+               if not args.watch and args.runs > 1 and job.provider in {"databricks", "snowflake"}
+               else nullcontext())
+    try:
+        with session as read_rows:
+            for index in iterations:
+                if index:
+                    time.sleep(args.interval)
+                _dump_json(sync_job(lake, args.job, job, read_rows=read_rows), compact=True)
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
 def _cmd_ls(args: argparse.Namespace) -> int:
     tools = _tools_for(args)
     handles = tools.list_datasets()
@@ -1103,6 +1149,20 @@ def _build_parser() -> _Parser:
     ingest.add_argument("--replace", action="store_true", help="overwrite an existing dataset")
     ingest.add_argument("--max-rows", type=int, metavar="N", default=None, help="row cap for the loader")
     ingest.set_defaults(func=_cmd_ingest)
+
+    from studio.warehouse_catalog import add_connect_arguments
+
+    connect = leaf("warehouse-connect", "test a cloud connection, browse data and prepare a warehouse job")
+    add_connect_arguments(connect)
+    connect.set_defaults(func=_cmd_warehouse_connect)
+    warehouse = leaf("warehouse-sync", "materialize a configured warehouse query as a dataset version")
+    warehouse.add_argument("job", help="job alias from the operator's warehouse configuration")
+    warehouse.add_argument("--config", metavar="FILE", help="warehouse configuration JSON")
+    frequency = warehouse.add_mutually_exclusive_group()
+    frequency.add_argument("--runs", type=int, default=1)
+    frequency.add_argument("--watch", action="store_true", help="refresh repeatedly until interrupted")
+    warehouse.add_argument("--interval", type=int, default=60, help="seconds between repeated refreshes")
+    warehouse.set_defaults(func=_cmd_warehouse_sync)
 
     ls = leaf("ls", "list registered datasets")
     ls.set_defaults(func=_cmd_ls)

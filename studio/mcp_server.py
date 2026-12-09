@@ -701,8 +701,20 @@ class StudioMCP:
                 lake = DataLake(root=root)
             tools = StudioTools(lake)
         self.tools = tools
+        from studio.warehouse import CONFIG_ENV
+
+        self.warehouse_config = os.environ.get(CONFIG_ENV)
+        self._specs = _tool_specs()
+        if self.warehouse_config:
+            self._specs.append({
+                "name": "sync_warehouse",
+                "description": "Refresh an operator-configured warehouse job into its versioned Studio dataset.",
+                "inputSchema": {"type": "object", "properties": {"job": {"type": "string"}},
+                                "required": ["job"], "additionalProperties": False},
+                "annotations": {"readOnlyHint": False, "destructiveHint": False},
+            })
         self._handlers: dict[str, Callable[[dict[str, Any]], Any]] = {
-            spec["name"]: getattr(self, "_tool_" + spec["name"]) for spec in _tool_specs()
+            spec["name"]: getattr(self, "_tool_" + spec["name"]) for spec in self._specs
         }
 
     # ------------------------------------------------------------------ message loop
@@ -764,7 +776,7 @@ class StudioMCP:
         if method == "ping":
             return {}  # protocol-level ping
         if method == "tools/list":
-            return {"tools": _tool_specs()}
+            return {"tools": self._specs}
         if method == "tools/call":
             return self._tools_call(params)
         raise _MethodNotFound(method)
@@ -806,6 +818,19 @@ class StudioMCP:
 
     def _tool_ping(self, args: dict[str, Any]) -> Any:
         return self.tools.ping()
+
+    def _tool_sync_warehouse(self, args: dict[str, Any]) -> Any:
+        from contextlib import redirect_stdout
+
+        from studio.warehouse import load_job, sync_job
+
+        if set(args) != {"job"}:
+            raise ToolArgumentError("sync_warehouse accepts only a configured job alias")
+        name = _require_str(args, "job")
+        job = load_job(self.warehouse_config, name)
+        # Vendor login prompts must stay out of the MCP message stream.
+        with redirect_stdout(sys.stderr):
+            return sync_job(self.tools.lake, name, job)
 
     def _tool_list_datasets(self, args: dict[str, Any]) -> Any:
         return self.tools.list_datasets()

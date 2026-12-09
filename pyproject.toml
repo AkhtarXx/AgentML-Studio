@@ -33,6 +33,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+warehouse = ["sqlglot>=27,<32", "google-cloud-bigquery>=3,<4", "snowflake-connector-python>=3.16,<5", "redshift-connector>=2,<3", "databricks-sql-connector>=4,<5"]
 boosting = ["lightgbm>=4.6,<5"]
 text = ["scikit-learn>=1.5,<2"]
 text-normalization = ["num2words>=0.5.14,<0.6"]

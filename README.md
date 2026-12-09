@@ -117,6 +117,11 @@ pip install -e ".[dev]"
 
 ### 2. Using the `studio` CLI
 
+Use the [warehouse connection guide](./studio/docs/warehouse.md) to sign in
+to Snowflake or Databricks, browse tables, and run imports and training in one
+Studio terminal session. Configured queries also support BigQuery, Redshift,
+and SQLite. Each successful refresh creates a versioned Studio dataset.
+
 ```bash
 # 1. Ingest a dataset into the versioned lake
 python -m studio.cli ingest --name loans --file loans.csv

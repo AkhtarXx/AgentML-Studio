@@ -1138,7 +1138,10 @@ class DataLake:
         name = self._validate_name(name)
         return int(self._require_dataset(name)["latest_version"])
 
-    def save_version(self, name: str, rows: list[dict[str, Any]]) -> int:
+    def save_version(
+        self, name: str, rows: list[dict[str, Any]], *,
+        expected_version: int | None = None, provenance: dict[str, str] | None = None,
+    ) -> int:
         """Store ``rows`` as the NEXT version of a registered dataset; returns the version.
 
         Writes ``data_v{N}.csv``, updates the registry, and refreshes the
@@ -1148,6 +1151,9 @@ class DataLake:
         """
         name = self._validate_name(name)
         registry = self._require_dataset(name)
+        previous_version = int(registry["latest_version"])
+        if expected_version is not None and previous_version != expected_version:
+            raise ValueError("Dataset version changed during refresh")
         safe_rows = self._validate_rows(name, rows, allow_empty=True)
         carried_meta: dict[str, Any] = {}
         stored = self._stored_profile(name)
@@ -1163,13 +1169,22 @@ class DataLake:
             if isinstance(pinned, str) and pinned:
                 carried_meta["target_column"] = pinned
         meta = {**carried_meta, "lake_last_saved_at": _now_iso()}
-        new_version = int(registry["latest_version"]) + 1
+        if provenance is not None:
+            meta["lake_materialization"] = dict(provenance)
+        new_version = previous_version + 1
+
+        def verify_previous(conn: sqlite3.Connection) -> None:
+            current = conn.execute("SELECT latest_version FROM datasets WHERE name = ?", (name,)).fetchone()
+            if current is None or int(current[0]) != previous_version:
+                raise ValueError("Dataset version changed during refresh")
+
         self._store_version(
             name,
             safe_rows,
             version=new_version,
             registered_at=registry["registered_at"],
             profile_meta=meta,
+            before_commit=verify_previous,
         )
         return new_version
 
