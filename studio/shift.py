@@ -23,6 +23,7 @@ import numpy as np
 from libs.harness_core.sota_stats import _grouped_auroc, _mann_whitney_auroc, _quantile_bins
 
 DRIFT_THRESHOLD = 0.1
+SMALL_SAMPLE = 1000  # at or below this many values per side, use KS / chi-square (p < 0.05) instead
 SAMPLE_ROWS = 50_000
 
 
@@ -49,7 +50,7 @@ class CompareReport:
         out = [f"{self.verdict}: {self.rows[0]:,} vs {self.rows[1]:,} rows"]
         out += [f"  - {note}" for note in self.notes]
         if self.drift:
-            out.append("Drift (score >= 0.1 = drifted):")
+            out.append("Drift (distance >= 0.1 or p-value < 0.05 = drifted):")
             out += [f"  {d['column']:<24} {d['metric']:<12} {d['score']:.3f}  PSI {d['psi'] if d['psi'] is not None else '-'}"
                     f"{'  DRIFTED' if d['drifted'] else ''}" for d in self.drift[:15]]
         return "\n".join(out)
@@ -76,55 +77,78 @@ def _frame(data: Any):
 
 
 def compare(reference: Any, current: Any, *, target: str | None = None, ignore: list[str] | None = None,
-            adversarial: bool = True, seed: int = 0) -> CompareReport:
+            group: str | None = None, adversarial: bool = True, seed: int = 0) -> CompareReport:
+    """``group``: entity column (customer_id). Rows of one entity are not independent, so drift tests
+    use one row per entity and the adversarial model uses grouped folds; without it, per-entity
+    constant features make two random customer groups look "shifted"."""
     try:
         import pandas as pd
     except ImportError:
         raise ValueError("compare needs pandas: pip install -e '.[notebook]'") from None
     ref, cur = _frame(reference), _frame(current)
-    skip = set(ignore or []) | ({target} if target else set())
+    skip = set(ignore or []) | ({target} if target else set()) | ({group} if group else set())
     shared = [c for c in ref.columns if c in cur.columns and c not in skip]
     schema = {"missing_in_current": [c for c in ref.columns if c not in cur.columns],
-              "new_in_current": [c for c in cur.columns if c not in ref.columns], "type_changed": []}
-    numeric = []
+              "new_in_current": [c for c in cur.columns if c not in ref.columns], "type_changed": [],
+              "identifier_like_skipped": []}
+    numeric, categorical = [], []
     for column in shared:
         a, b = pd.api.types.is_numeric_dtype(ref[column]), pd.api.types.is_numeric_dtype(cur[column])
-        if a != b:
-            schema["type_changed"].append(column)
-        elif a:
+        if a and b:
             numeric.append(column)
-    categorical, id_like = [], []
-    for column in [c for c in shared if c not in numeric and c not in schema["type_changed"]]:
+            continue
         as_time = _as_epoch(ref[column]), _as_epoch(cur[column])
         if as_time[0] is not None and as_time[1] is not None:
             ref, cur = ref.assign(**{column: as_time[0]}), cur.assign(**{column: as_time[1]})
             numeric.append(column)  # dates drift as a time axis, not as 365 categories
+        elif a != b:
+            schema["type_changed"].append(column)
         elif ref[column].nunique() > 100:
-            id_like.append(column)  # unseen values are expected (ids, free text): not drift
+            schema["identifier_like_skipped"].append(column)  # unseen ids / free text are expected
         else:
             categorical.append(column)
-    schema["identifier_like_skipped"] = id_like
+    # Rows of one entity are not independent: drift tests see one row per entity.
+    one_ref = ref.drop_duplicates(subset=[group]) if group else ref
+    one_cur = cur.drop_duplicates(subset=[group]) if group else cur
 
     drift, unseen = [], []
     for column in numeric:
-        x, y = ref[column].dropna().to_numpy(float), cur[column].dropna().to_numpy(float)
+        x, y = one_ref[column].dropna().to_numpy(float), one_cur[column].dropna().to_numpy(float)
         if len(x) < 2 or len(y) < 2:
+            continue
+        if min(len(x), len(y)) <= SMALL_SAMPLE:
+            # Distances are noisy on small samples; use a test instead (Evidently's rule).
+            from scipy.stats import ks_2samp
+
+            p_value = float(ks_2samp(x, y).pvalue)
+            drift.append({"column": column, "metric": "ks p-value", "score": round(p_value, 4),
+                          "psi": _psi(x, y), "drifted": bool(p_value < 0.05)})
             continue
         score = _wasserstein(x, y) / (np.std(x) or 1.0)
         drift.append({"column": column, "metric": "wasserstein", "score": round(float(score), 4),
                       "psi": _psi(x, y), "drifted": bool(score >= DRIFT_THRESHOLD)})
     for column in categorical:
-        x, y = ref[column].astype("string").fillna("__missing__"), cur[column].astype("string").fillna("__missing__")
+        x = one_ref[column].astype("string").fillna("__missing__")
+        y = one_cur[column].astype("string").fillna("__missing__")
         p, q = x.value_counts(normalize=True), y.value_counts(normalize=True)
         levels = p.index.union(q.index)
-        score = _jensen_shannon(p.reindex(levels, fill_value=0).to_numpy(), q.reindex(levels, fill_value=0).to_numpy())
-        drift.append({"column": column, "metric": "jensen-shannon", "score": round(score, 4), "psi": None,
-                      "drifted": bool(score >= DRIFT_THRESHOLD)})
+        if min(len(x), len(y)) <= SMALL_SAMPLE:
+            from scipy.stats import chi2_contingency
+
+            table = np.array([x.value_counts().reindex(levels, fill_value=0).to_numpy(),
+                              y.value_counts().reindex(levels, fill_value=0).to_numpy()])
+            p_value = float(chi2_contingency(table)[1]) if table.shape[1] > 1 else 1.0
+            drift.append({"column": column, "metric": "chi2 p-value", "score": round(p_value, 4), "psi": None,
+                          "drifted": bool(p_value < 0.05)})
+        else:
+            score = _jensen_shannon(p.reindex(levels, fill_value=0).to_numpy(), q.reindex(levels, fill_value=0).to_numpy())
+            drift.append({"column": column, "metric": "jensen-shannon", "score": round(score, 4), "psi": None,
+                          "drifted": bool(score >= DRIFT_THRESHOLD)})
         new_share = float((~y.isin(set(x))).mean())
         if new_share > 0 and x.nunique() <= 5000:
             unseen.append({"column": column, "share_of_rows": round(new_share, 4),
                            "examples": sorted(set(y) - set(x))[:5]})
-    drift.sort(key=lambda d: -d["score"])
+    drift.sort(key=lambda d: (not d["drifted"], -d["score"] if "p-value" not in d["metric"] else d["score"]))
 
     features = [c for c in shared if c not in schema["type_changed"]]  # duplicates: all shared columns
     ref_hash = pd.util.hash_pandas_object(ref[features].astype("string"), index=False)
@@ -135,7 +159,7 @@ def compare(reference: Any, current: Any, *, target: str | None = None, ignore: 
         labels = ref.assign(_h=ref_hash.to_numpy()).groupby("_h")[target].nunique()
         duplicates["reference_conflicting_label_groups"] = int((labels > 1).sum())
 
-    adv = _adversarial(ref, cur, numeric, categorical, seed) if adversarial else {}
+    adv = _adversarial(ref, cur, numeric, categorical, seed, group) if adversarial else {}
     notes = []
     if schema["missing_in_current"] or schema["new_in_current"] or schema["type_changed"]:
         notes.append("schema differs: " + str({k: v for k, v in schema.items() if v and k != "identifier_like_skipped"}))
@@ -178,7 +202,8 @@ def _psi(x: Any, y: Any, bins: int = 10) -> float | None:
     return round(float(np.sum((b - a) * np.log(b / a))), 4)
 
 
-def _adversarial(ref: Any, cur: Any, numeric: list[str], categorical: list[str], seed: int) -> dict[str, Any]:
+def _adversarial(ref: Any, cur: Any, numeric: list[str], categorical: list[str], seed: int,
+                 group: str | None = None) -> dict[str, Any]:
     """How well a model tells reference from current rows (0.5 = indistinguishable)."""
     import pandas as pd
 
@@ -216,8 +241,15 @@ def _adversarial(ref: Any, cur: Any, numeric: list[str], categorical: list[str],
     if matrix.shape[1] == 0:
         return result
     model = HistGradientBoostingClassifier(max_iter=100, random_state=seed)
-    folds = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
-    proba = cross_val_predict(model, matrix, origin, cv=folds, method="predict_proba")[:, 1]
+    if group is not None:
+        from sklearn.model_selection import GroupKFold
+
+        groups = both[group].astype(str).to_numpy()
+        proba = cross_val_predict(model, matrix, origin, cv=GroupKFold(n_splits=5), groups=groups,
+                                  method="predict_proba")[:, 1]
+    else:
+        folds = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
+        proba = cross_val_predict(model, matrix, origin, cv=folds, method="predict_proba")[:, 1]
     result["auc"] = round(float(roc_auc_score(origin, proba)), 4)
     return result
 

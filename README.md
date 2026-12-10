@@ -129,7 +129,7 @@ df, new = history_features(df, entity="customer_id", time="order_date", target="
 df = asof_join(df, credit_scores, entity="customer_id", time="order_date", table_time="as_of")
 
 train, test = split(df, target="churned", group="customer_id")   # no customer in both
-compare(train, test, target="churned")        # drift, unseen categories, shared rows, adversarial AUC
+compare(train, test, target="churned", group="customer_id")   # drift, unseen, shared rows, adversarial AUC
 enc = Encoder(target="churned", group="customer_id", group_by=["merchant"], values=["amount"])
 train, test = enc.fit_transform(train), enc.transform(test)       # out-of-fold target encoding etc.
 
