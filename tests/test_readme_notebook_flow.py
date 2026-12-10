@@ -30,14 +30,14 @@ def test_readme_notebook_flow_runs_and_makes_sensible_choices() -> None:
         df, new = history_features(df, entity="customer_id", time="order_date", target="churned")
         df = asof_join(df, credit_scores, entity="customer_id", time="order_date", table_time="as_of")
         train, test = split(df, target="churned", group="customer_id")
-        shift = compare(train, test, target="churned")
+        shift = compare(train, test, target="churned", group="customer_id")
         enc = Encoder(target="churned", group="customer_id", group_by=["merchant"], values=["amount"])
         train, test = enc.fit_transform(train), enc.transform(test)
         report = check(train, target="churned")
         model = fit(train, target="churned")
         ranking = model.importance(test)
     assert shift.verdict == "SIMILAR"                     # a random grouped split is not drift
-    assert "customer_id" in shift.schema["identifier_like_skipped"]
+    assert shift.adversarial["auc"] < 0.65                 # grouped folds: customers are not memorised
     assert report.entity_column == "customer_id" and report.ok
     assert "order_date_grouped" not in train.columns       # dates are not categories
     assert {"auc", "brier"} <= set(model.scores) and ranking
