@@ -17,6 +17,10 @@ def __getattr__(name: str):
         from studio import notebook
 
         return getattr(notebook, name)
+    if name in {"compare", "CompareReport"}:
+        from studio import shift
+
+        return getattr(shift, name)
     if name == "Encoder":
         from studio.encoding import Encoder
 
