@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import random
 
+import numpy as np
+
 import pytest
 
 pd = pytest.importorskip("pandas")
@@ -92,3 +94,36 @@ def test_explore_research_checks_missingness_time_text_imbalance_conflicts() -> 
     assert any(f.startswith("numbers stored as text") for f in flags["price_txt"])
     assert any(f.startswith("imbalanced") for f in flags["tier"])
     assert report.conflicting_labels >= 1
+
+
+def test_trend_recency_and_asof_join_are_point_in_time() -> None:
+    from studio import asof_join
+
+    frame = pd.DataFrame({"cust": ["a", "b", "a", "a", "b", "a"],
+                          "ts": ["2025-01-05", "2025-01-02", "2025-01-01", "2025-01-05", "2025-01-03", "2025-02-20"],
+                          "amount": [20.0, 5.0, 10.0, 30.0, 7.0, 40.0]})
+    out, _ = history_features(frame, "cust", "ts", windows=("60D",), stats=("slope",), date_parts=False)
+    assert out["cust_events_to_date"].tolist() == [1, 0, 0, 1, 1, 3]
+    assert out["days_since_first_cust_event"].fillna(-1).tolist() == [4, -1, -1, 4, 1, 50]
+    assert out["amount_slope_60d"].iloc[5] == pytest.approx(3.75)
+    scores = pd.DataFrame({"cust": ["a", "a", "b"], "as_of": ["2024-12-31", "2025-01-05", "2025-01-01"],
+                           "score": [600, 650, 700]})
+    joined = asof_join(frame, scores, entity="cust", time="ts", table_time="as_of")
+    assert joined["score"].tolist() == [600, 700, 600, 600, 700, 650]  # same-day 650 is not yet known
+    assert list(joined.index) == list(frame.index)
+    aged = asof_join(frame, scores, entity="cust", time="ts", table_time="as_of", max_age="30D")
+    assert np.isnan(aged["score"].iloc[5])  # 650 is 46 days old on 2025-02-20
+
+
+def test_permutation_importance_ranks_the_real_signal_first() -> None:
+    from studio import fit, split
+
+    rng = np.random.default_rng(3)
+    n = 4000
+    frame = pd.DataFrame({"signal": rng.normal(size=n), "noise": rng.normal(size=n)})
+    frame["y"] = (frame.signal + 1.0 * rng.normal(size=n) > 0).astype(int)
+    train, test = split(frame, "y")
+    model = fit(train, "y", features=["signal", "noise"])
+    ranking = model.importance(test)
+    assert ranking[0]["feature"] == "signal" and ranking[0]["importance"] > 0.1
+    assert abs(next(r for r in ranking if r["feature"] == "noise")["importance"]) < 0.02

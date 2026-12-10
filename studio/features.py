@@ -40,7 +40,7 @@ def history_features(
     for column in (entity, time):
         if column not in frame.columns:
             raise ValueError(f"column {column!r} is not in the data")
-    if bad := set(stats) - {"mean", "sum", "max", "min", "std"}:
+    if bad := set(stats) - {"mean", "sum", "max", "min", "std", "slope"}:
         raise ValueError(f"unsupported stats {sorted(bad)}")
     skip = {entity, time, target}
     if columns is None:
@@ -68,7 +68,7 @@ def history_features(
         frame[f"{entity}_events_{tag}"] = _scatter(events, positions, len(frame), fill=0.0)
         new.append(f"{entity}_events_{tag}")
         for column in columns:
-            for stat, result in _window_stats(values[column], lo, hi, stats).items():
+            for stat, result in _window_stats(values[column], lo, hi, stats, seconds).items():
                 name = f"{column}_{stat}_{tag}"
                 frame[name] = _scatter(result, positions, len(frame))
                 new.append(name)
@@ -85,6 +85,16 @@ def history_features(
         prev_time[i] = last
     frame[f"days_since_prev_{entity}_event"] = _scatter((seconds - prev_time) / 86400, positions, len(frame))
     new.append(f"days_since_prev_{entity}_event")
+
+    # Lifetime recency: events before this one, and age since the entity was first seen (strictly earlier).
+    starts = np.r_[0, np.flatnonzero(codes[1:] != codes[:-1]) + 1]
+    block_start = np.repeat(starts, np.diff(np.r_[starts, len(codes)]))
+    earlier = np.searchsorted(codes * (seconds.max() + 1.0) + seconds,
+                              codes * (seconds.max() + 1.0) + seconds, side="left") - block_start
+    frame[f"{entity}_events_to_date"] = _scatter(earlier.astype(float), positions, len(frame), fill=0.0)
+    first_seen = np.where(earlier > 0, (seconds - seconds[block_start]) / 86400, np.nan)
+    frame[f"days_since_first_{entity}_event"] = _scatter(first_seen, positions, len(frame))
+    new += [f"{entity}_events_to_date", f"days_since_first_{entity}_event"]
 
     if date_parts:
         frame[f"{time}_month"] = stamps.dt.month
@@ -114,7 +124,7 @@ def _window_bounds(codes: Any, seconds: Any, window: float) -> tuple[Any, Any]:
     return lo, hi
 
 
-def _window_stats(values: Any, lo: Any, hi: Any, stats: tuple[str, ...]) -> dict[str, Any]:
+def _window_stats(values: Any, lo: Any, hi: Any, stats: tuple[str, ...], seconds: Any = None) -> dict[str, Any]:
     import numpy as np
 
     present = ~np.isnan(values)
@@ -132,6 +142,17 @@ def _window_stats(values: Any, lo: Any, hi: Any, stats: tuple[str, ...]) -> dict
             squares = np.r_[0.0, np.cumsum(filled * filled)][hi] - np.r_[0.0, np.cumsum(filled * filled)][lo]
             variance = (squares - count * mean * mean) / (count - 1)
             out["std"] = np.where(count > 1, np.sqrt(np.clip(variance, 0, None)), np.nan)
+    if "slope" in stats and seconds is not None:
+        # Least-squares slope of value over time (per day) inside the window, from running sums.
+        days = np.where(present, seconds / 86400.0, 0.0)
+        def window_sum(series):
+            running = np.r_[0.0, np.cumsum(series)]
+            return running[hi] - running[lo]
+        st, stt, sxt = window_sum(days), window_sum(days * days), window_sum(days * filled)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            denominator = count * stt - st * st
+            slope = (count * sxt - st * total) / denominator
+        out["slope"] = np.where((count > 1) & (np.abs(denominator) > 1e-12), slope, np.nan)
     for stat, base, ufunc in (("max", -np.inf, np.maximum), ("min", np.inf, np.minimum)):
         if stat not in stats:
             continue
@@ -147,3 +168,30 @@ def _scatter(values: Any, positions: Any, size: int, fill: float = np.nan) -> An
     out = np.full(size, fill)
     out[positions] = values
     return out
+
+
+def asof_join(events: Any, table: Any, *, entity: str, time: str, table_time: str | None = None,
+              columns: list[str] | None = None, max_age: str | None = None, prefix: str = "") -> Any:
+    """Attach to each event the latest ``table`` row for its entity recorded strictly before it.
+
+    ``allow_exact_matches=False``: a value stamped at the event's own time could only be known
+    afterwards, so it is not used. ``max_age`` (e.g. "90D") drops values older than that (Feast TTL).
+    Event row order and index are preserved; unmatched events get NaN.
+    """
+    import pandas as pd
+
+    table_time = table_time or time
+    columns = columns or [c for c in table.columns if c not in {entity, table_time}]
+    left = events.assign(__t=pd.to_datetime(events[time], utc=True, errors="coerce"), __order=np.arange(len(events)))
+    right = table[[entity, table_time, *columns]].assign(
+        __t=pd.to_datetime(table[table_time], utc=True, errors="coerce")).drop(columns=[table_time])
+    right = right.rename(columns={c: f"{prefix}{c}" for c in columns})
+    known = left["__t"].notna()
+    merged = pd.merge_asof(
+        left[known].sort_values("__t"), right.dropna(subset=["__t"]).sort_values("__t"),
+        on="__t", by=entity, direction="backward", allow_exact_matches=False,
+        tolerance=pd.Timedelta(max_age) if max_age else None,
+    )
+    merged = pd.concat([merged, left[~known]], ignore_index=True).sort_values("__order")
+    merged.index = events.index
+    return merged.drop(columns=["__t", "__order"])
