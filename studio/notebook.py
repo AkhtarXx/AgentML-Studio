@@ -246,6 +246,40 @@ class TrainedModel:
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
         return cls(report=payload["report"], features=payload["features"], target=payload["target"])
 
+    def importance(self, data: Any, *, n_repeats: int = 5, seed: int = 0) -> list[dict[str, Any]]:
+        """Permutation importance on held-out rows (with the target): score drop when one feature is shuffled.
+
+        Correlated features share credit, so both can look unimportant (scikit-learn docs).
+        Use rows the model did not train on.
+        """
+        import numpy as np
+
+        from studio.trainer import scores
+
+        rows, _ = _records(data, None)
+        task = self.report["config"]["task"]
+        labels = self.report.get("classes") or []
+        if task == "classification":
+            positive = str(labels[-1]) if labels else "1"
+            y = np.array([1.0 if str(r.get(self.target)) == positive else 0.0 for r in rows])
+            metric, sign = "auc", 1.0
+        else:
+            y = np.array([float(r.get(self.target)) for r in rows])
+            metric, sign = "mae", -1.0
+        base = scores(y, np.array(self.predict(rows)), task)[metric]
+        rng = np.random.default_rng(seed)
+        result = []
+        for feature in self.features:
+            drops = []
+            column = [r.get(feature) for r in rows]
+            for _ in range(n_repeats):
+                shuffled = list(rng.permutation(np.array(column, dtype=object)))
+                permuted = [{**r, feature: v} for r, v in zip(rows, shuffled)]
+                drops.append(sign * (base - scores(y, np.array(self.predict(permuted)), task)[metric]))
+            result.append({"feature": feature, "importance": round(float(np.mean(drops)), 5),
+                           "std": round(float(np.std(drops)), 5), "metric": metric})
+        return sorted(result, key=lambda item: -item["importance"])
+
     def log_mlflow(self, run_name: str | None = None) -> str:
         """Log this model's config, held-out scores, guardrail warnings and artifact to MLflow.
 
@@ -275,7 +309,8 @@ class TrainedModel:
 
 def fit(data: Any, target: str, *, features: list[str] | None = None, group: str | None = None,
         time: str | None = None, task: str | None = None, boosting: bool = False,
-        budget_seconds: float = 60, test_fraction: float = 0.2, seed: int = 0) -> TrainedModel:
+        budget_seconds: float = 60, test_fraction: float = 0.2, seed: int = 0,
+        confirmed_features: list[str] | None = None) -> TrainedModel:
     """Train guarded baselines with a leakage-safe split; features default to check().safe_features."""
     from studio.trainer import TrainingConfig, train_baseline
 
@@ -291,7 +326,9 @@ def fit(data: Any, target: str, *, features: list[str] | None = None, group: str
         task = "classification" if len(labels) <= 2 else "regression"
     manifest = build_split_manifest("data", 1, rows, target=target, test_fraction=test_fraction,
                                     seed=seed, group_column=group, time_column=time)
-    config = TrainingConfig(task=task, features=features, boosting=boosting, budget_seconds=budget_seconds)
+    # confirmed_features: strong features you know exist at prediction time (skips the value screen only).
+    config = TrainingConfig(task=task, features=features, boosting=boosting, budget_seconds=budget_seconds,
+                            confirmed_features=list(confirmed_features or []))
     result = train_baseline(rows, manifest, config)
     for message in result.get("warnings", []):
         warnings.warn(message, stacklevel=2)

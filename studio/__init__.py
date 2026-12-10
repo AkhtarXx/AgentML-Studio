@@ -25,10 +25,10 @@ def __getattr__(name: str):
         from studio.encoding import Encoder
 
         return Encoder
-    if name == "history_features":
+    if name in {"history_features", "asof_join"}:
         from studio import features
 
-        return features.history_features
+        return getattr(features, name)
     if name in {"explore", "ExploreReport"}:
         from studio import eda
 

@@ -31,8 +31,8 @@ Items are ordered by expected everyday value, cheap ones first.
 | B5 | Rare-category pooling | levels under `rare_min` share of train -> `__rare__`, unseen too (scikit-learn infrequent categories) | shipped |
 | B6 | Missing indicators | `col_missing` for columns with any missing value in train ([Kuhn & Johnson ch. 8](https://feat.engineering/08-Handling_Missing_Data.html#encoding-missingness)) | shipped |
 | B7 | Ordered (CatBoost) target statistics for time-ordered data | prior-smoothed stats over earlier rows only. [Prokhorenkova et al.](https://arxiv.org/abs/1706.09516) | next |
-| B8 | Entity trend / recency | first-seen age, events to date, slope of value over past events. [tsfresh](https://www.sciencedirect.com/science/article/pii/S0925231218304843), [Deep Feature Synthesis](https://groups.csail.mit.edu/EVO-DesignOpt/groupWebSite/uploads/Site/DSAA_DSM_2015.pdf) | next |
-| B9 | As-of (point-in-time) join of a feature table | `merge_asof(direction="backward", allow_exact_matches=False, tolerance=ttl)`. [pandas](https://pandas.pydata.org/docs/reference/api/pandas.merge_asof.html), [Feast](https://docs.feast.dev/getting-started/concepts/point-in-time-joins) | next |
+| B8 | Entity trend / recency | first-seen age, events to date, slope of value over past events. [tsfresh](https://www.sciencedirect.com/science/article/pii/S0925231218304843), [Deep Feature Synthesis](https://groups.csail.mit.edu/EVO-DesignOpt/groupWebSite/uploads/Site/DSAA_DSM_2015.pdf) | shipped: events_to_date, days_since_first, window slope |
+| B9 | As-of (point-in-time) join of a feature table | `merge_asof(direction="backward", allow_exact_matches=False, tolerance=ttl)`. [pandas](https://pandas.pydata.org/docs/reference/api/pandas.merge_asof.html), [Feast](https://docs.feast.dev/getting-started/concepts/point-in-time-joins) | shipped: `asof_join()` |
 | B10 | Ratios and categorical crosses | user-chosen numerator/denominator, zero-safe; pairwise category concatenation ([Kuhn & Johnson ch. 7](https://feat.engineering/07-Detecting_Interaction_Effects.html)) | next |
 | B11 | Cyclical date parts; Yeo-Johnson / quantile transforms | sin/cos with period; train-fitted transforms - help linear models only (trees are invariant) | later |
 
@@ -40,7 +40,7 @@ Items are ordered by expected everyday value, cheap ones first.
 
 | # | Method | Defaults | Status |
 |---|---|---|---|
-| C1 | Permutation importance on a held-out fold | n_repeats 5 (docs examples 30); cluster correlated features first. [scikit-learn](https://scikit-learn.org/stable/modules/permutation_importance.html) | next |
+| C1 | Permutation importance on a held-out fold | n_repeats 5 (docs examples 30); cluster correlated features first. [scikit-learn](https://scikit-learn.org/stable/modules/permutation_importance.html) | shipped: `TrainedModel.importance()` |
 | C2 | PSI per feature per period | reference deciles; < 0.10 stable, 0.10-0.25 check, > 0.25 shifted (rules of thumb, inflated on small samples) | next |
 | C3 | Null-importance selection | ~80 target-shuffled refits, empirical p-values. [Altmann 2010](https://pubmed.ncbi.nlm.nih.gov/20385727/) - heavy, on request | later |
 | C4 | Purged / embargoed time CV | K blocks, purge overlapping label windows, embargo ~1%. [Bergmeir & Benitez 2012](https://dl.acm.org/doi/abs/10.1016/j.ins.2011.12.028) | later |
