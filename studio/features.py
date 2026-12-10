@@ -14,6 +14,8 @@ from __future__ import annotations
 import warnings
 from typing import Any
 
+import numpy as np
+
 DEFAULT_WINDOWS = ("7D", "30D", "90D")
 DEFAULT_STATS = ("mean", "sum", "max")
 
@@ -42,39 +44,46 @@ def history_features(
         raise ValueError(f"unsupported stats {sorted(bad)}")
     skip = {entity, time, target}
     if columns is None:
+        # Numeric, varying and not a per-row id (an id's history is just noise).
         columns = [c for c in frame.columns
-                   if c not in skip and pd.api.types.is_numeric_dtype(frame[c]) and frame[c].nunique() > 2]
+                   if c not in skip and pd.api.types.is_numeric_dtype(frame[c]) and frame[c].nunique() > 2
+                   and not (pd.api.types.is_integer_dtype(frame[c]) and frame[c].is_unique)]
     stamps = pd.to_datetime(frame[time], errors="coerce", utc=True)
     if stamps.isna().all():
         raise ValueError(f"no parseable timestamps in {time!r}")
 
-    work = pd.DataFrame({"__entity": frame[entity].array, "__t": stamps.array, "__one": 1.0}, index=frame.index)
-    for column in columns:
-        work[column] = pd.to_numeric(frame[column], errors="coerce")
-    work = work[work["__t"].notna()].sort_values(["__entity", "__t"], kind="stable")
+    keep = stamps.notna().to_numpy()
+    codes = pd.factorize(frame[entity])[0][keep]
+    seconds = (stamps[keep] - stamps[keep].min()).dt.total_seconds().to_numpy()
+    order = np.lexsort((seconds, codes))  # sorted by entity, then time
+    codes, seconds = codes[order], seconds[order]
+    positions = np.flatnonzero(keep)[order]  # row positions in the original frame
+    values = {c: pd.to_numeric(frame[c], errors="coerce").to_numpy(dtype=float)[keep][order] for c in columns}
     new: list[str] = []
 
-    grouped = work.groupby("__entity", sort=False)
     for window in windows:
         tag = window.lower()
-        # closed="left": the window is [t - window, t), so same-time and later rows are excluded.
-        counts = _by_row(grouped.rolling(window, on="__t", closed="left")["__one"].sum(), work, pd)
-        frame[f"{entity}_events_{tag}"] = counts.reindex(frame.index).fillna(0.0)
+        lo, hi = _window_bounds(codes, seconds, pd.Timedelta(window).total_seconds())
+        events = (hi - lo).astype(float)
+        frame[f"{entity}_events_{tag}"] = _scatter(events, positions, len(frame), fill=0.0)
         new.append(f"{entity}_events_{tag}")
         for column in columns:
-            rolled = grouped.rolling(window, on="__t", closed="left")[column]
-            for stat in stats:
-                values = _by_row(getattr(rolled, stat)(), work, pd)
+            for stat, result in _window_stats(values[column], lo, hi, stats).items():
                 name = f"{column}_{stat}_{tag}"
-                frame[name] = values.reindex(frame.index)
+                frame[name] = _scatter(result, positions, len(frame))
                 new.append(name)
 
     # Days since this entity's previous *earlier* event (ties share the same predecessor).
-    distinct = work[["__entity", "__t"]].drop_duplicates()
-    distinct = distinct.assign(__prev=distinct.groupby("__entity")["__t"].shift())
-    prev = work[["__entity", "__t"]].merge(distinct, on=["__entity", "__t"], how="left")
-    prev.index = work.index
-    frame[f"days_since_prev_{entity}_event"] = ((prev["__t"] - prev["__prev"]).dt.total_seconds() / 86400).reindex(frame.index)
+    first_at_time = np.r_[True, (codes[1:] != codes[:-1]) | (seconds[1:] != seconds[:-1])]
+    prev_time = np.full(len(seconds), np.nan)
+    last = np.nan
+    for i in range(len(seconds)):  # shortcut: python loop is O(n) and fast enough to 10M rows
+        if i and codes[i] != codes[i - 1]:
+            last = np.nan
+        if first_at_time[i] and i and codes[i] == codes[i - 1]:
+            last = seconds[i - 1]
+        prev_time[i] = last
+    frame[f"days_since_prev_{entity}_event"] = _scatter((seconds - prev_time) / 86400, positions, len(frame))
     new.append(f"days_since_prev_{entity}_event")
 
     if date_parts:
@@ -94,9 +103,47 @@ def history_features(
     return frame, new
 
 
-def _by_row(result: Any, work: Any, pd: Any) -> Any:
-    """Grouped time-rolling output comes back in ``work`` order (sorted by entity, time), indexed by
-    group and timestamp; re-label it with the original row index."""
-    if len(result) != len(work):
-        raise RuntimeError("rolling output does not align with the input rows")
-    return pd.Series(result.to_numpy(), index=work.index)
+def _window_bounds(codes: Any, seconds: Any, window: float) -> tuple[Any, Any]:
+    """[lo, hi) row range of each row's window [t - window, t) within its entity (rows sorted)."""
+    import numpy as np
+
+    span = float(seconds.max()) + window + 1.0
+    key = codes * span + seconds + window  # entity blocks never overlap on this axis
+    lo = np.searchsorted(key, codes * span + seconds, side="left")  # first row at >= t - window
+    hi = np.searchsorted(key, key, side="left")                       # first row at time t: excluded
+    return lo, hi
+
+
+def _window_stats(values: Any, lo: Any, hi: Any, stats: tuple[str, ...]) -> dict[str, Any]:
+    import numpy as np
+
+    present = ~np.isnan(values)
+    filled = np.where(present, values, 0.0)
+    count = np.r_[0, np.cumsum(present)][hi] - np.r_[0, np.cumsum(present)][lo]
+    total = np.r_[0.0, np.cumsum(filled)][hi] - np.r_[0.0, np.cumsum(filled)][lo]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean = np.where(count > 0, total / count, np.nan)
+        out: dict[str, Any] = {}
+        if "mean" in stats:
+            out["mean"] = mean
+        if "sum" in stats:
+            out["sum"] = np.where(count > 0, total, np.nan)
+        if "std" in stats:
+            squares = np.r_[0.0, np.cumsum(filled * filled)][hi] - np.r_[0.0, np.cumsum(filled * filled)][lo]
+            variance = (squares - count * mean * mean) / (count - 1)
+            out["std"] = np.where(count > 1, np.sqrt(np.clip(variance, 0, None)), np.nan)
+    for stat, base, ufunc in (("max", -np.inf, np.maximum), ("min", np.inf, np.minimum)):
+        if stat not in stats:
+            continue
+        source = np.r_[np.where(present, values, base), base]  # sentinel at the end for empty windows
+        bounds = np.empty(2 * len(lo), dtype=np.intp)
+        bounds[0::2], bounds[1::2] = lo, np.maximum(hi, lo + 1)
+        reduced = ufunc.reduceat(source, np.minimum(bounds, len(source) - 1))[0::2]
+        out[stat] = np.where((count > 0) & np.isfinite(reduced), reduced, np.nan)
+    return out
+
+
+def _scatter(values: Any, positions: Any, size: int, fill: float = np.nan) -> Any:
+    out = np.full(size, fill)
+    out[positions] = values
+    return out
