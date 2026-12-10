@@ -1,0 +1,47 @@
+{
+  "dataset": "NASA C-MAPSS",
+  "source": "https://data.nasa.gov/docs/legacy/CMAPSSData.zip",
+  "archive_sha256": "74bef434a34db25c7bf72e668ea4cd52afe5f2cf8e44367c55a82bfd91a5a34f",
+  "rounds": 150,
+  "results": [
+    {
+      "subset": "FD002",
+      "training_rows": 53759,
+      "prediction_rows": 33991,
+      "fit_units": 260,
+      "holdout_units": 259,
+      "history_feature_count": 172,
+      "validation_prefixes": 1040,
+      "validation_rmse": {
+        "training_median": 55.024566191978145,
+        "snapshot": 30.44153433270226,
+        "causal_history": 32.19431992853448,
+        "regime_normalized_history": 30.874381182065843
+      },
+      "selected": "snapshot",
+      "official_test_rmse": 27.83130515704385,
+      "official_test_mae": 20.440440500705783,
+      "official_test_median_baseline_rmse": 58.03480516068448
+    },
+    {
+      "subset": "FD004",
+      "training_rows": 61249,
+      "prediction_rows": 41214,
+      "fit_units": 249,
+      "holdout_units": 248,
+      "history_feature_count": 172,
+      "validation_prefixes": 996,
+      "validation_rmse": {
+        "training_median": 68.20256858393078,
+        "snapshot": 41.116822982853726,
+        "causal_history": 47.29102030287016,
+        "regime_normalized_history": 41.96842605126335
+      },
+      "selected": "snapshot",
+      "official_test_rmse": 38.250717153563144,
+      "official_test_mae": 27.331012185325978,
+      "official_test_median_baseline_rmse": 65.03364513849735
+    }
+  ],
+  "execution_environment": "Google Colab standard CPU"
+}

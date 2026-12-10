@@ -310,6 +310,10 @@ def summarize_harness(result: dict[str, Any]) -> dict[str, Any]:
     ]
     findings = [
         {field: finding.get(field) for field in _FINDING_NOTE_FIELDS}
+        # Critical findings carry their evidence so an agent cannot wave them away.
+        | ({"affected_columns": list(finding.get("affected_columns") or [])[:12],
+            "recommended_action": str(finding.get("recommended_action") or "")[:400]}
+           if finding.get("severity") == "critical" else {})
         for finding in result.get("findings") or []
         if isinstance(finding, dict)
     ]
@@ -354,8 +358,9 @@ class StudioTools:
         path: str,
         replace: bool = False,
         load_kwargs: dict[str, Any] | None = None,
+        target: str | None = None,
     ) -> dict[str, Any]:
-        handle = self.lake.register_file(name, path, replace=replace, **(load_kwargs or {}))
+        handle = self.lake.register_file(name, path, replace=replace, target=target, **(load_kwargs or {}))
         result = handle.model_dump()
         result["dictionary_pointer"] = self._dictionary_pointer(name)
         return result
@@ -366,8 +371,9 @@ class StudioTools:
         url: str,
         replace: bool = False,
         load_kwargs: dict[str, Any] | None = None,
+        target: str | None = None,
     ) -> dict[str, Any]:
-        return self.lake.register_url(name, url, replace=replace, **(load_kwargs or {})).model_dump()
+        return self.lake.register_url(name, url, replace=replace, target=target, **(load_kwargs or {})).model_dump()
 
     def _dictionary_pointer(self, name: str) -> dict[str, Any]:
         dictionary = self.lake.dictionary(name)
@@ -496,6 +502,7 @@ def _tool_specs() -> list[dict[str, Any]]:
                         "description": "overwrite an existing dataset of this name",
                     },
                     "load_kwargs": _LOAD_KWARGS_SCHEMA,
+                    "target": {"type": "string", "description": "label column to pin (enables leakage screens)"},
                 },
                 ["name", "path"],
             ),
@@ -512,6 +519,7 @@ def _tool_specs() -> list[dict[str, Any]]:
                     "url": {"type": "string", "description": "http(s) URL of a csv/tsv/zip file"},
                     "replace": {"type": "boolean", "default": False},
                     "load_kwargs": _LOAD_KWARGS_SCHEMA,
+                    "target": {"type": "string", "description": "label column to pin (enables leakage screens)"},
                 },
                 ["name", "url"],
             ),
@@ -851,6 +859,7 @@ class StudioMCP:
             str(path),
             replace=_optional_bool(args, "replace"),
             load_kwargs=load_kwargs,
+            target=args.get("target") if isinstance(args.get("target"), str) else None,
         )
 
     def _tool_ingest_url(self, args: dict[str, Any]) -> Any:
@@ -860,6 +869,7 @@ class StudioMCP:
             _require_str(args, "url"),
             replace=_optional_bool(args, "replace"),
             load_kwargs=load_kwargs,
+            target=args.get("target") if isinstance(args.get("target"), str) else None,
         )
 
     def _tool_get_dictionary(self, args: dict[str, Any]) -> Any:

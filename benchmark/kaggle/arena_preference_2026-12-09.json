@@ -1,0 +1,72 @@
+{
+  "competition": "lmsys-chatbot-arena",
+  "mle_bench_commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "submission_sha256": "f4f86a7b60e4bdbb639e1daab2a4fe9a174febc587d4558c7bd82a17875abcff",
+  "training_pairs": 51729,
+  "prediction_pairs": 5748,
+  "validation_pairs": 7680,
+  "validation_split_unit": "normalized first nonblank prompt",
+  "rounds": 250,
+  "selected": "blend",
+  "temperature": 1.25,
+  "validation_log_loss": 1.0172144109792738,
+  "validation_candidates": {
+    "class_prior": {
+      "1.0": 1.0971658331346343
+    },
+    "style": {
+      "0.8": 1.0300694148303373,
+      "1.0": 1.0256663827136328,
+      "1.25": 1.0280968967554815,
+      "1.6": 1.034958812729641
+    },
+    "lexical": {
+      "0.8": 1.11489767638874,
+      "1.0": 1.0678524350979754,
+      "1.25": 1.0423369987715805,
+      "1.6": 1.0308308225984486
+    },
+    "blend": {
+      "0.8": 1.0311530784051648,
+      "1.0": 1.018874492247225,
+      "1.25": 1.0172144109792738,
+      "1.6": 1.022445036956726
+    }
+  },
+  "holdout_prompts_present_in_train": 1032,
+  "max_swapped_probability_error": 0.0,
+  "official_grade": {
+    "competition_id": "lmsys-chatbot-arena",
+    "score": 1.0074,
+    "gold_threshold": 0.98392,
+    "silver_threshold": 0.99277,
+    "bronze_threshold": 1.00283,
+    "median_threshold": 1.05212,
+    "any_medal": false,
+    "gold_medal": false,
+    "silver_medal": false,
+    "bronze_medal": false,
+    "above_median": true,
+    "submission_exists": true,
+    "valid_submission": true,
+    "is_lower_better": true,
+    "created_at": "2026-12-08T20:26:25.857177"
+  },
+  "official_prior_log_loss": 1.0966,
+  "leaderboard_top_reference": 0.96898,
+  "rewardbench_transfer": null,
+  "elapsed_seconds": 257.0426167249998,
+  "peak_rss_kib": 2195684,
+  "holdout_prompt_slices": {
+    "seen_first_prompt": {
+      "pairs": 1032,
+      "log_loss": 0.995286329023886
+    },
+    "unseen_first_prompt": {
+      "pairs": 4716,
+      "log_loss": 1.0100512008122362
+    }
+  },
+  "execution_environment": "Google Colab standard CPU",
+  "source_commit": "7d80e886b77edcf64ebdf0ef6e117ec1f8665103"
+}

@@ -55,6 +55,7 @@ suspicious cells per column with masked samples; see ``_scan_ingest_rows``.
 from __future__ import annotations
 
 import csv
+import functools
 import hashlib
 import ipaddress
 import json
@@ -144,6 +145,42 @@ URL_ALLOWLIST_ENV = "STUDIO_URL_ALLOWLIST"
 
 #: Ingest-scan sidecar file (per dataset, describes the latest stored version).
 _INGEST_SCAN_FNAME = "ingest_scan.json"
+
+
+@functools.lru_cache(maxsize=1)
+def _engine_fingerprint() -> str:
+    """Hash of the harness/router/profiler sources, so cached runs expire on code upgrades."""
+    repo = Path(__file__).resolve().parent.parent
+    digest = hashlib.sha256()
+    for path in sorted([*repo.glob("libs/harness_core/*.py"), *repo.glob("services/*/*.py")]):
+        digest.update(path.name.encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:16]
+
+
+#: Rows profiled and harnessed per version. Dtype inference and the screens converge long
+#: before this; the full data is still stored and counted exactly.
+# Cells shorter than every scan pattern only matter if they start like a formula or quote.
+_SCAN_LEAD_CHARS = frozenset("'") | frozenset(_FORMULA_LEAD_CHARS)
+
+ANALYSIS_SAMPLE_ROWS = 50_000
+
+
+def _analysis_sample(rows: list[dict[str, Any]], cap: int = ANALYSIS_SAMPLE_ROWS) -> list[dict[str, Any]]:
+    """Strided sample across the whole range (a head slice would bias time-ordered files)."""
+    if len(rows) <= cap:
+        return rows
+    stride = -(-len(rows) // cap)
+    return rows[::stride]
+
+
+def _with_target(meta: dict[str, Any], rows: list[dict[str, Any]], target: str | None) -> dict[str, Any]:
+    """Pin a user-declared label; the profiler honours ``target_column`` over inference."""
+    if target is None:
+        return meta
+    if not rows or target not in rows[0]:
+        raise ValueError(f"target column {target!r} is not in the dataset")
+    return {**meta, "target_column": target}
 
 
 def _now_iso() -> str:
@@ -332,6 +369,8 @@ class DataLake:
     @classmethod
     def _display_row(cls, row: dict[str, Any]) -> dict[str, Any]:
         """Re-key one row by display names; the first raw key wins on collisions."""
+        if all(type(key) is str and not key.startswith(_BOM) for key in row):
+            return row  # display names equal the raw keys, so no collisions are possible
         displayed: dict[str, Any] = {}
         for key, value in row.items():
             display = cls._display_key(key)
@@ -396,6 +435,8 @@ class DataLake:
     @classmethod
     def _safe_cell(cls, value: Any) -> str:
         """Canonical CSV string for one cell, with formula neutralisation applied."""
+        if type(value) is str and (not value or value[0] not in _FORMULA_LEAD_CHARS):
+            return value  # hot path: plain text needs neither canonicalising nor quoting
         canon = cls._canon_value(value)
         if isinstance(value, str) and cls._needs_formula_quote(canon):
             return "'" + canon
@@ -525,7 +566,7 @@ class DataLake:
         if stored is not None:
             return stored
         raw_rows = self._read_csv(self._version_path(name, self.latest_version(name)))
-        profile = profile_tabular_data(name, raw_rows)
+        profile = profile_tabular_data(name, _analysis_sample(raw_rows))
         self._write_profile(name, profile)
         return profile
 
@@ -599,6 +640,28 @@ class DataLake:
         return ", ".join(bits)
 
     @classmethod
+    def _scan_cell(cls, cell: str) -> tuple[str | None, list[str], set[str]] | None:
+        categories: set[str] = set()
+        labels: list[str] = []
+        lead = cls._formula_lead(cell)
+        if lead is not None:
+            categories.add("formula_like")
+        if len(cell) >= 8:  # shortest pattern is 8 chars ("you must"/"https://")
+            seen: set[str] = set()
+            for match in _INGEST_SCAN_RE.finditer(cell[:_SCAN_TEXT_CAP]):
+                label = _INGEST_LABELS[match.lastgroup]
+                if label not in seen:
+                    seen.add(label)
+                    labels.append(label)
+            if seen & _INSTRUCTION_LABELS:
+                categories.add("instruction_like")
+            if "url" in seen:
+                categories.add("url")
+            if "markdown image" in seen:
+                categories.add("markdown_image")
+        return (lead, labels, categories) if categories else None
+
+    @classmethod
     def _scan_ingest_rows(
         cls, name: str, version: int, raw_rows: list[dict[str, str]]
     ) -> dict[str, Any]:
@@ -616,31 +679,24 @@ class DataLake:
         """
         columns: list[str] = list(raw_rows[0].keys()) if raw_rows else []
         per_column: dict[str, dict[str, Any]] = {}
+        # Classification depends only on the cell text, so repeated values are scanned once.
+        verdicts: dict[str, tuple[str | None, list[str], set[str]] | None] = {}
         for row_index, row in enumerate(raw_rows):
             for column in columns:
                 cell = row.get(column, "")
                 if not isinstance(cell, str):
                     continue  # pragma: no cover - _read_csv yields str cells
-                categories: set[str] = set()
-                labels: list[str] = []
-                lead = cls._formula_lead(cell)
-                if lead is not None:
-                    categories.add("formula_like")
-                if len(cell) >= 8:  # shortest pattern is 8 chars ("you must"/"https://")
-                    seen: set[str] = set()
-                    for match in _INGEST_SCAN_RE.finditer(cell[:_SCAN_TEXT_CAP]):
-                        label = _INGEST_LABELS[match.lastgroup]
-                        if label not in seen:
-                            seen.add(label)
-                            labels.append(label)
-                    if seen & _INSTRUCTION_LABELS:
-                        categories.add("instruction_like")
-                    if "url" in seen:
-                        categories.add("url")
-                    if "markdown image" in seen:
-                        categories.add("markdown_image")
-                if not categories:
+                if len(cell) < 8 and (not cell or cell[0] not in _SCAN_LEAD_CHARS):
+                    continue  # too short for any pattern and no formula/quote lead
+                if cell in verdicts:
+                    verdict = verdicts[cell]
+                else:
+                    verdict = verdicts[cell] = cls._scan_cell(cell)
+                    if len(verdicts) > 200_000:
+                        verdicts.clear()  # bound memory on high-cardinality text
+                if verdict is None:
                     continue
+                lead, labels, categories = verdict
                 info = per_column.setdefault(column, cls._new_scan_info())
                 info["suspicious_cells"] += 1
                 for category in categories:
@@ -728,7 +784,9 @@ class DataLake:
     # ------------------------------------------------------------------ harness runs
 
     @staticmethod
-    def _orchestrate(dataset_name: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
+    def _orchestrate(
+        dataset_name: str, rows: list[dict[str, Any]], profile: DatasetProfile | None = None
+    ) -> dict[str, Any]:
         """Run the FULL orchestrator once; return a JSON-serializable result dict."""
         from services.orchestrator_service.orchestrator import (
             HarnessOrchestrator,
@@ -736,11 +794,12 @@ class DataLake:
         )
 
         response = HarnessOrchestrator().orchestrate(
-            OrchestrationRequest(dataset_name=dataset_name, rows=rows)
+            OrchestrationRequest(dataset_name=dataset_name, rows=rows, profile=profile)
         )
         primary = response.primary_harness
         return {
             "dataset": dataset_name,
+            "engine_fingerprint": _engine_fingerprint(),
             "dataset_name": response.dataset_name,
             "routing_decision": response.routing_decision.model_dump(mode="json"),
             "primary_harness": primary.model_dump(mode="json"),
@@ -766,7 +825,9 @@ class DataLake:
             ).fetchone()
         if row is None:
             return None
-        return json.loads(row[0])
+        result = json.loads(row[0])
+        # A run cached by older harness code is stale: new gates must re-evaluate old data.
+        return result if result.get("engine_fingerprint") == _engine_fingerprint() else None
 
     def _save_run(self, name: str, version: int, sample_rows_key: str, result: dict[str, Any]) -> None:
         with closing(self._connect()) as conn:
@@ -815,37 +876,42 @@ class DataLake:
                     f"(available: {self._available_versions(name)})"
                 )
 
-        rows = self.get_rows(name, version)
         if sample_rows is None:
             sample_rows_key = "all"
-            harness_rows = rows
         elif isinstance(sample_rows, bool):
             raise ValueError("sample_rows must be None, a positive row limit, or a list of dict rows")
         elif isinstance(sample_rows, int):
             if sample_rows <= 0:
                 raise ValueError(f"sample_rows limit must be a positive int, got {sample_rows}")
             sample_rows_key = f"limit:{sample_rows}"
-            if sample_rows < len(rows):
-                stride = -(-len(rows) // sample_rows)  # systematic strided sample
-                harness_rows = rows[::stride]
-            else:
-                harness_rows = rows
         elif isinstance(sample_rows, list):
             sample_rows_key = "rows:" + hashlib.md5(
                 json.dumps(sample_rows, sort_keys=True, default=str).encode("utf-8")
             ).hexdigest()
-            harness_rows = [row for row in sample_rows if isinstance(row, dict)]
         else:
             raise ValueError(
                 "sample_rows must be None, a positive int row limit, or a list of dict rows, "
                 f"got {type(sample_rows).__name__}"
             )
 
+        # Cache first: a hit must not pay for reading millions of stored rows.
         if not refresh:
             cached = self._load_run(name, version, sample_rows_key)
             if cached is not None:
                 cached["cached"] = True
                 return cached
+
+        if isinstance(sample_rows, list):
+            harness_rows = [row for row in sample_rows if isinstance(row, dict)]
+        else:
+            rows = self.get_rows(name, version)
+            if sample_rows is None:
+                harness_rows = _analysis_sample(rows)
+            elif sample_rows < len(rows):
+                stride = -(-len(rows) // sample_rows)  # systematic strided sample
+                harness_rows = rows[::stride]
+            else:
+                harness_rows = rows
 
         result = self._orchestrate(name, harness_rows)
         result["version"] = version
@@ -885,12 +951,17 @@ class DataLake:
             # Ingest scan (P0.3): deterministic prompt-injection / formula survey
             # of the stored cells -> ingest_scan.json sidecar + dictionary notes.
             scan = self._scan_ingest_rows(name, version, raw_rows)
-            profile = profile_tabular_data(name, raw_rows, metadata=dict(profile_meta))
+            sample = _analysis_sample(raw_rows)
+            meta = dict(profile_meta)
+            if len(sample) < len(raw_rows):
+                meta.update(lake_full_row_count=len(raw_rows), lake_analysis_rows=len(sample),
+                            lake_analysis_sampling="strided")
+            profile = profile_tabular_data(name, sample, metadata=meta)
             dtype_map = {column.name: column.dtype for column in profile.columns}
-            typed_rows = self._typed_rows(raw_rows, dtype_map)
-            # Full harness run for the new version: snapshot + runs-cache seed, so a
+            typed_rows = self._typed_rows(sample, dtype_map)
+            # Harness run for the new version: snapshot + runs-cache seed, so a
             # plain run_harness(name) right afterwards is a fast cache hit.
-            result = self._orchestrate(name, typed_rows)
+            result = self._orchestrate(name, typed_rows, profile=profile)
             result["version"] = version
             result["sample_rows_key"] = "all"
 
@@ -1011,17 +1082,18 @@ class DataLake:
 
     def register_rows(
         self, name: str, rows: list[dict[str, Any]], replace: bool = False,
-        *, provenance: dict[str, str] | None = None,
+        *, provenance: dict[str, str] | None = None, target: str | None = None,
     ) -> DatasetHandle:
         """Register an in-memory list of dict rows as a new dataset (version 1)."""
         safe_rows = self._validate_rows(name, rows, allow_empty=False)
         meta: dict[str, Any] = {"lake_registered_from": "rows", "lake_registered_at": _now_iso()}
         if provenance is not None:
             meta["lake_materialization"] = dict(provenance)
-        return self._register(name, safe_rows, replace=replace, profile_meta=meta)
+        return self._register(name, safe_rows, replace=replace, profile_meta=_with_target(meta, safe_rows, target))
 
     def register_file(
-        self, name: str, path: str | Path, replace: bool = False, **load_kwargs: Any
+        self, name: str, path: str | Path, replace: bool = False,
+        *, target: str | None = None, **load_kwargs: Any,
     ) -> DatasetHandle:
         """Register rows from a local csv/tsv/zip file (tabular_io.load_rows)."""
         rows, total_seen, member = tabular_io.load_rows(str(path), **load_kwargs)
@@ -1036,10 +1108,11 @@ class DataLake:
             "lake_source_member": member,
             "lake_rows_seen": total_seen,
         }
-        return self._register(name, rows, replace=replace, profile_meta=meta)
+        return self._register(name, rows, replace=replace, profile_meta=_with_target(meta, rows, target))
 
     def register_url(
-        self, name: str, url: str, replace: bool = False, **load_kwargs: Any
+        self, name: str, url: str, replace: bool = False,
+        *, target: str | None = None, **load_kwargs: Any,
     ) -> DatasetHandle:
         """Download a dataset file and register it (tabular_io.download + tabular_io.load_rows)."""
         local_path = self._download_path(url)
@@ -1058,7 +1131,7 @@ class DataLake:
             "lake_source_member": member,
             "lake_rows_seen": total_seen,
         }
-        return self._register(name, rows, replace=replace, profile_meta=meta)
+        return self._register(name, rows, replace=replace, profile_meta=_with_target(meta, rows, target))
 
     def _download_path(self, url: str) -> Path:
         digest = hashlib.md5(url.encode("utf-8")).hexdigest()[:12]
@@ -1106,7 +1179,7 @@ class DataLake:
         else:
             profile = None
         if profile is None:
-            profile = profile_tabular_data(name, raw_rows)
+            profile = profile_tabular_data(name, _analysis_sample(raw_rows))
         dtype_map = {column.name: column.dtype for column in profile.columns}
         return self._typed_rows(raw_rows, dtype_map)
 

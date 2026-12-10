@@ -359,7 +359,9 @@ _TARGET_TOKENS = {
 #: Resolver-only candidate tokens (NOT fed to the semantic 'target' tag):
 #: 'class' (UCI Adult), 'status' (loan_status), 'absenteeism' (UCI Absenteeism's
 #: 'Absenteeism time in hours' outcome).
-_TARGET_RESOLVER_EXTRA_TOKENS = frozenset({"class", "status", "absenteeism"})
+_TARGET_RESOLVER_EXTRA_TOKENS = frozenset(
+    {"class", "status", "absenteeism", "converted", "churned", "is_churned", "purchased", "outcome"}
+)
 #: Candidate name pool = target tokens + resolver extras.
 _TARGET_CANDIDATE_TOKENS = frozenset(_TARGET_TOKENS) | _TARGET_RESOLVER_EXTRA_TOKENS
 #: Explicit outcome-ish names preferred when ranking multiple candidates

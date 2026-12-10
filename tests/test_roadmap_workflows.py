@@ -22,7 +22,8 @@ def rows_for(task="classification", count=80):
     return [
         {"event_day": f"2026-01-{index // 4 + 1:02d}", "measurement": index % 10 + index / 1000,
          "segment": ("a", "b")[index % 2], "noise": (index * 29) % 17,
-         "outcome": int(index % 10 >= 5) if task == "classification" else 2 * (index % 10) + .2 * (index % 2)}
+         # Label noise (index % 7 == 0) keeps 'measurement' below the AUROC leakage bar.
+         "outcome": int((index % 10 >= 5) != (index % 7 == 0)) if task == "classification" else 2 * (index % 10) + .2 * (index % 2)}
         for index in range(count)
     ]
 

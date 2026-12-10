@@ -34,6 +34,17 @@ class DatabricksBrowser(BaseModel):
     hostname: str
     http_path: str = Field(pattern=r"^/sql/1[.]0/warehouses/[a-fA-F0-9]+$")
 
+    @field_validator("http_path", mode="before")
+    @classmethod
+    def undo_shell_path_rewrite(cls, value):
+        # Git Bash/MSYS on Windows rewrites "/sql/1.0/warehouses/<id>" into
+        # "C:/Program Files/Git/sql/1.0/warehouses/<id>"; keep only the Databricks part.
+        if isinstance(value, str):
+            marker = value.replace("\\", "/").find("/sql/1.0/warehouses/")
+            if marker > 0:
+                return value.replace("\\", "/")[marker:]
+        return value
+
     @field_validator("hostname")
     @classmethod
     def normalize_hostname(cls, value: str) -> str:
@@ -57,12 +68,28 @@ class SnowflakeBrowser(BaseModel):
     role: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_$]*$")
     compute: str = Field(min_length=1)
     user: str | None = None
+    auth: Literal["browser", "pat"] = "browser"
+
+    def pat_secret_name(self) -> str:
+        return f"snowflake-pat:{self.account.lower()}:{(self.user or '').lower()}"
 
     def options(self) -> dict:
+        if self.auth == "pat":
+            from studio.token_store import load_secret
+
+            if not self.user:
+                raise ValueError("Snowflake PAT sign-in needs the username; run `warehouse-connect snowflake pat-setup`")
+            token = load_secret(self.pat_secret_name())
+            if not token:
+                raise ValueError("No stored Snowflake PAT; run `warehouse-connect snowflake pat-setup` once")
+            return {"account": self.account, "role": self.role, "warehouse": self.compute, "user": self.user,
+                    "authenticator": "PROGRAMMATIC_ACCESS_TOKEN", "token": token}
         options = {"account": self.account, "role": self.role, "warehouse": self.compute,
                    "authenticator": "OAUTH_AUTHORIZATION_CODE", "oauth_scope": f"session:role:{self.role}"}
         if self.user:
-            options["user"] = self.user
+            # The connector keys its OS-keyring token cache by user (and crashes without one), so
+            # caching is on only with a user: the browser then opens once, not on every connection.
+            options.update(user=self.user, client_store_temporary_credential=True)
         return options
 
 
@@ -162,6 +189,10 @@ def _connect_dbapi(job, options):
     if job.provider == "sqlite":
         uri = Path(options["path"]).resolve().as_uri() + "?mode=ro"
         return sqlite3.connect(uri, uri=True)
+    if job.provider == "snowflake" and options.get("client_store_temporary_credential"):
+        from studio.token_store import install_for_snowflake
+
+        install_for_snowflake()
     return import_module(DRIVERS[job.provider]).connect(**options)
 
 
@@ -170,7 +201,9 @@ def _dbapi(job, options, get_connection=None):
         connection = (get_connection(options) if get_connection else
                       stack.enter_context(closing(_connect_dbapi(job, options))))
         cursor = stack.enter_context(closing(connection.cursor()))
-        cursor.execute(job.sql)
+        # Cap rows on the server: one row past the limit proves overflow without
+        # downloading a whole multi-million-row result first.
+        cursor.execute(f"SELECT * FROM ({job.sql.strip().rstrip(';')}) AS studio_capped LIMIT {job.max_rows + 1}")
         if cursor.description is None:
             raise RuntimeError("Query did not return a table")
         columns = [column[0] for column in cursor.description]

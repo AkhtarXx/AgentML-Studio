@@ -98,9 +98,9 @@ def test_concurrent_new_registration_preserves_winning_rows_and_provenance(tmp_p
     barrier = Barrier(2, timeout=10)
     orchestrate = DataLake._orchestrate
 
-    def synchronized(name, rows):
+    def synchronized(name, rows, profile=None):
         barrier.wait()
-        return orchestrate(name, rows)
+        return orchestrate(name, rows, profile)
 
     monkeypatch.setattr(DataLake, "_orchestrate", staticmethod(synchronized))
 

@@ -1,5 +1,6 @@
 """Image classification with a validation-selected color or residual model."""
 
+from contextlib import closing
 from pathlib import PurePosixPath
 from zipfile import ZipFile
 
@@ -15,11 +16,24 @@ def load_rgb_zip(path, identifiers, *, size=32):
             raise
         raise ValueError("Image loading requires the AgentML Studio image extra") from exc
 
+    if not 8 <= size <= 256:
+        raise ValueError("Image size must be 8–256")
     identifiers = list(identifiers)
-    if not 8 <= size <= 256 or len(set(identifiers)) != len(identifiers):
-        raise ValueError("Image size must be 8–256 and image IDs must be unique")
-    requested = set(identifiers)
     images = np.empty((len(identifiers), 3, size, size), dtype=np.uint8)
+    with closing(iter_zip_images(path, identifiers)) as streams:
+        for index, stream in enumerate(streams):
+            with Image.open(stream) as image:
+                resized = image.convert("RGB").resize((size, size), Image.Resampling.BILINEAR)
+                images[index] = np.asarray(resized).transpose(2, 0, 1)
+    return images
+
+
+def iter_zip_images(path, identifiers):
+    """Yield open image streams in the requested order."""
+    identifiers = list(identifiers)
+    requested = set(identifiers)
+    if len(identifiers) != len(requested):
+        raise ValueError("Image IDs must be unique")
     with ZipFile(path) as archive:
         members = {}
         for entry in archive.infolist():
@@ -31,11 +45,9 @@ def load_rgb_zip(path, identifiers, *, size=32):
             members[basename] = entry
         if set(members) != requested:
             raise ValueError(f"Image archive is missing {len(requested - members.keys())} requested IDs")
-        for index, identifier in enumerate(identifiers):
-            with archive.open(members[identifier]) as stream, Image.open(stream) as image:
-                resized = image.convert("RGB").resize((size, size), Image.Resampling.BILINEAR)
-                images[index] = np.asarray(resized).transpose(2, 0, 1)
-    return images
+        for identifier in identifiers:
+            with archive.open(members[identifier]) as stream:
+                yield stream
 
 
 def _small_resnet(nn, classes, channels=3):

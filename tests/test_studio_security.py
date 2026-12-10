@@ -372,7 +372,14 @@ def test_studio_modules_contain_no_outbound_calls() -> None:
     """
     sources = _studio_sources()
     assert sources, "studio sources not found — test harness misconfigured"
+    # studio/llm is the LLM *client* (talks only to the provider the user configured);
+    # it is never reachable as a tool, so the tool surface keeps no outbound channel.
+    llm_client = {name for name in sources if name.startswith("studio/llm/")}
     for name, source in sources.items():
+        if name not in llm_client:
+            assert "studio.llm" not in source or name == "studio/cli.py", f"{name} imports the LLM client"
+        if name in llm_client:
+            continue
         for token in BANNED_OUTBOUND_TOKENS:
             assert token not in source, f"{name} contains outbound-call token {token!r}"
         if "getaddrinfo" in source:

@@ -28,6 +28,56 @@ Complete the browser sign-in and return to the terminal when prompted.
 | Snowflake | Your organization-account identifier, an existing virtual warehouse, and an assigned role with access to the warehouse and data. The account must support the [built-in OAuth integration for local applications](https://docs.snowflake.com/en/user-guide/oauth-local-applications). |
 | Databricks | Open **Compute → SQL Warehouses → your warehouse → Connection details**. Copy **Server Hostname** and **HTTP Path**. Your identity needs permission to use the warehouse and read the selected data. See the [Databricks Python SQL connector documentation](https://docs.databricks.com/aws/en/dev-tools/python-sql-connector). |
 
+### Sign in once, not on every command
+
+The first successful `check` remembers the connection fields (never secrets) in
+`~/.agentml/warehouses.json`, so later commands need only the provider name:
+
+```bash
+python -m studio.cli warehouse-connect snowflake check --account ORG-ACCOUNT --role ROLE --compute WH
+python -m studio.cli warehouse-connect snowflake catalogs      # no flags, no browser
+```
+
+- **Snowflake** caches the OAuth token once it knows your username, which `check`
+  learns and saves for you. On Windows the token goes to Credential Manager, split
+  across entries because one Windows credential holds at most 2,560 bytes; on macOS
+  to Keychain; on Linux to the connector's owner-only file cache. Install with
+  `pip install -e ".[warehouse]"` (it includes the `secure-local-storage` keyring extra).
+- **Databricks** caches its OAuth token itself after the first sign-in.
+- Run one sign-in at a time: two commands waiting on the browser callback at once
+  fail with a CSRF "state not equal" error.
+- In Git Bash on Windows, `/sql/1.0/...` arguments are rewritten to Windows paths;
+  Studio recovers the Databricks HTTP path, or set `MSYS_NO_PATHCONV=1`.
+- For servers and CI with no browser, use `--connection-env` with key-pair
+  (Snowflake) or a service principal / token (Databricks) instead.
+
+#### Snowflake: never open the browser again (programmatic access token)
+
+Snowflake's built-in local-application OAuth issues refresh tokens only when an admin sets
+`OAUTH_ISSUE_REFRESH_TOKENS = TRUE` on `SNOWFLAKE$LOCAL_APPLICATION`; without that, the
+cached access token lasts about 10 minutes. For a developer machine, sign in once more and
+let Studio create a programmatic access token (PAT):
+
+```bash
+python -m studio.cli warehouse-connect snowflake pat-setup --pat-days 90
+```
+
+It runs, as the signed-in user:
+
+1. `CREATE AUTHENTICATION POLICY IF NOT EXISTS AGENTML_ADMIN.POLICIES.AGENTML_PAT_POLICY
+   PAT_POLICY = (NETWORK_POLICY_EVALUATION = ENFORCED_NOT_REQUIRED)` and sets it on your
+   user only (an existing user policy is kept, never replaced). This lifts only the PAT
+   *network-policy requirement*; any network policy you have is still enforced and other
+   sign-in methods keep working.
+2. `ALTER USER ... ADD PAT AGENTML_STUDIO ROLE_RESTRICTION = '<role>' DAYS_TO_EXPIRY = N`,
+   replacing an older `AGENTML_STUDIO` token.
+3. Stores the secret straight into the OS credential store. It is never printed.
+
+PAT sign-in uses your `LOGIN_NAME` (for Google/SSO users usually your email), which
+`pat-setup` reads from `DESCRIBE USER` and remembers. Re-run `pat-setup` to rotate. Prefer a
+least-privilege role over `ACCOUNTADMIN`: anyone holding the token acts as that role. Revoke
+with `ALTER USER <name> REMOVE PAT AGENTML_STUDIO`.
+
 ### Stay in one signed-in session
 
 Open the Studio warehouse console with your provider's connection details.

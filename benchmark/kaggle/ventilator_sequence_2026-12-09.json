@@ -1,0 +1,45 @@
+{
+  "competition": "ventilator-pressure-prediction",
+  "mle_bench_commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "selected": "causal_history",
+  "training_rows": 5432400,
+  "holdout_rows": 603600,
+  "training_breaths": 67905,
+  "validation_breaths": 6790,
+  "holdout_breaths": 7545,
+  "validation_scored_rows": 206168,
+  "training_scored_rows": 2061922,
+  "holdout_scored_rows": 229046,
+  "validation_mae": {
+    "training_median": 7.510621880327773,
+    "snapshot": 3.8576263334061944,
+    "causal_history": 1.1141373041998581
+  },
+  "best_iterations": {
+    "snapshot": 180,
+    "causal_history": 180
+  },
+  "leaderboard_top_reference": 0.0575,
+  "submission_sha256": "7d51494e433f5164bbb8c31b42af6381a2502c158990e7a24f8a474a19f9cc61",
+  "official_grade": {
+    "competition_id": "ventilator-pressure-prediction",
+    "score": 1.11962,
+    "gold_threshold": 0.1119,
+    "silver_threshold": 0.1338,
+    "bronze_threshold": 0.1364,
+    "median_threshold": 0.1638,
+    "any_medal": false,
+    "gold_medal": false,
+    "silver_medal": false,
+    "bronze_medal": false,
+    "above_median": false,
+    "submission_exists": true,
+    "valid_submission": true,
+    "is_lower_better": true,
+    "created_at": "2026-12-08T19:53:22.886447"
+  },
+  "elapsed_seconds": 753.5322279739994,
+  "peak_rss_kib": 2256244,
+  "execution_environment": "Google Colab standard CPU",
+  "source_commit": "7d80e886b77edcf64ebdf0ef6e117ec1f8665103"
+}

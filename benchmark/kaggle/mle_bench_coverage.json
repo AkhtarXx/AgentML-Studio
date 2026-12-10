@@ -74,7 +74,8 @@
     {
       "competition": "dog-breed-identification",
       "tier": "low",
-      "official_grading": "pending"
+      "official_grading": "graded",
+      "result": "dog_breed_transfer_2026-12-08.json"
     },
     {
       "competition": "dogs-vs-cats-redux-kernels-edition",
@@ -196,7 +197,8 @@
     {
       "competition": "lmsys-chatbot-arena",
       "tier": "medium",
-      "official_grading": "pending"
+      "official_grading": "graded",
+      "result": "arena_preference_2026-12-09.json"
     },
     {
       "competition": "mlsp-2013-birds",
@@ -211,7 +213,8 @@
     {
       "competition": "new-york-city-taxi-fare-prediction",
       "tier": "low",
-      "official_grading": "pending"
+      "official_grading": "graded",
+      "result": "taxi_fare_2026-12-09.json"
     },
     {
       "competition": "nfl-player-contact-detection",
@@ -363,7 +366,10 @@
     {
       "competition": "tweet-sentiment-extraction",
       "tier": "medium",
-      "official_grading": "pending"
+      "official_grading": "graded",
+      "result": "tweet_bert_2026-12-09.json",
+      "baseline_result": "tweet_sparse_2026-12-09.json",
+      "reference_result": "tweet_full_2026-12-09.json"
     },
     {
       "competition": "us-patent-phrase-to-phrase-matching",
@@ -378,7 +384,8 @@
     {
       "competition": "ventilator-pressure-prediction",
       "tier": "medium",
-      "official_grading": "pending"
+      "official_grading": "graded",
+      "result": "ventilator_sequence_2026-12-09.json"
     },
     {
       "competition": "vesuvius-challenge-ink-detection",

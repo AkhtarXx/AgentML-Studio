@@ -12,7 +12,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
 from libs.harness_core.profiler import parse_dirty_numeric
-from libs.harness_core.training_split import SplitManifest, build_split_manifest, verify_split_manifest
+from libs.harness_core.training_split import SplitManifest, build_split_manifest, split_warnings, verify_split_manifest
 from services.orchestrator_service.orchestrator import HarnessOrchestrator, OrchestrationRequest
 from studio.lineage import content_hash
 from studio.missingness import _timestamp, cell_status
@@ -34,6 +34,9 @@ class TrainingConfig(BaseModel):
     boosting: bool = False
     label_review_limit: int = Field(default=10, ge=0, le=10000)
     unavailable: list[str] = Field(default_factory=list)
+    allow_protected: bool = False
+    # Features the user confirms exist at prediction time; exempt from the value-based leakage ban only.
+    confirmed_features: list[str] = Field(default_factory=list)
     sentinels: list[str] = Field(default_factory=list)
     budget_seconds: float = Field(default=10, gt=0, le=3600)
     min_group: int = Field(default=5, ge=5)
@@ -205,11 +208,22 @@ def scores(values, predictions, task):
         float(np.mean(mask) * abs(np.mean(probabilities[mask]) - np.mean(values[mask])))
         for index in range(10) if np.any(mask := bins == index)
     )
-    return {
+    result = {
         "brier": float(np.mean((values - probabilities)**2)),
         "accuracy": float(np.mean((probabilities >= .5) == values)),
         "prevalence": float(np.mean(values)), "ece": ece,
     }
+    positives = values == 1
+    if 0 < positives.sum() < len(values):
+        # Tie-aware Mann-Whitney AUC; KS from the class-conditional score CDFs.
+        unique, inverse, counts = np.unique(probabilities, return_inverse=True, return_counts=True)
+        average_rank = np.cumsum(counts) - (counts - 1) / 2
+        n_pos, n_neg = int(positives.sum()), int((~positives).sum())
+        auc = float((average_rank[inverse][positives].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
+        cdf_pos = np.cumsum(np.bincount(inverse[positives], minlength=len(unique))) / n_pos
+        cdf_neg = np.cumsum(np.bincount(inverse[~positives], minlength=len(unique))) / n_neg
+        result.update(auc=auc, gini=2 * auc - 1, ks=float(np.max(np.abs(cdf_pos - cdf_neg))))
+    return result
 
 
 def _domain_exclusions(rows, config, manifest):
@@ -221,6 +235,15 @@ def _domain_exclusions(rows, config, manifest):
     for gate in payload.gate_results:
         if not gate.passed and gate.severity == "blocker" and "leak" in (gate.gate_id + gate.details).lower():
             prohibited.update(gate.affected_columns)
+        if not config.allow_protected:
+            prohibited.update((gate.evidence or {}).get("direct_protected") or [])
+    # Value-based leakage (AUROC screen) catches leaks whose names look harmless.
+    for finding in payload.real_data_findings:
+        if finding.finding_id == "core_stat_target_leakage_auroc":
+            prohibited.update(
+                rec["feature"] for rec in finding.metric_value["all_offenders"]
+                if rec["feature"] not in config.confirmed_features
+            )
     return payload.industry.value, prohibited
 
 
@@ -231,7 +254,11 @@ def _validate_features(manifest, config, prohibited):
     if unknown := set(config.features) - set(manifest.columns):
         raise ValueError(f"unknown features: {sorted(unknown)}")
     if rejected := set(config.features).intersection(protected | prohibited):
-        raise ValueError(f"training features are target, split keys or excluded by policy: {sorted(rejected)}")
+        raise ValueError(
+            f"training features are target, split keys or excluded by policy: {sorted(rejected)} "
+            "(leakage-screen hits can be kept via confirmed_features if they exist at prediction time; "
+            "protected attributes via allow_protected)"
+        )
     names = set(manifest.columns)
     for spec in config.derived:
         count = 2 if spec.operation == "difference" else 1
@@ -403,6 +430,7 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         "test": {"support": len(test), "scores": scores(actual, predicted, config.task), "subgroups": subgroup,
                  "suppressed_groups": suppressed, "predictions": predicted.tolist(),
                  "prediction_hash": content_hash([{"prediction": float(value)} for value in predicted], ["prediction"])},
+        "split_warnings": split_warnings(manifest),
         "seconds": time.monotonic()-started,
     }
 

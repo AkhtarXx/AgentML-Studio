@@ -462,7 +462,13 @@ class PrepSession:
                     )
 
         # 7) group / temporal keys -> leakage-safe split_train_test
-        group_column: str | None = None
+        # A repeated entity (customer_id) is the real group key; a row-unique id
+        # (order_id) groups nothing, so the panel finding wins over the first identifier.
+        panel = findings.get("core_stat_entity_panel_split_risk") or {}
+        panel_column = (panel.get("metric_value") or {}).get("primary_entity_column")
+        group_column: str | None = (
+            panel_column if panel_column and panel_column != target and panel_column not in leakage_columns else None
+        )
         time_column: str | None = None
         for column in getattr(profile, "columns", None) or []:
             name = getattr(column, "name", None)
@@ -484,8 +490,13 @@ class PrepSession:
                         "group_column": group_column,
                     },
                     "reason": (
-                        f"column {group_column!r} is an identifier/group key (profiler tag "
-                        "'identifier'); split_train_test(group_column=...) keeps every group "
+                        (
+                            f"column {group_column!r} repeats across rows "
+                            "(core_stat_entity_panel_split_risk)"
+                            if group_column == panel_column
+                            else f"column {group_column!r} is an identifier/group key (profiler tag 'identifier')"
+                        )
+                        + "; split_train_test(group_column=...) keeps every group "
                         "wholly on one side of the split"
                     ),
                 }

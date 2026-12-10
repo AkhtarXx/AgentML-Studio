@@ -33,7 +33,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-warehouse = ["sqlglot>=27,<32", "google-cloud-bigquery>=3,<4", "snowflake-connector-python>=3.16,<5", "redshift-connector>=2,<3", "databricks-sql-connector>=4,<5"]
+llm = ["openai>=2,<3", "anthropic>=2.19,<3"]
+warehouse = ["sqlglot>=27,<32", "google-cloud-bigquery>=3,<4", "snowflake-connector-python[secure-local-storage]>=3.16,<5", "redshift-connector>=2,<3", "databricks-sql-connector[pyarrow]>=4,<5"]
 boosting = ["lightgbm>=4.6,<5"]
 text = ["scikit-learn>=1.5,<2"]
 text-normalization = ["num2words>=0.5.14,<0.6"]
@@ -43,6 +44,8 @@ large-tabular = ["pandas>=2.2,<4", "lightgbm>=4.6,<5", "scikit-learn>=1.5,<2"]
 tabular-neural = ["torch>=2.4,<3", "pandas>=2.2,<4", "scikit-learn>=1.5,<2"]
 crystal = ["ase>=3.26,<4", "scikit-learn>=1.5,<2", "pandas>=2.2,<4"]
 image = ["torch>=2.4,<3", "Pillow>=10,<13", "scikit-learn>=1.5,<2"]
+image-transfer = ["torch>=2.4,<3", "torchvision>=0.19,<1", "Pillow>=10,<13", "scikit-learn>=1.5,<2"]
+span-neural = ["torch>=2.4,<3", "transformers>=4.48,<6", "pandas>=2.2,<4", "scikit-learn>=1.5,<2"]
 restore = ["torch>=2.4,<3", "Pillow>=10,<13", "scipy>=1.11,<2"]
 audio = ["torch>=2.4,<3", "scipy>=1.11,<2", "scikit-learn>=1.5,<2"]
 dev = [

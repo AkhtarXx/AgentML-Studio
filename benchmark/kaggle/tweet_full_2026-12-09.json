@@ -1,0 +1,27 @@
+{
+  "competition": "tweet-sentiment-extraction",
+  "mle_bench_commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "submission_sha256": "d7b821f249df4160f3b48e579c94a2770fd1ea0902cb245d50a7d6e3a84a6160",
+  "official_grade": {
+    "competition_id": "tweet-sentiment-extraction",
+    "score": 0.59324,
+    "gold_threshold": 0.72689,
+    "silver_threshold": 0.71752,
+    "bronze_threshold": 0.71705,
+    "median_threshold": 0.71378,
+    "any_medal": false,
+    "gold_medal": false,
+    "silver_medal": false,
+    "bronze_medal": false,
+    "above_median": false,
+    "submission_exists": true,
+    "valid_submission": true,
+    "is_lower_better": false,
+    "created_at": "2026-12-08T20:12:45.805581"
+  },
+  "method": "full_text",
+  "prediction_rows": 2749,
+  "leaderboard_top_reference": 0.73615,
+  "execution_environment": "Google Colab standard CPU",
+  "source_commit": "7d80e886b77edcf64ebdf0ef6e117ec1f8665103"
+}
