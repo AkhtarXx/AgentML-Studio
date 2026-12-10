@@ -62,6 +62,7 @@ import json
 import math
 import os
 import re
+import threading
 import shutil
 import socket
 import sqlite3
@@ -164,6 +165,12 @@ def _engine_fingerprint() -> str:
 _SCAN_LEAD_CHARS = frozenset("'") | frozenset(_FORMULA_LEAD_CHARS)
 
 ANALYSIS_SAMPLE_ROWS = 50_000
+#: Per-query limits for DataLake.query (SQL may be written by an AI agent).
+QUERY_MEMORY_LIMIT = "2GB"
+QUERY_THREADS = 4
+QUERY_TIMEOUT_SECONDS = 60
+# duckdb_settings() etc. would reveal host paths and config; current_setting likewise.
+_INTROSPECTION_RE = re.compile(r"\b(duckdb_\w+|pragma_\w+|current_setting|which_secret|getvariable)\b", re.I)
 #: Default row cap for file/URL ingest (rows past it are counted and reported).
 LAKE_FILE_MAX_ROWS = 10_000_000
 
@@ -1235,17 +1242,29 @@ class DataLake:
             literal = "'" + parquet.as_posix().replace("'", "''") + "'"
             con.execute(f"SET allowed_paths = [{literal}]")
             con.execute("SET enable_external_access = false")
+            # Bound what one (possibly agent-written) query can take from the host.
+            con.execute(f"SET memory_limit = '{QUERY_MEMORY_LIMIT}'")
+            con.execute(f"SET threads = {QUERY_THREADS}")
             con.execute("SET lock_configuration = true")
             con.execute(f"CREATE VIEW data AS SELECT * FROM read_parquet({literal})")
             statements = con.extract_statements(sql)
             if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
                 raise ValueError("only a single read-only SELECT over table `data` is allowed")
+            if _INTROSPECTION_RE.search(sql):
+                raise ValueError("system/introspection functions are not available; query table `data`")
+            # A runaway query (e.g. a non-equi self-join) is interrupted instead of tying up the host.
+            timer = threading.Timer(QUERY_TIMEOUT_SECONDS, con.interrupt)
+            timer.start()
             try:
                 cursor = con.execute(sql)
                 columns = [column[0] for column in cursor.description]
                 rows = cursor.fetchmany(max_rows + 1)
+            except duckdb.InterruptException:
+                raise ValueError(f"query stopped after {QUERY_TIMEOUT_SECONDS}s; aggregate or filter more") from None
             except duckdb.Error as exc:
                 raise ValueError(f"query failed: {str(exc).splitlines()[0][:300]}") from None
+            finally:
+                timer.cancel()
         finally:
             con.close()
         truncated = len(rows) > max_rows

@@ -167,9 +167,12 @@ def _is_variant_column(column: Any) -> bool:
     if _matches_any_token(column.name, _EXPERIMENT_VARIANT_TOKENS):
         return True
     values = {str(v).strip().lower() for v in column.sample_values if v not in (None, "")}
-    return 2 <= column.unique_count <= 6 and len(values) >= 2 and values <= _EXPERIMENT_ARM_VALUES and bool(
-        values & {"control", "ctrl", "holdout", "baseline", "a"}
-    )
+    if not 2 <= column.unique_count <= 6 or len(values) < 2:
+        return False
+    if values <= _EXPERIMENT_ARM_VALUES and values & {"control", "ctrl", "holdout", "baseline", "a"}:
+        return True
+    # Treatment arms carry product names (new_checkout, v2_pricing); the control arm is what's stable.
+    return any(token in value for value in values for token in ("control", "holdout", "baseline"))
 
 _ORDER_STATUS_TOKENS: tuple[str, ...] = (
     "order_status",

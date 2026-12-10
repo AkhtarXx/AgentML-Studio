@@ -227,7 +227,10 @@ def scores(values, predictions, task):
 
 
 def _domain_exclusions(rows, config, manifest):
-    request = OrchestrationRequest(dataset_name=manifest.dataset, rows=rows, include_secondary_perspectives=False)
+    # The label must be pinned: without it the value-based AUROC leakage screen has no target
+    # to test against and harmless-named leaks pass straight through.
+    request = OrchestrationRequest(dataset_name=manifest.dataset, rows=rows, include_secondary_perspectives=False,
+                                   metadata={"target_column": manifest.target})
     payload = HarnessOrchestrator().orchestrate(request).primary_harness
     prohibited = set(config.unavailable)
     for guidance in payload.what_to_ignore:
@@ -368,6 +371,7 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             selected, best = name, metrics[metric]
 
     report_state = {}
+    fallback_warning = None
     if selected == "naive":
         y_train, _ = _target(train, manifest.target, config.task, labels)
         report_state = {"kind": "constant", "value": float(np.mean(y_train))}
@@ -380,6 +384,8 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             report_state = {"model": model, "encoder": state, "derived": [item.model_dump() for item in derived]}
         except TimeoutError:
             results.append({"candidate": selected, "status": "final_refit_timed_out"})
+            fallback_warning = (f"the selected {selected!r} model timed out on its final refit, so the test "
+                                "scores are for a constant (naive) prediction; raise budget_seconds")
             selected = "naive"
             y_train, _ = _target(train, manifest.target, config.task, labels)
             report_state = {"kind": "constant", "value": float(np.mean(y_train))}
@@ -431,6 +437,7 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                  "suppressed_groups": suppressed, "predictions": predicted.tolist(),
                  "prediction_hash": content_hash([{"prediction": float(value)} for value in predicted], ["prediction"])},
         "split_warnings": split_warnings(manifest),
+        "warnings": [*split_warnings(manifest), *([fallback_warning] if fallback_warning else [])],
         "seconds": time.monotonic()-started,
     }
 

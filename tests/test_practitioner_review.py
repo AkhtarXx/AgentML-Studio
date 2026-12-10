@@ -258,3 +258,61 @@ def test_agent_tools_split_then_train_and_refuse_leaks(tmp_path) -> None:
         mcp._tools_call({"name": "train_model", "arguments": {
             "name": "credit", "manifest_id": split["manifest_id"],
             "config": {"task": "classification", "features": ["fico", "days_since_last_pmt"]}}})
+
+
+def test_trainer_blocks_value_leaks_even_when_label_name_is_not_recognised() -> None:
+    from libs.harness_core.training_split import entity_overlap_warning
+
+    rows = [{**row, "defaulted": row.pop("default"), "flag_b": row["settled"],
+             "acct_review_score": row["days_since_last_pmt"]} for row in _credit_rows()]
+    for row in rows:
+        row.pop("settled"), row.pop("days_since_last_pmt")
+        row["customer_id"] = str(int(row["customer_id"]) % 150)  # repeat customers
+    manifest = build_split_manifest("credit", 1, rows, target="defaulted", group_column="customer_id")
+    for leak in ("flag_b", "acct_review_score"):
+        with pytest.raises(ValueError, match=leak):
+            train_baseline(rows, manifest, TrainingConfig(task="classification", features=["fico", leak]))
+    assert entity_overlap_warning(rows, "credit", None) and not entity_overlap_warning(rows, "credit", "customer_id")
+
+
+def _adversarial_rows(seed: int = 11, n: int = 3000) -> list[dict]:
+    rng = random.Random(seed)
+    rows = []
+    for i in range(n):
+        y = int(rng.random() < 0.3)
+        rows.append({
+            "store": str(rng.randint(1, 400)),
+            "basket": round(rng.lognormvariate(3, 0.6), 2),
+            # categorical whose levels map to the label
+            "zone": rng.choice(["n1", "n2", "n3"]) if y else rng.choice(["s1", "s2", "s3", "s4"]),
+            # non-monotone: label lives in the middle of the range
+            "score_x": rng.uniform(40, 60) if y else rng.choice([rng.uniform(0, 35), rng.uniform(65, 100)]),
+            "items": rng.randint(1, 9),
+            "y_out": y,
+        })
+    return rows
+
+
+def test_grouped_screen_catches_categorical_and_non_monotone_leaks_with_neutral_names(tmp_path) -> None:
+    rows = _adversarial_rows()
+    lake = DataLake(tmp_path)
+    lake.register_rows("plain", rows, target="y_out")
+    finding = next(f for f in lake.run_harness("plain")["findings"]
+                   if f["finding_id"] == "core_stat_target_leakage_auroc")
+    assert {"zone", "score_x"} <= set(finding["affected_columns"])
+    assert not {"basket", "items", "store"} & set(finding["affected_columns"])
+    manifest = build_split_manifest("plain", 1, rows, target="y_out")
+    for leak in ("zone", "score_x"):
+        with pytest.raises(ValueError, match=leak):
+            train_baseline(rows, manifest, TrainingConfig(task="classification", features=["basket", leak]))
+    report = train_baseline(rows, manifest, TrainingConfig(task="classification", features=["basket", "items"]))
+    assert report["test"]["scores"]["auc"] < 0.7  # clean features: no hidden leak left
+
+
+def test_srm_finds_arm_column_with_product_named_treatment(tmp_path) -> None:
+    rows = [{"order_id": str(i), "lp_bucket": "control" if i % 100 < 53 else "new_checkout",
+             "revenue": i % 50, "cart_value": i % 7} for i in range(6000)]
+    lake = DataLake(tmp_path)
+    lake.register_rows("ab", rows)
+    srm = [g for g in lake.run_harness("ab")["gates"] if g["gate_id"] == "ECM-GATE-03"]
+    assert srm and not srm[0]["passed"] and "lp_bucket" in srm[0]["details"]

@@ -10,8 +10,9 @@ Consumer subscriptions (ChatGPT Plus/Pro, Claude Pro/Max) are not API credential
 not accepted here; subscription users run AgentML through its MCP server inside their
 own Claude / ChatGPT client instead (``python -m studio.cli mcp``).
 
-Secrets live in ``~/.agentml/credentials.json`` (outside every repository, owner-only
-permissions where the OS supports them) or in environment variables, which win.
+API keys live in the OS credential store (Windows Credential Manager, macOS Keychain, Linux
+Secret Service) or in environment variables, which win; ``~/.agentml/credentials.json`` keeps
+only non-secret fields such as the Cloudflare account id.
 They are never printed: :func:`status` shows only a masked tail.
 """
 
@@ -69,9 +70,27 @@ def _require_provider(provider: str) -> str:
     return provider
 
 
+def _secret_name(provider: str) -> str:
+    return f"llm-api-key:{provider}"
+
+
 def credentials(provider: str) -> dict[str, str]:
     """Stored credentials with environment overrides applied."""
-    stored = dict(_read("credentials.json").get(_require_provider(provider), {}))
+    from studio.token_store import load_secret
+
+    data = _read("credentials.json")
+    stored = dict(data.get(_require_provider(provider), {}))
+    if "api_key" in stored:
+        # Older installs kept the key in this JSON file: move it into the OS keyring once.
+        _store_key(provider, stored.pop("api_key"))
+        stored["api_key_in"] = "keyring"
+        data[provider] = dict(stored)
+        _write("credentials.json", data)
+    if stored.get("api_key_in") == "keyring":
+        key = load_secret(_secret_name(provider))
+        if key:
+            stored["api_key"] = key
+    stored.pop("api_key_in", None)
     for field, env in _ENV[provider].items():
         if os.environ.get(env):
             stored[field] = os.environ[env]
@@ -85,16 +104,27 @@ def save_credentials(provider: str, api_key: str, account_id: str | None = None)
     if provider == "cloudflare" and not (account_id or "").strip():
         raise ValueError("Cloudflare needs an account id as well as the API token")
     data = _read("credentials.json")
-    entry = {"api_key": api_key.strip()}
+    _store_key(provider, api_key.strip())
+    entry = {"api_key_in": "keyring"}
     if account_id:
         entry["account_id"] = account_id.strip()
     data[provider] = entry
     _write("credentials.json", data)
 
 
+def _store_key(provider: str, api_key: str) -> None:
+    """API keys live in the OS credential store (Credential Manager / Keychain / Secret Service)."""
+    from studio.token_store import save_secret
+
+    save_secret(_secret_name(provider), api_key)
+
+
 def forget_credentials(provider: str) -> bool:
+    from studio.token_store import delete_secret
+
     data = _read("credentials.json")
     removed = data.pop(_require_provider(provider), None) is not None
+    delete_secret(_secret_name(provider))
     _write("credentials.json", data)
     return removed
 

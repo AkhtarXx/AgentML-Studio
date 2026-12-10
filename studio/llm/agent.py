@@ -34,6 +34,9 @@ explain why in plain language and give the safe alternative. Keep answers short 
 what you found, what it means for the model, and the next command or step."""
 
 MAX_TOOL_RESULT_CHARS = 24_000
+# Write artifacts (split manifests, model reports) but never change data: allowed by default.
+_MODELLING_TOOLS = {"split_dataset", "train_model"}
+FINAL_ANSWER_PROMPT = "You have used all your tool turns. Without calling any tool, give your final answer now from the results above, and say what you could not finish."
 
 
 @dataclass
@@ -53,7 +56,8 @@ class ToolBox:
         self.mcp = mcp
         self.specs = [
             spec for spec in mcp._specs
-            if allow_writes or (spec.get("annotations") or {}).get("readOnlyHint", False)
+            if allow_writes or spec["name"] in _MODELLING_TOOLS
+            or (spec.get("annotations") or {}).get("readOnlyHint", False)
         ]
         self.names = {spec["name"] for spec in self.specs}
         self.calls: list[dict[str, Any]] = []
@@ -81,7 +85,7 @@ def run_agent(
     provider: str | None = None,
     model: str | None = None,
     allow_writes: bool = False,
-    max_turns: int = 12,
+    max_turns: int = 20,
     on_tool: Callable[[str, Any], None] | None = None,
 ) -> AgentResult:
     provider, model = providers.resolve(provider, model)

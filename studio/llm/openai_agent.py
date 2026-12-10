@@ -60,4 +60,10 @@ def run(question: str, *, provider: str, model: str, toolbox: Any, system: str, 
             else:
                 text, _ = toolbox.call(call.function.name, arguments)
             messages.append({"role": "tool", "tool_call_id": call.id, "content": text})
-    return ((message.content or "") if message else "") + "\n[stopped: max turns reached]", max_turns, "max_turns"
+    # Out of turns: one tool-free call so the work done so far becomes an answer, not silence.
+    from studio.llm.agent import FINAL_ANSWER_PROMPT
+
+    messages.append({"role": "user", "content": FINAL_ANSWER_PROMPT})
+    limit = {"max_tokens": 16000} if provider == "cloudflare" else {"max_completion_tokens": 16000}
+    final = client.chat.completions.create(model=model, messages=messages, tools=tools, tool_choice="none", **limit)
+    return (final.choices[0].message.content or "").strip(), max_turns + 1, "max_turns"

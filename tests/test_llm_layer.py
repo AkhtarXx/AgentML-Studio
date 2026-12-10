@@ -42,6 +42,15 @@ def test_credentials_are_stored_masked_and_env_wins(tmp_path, monkeypatch) -> No
     assert providers.forget_credentials("openai") and not providers.forget_credentials("openai")
 
 
+def test_api_keys_never_land_in_the_json_file_and_old_files_migrate(tmp_path, _in_memory_secret_store) -> None:
+    providers.save_credentials("cloudflare", "cf-secret", "acc")
+    assert "cf-secret" not in (providers.config_dir() / "credentials.json").read_text()
+    assert providers.credentials("cloudflare") == {"account_id": "acc", "api_key": "cf-secret"}
+    providers._write("credentials.json", {"openai": {"api_key": "sk-old"}})  # pre-keyring install
+    assert providers.credentials("openai")["api_key"] == "sk-old"
+    assert "sk-old" not in (providers.config_dir() / "credentials.json").read_text()
+
+
 def test_parse_cloudflare_dashboard_copy(tmp_path) -> None:
     page = tmp_path / "cf.txt"
     page.write_text("Token created successfully\nAccount ID\nacc123\nYour API Token\n\ntok456\nAccess Key ID\nx\n")
@@ -115,3 +124,20 @@ def test_anthropic_loop_replays_content_and_reports_tool_errors(mcp, monkeypatch
     assert calls[0]["fallbacks"] == "default"
     tool_result = calls[1]["messages"][-1]["content"][0]
     assert tool_result["is_error"] and tool_result["tool_use_id"] == "t1"
+
+
+def test_openai_loop_turns_its_work_into_an_answer_at_the_turn_limit(mcp, monkeypatch) -> None:
+    providers.save_credentials("cloudflare", "tok", "acc")
+    calls = []
+
+    def create(**kwargs):
+        calls.append(kwargs)
+        if kwargs.get("tool_choice") == "none":
+            return _completion(content="summary of what was found")
+        return _completion(calls=[NS(id=f"c{len(calls)}", function=NS(name="list_datasets", arguments="{}"))],
+                           finish="tool_calls")
+
+    monkeypatch.setattr(openai_agent, "client_for", lambda provider: NS(chat=NS(completions=NS(create=create))))
+    result = agent_mod.run_agent("go", mcp=mcp, provider="cloudflare", model="m", max_turns=3)
+    assert result.answer == "summary of what was found" and result.stop_reason == "max_turns"
+    assert "split_dataset" in agent_mod.ToolBox(mcp).names and "apply_action" not in agent_mod.ToolBox(mcp).names

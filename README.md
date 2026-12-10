@@ -8,7 +8,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-9%20Microservices-009688?logo=fastapi&logoColor=white)](./services/README.md)
 [![MCP Server](https://img.shields.io/badge/MCP-2025--06--18%20%2815%20Tools%29-6E56CF)](./studio/README.md)
 [![Data Contracts](https://img.shields.io/badge/Contracts-ODCS%20v3.x%20%7C%20OpenLineage-FF6F00)](./studio/docs/06_exporters.md)
-[![Tests](https://img.shields.io/badge/Tests-1%2C139%20collected%20%280%20failing%29-2EA44F)](./tests)
+[![Tests](https://img.shields.io/badge/Tests-1%2C161%20collected%20%280%20failing%29-2EA44F)](./tests)
 [![Benchmark](https://img.shields.io/badge/Benchmark-213%20Synthetic%20%2B%2028%20Real%20Datasets-0969DA)](./benchmark/README.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
@@ -36,7 +36,7 @@ Generic LLM data analysis and AutoML pipelines (naive code-generation loops over
 
 | Industry Domain | Service & Port | What Generic AI / AutoML Agents Do Wrong | What AgentML Studio Enforces & Computes |
 | :--- | :--- | :--- | :--- |
-| **1. Banking & Financial Services** | [`banking_harness`](./services/banking_harness) (`:8001`) | Include post-default recovery columns (`charge_off_date`, `recovery_amount`) causing 0.99 AUC target leakage; apply random K-Fold across repeat customer statements; optimize ROC-AUC on 0.1% fraud datasets. | Post-outcome & PaySim leakage blockers; `GroupKFold(customer_id)` + Out-of-Time split mandate; 5–10-bin monotonic WoE/IV engine + `monotone_constraints`; PSI drift ($0.10/0.25$); ECOA/Reg B Four-Fifths AIR fair-lending audit; FinCEN structuring aggregation. |
+| **1. Banking & Financial Services** | [`banking_harness`](./services/banking_harness) (`:8001`) | Include post-default recovery columns (`charge_off_date`, `recovery_amount`) causing 0.99 AUC target leakage; apply random K-Fold across repeat customer statements; optimize ROC-AUC on 0.1% fraud datasets. | Post-outcome & PaySim leakage blockers; grouped (`customer_id`) and out-of-time split recommendations, with a warning when a split ignores repeat entities; 5–10-bin monotonic WoE/IV engine + `monotone_constraints`; PSI drift ($0.10/0.25$); ECOA/Reg B Four-Fifths AIR fair-lending audit; FinCEN structuring aggregation. |
 | **2. Accounting, Audit & Corporate Finance** | [`accounting_harness`](./services/accounting_harness) (`:8002`) | Aggregate debits/credits without verifying double-entry balance ($\sum \text{Debits} = \sum \text{Credits}$); mix multi-currency rows without FX normalization; miss Segregation of Duties (`created_by == approved_by`) violations. | Trial-balance & voucher tie-out gates; Segregation of Duties (SoD) & SOX ICFR scans; first-two-digit Benford MAD (Nigrini $0.0022$, $n \ge 100$ guard); fuzzy duplicate-payment engine (Levenshtein $\le 1$, $\pm 3\%$ tolerance); ISA 240 composite JE risk scoring; three-way match & voucher sequence-gap audits. |
 | **3. Time-Series & Forecasting** | [`timeseries_harness`](./services/timeseries_harness) (`:8003`) | Apply random K-Fold cross-validation (severe lookahead leakage); use unlagged exogenous features at horizon $H$; compute MAPE on zero-inflated intermittent retail demand. | Walk-forward / expanding-window CV plan emitter; pure-Python **ADF & KPSS stationarity tests**; M5-style wide-grid (`d_1..d_k`) audits; hierarchical coherence ($\text{Total} = \sum \text{children}$); pinball/WIS probabilistic metrics; timestamp regularity & holiday-aware gap checks. |
 | **4. E-Commerce & Customer Lifecycle** | [`ecommerce_harness`](./services/ecommerce_harness) (`:8004`) | Leak post-checkout refund/cancellation flags into conversion models; ignore Sample Ratio Mismatch (SRM) in A/B tests; clamp negative return quantities to `1.0` (silently inflating GMV); use naive linear CLV. | Exact multi-arm SRM $\chi^2$ gate with root-cause taxonomy; **CUPED variance reduction**; real **BG/NBD + Gamma-Gamma CLV fit** ($P(\text{alive})$, DERT); bot 2.0 filtration (5 events/sec, 61 IAB user-agents); net-of-returns GMV accounting. |
@@ -136,7 +136,7 @@ python -m studio.cli llm login --provider anthropic      # or `ant auth login`
 python -m studio.cli ask "Which columns in loans are safe to train a default model on?"
 ```
 
-Write tools (ingest, apply_action) are only offered with `--allow-writes`. ChatGPT / Claude
+The agent can explore (SQL, harness, charts), split and train by default; tools that change data (ingest, apply_action) need `--allow-writes`. ChatGPT / Claude
 *subscriptions* are not API keys: subscription users run Studio inside their own client through
 the MCP server (`python -m studio.cli mcp`). Tool results, including redacted sample values, are
 sent to the provider you choose.
@@ -192,7 +192,7 @@ Add **AgentML Studio** to your MCP client configuration (`mcp_config.json` or `c
 }
 ```
 
-Exposes **12 guardrailed MCP tools**: `ingest_file`, `list_datasets`, `get_dictionary`, `update_dictionary`, `run_harness`, `list_actions`, `suggest_actions`, `apply_action`, `get_lineage`, `make_chart`, `verify_report`, and `export_contract`.
+Exposes **15 guardrailed MCP tools**: `ping`, `list_datasets`, `ingest_file`, `ingest_url`, `get_dictionary`, `run_harness`, `query_dataset` (sandboxed DuckDB SQL), `list_actions`, `suggest_actions`, `apply_action`, `get_lineage`, `make_chart`, `split_dataset`, `train_model` and `verify_report` (plus `sync_warehouse` when a warehouse config is set).
 
 ### 5. Python SDK Usage
 
