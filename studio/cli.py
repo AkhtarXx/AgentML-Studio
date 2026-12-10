@@ -1214,6 +1214,43 @@ def _cmd_ask(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_check(args: argparse.Namespace) -> int:
+    from studio.notebook import check
+
+    if args.name:
+        lake = _tools_for(args).lake
+        source: Any = lake.get_rows(args.name)
+    else:
+        source = args.file
+    report = check(source, target=args.target, group=args.group_column, time=args.time_column,
+                   name=args.name or Path(args.file).stem)
+    if args.json:
+        _dump_json(report.to_dict(), compact=True)
+    else:
+        print(report)
+    failing = not report.ok or (args.fail_on == "warning" and any(
+        issue["severity"] in ("critical", "warning") for issue in report.issues))
+    return 2 if failing else 0  # 2 = data problem, distinct from 1 = usage/runtime error
+
+
+def _cmd_predict(args: argparse.Namespace) -> int:
+    from studio.notebook import TrainedModel
+
+    model = TrainedModel.load(args.model)
+    rows = _read_prediction_rows(args.file, set(model.features))
+    scores = model.predict(rows)
+    column = f"predicted_{model.target}"
+    destination = Path(args.output)
+    if destination.exists():
+        raise CliUsageError(f"{destination} exists; predictions never overwrite a file")
+    keep = [name for name in (args.keep or []) if rows and name in rows[0]]
+    # The lake's writer is the one CSV writer: it neutralises spreadsheet formulas in kept text.
+    DataLake._write_csv(destination, ({**{name: row[name] for name in keep}, column: score}
+                                      for row, score in zip(rows, scores)), [*keep, column])
+    print(f"wrote {len(rows)} predictions to {destination}")
+    return 0
+
+
 def _cmd_sql(args: argparse.Namespace) -> int:
     result = _tools_for(args).lake.query(args.name, args.query, version=args.version, max_rows=args.max_rows)
     if args.json:
@@ -1621,6 +1658,24 @@ def _build_parser() -> _Parser:
         help="JSON list of claims, e.g. '[{\"name\": \"row_count\", \"value\": 42}]'",
     )
     verify.set_defaults(func=_cmd_verify)
+
+    gate = leaf("check", "leakage / fairness / split gate for a CSV or lake dataset; exit 2 when it must not be modelled")
+    where = gate.add_mutually_exclusive_group(required=True)
+    where.add_argument("--file", help="CSV/TSV/ZIP file to check")
+    where.add_argument("--name", help="lake dataset to check")
+    gate.add_argument("--target", required=True, metavar="COLUMN")
+    gate.add_argument("--group-column", default=None)
+    gate.add_argument("--time-column", default=None)
+    gate.add_argument("--fail-on", choices=("blocker", "warning"), default="blocker",
+                      help="blocker: fail on leaks/protected attributes/blocker gates (default); warning: also on warnings")
+    gate.set_defaults(func=_cmd_check)
+
+    predict = leaf("predict", "score a CSV with a model saved by studio.fit(...).save(path)")
+    predict.add_argument("--model", required=True, help="model JSON from TrainedModel.save")
+    predict.add_argument("--file", required=True, help="CSV with the model's feature columns")
+    predict.add_argument("--output", required=True, help="new CSV to write (never overwritten)")
+    predict.add_argument("--keep", action="append", help="input column to copy into the output (e.g. an id)")
+    predict.set_defaults(func=_cmd_predict)
 
     sql = leaf("sql", "run a read-only SQL SELECT over a dataset (table `data`), fast on millions of rows")
     sql.add_argument("name")

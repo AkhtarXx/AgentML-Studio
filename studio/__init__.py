@@ -9,3 +9,12 @@ Python stdlib module of the same name and was renamed in Round 6 integration.
 """
 
 __version__ = "0.1.0"
+
+
+def __getattr__(name: str):
+    # Lazy: `import studio` stays cheap; `from studio import check, split` loads the harness.
+    if name in {"check", "split", "fit", "CheckReport", "TrainedModel"}:
+        from studio import notebook
+
+        return getattr(notebook, name)
+    raise AttributeError(f"module 'studio' has no attribute {name!r}")

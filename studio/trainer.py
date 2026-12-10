@@ -226,27 +226,44 @@ def scores(values, predictions, task):
     return result
 
 
-def _domain_exclusions(rows, config, manifest):
-    # The label must be pinned: without it the value-based AUROC leakage screen has no target
-    # to test against and harmless-named leaks pass straight through.
-    request = OrchestrationRequest(dataset_name=manifest.dataset, rows=rows, include_secondary_perspectives=False,
-                                   metadata={"target_column": manifest.target})
-    payload = HarnessOrchestrator().orchestrate(request).primary_harness
-    prohibited = set(config.unavailable)
+def harness_payload(dataset: str, rows: list[dict], target: str):
+    """Primary harness payload with the label pinned.
+
+    Without the pinned label the value-based leakage screens have no target to test
+    against and harmless-named leaks pass straight through.
+    """
+    request = OrchestrationRequest(dataset_name=dataset, rows=rows, include_secondary_perspectives=False,
+                                   metadata={"target_column": target})
+    return HarnessOrchestrator().orchestrate(request).primary_harness
+
+
+def leakage_exclusions(payload, *, allow_protected: bool = False, confirmed=()) -> dict[str, str]:
+    """Columns a model must not use, each with the reason. Shared by training and notebook checks."""
+    reasons: dict[str, str] = {}
     for guidance in payload.what_to_ignore:
-        prohibited.update(guidance.matched_columns)
+        for column in guidance.matched_columns:
+            reasons.setdefault(column, f"domain rule: {guidance.reason[:160]}")
     for gate in payload.gate_results:
         if not gate.passed and gate.severity == "blocker" and "leak" in (gate.gate_id + gate.details).lower():
-            prohibited.update(gate.affected_columns)
-        if not config.allow_protected:
-            prohibited.update((gate.evidence or {}).get("direct_protected") or [])
-    # Value-based leakage (AUROC screen) catches leaks whose names look harmless.
+            for column in gate.affected_columns:
+                reasons.setdefault(column, f"{gate.gate_id}: known only after the outcome")
+        if not allow_protected:
+            for column in (gate.evidence or {}).get("direct_protected") or []:
+                reasons.setdefault(column, f"{gate.gate_id}: protected attribute")
+    # Value-based screens catch leaks whose names look harmless.
     for finding in payload.real_data_findings:
         if finding.finding_id == "core_stat_target_leakage_auroc":
-            prohibited.update(
-                rec["feature"] for rec in finding.metric_value["all_offenders"]
-                if rec["feature"] not in config.confirmed_features
-            )
+            for record in finding.metric_value["all_offenders"]:
+                if record["feature"] not in confirmed:
+                    reasons.setdefault(record["feature"],
+                                       f"alone predicts the label (AUROC {record['auroc']}); likely leakage")
+    return reasons
+
+
+def _domain_exclusions(rows, config, manifest):
+    payload = harness_payload(manifest.dataset, rows, manifest.target)
+    prohibited = set(config.unavailable) | set(
+        leakage_exclusions(payload, allow_protected=config.allow_protected, confirmed=config.confirmed_features))
     return payload.industry.value, prohibited
 
 
@@ -441,6 +458,28 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         "seconds": time.monotonic()-started,
     }
 
+
+
+def predict_with_report(report: dict, rows: list[dict], history: list[dict] = ()) -> list[float]:
+    """Score new rows with the model recorded in a train_baseline report (no target needed).
+
+    Classification returns positive-class probabilities, regression returns values.
+    ``history`` (the training rows) is only needed when the model uses derived temporal features.
+    """
+    artifact = report["artifact"]
+    if artifact.get("kind") == "constant":
+        return [float(artifact["value"])] * len(rows)
+    config = TrainingConfig.model_validate(report["config"])
+    manifest = SplitManifest.model_validate(report["validation_manifest"])
+    derived = [Feature.model_validate(feature) for feature in artifact["derived"]]
+    if derived and not history:
+        raise ValueError("this model uses derived features; pass the training rows as history")
+    missing = set(config.features) - set(rows[0] if rows else {})
+    if missing:
+        raise ValueError(f"rows are missing model features: {sorted(missing)}")
+    predicted = _partition_predictions(list(rows), list(history), manifest, config, derived,
+                                       artifact["model"], artifact["encoder"])
+    return [float(value) for value in predicted]
 
 
 def verify_training_run(rows, manifest: SplitManifest, report: dict) -> None:
