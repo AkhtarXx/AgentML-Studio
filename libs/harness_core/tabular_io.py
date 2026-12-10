@@ -8,7 +8,7 @@ import os
 import time
 import urllib.request
 import zipfile
-from typing import Any
+from typing import Any, Iterator
 
 DEFAULT_MAX_ROWS = 100_000
 USER_AGENT = "Mozilla/5.0 (harness-real-data-validation)"
@@ -128,6 +128,58 @@ def _row_dict(header: list[str] | None, vals: list[str]) -> dict[str, Any]:
     return {f"col_{i + 1}": v for i, v in enumerate(vals)}
 
 
+def iter_rows(
+    path: str,
+    delimiter: str | None = None,
+    has_header: bool | None = None,
+    synthetic_header: str | None = None,
+) -> tuple[list[str], Iterator[dict[str, Any]], str]:
+    """Stream a csv/tsv/whitespace file (or zip of one) as dict rows without loading it.
+
+    Same sniffing rules as :func:`load_rows`. Returns ``(header, rows, member_name)``;
+    the file closes when ``rows`` is exhausted or garbage-collected.
+    """
+    stream, member = _open_maybe_zip(path)
+    first = next((line.rstrip("\r\n") for line in stream if line.strip()), None)
+    if first is None:
+        stream.close()
+        return [], iter(()), member
+    if delimiter is None:
+        if "\t" in first and first.count("\t") >= max(first.count(","), 1) - 1:
+            delimiter = "\t"
+        if delimiter is None and "," in first:
+            delimiter = ","
+        if delimiter is None:
+            delimiter = " "  # whitespace mode
+    ws = delimiter == " "
+
+    def split_line(line: str) -> list[str]:
+        return line.split() if ws else next(csv.reader([line], delimiter=delimiter))
+
+    fields = [f.strip() for f in split_line(first)]
+    if has_header is None:
+        has_header = any(not _looks_numeric(f) for f in fields)
+    if has_header:
+        header = fields
+    elif synthetic_header and synthetic_header != "auto":
+        header = [f.strip() for f in synthetic_header.split(",")]
+    else:
+        header = [f"col_{i + 1}" for i in range(len(fields))]
+
+    def rows() -> Iterator[dict[str, Any]]:
+        try:
+            if not has_header:
+                yield _row_dict(header, split_line(first))  # first line is DATA without a header
+            for line in stream:
+                line = line.strip() if ws else line
+                if line.strip():
+                    yield _row_dict(header, split_line(line))
+        finally:
+            stream.close()
+
+    return header, rows(), member
+
+
 def load_rows(
     path: str,
     max_rows: int = DEFAULT_MAX_ROWS,
@@ -143,48 +195,11 @@ def load_rows(
     - max_rows: hard cap on RETURNED rows; total rows seen are counted and returned.
     Returns (rows, total_rows_seen, member_name).
     """
-    stream, member = _open_maybe_zip(path)
+    _, stream, member = iter_rows(path, delimiter, has_header, synthetic_header)
     rows: list[dict[str, Any]] = []
     total = 0
-    try:
-        first = next((line.rstrip("\r\n") for line in stream if line.strip()), None)
-        if first is None:
-            return rows, total, member
-        if delimiter is None:
-            if "\t" in first and first.count("\t") >= max(first.count(","), 1) - 1 and "\t" in first:
-                delimiter = "\t"
-            if delimiter is None and "," in first:
-                delimiter = ","
-            if delimiter is None:
-                delimiter = " "  # whitespace mode
-        ws = delimiter == " "
-
-        def split_line(line: str) -> list[str]:
-            return line.split() if ws else next(csv.reader([line], delimiter=delimiter))
-
-        fields = [f.strip() for f in split_line(first)]
-        if has_header is None:
-            has_header = any(not _looks_numeric(f) for f in fields)
-        if has_header:
-            header = fields
-        elif synthetic_header and synthetic_header != "auto":
-            header = [f.strip() for f in synthetic_header.split(",")]
-        else:
-            header = [f"col_{i + 1}" for i in range(len(fields))]
-
-        def emit(line: str) -> None:
-            nonlocal total
-            total += 1
-            if len(rows) < max_rows:
-                rows.append(_row_dict(header, split_line(line)))
-
-        if not has_header:
-            emit(first)  # first line is DATA when no header exists
-        for line in stream:
-            line = line.strip() if ws else line
-            if not line:
-                continue
-            emit(line)
-    finally:
-        stream.close()
+    for row in stream:
+        total += 1
+        if len(rows) < max_rows:
+            rows.append(row)
     return rows, total, member

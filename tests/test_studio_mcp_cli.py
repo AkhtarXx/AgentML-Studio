@@ -46,6 +46,9 @@ MCP_TOOL_NAMES = {
     "get_lineage",
     "make_chart",
     "verify_report",
+    "query_dataset",
+    "split_dataset",
+    "train_model",
 }
 
 
@@ -946,7 +949,7 @@ def test_mcp_force_is_operator_only(tmp_path: Path) -> None:
         # tools/list: no tool advertises force; every tool has annotations
         listing = mcp.request("tools/list", {}, id=4)
         specs = listing["result"]["tools"]
-        assert len(specs) == 12
+        assert len(specs) == len(MCP_TOOL_NAMES)
         for spec in specs:
             assert "force" not in spec["inputSchema"]["properties"], spec["name"]
             assert spec["name"] == "ping" or "annotations" in spec, spec["name"]

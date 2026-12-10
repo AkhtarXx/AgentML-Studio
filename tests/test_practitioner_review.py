@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import random
 
 import pytest
@@ -212,3 +213,48 @@ def test_snowflake_pat_setup_stores_secret_without_returning_it(monkeypatch) -> 
     assert options["authenticator"] == "PROGRAMMATIC_ACCESS_TOKEN" and options["token"] == "pat-secret-value"
     with pytest.raises(ValueError, match="pat-setup"):
         SnowflakeBrowser(account="org-acct", role="ANALYST", compute="WH", user="OTHER", auth="pat").options()
+
+
+def test_sql_query_is_fast_path_and_sandboxed(tmp_path) -> None:
+    pytest.importorskip("duckdb")
+    lake = DataLake(tmp_path / "lake")
+    lake.register_rows("sales", [{"region": "ab"[i % 2], "amount": i} for i in range(500)])
+    out = lake.query("sales", "SELECT region, SUM(amount) AS total FROM data GROUP BY 1 ORDER BY 1")
+    assert out["rows"] == [["a", sum(range(0, 500, 2))], ["b", sum(range(1, 500, 2))]]
+    assert lake.query("sales", "SELECT * FROM data", max_rows=10)["truncated"] is True
+    secret = tmp_path / "secret.txt"
+    secret.write_text("token")
+    for attack in (f"SELECT * FROM read_text('{secret.as_posix()}')", "COPY data TO 'x.csv'",
+                   "SET enable_external_access = true", "SELECT 1; SELECT 2"):
+        with pytest.raises(ValueError):
+            lake.query("sales", attack)
+
+
+def test_file_ingest_streams_and_reports_rows_past_the_cap(tmp_path) -> None:
+    source = tmp_path / "big.csv"
+    source.write_text("id,v\n" + "".join(f"{i},{i % 7}\n" for i in range(300)), encoding="utf-8")
+    lake = DataLake(tmp_path / "lake")
+    handle = lake.register_file("big", source, max_rows=120)
+    assert handle.row_count == 120
+    assert lake.get_profile("big").metadata["lake_rows_seen"] == 300
+    assert len(lake.get_rows("big")) == 120
+
+
+def test_agent_tools_split_then_train_and_refuse_leaks(tmp_path) -> None:
+    from studio.mcp_server import StudioMCP, ToolArgumentError
+
+    mcp = StudioMCP(root=tmp_path / "lake", ingest_root=tmp_path)
+    mcp.tools.lake.register_rows("credit", _credit_rows(), target="default")
+    split = mcp._tools_call({"name": "split_dataset", "arguments": {
+        "name": "credit", "target": "default", "group_column": "customer_id"}})
+    split = json.loads(split["content"][0]["text"])
+    assert split["train_rows"] > split["test_rows"] > 0
+    trained = json.loads(mcp._tools_call({"name": "train_model", "arguments": {
+        "name": "credit", "manifest_id": split["manifest_id"],
+        "config": {"task": "classification", "features": ["fico", "dti"]}}})["content"][0]["text"])
+    assert {"auc", "brier"} <= set(trained["test"]["scores"])
+    assert "predictions" not in json.dumps(trained)
+    with pytest.raises(ToolArgumentError, match="days_since_last_pmt"):
+        mcp._tools_call({"name": "train_model", "arguments": {
+            "name": "credit", "manifest_id": split["manifest_id"],
+            "config": {"task": "classification", "features": ["fico", "days_since_last_pmt"]}}})
