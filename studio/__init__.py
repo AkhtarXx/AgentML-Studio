@@ -17,6 +17,10 @@ def __getattr__(name: str):
         from studio import notebook
 
         return getattr(notebook, name)
+    if name == "Encoder":
+        from studio.encoding import Encoder
+
+        return Encoder
     if name == "history_features":
         from studio import features
 
