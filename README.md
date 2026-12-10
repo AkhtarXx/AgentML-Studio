@@ -6,7 +6,7 @@
 
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-9%20Microservices-009688?logo=fastapi&logoColor=white)](./services/README.md)
-[![MCP Server](https://img.shields.io/badge/MCP-2025--06--18%20%2815%20Tools%29-6E56CF)](./studio/README.md)
+[![MCP Server](https://img.shields.io/badge/MCP-2025--06--18%20%2817%20Tools%29-6E56CF)](./studio/README.md)
 [![Data Contracts](https://img.shields.io/badge/Contracts-ODCS%20v3.x%20%7C%20OpenLineage-FF6F00)](./studio/docs/06_exporters.md)
 [![Tests](https://img.shields.io/badge/Tests-1%2C161%20collected%20%280%20failing%29-2EA44F)](./tests)
 [![Benchmark](https://img.shields.io/badge/Benchmark-213%20Synthetic%20%2B%2028%20Real%20Datasets-0969DA)](./benchmark/README.md)
@@ -27,7 +27,7 @@ Generic LLM data analysis and AutoML pipelines (naive code-generation loops over
 **AgentML Studio** bridges the gap between raw enterprise tables and production-grade machine learning by providing:
 1. **Multi-Industry Domain Harness ([`services/`](./services/README.md)):** 7 specialized domain engines (`banking`, `accounting`, `timeseries`, `ecommerce`, `healthcare`, `supply_chain`, `hr`) + a semantic `router` and `orchestrator` that compile dataset profiles, run quantitative domain audits, and emit machine-verifiable agent contracts.
 2. **Guardrailed Data Workspace ([`studio/`](./studio/README.md)):** A pure-stdlib SQLite/CSV data lake, automatic domain data dictionary, **30 guardrailed preprocessing & feature-engineering actions** (each emitting reviewable pandas code + tamper-evident hash-chained lineage), Vega-Lite v5 visualizations, and deterministic claim verification.
-3. **Native MCP Server & Standards Interop:** A 15-tool `stdio` Model Context Protocol (MCP) server so any AI agent (Claude Desktop, Cursor, Antigravity, custom orchestrators) operates inside hard domain guardrails, plus one-command **ODCS v3.x** and **OpenLineage** quality facet exports.
+3. **Native MCP Server & Standards Interop:** A 17-tool `stdio` Model Context Protocol (MCP) server so any AI agent (Claude Desktop, Cursor, Antigravity, custom orchestrators) operates inside hard domain guardrails, plus one-command **ODCS v3.x** and **OpenLineage** quality facet exports.
 4. **Measured Ablation Advantage ([`benchmark/`](./benchmark/README.md)):** In a seeded ablation study across 8 literature-cited data-science failure types ($\times 6$ seeds = 48 runs), **AgentML Studio detects 100% (48/48) of planted flaws with 0% false positives**, compared to **18.8% (9/48)** for generic EDA baselines (**+81.25 percentage points**). Read that headline with its caveats: the flaws were planted by the detectors' author, the 18.8% arm is this same tool with its core screens switched off, and the fairer arm (core screens on, domain gates off) reaches **56.2% (27/48)** - see [`benchmark/ablation_report.md`](./benchmark/ablation_report.md).
 
 ---
@@ -115,7 +115,34 @@ python -m venv .venv
 pip install -e ".[dev]"
 ```
 
-### 2. Ask the AI data scientist (bring your own key)
+### 2. In a notebook: understand, engineer, check, model
+
+Works on your own pandas DataFrame; no lake or CLI needed (`pip install -e ".[notebook,scale]"`).
+
+```python
+from studio import explore, compare, history_features, asof_join, Encoder, check, split, fit
+
+explore(df, target="churned")                 # what a row is, keys, time span, column health,
+                                              # missingness patterns, monthly jumps, target links
+df, new = history_features(df, entity="customer_id", time="order_date", target="churned")
+                                              # per-customer history using only earlier rows
+df = asof_join(df, credit_scores, entity="customer_id", time="order_date", table_time="as_of")
+
+train, test = split(df, target="churned", group="customer_id")   # no customer in both
+compare(train, test, target="churned")        # drift, unseen categories, shared rows, adversarial AUC
+enc = Encoder(target="churned", group="customer_id", group_by=["merchant"], values=["amount"])
+train, test = enc.fit_transform(train), enc.transform(test)       # out-of-fold target encoding etc.
+
+report = check(train, target="churned")       # leaks, protected attributes, split advice
+report.safe_features                          # columns that are safe to model on
+model = fit(train, target="churned")          # guarded baseline; model.scores, .predict(), .save()
+model.importance(test)                        # held-out permutation importance
+```
+
+Each method and threshold is sourced in [docs/research_eda_feature_engineering.md](./docs/research_eda_feature_engineering.md).
+In CI: `python -m studio.cli check --file data.csv --target churned` exits 2 when the data must not be modelled.
+
+### 3. Ask the AI data scientist (bring your own key)
 
 The `ask` command lets a model of your choice drive the Studio tools (harness, dictionary,
 suggestions, charts, verification) on your lake. Keys stay in `~/.agentml/credentials.json`
@@ -141,7 +168,7 @@ The agent can explore (SQL, harness, charts), split and train by default; tools 
 the MCP server (`python -m studio.cli mcp`). Tool results, including redacted sample values, are
 sent to the provider you choose.
 
-### 3. Using the `studio` CLI
+### 4. Using the `studio` CLI
 
 Use the [warehouse connection guide](./studio/docs/warehouse.md) to sign in
 to Snowflake or Databricks, browse tables, and run imports and training in one
@@ -174,7 +201,7 @@ python -m studio.cli verify loans --claims '[{"name":"row_count","value":1000}]'
 python -m studio.cli export loans --format odcs
 ```
 
-### 4. Configuring the MCP Server (Claude Desktop / Cursor / Antigravity)
+### 5. Configuring the MCP Server (Claude Desktop / Cursor / Antigravity)
 
 Add **AgentML Studio** to your MCP client configuration (`mcp_config.json` or `claude_desktop_config.json`):
 
@@ -192,36 +219,36 @@ Add **AgentML Studio** to your MCP client configuration (`mcp_config.json` or `c
 }
 ```
 
-Exposes **15 guardrailed MCP tools**: `ping`, `list_datasets`, `ingest_file`, `ingest_url`, `get_dictionary`, `run_harness`, `query_dataset` (sandboxed DuckDB SQL), `list_actions`, `suggest_actions`, `apply_action`, `get_lineage`, `make_chart`, `split_dataset`, `train_model` and `verify_report` (plus `sync_warehouse` when a warehouse config is set).
+Exposes **17 guardrailed MCP tools**: `ping`, `list_datasets`, `ingest_file`, `ingest_url`, `get_dictionary`, `explore_dataset`, `compare_versions`, `run_harness`, `query_dataset` (sandboxed DuckDB SQL), `list_actions`, `suggest_actions`, `apply_action`, `get_lineage`, `make_chart`, `split_dataset`, `train_model` and `verify_report` (plus `sync_warehouse` when a warehouse config is set).
 
-### 5. Python SDK Usage
+### 6. Lake Python API
 
 ```python
 from studio.datalake import DataLake
 from studio.prep_session import PrepSession
 
 lake = DataLake("./datalake")
-lake.ingest_rows(
-    name="credit_risk",
-    rows=[
+lake.register_rows(
+    "credit_risk",
+    [
         {"customer_id": "C1", "loan_amnt": 12000, "charge_off_date": "2025-01-10", "default": 1},
         {"customer_id": "C2", "loan_amnt": 8500,  "charge_off_date": "",           "default": 0},
     ],
 )
 
-session = PrepSession(lake, "credit_risk")
-suggestions = session.suggest()          # Flags 'charge_off_date' post-outcome leakage + 'customer_id' GroupKFold
-result = session.apply("drop_leakage_columns", {"columns": ["charge_off_date"]})
+session = PrepSession(lake)
+suggestions = session.suggest("credit_risk")   # flags 'charge_off_date' post-outcome leakage
+result = session.apply("credit_risk", "drop_leakage_columns", {"columns": ["charge_off_date"]})
 print(result["status"], result["code_path"])
 ```
 
-### 6. Run All 9 Microservices via Docker Compose
+### 7. Run All 9 Microservices via Docker Compose
 
 ```bash
 docker compose up --build
 ```
 
-### 7. Run Test Suite & CI Benchmark Gate
+### 8. Run Test Suite & CI Benchmark Gate
 
 ```bash
 # Run the unit, security, ablation, and swarm integration tests
@@ -273,7 +300,7 @@ Tested unedited against **28 real public datasets** up to **541,909 rows** (UCI 
 
 - [x] **Phase 1 — Multi-Industry Domain Harness (Completed):** 7 enterprise domain microservices, semantic router, orchestrator, and 213-dataset benchmark.
 - [x] **Phase 2 — Quantitative Engines & Verifiable Contracts (Completed):** In-process WoE/IV, PSI, Benford MAD, ADF/KPSS, CUPED, BG/NBD, Fisher's exact DIR, and deterministic `/verify` claim verification.
-- [x] **Phase 3 — Guardrailed Data Workspace, Security & Standards Interop (Completed):** Versioned data lake, 30 preprocessing actions, tamper-evident hash-chained lineage, 15-tool MCP server, and ODCS v3.x / OpenLineage exporters.
+- [x] **Phase 3 — Guardrailed Data Workspace, Security & Standards Interop (Completed):** Versioned data lake, 30 preprocessing actions, tamper-evident hash-chained lineage, 17-tool MCP server, and ODCS v3.x / OpenLineage exporters.
 - **Phase 4 — Domain-aware CPU trainer.** Binary classification and regression use version-bound splits, training-only preprocessing, validation-based selection, and replayable model artifacts.
 - **Phase 5 — Feature proposals and drift monitoring.** The typed workflow can compare allowlisted features, grade artifacts, and monitor prediction and calibration drift on a later lake version.
 

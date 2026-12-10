@@ -150,7 +150,15 @@ def check(data: Any, target: str | None = None, *, group: str | None = None, tim
     identifiers = [c.name for c in profile.columns
                    if (c.dtype == "identifier" or "identifier" in c.semantic_tags) and c.name != target]
     panel = next((f for f in payload.real_data_findings if f.finding_id == "core_stat_entity_panel_split_risk"), None)
-    entity = group or (panel.metric_value.get("primary_entity_column") if panel else None)
+    # A real entity (customer, account) has many values; a 0/1 flag whose name contains "id" is not one.
+    records = (panel.metric_value.get("entity_columns") or []) if panel else []
+    distinct = {rec["column"]: len({str(row.get(rec["column"])) for row in rows}) for rec in records}
+    textual = {c: any(isinstance(row.get(c), str) for row in rows[:200]) for c in distinct}
+    # An entity names *who* (text ids like customer_id), not *how much* (a float that merely has "id"
+    # in its name); among those, most distinct values wins.
+    candidate = max((c for c, d in distinct.items() if d >= 20), key=lambda c: (textual[c], distinct[c]),
+                    default=None)
+    entity = group or candidate
 
     issues = [
         {"severity": gate.severity, "id": gate.gate_id, "title": gate.details[:200],
@@ -266,9 +274,27 @@ class TrainedModel:
         else:
             y = np.array([float(r.get(self.target)) for r in rows])
             metric, sign = "mae", -1.0
-        base = scores(y, np.array(self.predict(rows)), task)[metric]
         rng = np.random.default_rng(seed)
         result = []
+        fast = _feature_blocks(self.report)
+        if fast is not None:
+            # Build the design matrix once; permuting a feature = permuting its block of columns.
+            from studio.trainer import _matrix, _predict
+
+            artifact, blocks = fast
+            matrix = _matrix(rows, artifact["encoder"], self.report["config"].get("sentinels", []))
+            base = scores(y, _predict(matrix, artifact["model"]), task)[metric]
+            for feature in self.features:
+                columns = blocks[feature]
+                drops = []
+                for _ in range(n_repeats):
+                    permuted = matrix.copy()
+                    permuted[:, columns] = matrix[rng.permutation(len(matrix))][:, columns]
+                    drops.append(sign * (base - scores(y, _predict(permuted, artifact["model"]), task)[metric]))
+                result.append({"feature": feature, "importance": round(float(np.mean(drops)), 5),
+                               "std": round(float(np.std(drops)), 5), "metric": metric})
+            return sorted(result, key=lambda item: -item["importance"])
+        base = scores(y, np.array(self.predict(rows)), task)[metric]
         for feature in self.features:
             drops = []
             column = [r.get(feature) for r in rows]
@@ -333,3 +359,19 @@ def fit(data: Any, target: str, *, features: list[str] | None = None, group: str
     for message in result.get("warnings", []):
         warnings.warn(message, stacklevel=2)
     return TrainedModel(report=result, features=features, target=target)
+
+
+def _feature_blocks(report: dict[str, Any]) -> tuple[dict, dict[str, list[int]]] | None:
+    """Design-matrix columns owned by each feature (intercept first; per feature a missing flag
+    plus one numeric column or one column per category), or None for models that derive features."""
+    artifact = report.get("artifact") or {}
+    if artifact.get("kind") == "constant" or artifact.get("derived") or "encoder" not in artifact:
+        return None
+    if any(info.get("kind") not in ("numeric", "categorical") for info in artifact["encoder"].values()):
+        return None  # unknown column layout: use the row-level path
+    blocks, offset = {}, 1
+    for column, info in artifact["encoder"].items():
+        width = 1 + (1 if info["kind"] == "numeric" else len(info.get("categories", [])))
+        blocks[column] = list(range(offset, offset + width))
+        offset += width
+    return artifact, blocks
