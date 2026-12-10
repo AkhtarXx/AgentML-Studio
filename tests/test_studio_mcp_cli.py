@@ -49,6 +49,8 @@ MCP_TOOL_NAMES = {
     "query_dataset",
     "split_dataset",
     "train_model",
+    "explore_dataset",
+    "compare_versions",
 }
 
 

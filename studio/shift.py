@@ -93,7 +93,17 @@ def compare(reference: Any, current: Any, *, target: str | None = None, ignore: 
             schema["type_changed"].append(column)
         elif a:
             numeric.append(column)
-    categorical = [c for c in shared if c not in numeric and c not in schema["type_changed"]]
+    categorical, id_like = [], []
+    for column in [c for c in shared if c not in numeric and c not in schema["type_changed"]]:
+        as_time = _as_epoch(ref[column]), _as_epoch(cur[column])
+        if as_time[0] is not None and as_time[1] is not None:
+            ref, cur = ref.assign(**{column: as_time[0]}), cur.assign(**{column: as_time[1]})
+            numeric.append(column)  # dates drift as a time axis, not as 365 categories
+        elif ref[column].nunique() > 100:
+            id_like.append(column)  # unseen values are expected (ids, free text): not drift
+        else:
+            categorical.append(column)
+    schema["identifier_like_skipped"] = id_like
 
     drift, unseen = [], []
     for column in numeric:
@@ -116,7 +126,7 @@ def compare(reference: Any, current: Any, *, target: str | None = None, ignore: 
                            "examples": sorted(set(y) - set(x))[:5]})
     drift.sort(key=lambda d: -d["score"])
 
-    features = [c for c in shared if c not in schema["type_changed"]]
+    features = [c for c in shared if c not in schema["type_changed"]]  # duplicates: all shared columns
     ref_hash = pd.util.hash_pandas_object(ref[features].astype("string"), index=False)
     cur_hash = pd.util.hash_pandas_object(cur[features].astype("string"), index=False)
     overlap = int(cur_hash.isin(set(ref_hash)).sum())
@@ -128,7 +138,7 @@ def compare(reference: Any, current: Any, *, target: str | None = None, ignore: 
     adv = _adversarial(ref, cur, numeric, categorical, seed) if adversarial else {}
     notes = []
     if schema["missing_in_current"] or schema["new_in_current"] or schema["type_changed"]:
-        notes.append(f"schema differs: {schema}")
+        notes.append("schema differs: " + str({k: v for k, v in schema.items() if v and k != "identifier_like_skipped"}))
     if drifted := [d["column"] for d in drift if d["drifted"]]:
         notes.append(f"{len(drifted)} feature(s) drifted: {', '.join(drifted[:8])}")
     for item in unseen[:5]:
@@ -210,3 +220,19 @@ def _adversarial(ref: Any, cur: Any, numeric: list[str], categorical: list[str],
     proba = cross_val_predict(model, matrix, origin, cv=folds, method="predict_proba")[:, 1]
     result["auc"] = round(float(roc_auc_score(origin, proba)), 4)
     return result
+
+
+def _as_epoch(series: Any) -> Any:
+    """Seconds since epoch when >= 90% of non-null text values parse as dates, else None."""
+    import pandas as pd
+
+    values = series.dropna()
+    if values.empty or pd.api.types.is_numeric_dtype(series):
+        return None
+    sample = values.astype(str).head(500)
+    if not sample.str.contains(r"\d{4}-\d{1,2}-\d{1,2}|\d{1,2}/\d{1,2}/\d{2,4}", regex=True).mean() >= 0.9:
+        return None
+    parsed = pd.to_datetime(series, errors="coerce", utc=True, format="mixed")
+    if parsed.notna().sum() < 0.9 * len(values):
+        return None
+    return (parsed - pd.Timestamp("1970-01-01", tz="UTC")).dt.total_seconds()

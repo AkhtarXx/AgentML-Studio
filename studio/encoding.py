@@ -50,10 +50,14 @@ class Encoder:
         pd = _pandas()
         frame = pd.DataFrame(train)
         skip = {self.target, self.group}
+        from studio.shift import _as_epoch
+
+        # Default categoricals: text columns that are neither dates nor per-row ids.
         cats = self.categorical if self.categorical is not None else [
             c for c in frame.columns
             if c not in skip and not pd.api.types.is_numeric_dtype(frame[c])
             and not pd.api.types.is_datetime64_any_dtype(frame[c]) and 2 <= frame[c].nunique() <= 5000
+            and frame[c].nunique() <= 0.5 * len(frame) and _as_epoch(frame[c]) is None
         ]
         n = len(frame)
         state: dict[str, Any] = {"categorical": cats, "count": {}, "rare": {}, "target": {},

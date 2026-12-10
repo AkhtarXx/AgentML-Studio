@@ -127,3 +127,26 @@ def test_permutation_importance_ranks_the_real_signal_first() -> None:
     ranking = model.importance(test)
     assert ranking[0]["feature"] == "signal" and ranking[0]["importance"] > 0.1
     assert abs(next(r for r in ranking if r["feature"] == "noise")["importance"]) < 0.02
+
+
+def test_fast_importance_equals_row_level_importance() -> None:
+    from studio import fit, split
+    from studio import notebook
+
+    rng = np.random.default_rng(4)
+    n = 1500
+    frame = pd.DataFrame({"signal": rng.normal(size=n), "noise": rng.normal(size=n),
+                          "kind": rng.choice(["a", "b", "c"], n)})
+    frame["y"] = (frame.signal + (frame.kind == "a") + rng.normal(size=n) > 0.5).astype(int)
+    train, test = split(frame, "y")
+    model = fit(train, "y", features=["signal", "noise", "kind"])
+    fast = model.importance(test, n_repeats=3, seed=1)
+    original = notebook._feature_blocks
+    try:
+        notebook._feature_blocks = lambda report: None
+        slow = model.importance(test, n_repeats=3, seed=1)
+    finally:
+        notebook._feature_blocks = original
+    assert [r["feature"] for r in fast] == [r["feature"] for r in slow]
+    for a, b in zip(fast, slow):
+        assert a["importance"] == pytest.approx(b["importance"], abs=1e-9)

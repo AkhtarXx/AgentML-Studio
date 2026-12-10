@@ -507,6 +507,23 @@ class StudioTools:
         }
 
 
+    # ---- understanding ---------------------------------------------------------------
+    def explore_dataset(self, name: str, target: str | None = None) -> dict[str, Any]:
+        """Grain, keys, time span, column health, missingness, monthly jumps, target links."""
+        from studio.eda import explore
+
+        return explore(self.lake.get_rows(name), target=target).to_dict()
+
+    def compare_versions(self, name: str, reference_version: int, current_version: int | None = None,
+                         target: str | None = None) -> dict[str, Any]:
+        """Schema, drift, unseen categories, shared rows and adversarial AUC between two versions."""
+        from studio.shift import compare
+
+        current_version = current_version or self.lake.latest_version(name)
+        return compare(self.lake.get_rows(name, reference_version), self.lake.get_rows(name, current_version),
+                       target=target).to_dict()
+
+
 # ---------------------------------------------------------------------------
 # tool schemas (tools/list)
 # ---------------------------------------------------------------------------
@@ -584,6 +601,27 @@ def _tool_specs() -> list[dict[str, Any]]:
                 },
                 ["name", "url"],
             ),
+        },
+        {
+            "name": "explore_dataset",
+            "description": (
+                "Understand a dataset before modelling: what one row is (grain, primary key), the repeating "
+                "entity, time span, per-column health (missing, constant, outliers, numbers stored as text, "
+                "imbalance), columns that go missing together or whose missingness predicts the target, "
+                "monthly jumps, target links by value with leak flags, redundant columns."
+            ),
+            "inputSchema": _schema({"name": name_prop, "target": {"type": "string"}}, ["name"]),
+        },
+        {
+            "name": "compare_versions",
+            "description": (
+                "Compare two versions of a dataset (e.g. last month vs this month): schema changes, per-feature "
+                "drift (Wasserstein / Jensen-Shannon, 0.1 = drifted; PSI), unseen categories, rows in both, "
+                "conflicting labels, and how well a model tells the versions apart."
+            ),
+            "inputSchema": _schema({"name": name_prop, "reference_version": {"type": "integer", "minimum": 1},
+                                    "current_version": {"type": "integer", "minimum": 1},
+                                    "target": {"type": "string"}}, ["name", "reference_version"]),
         },
         {
             "name": "split_dataset",
@@ -773,6 +811,8 @@ def _tool_specs() -> list[dict[str, Any]]:
         "list_datasets": {"readOnlyHint": True},
         "get_dictionary": {"readOnlyHint": True},
         "query_dataset": {"readOnlyHint": True},
+        "explore_dataset": {"readOnlyHint": True},
+        "compare_versions": {"readOnlyHint": True},
         "split_dataset": {"readOnlyHint": False, "destructiveHint": False},
         "train_model": {"readOnlyHint": False, "destructiveHint": False},
         "run_harness": {"readOnlyHint": True},
@@ -987,6 +1027,21 @@ class StudioMCP:
             load_kwargs=load_kwargs,
             target=args.get("target") if isinstance(args.get("target"), str) else None,
         )
+
+    def _tool_explore_dataset(self, args: dict[str, Any]) -> Any:
+        target = args.get("target") if isinstance(args.get("target"), str) else None
+        try:
+            return self.tools.explore_dataset(_require_str(args, "name"), target)
+        except ValueError as exc:
+            raise ToolArgumentError(str(exc)) from None
+
+    def _tool_compare_versions(self, args: dict[str, Any]) -> Any:
+        target = args.get("target") if isinstance(args.get("target"), str) else None
+        try:
+            return self.tools.compare_versions(_require_str(args, "name"), _optional_int(args, "reference_version"),
+                                               _optional_int(args, "current_version"), target)
+        except ValueError as exc:
+            raise ToolArgumentError(str(exc)) from None
 
     def _tool_split_dataset(self, args: dict[str, Any]) -> Any:
         fraction = args.get("test_fraction", 0.2)
