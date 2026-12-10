@@ -149,7 +149,27 @@ _EXPERIMENT_VARIANT_TOKENS: tuple[str, ...] = (
     "ab_test",
     "treatment",
     "test_group",
+    "arm",
+    "experiment_arm",
+    "experiment_variant",
+    "ab_bucket",
+    "experiment_bucket",
 )
+
+# Arm labels recognised from VALUES, so an arm column named e.g. "grp" still gets SRM.
+_EXPERIMENT_ARM_VALUES = frozenset({
+    "control", "treatment", "test", "variant", "holdout", "baseline",
+    "a", "b", "c", "ctrl", "trt", "variant_a", "variant_b", "group_a", "group_b",
+})
+
+
+def _is_variant_column(column: Any) -> bool:
+    if _matches_any_token(column.name, _EXPERIMENT_VARIANT_TOKENS):
+        return True
+    values = {str(v).strip().lower() for v in column.sample_values if v not in (None, "")}
+    return 2 <= column.unique_count <= 6 and len(values) >= 2 and values <= _EXPERIMENT_ARM_VALUES and bool(
+        values & {"control", "ctrl", "holdout", "baseline", "a"}
+    )
 
 _ORDER_STATUS_TOKENS: tuple[str, ...] = (
     "order_status",
@@ -1182,7 +1202,7 @@ class EcommerceHarness(BaseIndustryHarness):
             )
 
         # Gate 3: A/B Experiment Sample Ratio Mismatch (SRM) & Imbalance Gate (ECM-GATE-03)
-        variant_cols = [col for col in profile.columns if _matches_any_token(col.name, _EXPERIMENT_VARIANT_TOKENS)]
+        variant_cols = [col for col in profile.columns if _is_variant_column(col)]
         srm_failed = False
         srm_details = "No A/B experiment variant Sample Ratio Mismatch (SRM) detected."
         srm_affected: list[str] = []
@@ -1588,7 +1608,10 @@ class EcommerceHarness(BaseIndustryHarness):
         col_names = [c.name for c in profile.columns] or list(rows[0].keys())
 
         # 1. Exact Pearson Chi-Square Sample Ratio Mismatch (SRM) & Experiment Lift Calculation (ECM-FIND-01)
-        variant_col = next((c for c in col_names if _matches_any_token(c, _EXPERIMENT_VARIANT_TOKENS)), None)
+        variant_col = next(
+            (c.name for c in profile.columns if _is_variant_column(c)),
+            next((c for c in col_names if _matches_any_token(c, _EXPERIMENT_VARIANT_TOKENS)), None),
+        )
         # Pre-experiment covariate (CUPED input) and CUPED-adjusted output columns are
         # never valid experiment OUTCOMES (a pre-period measure cannot be the lift metric).
         cuped_covariate_col = next(

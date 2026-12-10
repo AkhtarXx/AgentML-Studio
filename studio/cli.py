@@ -53,7 +53,7 @@ from libs.harness_core.fitted_imputation import (
     fit_imputation,
 )
 from libs.harness_core.models import AgentHarnessPayload
-from libs.harness_core.training_split import SplitManifest, build_split_manifest
+from libs.harness_core.training_split import SplitManifest, build_split_manifest, split_warnings
 from services.orchestrator_service.verification import (
     ExecutionEvidence,
     check_training_execution_evidence,
@@ -188,19 +188,19 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
 
     if args.file:
         handle = tools.ingest_file(
-            args.name, args.file, replace=args.replace, load_kwargs=load_kwargs
+            args.name, args.file, replace=args.replace, load_kwargs=load_kwargs, target=args.target
         )
         source = f"file {args.file}"
     elif args.url:
         handle = tools.ingest_url(
-            args.name, args.url, replace=args.replace, load_kwargs=load_kwargs
+            args.name, args.url, replace=args.replace, load_kwargs=load_kwargs, target=args.target
         )
         source = f"url {args.url}"
     else:
         rows = _load_rows_json(args.rows_json)
         if args.max_rows is not None:
             rows = rows[: args.max_rows]
-        handle = tools.lake.register_rows(args.name, rows, replace=args.replace).model_dump()
+        handle = tools.lake.register_rows(args.name, rows, replace=args.replace, target=args.target).model_dump()
         source = f"rows-json {args.rows_json}"
 
     if args.json:
@@ -208,6 +208,11 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
     else:
         print(f"ingested {handle.get('name')!r} from {source}")
         _print_handle(handle)
+    if args.file or args.url:
+        seen = (tools.lake.get_profile(args.name).metadata or {}).get("lake_rows_seen")
+        if isinstance(seen, int) and seen > int(handle.get("row_count") or 0):
+            print(f"warning: the source has {seen} rows but only the first {handle.get('row_count')} were "
+                  "loaded; pass --max-rows N to load more", file=sys.stderr)
     return 0
 
 
@@ -520,6 +525,8 @@ def _cmd_prep_split(args: argparse.Namespace) -> int:
         seed=args.seed, group_column=args.group_column, time_column=args.time_column,
         cutoff=args.cutoff, gap_seconds=args.gap_seconds,
     )
+    for warning in split_warnings(manifest):
+        print(f"warning: {warning}", file=sys.stderr)
     _write_training_result(args, manifest.model_dump(mode="json"))
     return 0
 
@@ -769,7 +776,7 @@ def _cmd_text_train(args: argparse.Namespace) -> int:
 
 
 def _cmd_image_train(args: argparse.Namespace) -> int:
-    from studio.image import classify_images, load_rgb_zip
+    from studio.image import classify_images, iter_zip_images, load_rgb_zip
 
     if args.id == args.target:
         raise ValueError("Image identifier and target columns must be distinct")
@@ -782,11 +789,26 @@ def _cmd_image_train(args: argparse.Namespace) -> int:
         raise ValueError("Image identifiers and training labels must be nonempty")
     if set(fit_ids) & set(prediction_ids):
         raise ValueError("Training and prediction image identifiers overlap")
-    result = classify_images(
-        load_rgb_zip(args.train_images, fit_ids, size=args.size), labels,
-        load_rgb_zip(args.predict_images, prediction_ids, size=args.size),
-        metric=args.metric, seed=args.seed, epochs=args.epochs, flip=args.horizontal_flip,
-    )
+    if args.encoder == "efficientnet-b0":
+        from contextlib import closing
+        from itertools import chain
+
+        from studio.image_transfer import classify_embeddings, encode_images
+
+        if args.metric != "log_loss" or args.horizontal_flip:
+            raise ValueError("EfficientNet requires log_loss and does not support horizontal flip")
+        with closing(iter_zip_images(args.train_images, fit_ids)) as fit_streams, closing(
+            iter_zip_images(args.predict_images, prediction_ids)
+        ) as prediction_streams:
+            features, weights, device = encode_images(chain(fit_streams, prediction_streams))
+        result = classify_embeddings(features[:len(fit_ids)], labels, features[len(fit_ids):], seed=args.seed)
+        result.update(encoder=args.encoder, weights=weights, device=device)
+    else:
+        result = classify_images(
+            load_rgb_zip(args.train_images, fit_ids, size=args.size), labels,
+            load_rgb_zip(args.predict_images, prediction_ids, size=args.size),
+            metric=args.metric, seed=args.seed, epochs=args.epochs, flip=args.horizontal_flip,
+        )
     result["prediction_ids"] = prediction_ids
     result["probabilities"] = result["probabilities"].tolist()
     _write_training_result(args, result)
@@ -1101,6 +1123,94 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_llm_status(args: argparse.Namespace) -> int:
+    from studio.llm import providers
+
+    rows = providers.status()
+    if args.json:
+        _dump_json(rows, compact=True)
+    else:
+        _print_table(["provider", "configured", "key", "selected", "model"],
+                     [[r["provider"], r["configured"], r["key"], "*" if r["selected"] else "", r["model"]] for r in rows])
+        print(f"credentials: {providers.config_dir() / 'credentials.json'} (env vars override)")
+    return 0
+
+
+def _cmd_llm_login(args: argparse.Namespace) -> int:
+    from studio.llm import providers
+
+    account_id = args.account_id
+    if args.cloudflare_file:
+        if args.provider != "cloudflare":
+            raise CliUsageError("--cloudflare-file only applies to --provider cloudflare")
+        account_id, key = providers.parse_cloudflare_dashboard_file(args.cloudflare_file)
+    elif args.key_env:
+        key = os.environ.get(args.key_env, "")
+        if not key:
+            raise CliUsageError(f"environment variable {args.key_env} is empty")
+    else:
+        # Read from stdin, never argv: argv lands in shell history and process lists.
+        import getpass
+
+        key = getpass.getpass(f"{args.provider} API key: ") if sys.stdin.isatty() else sys.stdin.readline()
+    providers.save_credentials(args.provider, key, account_id)
+    count = len(providers.list_models(args.provider)) if args.verify else None
+    print(f"saved {args.provider} credentials" + (f"; {count} chat models available" if count is not None else ""))
+    return 0
+
+
+def _cmd_llm_logout(args: argparse.Namespace) -> int:
+    from studio.llm import providers
+
+    print("removed" if providers.forget_credentials(args.provider) else "nothing stored", args.provider)
+    return 0
+
+
+def _cmd_llm_models(args: argparse.Namespace) -> int:
+    from studio.llm import providers
+
+    provider, _ = providers.resolve(args.provider)
+    models = providers.list_models(provider, search=args.search)
+    if args.tools_only:
+        models = [m for m in models if m.get("tools")]
+    if args.json:
+        _dump_json(models, compact=True)
+    else:
+        _print_table(["model", "tools", "context", "description"],
+                     [[m["id"], "yes" if m.get("tools") else "", m.get("context_window") or "", m.get("description", "")[:70]] for m in models])
+        print(f"{len(models)} models; pick one with: llm use --provider {provider} --model <model>")
+    return 0
+
+
+def _cmd_llm_use(args: argparse.Namespace) -> int:
+    from studio.llm import providers
+
+    providers.select(args.provider, args.model)
+    print(f"using {args.provider} / {args.model}")
+    return 0
+
+
+def _cmd_ask(args: argparse.Namespace) -> int:
+    from studio import mcp_server
+    from studio.llm.agent import run_agent
+
+    root = getattr(args, "root", None) or os.environ.get(LAKE_ROOT_ENV) or DEFAULT_LAKE_ROOT
+    mcp = mcp_server.StudioMCP(root=root, ingest_root=args.ingest_root)
+
+    def show(name: str, arguments: Any) -> None:
+        if not args.json:
+            print(f"  -> {name} {json.dumps(arguments, default=str)[:160]}", file=sys.stderr)
+
+    result = run_agent(args.question, mcp=mcp, provider=args.provider, model=args.model,
+                       allow_writes=args.allow_writes, max_turns=args.max_turns, on_tool=show)
+    if args.json:
+        _dump_json(result.__dict__, compact=True)
+    else:
+        print(result.answer)
+        print(f"\n[{result.provider}/{result.model} · {len(result.tool_calls)} tool calls · {result.turns} turns]", file=sys.stderr)
+    return 0
+
+
 def _cmd_mcp(args: argparse.Namespace) -> int:
     from studio import mcp_server
 
@@ -1113,16 +1223,18 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 
 
-def _add_common_flags(parser: argparse.ArgumentParser) -> None:
+def _add_common_flags(parser: argparse.ArgumentParser, *, inherit: bool = False) -> None:
+    # Subcommands SUPPRESS their defaults so `cli --root X cmd` keeps the global value.
     parser.add_argument(
         "--json",
         action="store_true",
+        default=argparse.SUPPRESS if inherit else False,
         help="machine-readable JSON output (json.dumps) instead of tables",
     )
     parser.add_argument(
         "--root",
         metavar="PATH",
-        default=None,
+        default=argparse.SUPPRESS if inherit else None,
         help=f"studio data lake root (default: ${LAKE_ROOT_ENV} or ./{DEFAULT_LAKE_ROOT})",
     )
 
@@ -1137,7 +1249,7 @@ def _build_parser() -> _Parser:
 
     def leaf(name: str, help_text: str) -> argparse.ArgumentParser:
         sub_parser = sub.add_parser(name, help=help_text, description=help_text)
-        _add_common_flags(sub_parser)
+        _add_common_flags(sub_parser, inherit=True)
         return sub_parser
 
     ingest = leaf("ingest", "register a new dataset in the lake (file / url / rows-json)")
@@ -1147,6 +1259,7 @@ def _build_parser() -> _Parser:
     source.add_argument("--url", metavar="URL", help="http(s) URL of a csv/tsv/zip file")
     source.add_argument("--rows-json", metavar="FILE", help="JSON file with a list of object rows")
     ingest.add_argument("--replace", action="store_true", help="overwrite an existing dataset")
+    ingest.add_argument("--target", metavar="COLUMN", default=None, help="label column (overrides inference; enables leakage screens)")
     ingest.add_argument("--max-rows", type=int, metavar="N", default=None, help="row cap for the loader")
     ingest.set_defaults(func=_cmd_ingest)
 
@@ -1197,12 +1310,12 @@ def _build_parser() -> _Parser:
     export.set_defaults(func=_cmd_export)
 
     prep = sub.add_parser("prep", help="guided preprocessing (actions, suggestions, applies)")
-    _add_common_flags(prep)
+    _add_common_flags(prep, inherit=True)
     prep_sub = prep.add_subparsers(dest="prep_command", metavar="SUBCOMMAND", required=True)
 
     def prep_leaf(name: str, help_text: str) -> argparse.ArgumentParser:
         sub_parser = prep_sub.add_parser(name, help=help_text, description=help_text)
-        _add_common_flags(sub_parser)
+        _add_common_flags(sub_parser, inherit=True)
         return sub_parser
 
     prep_actions = prep_leaf("list-actions", "list the registered preprocessing actions")
@@ -1355,6 +1468,8 @@ def _build_parser() -> _Parser:
     image_train.add_argument("--predict-images", required=True, metavar="ZIP")
     image_train.add_argument("--target", required=True)
     image_train.add_argument("--id", required=True)
+    image_train.add_argument("--encoder", choices=["standard", "efficientnet-b0"], default="standard",
+                             help="efficientnet-b0 uses pretrained features and log-loss model selection")
     image_train.add_argument("--metric", choices=["log_loss", "roc_auc"], default="log_loss")
     image_train.add_argument("--seed", type=int, default=42)
     image_train.add_argument("--size", type=int, default=32)
@@ -1495,6 +1610,48 @@ def _build_parser() -> _Parser:
 
     mcp = leaf("mcp", "launch the stdio MCP server (newline-delimited JSON-RPC 2.0)")
     mcp.set_defaults(func=_cmd_mcp)
+
+    from studio.llm.providers import PROVIDERS
+
+    llm = sub.add_parser("llm", help="connect Cloudflare / OpenAI / Claude API keys and pick a model")
+    _add_common_flags(llm, inherit=True)
+    llm_sub = llm.add_subparsers(dest="llm_command", metavar="SUBCOMMAND", required=True)
+
+    def llm_leaf(name: str, help_text: str) -> argparse.ArgumentParser:
+        sub_parser = llm_sub.add_parser(name, help=help_text, description=help_text)
+        _add_common_flags(sub_parser, inherit=True)
+        return sub_parser
+
+    llm_leaf("status", "show which providers have credentials and the selected model").set_defaults(func=_cmd_llm_status)
+    login = llm_leaf("login", "store an API key (read from stdin / prompt, never from argv)")
+    login.add_argument("--provider", required=True, choices=PROVIDERS)
+    login.add_argument("--account-id", default=None, help="Cloudflare account id")
+    login.add_argument("--key-env", default=None, metavar="VAR", help="read the key from this environment variable")
+    login.add_argument("--cloudflare-file", default=None, metavar="PATH",
+                       help="text copied from Cloudflare's 'token created' page (Account ID + Your API Token)")
+    login.add_argument("--no-verify", dest="verify", action="store_false", help="skip the model-list check")
+    login.set_defaults(func=_cmd_llm_login)
+    logout = llm_leaf("logout", "delete a provider's stored key")
+    logout.add_argument("--provider", required=True, choices=PROVIDERS)
+    logout.set_defaults(func=_cmd_llm_logout)
+    models = llm_leaf("models", "list the chat models your key can use")
+    models.add_argument("--provider", default=None, choices=PROVIDERS)
+    models.add_argument("--search", default=None)
+    models.add_argument("--tools-only", action="store_true", help="only models that support tool calling")
+    models.set_defaults(func=_cmd_llm_models)
+    use = llm_leaf("use", "choose the provider and model `ask` uses")
+    use.add_argument("--provider", required=True, choices=PROVIDERS)
+    use.add_argument("--model", required=True)
+    use.set_defaults(func=_cmd_llm_use)
+
+    ask = leaf("ask", "ask the AI data scientist; it runs Studio tools on your lake and answers")
+    ask.add_argument("question")
+    ask.add_argument("--provider", default=None, choices=PROVIDERS)
+    ask.add_argument("--model", default=None)
+    ask.add_argument("--allow-writes", action="store_true", help="let the agent ingest data and apply prep actions")
+    ask.add_argument("--max-turns", type=int, default=12)
+    ask.add_argument("--ingest-root", default=None, help="folder the agent may ingest files from (default: cwd)")
+    ask.set_defaults(func=_cmd_ask)
 
     return parser
 

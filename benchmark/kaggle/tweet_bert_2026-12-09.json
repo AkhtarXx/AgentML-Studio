@@ -1,0 +1,72 @@
+{
+  "competition": "tweet-sentiment-extraction",
+  "mle_bench_commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "submission_sha256": "5d4abdafd77aeea5bf92143644b6616025f3b776ad2f110e5fe79e62d7cc1ffa",
+  "official_grade": {
+    "competition_id": "tweet-sentiment-extraction",
+    "score": 0.68533,
+    "gold_threshold": 0.72689,
+    "silver_threshold": 0.71752,
+    "bronze_threshold": 0.71705,
+    "median_threshold": 0.71378,
+    "any_medal": false,
+    "gold_medal": false,
+    "silver_medal": false,
+    "bronze_medal": false,
+    "above_median": false,
+    "submission_exists": true,
+    "valid_submission": true,
+    "is_lower_better": false,
+    "created_at": "2026-12-08T20:12:34.192428"
+  },
+  "model": "google/bert_uncased_L-2_H-128_A-2",
+  "model_revision": "30b0a37ccaaa32f332884b96992754e246e48c5f",
+  "pretrained_sha256": "7fb69ad9f6866d8983183c930e33828f326470bf6ad8bbb2ad4ed957a92e9414",
+  "epochs": 3,
+  "fit_rows": 21025,
+  "aligned_neural_fit_rows": 21024,
+  "validation_rows": 3707,
+  "prediction_rows": 2749,
+  "neural_prediction_rows": 2749,
+  "neural_only_validation_jaccard": 0.6929545021490611,
+  "validation_jaccard_by_sentiment": {
+    "negative": {
+      "full_text": 0.3425725214549544,
+      "boundaries": 0.43035452481238873,
+      "membership": 0.46596416421889486,
+      "expected_overlap": 0.4776485040078181,
+      "bert_boundaries": 0.4796075697164012,
+      "bert_membership": 0.46729477922520946,
+      "bert_expected_overlap": 0.4854660754464673
+    },
+    "neutral": {
+      "full_text": 0.9744327707772281,
+      "boundaries": 0.9741982711993273,
+      "membership": 0.9739479737551258,
+      "expected_overlap": 0.9742450065538002,
+      "bert_boundaries": 0.9746385172813986,
+      "bert_membership": 0.9750123934804702,
+      "bert_expected_overlap": 0.9747892557738038
+    },
+    "positive": {
+      "full_text": 0.30672061628337227,
+      "boundaries": 0.44293732748651543,
+      "membership": 0.4844942547894965,
+      "expected_overlap": 0.48887304800238585,
+      "bert_boundaries": 0.48637454518422846,
+      "bert_membership": 0.505970906247101,
+      "bert_expected_overlap": 0.4958363219780773
+    }
+  },
+  "selected_by_sentiment": {
+    "negative": "bert_expected_overlap",
+    "neutral": "bert_membership",
+    "positive": "bert_membership"
+  },
+  "validation_jaccard": 0.6929545021490611,
+  "sparse_official_jaccard": 0.67849,
+  "leaderboard_top_reference": 0.73615,
+  "elapsed_seconds_before_grading": 261.9653006620001,
+  "execution_environment": "Google Colab standard CPU",
+  "source_commit": "7d80e886b77edcf64ebdf0ef6e117ec1f8665103"
+}

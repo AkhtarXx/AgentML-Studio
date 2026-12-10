@@ -293,6 +293,52 @@ python -m benchmark.kaggle.mle_multiclass_histogram mle /path/to/mle-bench /path
 python -m benchmark.kaggle.mle_multiclass_histogram uci /path/to/covtype.data.gz --rounds 150 --threads 1
 ```
 
+### Large geospatial regression
+
+The NYC Taxi replay scans the **55,413,942** prepared training rows in chunks and retains a reproducible uniform sample without replacement. It compares the mean fare, LightGBM using coordinates and local calendar fields, and the same LightGBM with great-circle and orthogonal distances. The two tree candidates use identical training and validation rows. Fitting excludes nonfinite and nonpositive fares and fares above $500. Validation includes all finite sampled fares and grading uses the full **9,914**-row MLE-bench holdout. The $500 cap is a replay setting. The study's NYC taxi example motivates distance, year, hour and passenger count, and the fare legislation explains why time and route endpoints can carry signal. The historical fare amounts are learned from the dataset. [KU Leuven study, §4.2](https://lirias.kuleuven.be/retrieve/7d6468a2-506d-46da-8d20-ae806149238c#page=19) · [LightGBM paper](https://papers.nips.cc/paper_files/paper/2017/hash/6449f44a102fde848669bdd9eb6b76fa-Abstract.html) · [NYC Taxi and Limousine Commission](https://www.nyc.gov/site/tlc/passengers/taxi-fare.page) · [Pinned competition split and scoring code](https://github.com/openai/mle-bench/tree/507f92e1138bb6e40dac5c6ee7a6758e6424bf97/mlebench/competitions/new-york-city-taxi-fare-prediction)
+
+The Colab CPU run scanned the entire training file and fit on a **1.5 million**-row sample. Adding distances improved validation RMSE from **$4.68927** to **$4.45645**. Official holdout RMSE was **$4.05614**, with a median threshold of **$3.59741** and bronze at **$2.92371**. The winner's **$1.38506** comes from the original Kaggle test split. The run took **8 min 40 s** and peaked at **0.74 GiB** resident memory. The shared preprocessing was checked for exact feature parity on 20,000 original NYC rides after extraction into Studio. [Saved NYC grade](taxi_fare_2026-12-09.json)
+
+```sh
+pip install ".[large-tabular]" "fsspec[http]"
+python -m benchmark.kaggle.mle_hub_source new-york-city-taxi-fare-prediction --output /path/to/mle-data
+python -m benchmark.kaggle.mle_taxi_fare /path/to/mle-bench /path/to/mle-data /path/to/taxi-output
+```
+
+The independent Chicago replay uses trip-start time and the city's published pickup and drop-off centroids with the same feature and model-selection code. Feb 1–11 is the fit window, Feb 12–14 is used for model selection, and Feb 15–21 is the chronological holdout. The city reports centroids and rounds times to 15 minutes. [City of Chicago dataset](https://data.cityofchicago.org/d/ajtu-isnz)
+
+In Chicago, adding distances changed validation RMSE from **$11.89** to **$11.88**. On **103,825** holdout trips, overall RMSE was **$13.89**, MAE was **$4.50**, and the refit mean baseline scored **$19.79 RMSE**. The **10,197** trips missing a location had **$29.62 RMSE**. All trips with recorded fares remain in the overall score. [Saved Chicago replay](chicago_taxi_2026-12-09.json)
+
+```sh
+python -m benchmark.kaggle.chicago_taxi_replay chicago-taxi.csv --download
+```
+
+### Grouped and chronological regression
+
+The shared sequence features use only the current and preceding values from the same trajectory. Lags, differences and trapezoidal integration reset at group boundaries. Missing signal inputs stay missing in the lag features. The integration reports how much elapsed time has two observed endpoints. The Ventilator replay uses these features for lagged and integrated valve control, keeps whole breaths together, and compares the models on inspiratory rows. It requires the prepared files that match the pinned MLE-bench checksums. [Google Research and Princeton artificial-lung study](https://arxiv.org/abs/2102.06779) · [First-place feature write-up](https://github.com/Shujun-He/Google-Brain-Ventilator) · [Pinned split and scorer](https://github.com/openai/mle-bench/tree/507f92e1138bb6e40dac5c6ee7a6758e6424bf97/mlebench/competitions/ventilator-pressure-prediction)
+
+An archive-directory audit found all named checksum files for **25 of 75** registry tasks across the two pinned mirrors. Four tasks gained a source from the selected mirror, including Ventilator Pressure Prediction and Tweet Sentiment Extraction. The manifest records name matches. The grader checks actual file hashes when a replay runs. [Saved source inventory](mle_bench_source_inventory_2026-12-09.json)
+
+On Ventilator Pressure Prediction, history features reduced masked validation MAE from **3.858** to **1.114 cmH₂O**. The selected model scored **1.11962** on **229,046** inspiratory rows from **7,545** complete held-out breaths. The pinned median was **0.16380** and bronze was **0.13640**. The original Kaggle winner's **0.05750** was measured on another test split. The Colab CPU run read **5,432,400** training rows and used **2.15 GiB** peak resident memory in **12 min 34 s**. [Saved official grade](ventilator_sequence_2026-12-09.json)
+
+NASA C-MAPSS uses held-out engines for model selection and predicts the remaining life at the last published test cycle for every engine. The baseline compares a current-cycle snapshot with a 172-field table that adds sensor histories. The multi-regime follow-up fits operating clusters and sensor statistics on training engines within each fold, then applies those statistics to validation engines. [NASA C-MAPSS dataset and original experiment](https://data.nasa.gov/dataset/cmapss-jet-engine-simulated-data) · [Regime-based normalization study](https://www.mdpi.com/2075-1702/13/6/452)
+
+The baseline selected raw histories for FD001 and FD003 and the snapshot for FD002 and FD004. Official test RMSE by subset was **26.56**, **27.83**, **32.07**, and **38.25** cycles, respectively. [Saved NASA baseline](cmapss_sequence_2026-12-09.json)
+
+Regime normalization improved the history candidate's validation RMSE from **32.19** to **30.87** cycles on FD002 and from **47.29** to **41.97** on FD004. The snapshot scored **30.44** and **41.12**, respectively, and remained the selected model in both subsets. [Saved NASA normalization follow-up](cmapss_regime_sequence_2026-12-09.json)
+
+Beijing's replay forecasts PM2.5 one hour ahead using the measurements available at the forecast origin. It compares the current snapshot, past sensor values and last-observation persistence. Entire future periods are held out by target time, and each station's history resets after any timestamp gap. The replay assumes the current hour's readings are available when making the prediction. [UCI Beijing Multi-Site Air-Quality data](https://archive.ics.uci.edu/dataset/501/beijing+multi+site+air+quality+data)
+
+The Beijing model selected sensor history on validation and achieved **9.35 µg/m³ MAE** across **68,536** chronologically held-out hourly readings. Last-observation persistence scored **10.60 µg/m³ MAE** on those same readings. The twelve source stations contributed **420,768** observations across fit, validation and holdout periods. [Saved Beijing result](beijing_sequence_2026-12-09.json)
+
+```sh
+pip install ".[large-tabular]"
+python -m benchmark.kaggle.cmapss_replay /path/to/CMAPSSData.zip
+python -m benchmark.kaggle.beijing_air_replay /path/to/beijing-air.zip
+python -m benchmark.kaggle.mle_hub_source ventilator-pressure-prediction --source selected --output /path/to/prepared-data
+python -m benchmark.kaggle.mle_ventilator /path/to/mle-bench /path/to/prepared-data /path/to/output
+```
+
 ### Multi-label text classification
 
 Studio hashes word and character n-grams into fixed sparse feature spaces, fits TF-IDF statistics inside training, and learns a binary linear model for each label. It compares the two representations and their equal-weight probability blend using validation macro ROC AUC. The Jigsaw scorer excludes the publicly released test rows whose labels are unavailable. [Feature hashing paper](https://doi.org/10.1145/1553374.1553516) · [Pinned Jigsaw grader](https://github.com/openai/mle-bench/blob/507f92e1138bb6e40dac5c6ee7a6758e6424bf97/mlebench/competitions/jigsaw-toxic-comment-classification-challenge/grade.py)
@@ -302,6 +348,40 @@ Jigsaw selected the character model and scored **0.97773 macro ROC AUC**, below 
 ```sh
 python -m benchmark.kaggle.mle_hub_source jigsaw-toxic-comment-classification-challenge --output /path/to/mle-data
 python -m benchmark.kaggle.mle_multilabel /path/to/mle-bench /path/to/mle-data /path/to/jigsaw-output
+```
+
+### Pairwise response preferences
+
+The Arena replay trains both answer orders and swaps the win labels on reversed pairs. At inference, it averages both orders after restoring their original label order. Its style model uses length, formatting, repetition and prompt overlap alongside a separate hashed lexical model. Validation groups the first normalized prompt and selects the candidate and probability temperature. Training and prediction use the same public prompt and response fields. [Chatbot Arena paper](https://proceedings.mlr.press/v235/chiang24b.html) · [Competition swap augmentation](https://www.kaggle.com/competitions/lmsys-chatbot-arena/discussion/527685) · [Format bias study](https://aclanthology.org/2025.acl-long.1308/)
+
+The **51,729** training pairs produced a blend that scored **1.00740 log loss** on the **5,748** pinned holdout pairs. The class-prior baseline scored **1.09660**, the pinned median was **1.05212**, and bronze required **1.00283**. The winner's **0.96898** came from the original Kaggle split. Swapped probabilities matched exactly on the full replay. The **4,716** pairs with unseen first normalized prompts scored **1.01005**, and the **1,032** with seen prompts scored **0.99529**. The Colab CPU fit and grading took about **4 min 17 s** and peaked at **2.09 GiB** resident memory. [Saved Arena grade](arena_preference_2026-12-09.json)
+
+On RewardBench v1, the Arena-trained blend correctly ranked **43.98%** of **2,973** filtered answer pairs after excluding 12 exact first-prompt matches. Choosing the longer answer scored **43.42%** and guessing between answers has **50%** expected accuracy. The external test used the Arena-selected model and temperature. [RewardBench paper](https://aclanthology.org/2025.findings-naacl.96/) · [Saved transfer result](rewardbench_preference_2026-12-09.json)
+
+A separate fit on **16,000** Arena training pairs compared style features with frozen compact BERT embeddings on identical validation rows. The style-only MLP was selected and scored **1.04029** on the pinned holdout. The larger style and lexical blend remains the stronger measured candidate. [Saved compact-BERT comparison](arena_semantic_preference_2026-12-09.json)
+
+```sh
+pip install ".[large-tabular]" "fsspec[http]"
+python -m benchmark.kaggle.mle_hub_source lmsys-chatbot-arena --source selected --output /path/to/prepared-data
+python -m benchmark.kaggle.mle_arena_preference /path/to/mle-bench /path/to/prepared-data /path/to/arena-output
+```
+
+### Extractive text spans
+
+The extractor learns start, end and token-membership scores and copies the selected character range from the original input. It compares ordered endpoint decoding, membership scoring and expected positional overlap. Tweet model selection uses the official lowercase, whitespace-token Jaccard metric on validation. The validation split groups identical normalized tweet text, and each sentiment can select a different decoder. [BERT paper](https://aclanthology.org/N19-1423/) · [Joint span decoding competition write-up](https://www.kaggle.com/competitions/tweet-sentiment-extraction/writeups/oalenkin-12th-place-predict-joint-probabilities-fo)
+
+On **2,749** pinned test tweets, full-text copy scored **0.59324 Jaccard**, sparse extraction scored **0.67849**, and compact BERT reached **0.68533** after three epochs. BERT was fit on the training side of the grouped validation split. The sparse model was refit on the full training partition and hit its fixed iteration limit. The pinned median was **0.71378** and the original Kaggle leaderboard's best **0.73615** used another holdout. [Full-text grade](tweet_full_2026-12-09.json) · [Sparse grade](tweet_sparse_2026-12-09.json) · [Compact BERT grade](tweet_bert_2026-12-09.json)
+
+On SQuAD 1.1, the same sparse extractor used questions instead of sentiment labels. Validation held out Wikipedia articles and selected expected positional overlap. Training used **8,500** sampled examples for the final fit. On all **10,570** official development questions, the model achieved **31.50% F1** and **24.18% exact match**. Selecting the sentence with greatest question-word overlap scored **19.51% F1**. [SQuAD paper](https://arxiv.org/abs/1606.05250) · [Saved SQuAD replay](squad_span_2026-12-09.json)
+
+```sh
+pip install ".[span-neural]" "fsspec[http]"
+python -m benchmark.kaggle.mle_hub_source tweet-sentiment-extraction --source selected --output /path/to/prepared-data
+python -m benchmark.kaggle.mle_tweet_span /path/to/mle-bench /path/to/prepared-data /path/to/full-output --full-text
+python -m benchmark.kaggle.mle_tweet_span /path/to/mle-bench /path/to/prepared-data /path/to/sparse-output > sparse-report.json
+hf download google/bert_uncased_L-2_H-128_A-2 config.json model.safetensors vocab.txt --revision 30b0a37ccaaa32f332884b96992754e246e48c5f --local-dir /path/to/bert
+python -m benchmark.kaggle.mle_tweet_bert /path/to/mle-bench /path/to/prepared-data /path/to/bert-output sparse-report.json /path/to/sparse-output/submission.csv /path/to/bert
+python -m benchmark.kaggle.squad_span_replay /path/to/squad-v1.1-json-files
 ```
 
 ### English and Russian text normalization
@@ -329,4 +409,31 @@ python -m benchmark.kaggle.mle_text_normalization en /path/to/mle-bench /path/to
 python -m benchmark.kaggle.mle_hub_source text-normalization-challenge-russian-language --output /path/to/mle-data
 python -m benchmark.kaggle.mle_hub_source text-normalization-challenge-russian-language --public-zips --output /path/to/mle-data
 python -m benchmark.kaggle.mle_text_normalization ru /path/to/mle-bench /path/to/mle-data /path/to/russian-output
+```
+
+### Fine-grained image transfer
+
+The image encoder reads photos in bounded batches, applies the published EfficientNet-B0 ImageNet preprocessing, and caches one pooled feature vector per photo. The classifier compares a class prior, a cosine centroid, and three regularized linear heads. The logit scale and candidate are chosen by training-only validation log loss. Labels are in submission column order at scoring time. The frozen weights are external ImageNet pretraining, so the replay does not establish that the upstream pretraining corpus excludes the benchmark photos. [EfficientNet paper](https://proceedings.mlr.press/v97/tan19a.html) · [Dog Breed competition](https://www.kaggle.com/competitions/dog-breed-identification)
+
+The Oxford Flowers replay uses the published train and validation partitions as the labeled pool for Studio's internal selection. It scores the complete published test split. Its three source files come from Oxford VGG and are identified by the saved input hashes. [Oxford Flowers 102](https://www.robots.ox.ac.uk/~vgg/data/flowers/102/)
+
+Dog Breed Identification selected the cosine-centroid classifier from **9,199** training photos and scored **0.45684 log loss** on **1,023** holdout photos across **120 breeds**. The pinned median was **0.47205** and the bronze threshold was **0.04598**. Two exact image hashes occur in both sides of the published split. [Saved offline grade](dog_breed_transfer_2026-12-08.json)
+
+Oxford Flowers 102 selected the ridge classifier with alpha 0.1 on **2,040** labeled photos. It reached **91.46% accuracy** and **0.34392 log loss** on the **6,149** official test photos. [Saved holdout result](flowers102_transfer_2026-12-08.json)
+
+A single-thread Colab probe ran three forward passes on the same 32 Dog Breed images. The channels-last layout took **12.46 s**, compared with **18.30 s** in contiguous format, with a maximum absolute feature difference of **3.76 × 10⁻⁶**. The benchmark grades use the contiguous layout. [Saved CPU probe](image_transfer_layout_2026-12-08.json)
+
+```sh
+pip install ".[image-transfer]" "fsspec[http]"
+python -m benchmark.kaggle.mle_hub_source dog-breed-identification --images --output /path/to/mle-data
+python -m benchmark.kaggle.mle_image_transfer dogs /path/to/mle-bench /path/to/mle-data /path/to/dogs-output
+python -m benchmark.kaggle.mle_image_transfer flowers /path/to/oxford-source
+```
+
+Studio also accepts ZIP archives with any image basenames and labels supplied in CSV files. The EfficientNet mode reads image members in batches and uses log loss for classifier selection.
+
+```sh
+agentml-studio image-train --encoder efficientnet-b0 --train-labels train.csv \
+  --train-images train.zip --predict-ids sample.csv --predict-images test.zip \
+  --id filename --target label --output predictions.json
 ```

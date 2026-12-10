@@ -304,7 +304,8 @@ def test_mcp_stdio_full_session(tmp_path: Path) -> None:
         finding_ids = {finding["finding_id"] for finding in summary["findings"]}
         assert "core_stat_target_leakage_auroc" in finding_ids
         for finding in summary["findings"]:
-            assert set(finding) == {"finding_id", "severity", "title"}
+            evidence = {"affected_columns", "recommended_action"} if finding["severity"] == "critical" else set()
+            assert set(finding) == {"finding_id", "severity", "title"} | evidence
         assert isinstance(summary["agent_checklist_count"], int)
         assert summary["agent_checklist_count"] >= 1
 
@@ -447,6 +448,16 @@ def _ingest_flawed(lake_root: Path, flawed_csv: Path, capsys) -> None:
     )
     assert rc == 0
     capsys.readouterr()
+
+
+def test_cli_global_root_and_json_reach_subcommands(lake_root: Path, flawed_csv: Path, capsys, monkeypatch) -> None:
+    monkeypatch.chdir(flawed_csv.parent)
+    assert cli.main(["--root", str(lake_root), "ingest", "--name", "flawed", "--file", str(flawed_csv)]) == 0
+    capsys.readouterr()
+    assert (lake_root / "lake.sqlite").exists()
+    assert not (flawed_csv.parent / "datalake").exists()
+    assert cli.main(["--json", "--root", str(lake_root), "ls"]) == 0
+    assert [handle["name"] for handle in json.loads(capsys.readouterr().out)] == ["flawed"]
 
 
 def test_cli_ingest_ls_dict(lake_root: Path, flawed_csv: Path, capsys) -> None:

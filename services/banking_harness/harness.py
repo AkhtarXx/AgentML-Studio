@@ -2087,7 +2087,19 @@ class BankingHarness(BaseIndustryHarness):
                             + engine_note
                         ),
                         recommended_action=(
-                            f"Drop leaked/suspicious columns {suspicious_cols} before fitting PD/Fraud models and apply monotonic WoE binning."
+                            # High IV alone is not leakage (bureau scores routinely sit at IV 0.5-1.5):
+                            # only name-matched leaks and IV>3 contamination are drop candidates.
+                            (
+                                f"Drop leaked/contamination-grade columns {drop_cols} before fitting PD/Fraud models. "
+                                if (drop_cols := [c for c, iv, lkd in iv_scores if lkd or iv > _IV_CONTAMINATION_CEILING])
+                                else ""
+                            )
+                            + (
+                                f"Review timing of high-IV columns {review_cols} (IV 0.5-3 is often a legitimate strong predictor such as a bureau score); keep them unless they are recorded after the outcome. "
+                                if (review_cols := [c for c in suspicious_cols if c not in drop_cols])
+                                else ""
+                            )
+                            + "Apply monotonic WoE binning."
                             if suspicious_cols
                             else f"Prioritize top IV features ({', '.join(c for c, _, _ in iv_scores[:3])}) with monotonic constraints."
                         )

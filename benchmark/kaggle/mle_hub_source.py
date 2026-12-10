@@ -14,6 +14,8 @@ import fsspec
 
 SOURCE_PIN = "9bd0d2d69793f68a57e7b148fd007898a0987abf"
 BASE = f"https://huggingface.co/datasets/TIGER-Lab/mle-bench/resolve/{SOURCE_PIN}"
+SELECTED_SOURCE_PIN = "7d80e886b77edcf64ebdf0ef6e117ec1f8665103"
+SELECTED_URL = f"https://huggingface.co/datasets/xkcc/mle-bench-select/resolve/{SELECTED_SOURCE_PIN}/data.zip"
 NAMES = tuple(f"data_part_a{suffix}" for suffix in "abcdef")
 SIZES = (21_474_836_480,) * 5 + (4_858_287_276,)
 
@@ -74,6 +76,8 @@ def members(archive, task, *, geometry=False, public_zips=False, images=False):
         if info.is_dir():
             continue
         parts = PurePosixPath(info.filename).parts
+        if "__MACOSX" in parts or parts[-1].startswith("._"):
+            continue
         if len(parts) >= 4 and parts[-4:-2] == (task, "prepared") and parts[-2] in {"private", "public"}:
             ends = (".csv.zip",) if public_zips else (".csv", ".json")
             if parts[-1].endswith(ends) and (not public_zips or parts[-2] == "public"):
@@ -90,13 +94,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("task")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--source", choices=("lite", "selected"), default="lite")
     parser.add_argument("--geometry", action="store_true", help="Include public per-row geometry.xyz files")
     parser.add_argument("--public-zips", action="store_true", help="Extract only public CSV ZIP files")
     parser.add_argument("--images", action="store_true", help="Include public train and test images")
     args = parser.parse_args()
     if args.public_zips and (args.geometry or args.images):
         parser.error("--public-zips cannot be combined with media extraction")
-    with ArchiveParts() as source, ZipFile(source) as archive:
+    archive_source = ArchiveParts() if args.source == "lite" else fsspec.open(SELECTED_URL, block_size=2**22).open()
+    with archive_source as source, ZipFile(source) as archive:
         selected = list(members(archive, args.task, geometry=args.geometry, public_zips=args.public_zips,
                                 images=args.images))
         if not selected:

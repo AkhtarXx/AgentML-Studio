@@ -304,6 +304,30 @@ def build_split_manifest(
     return SplitManifest.model_validate({**record, "manifest_hash": _digest(record)})
 
 
+def split_warnings(manifest: SplitManifest, *, min_test_rows: int = 30) -> list[str]:
+    """Plain-language problems with a split that is valid but statistically weak."""
+    warnings: list[str] = []
+    test_rows, train_rows = len(manifest.test_indices), len(manifest.train_indices)
+    if test_rows < min_test_rows:
+        warnings.append(f"test partition has only {test_rows} rows; metrics will be too noisy to compare models")
+    dropped = len(manifest.excluded)
+    if manifest.row_count and dropped / manifest.row_count > 0.25:
+        reasons: dict[str, int] = {}
+        for reason in manifest.excluded.values():
+            reasons[reason] = reasons.get(reason, 0) + 1
+        warnings.append(
+            f"{dropped} of {manifest.row_count} rows ({dropped / manifest.row_count:.0%}) were excluded "
+            f"({reasons}); entities spanning the cutoff are dropped — consider an earlier cutoff, "
+            "a pure group split, or a time split without grouping"
+        )
+    if train_rows and test_rows / (train_rows + test_rows) < manifest.test_fraction / 3:
+        warnings.append(
+            f"test share {test_rows / (train_rows + test_rows):.1%} is far below the requested "
+            f"{manifest.test_fraction:.0%}"
+        )
+    return warnings
+
+
 def verify_split_manifest(
     manifest: SplitManifest,
     rows: list[dict[str, Any]],

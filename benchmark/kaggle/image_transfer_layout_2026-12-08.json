@@ -1,0 +1,6 @@
+{
+  "nchw_seconds": 18.299197656999922,
+  "channels_last_seconds": 12.461996925999983,
+  "max_abs_diff": 3.7550926208496094e-06,
+  "execution_environment": "Google Colab standard CPU"
+}

@@ -1,0 +1,49 @@
+{
+  "competition": "lmsys-chatbot-arena",
+  "mle_bench_commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "official_grade": {
+    "competition_id": "lmsys-chatbot-arena",
+    "score": 1.04029,
+    "gold_threshold": 0.98392,
+    "silver_threshold": 0.99277,
+    "bronze_threshold": 1.00283,
+    "median_threshold": 1.05212,
+    "any_medal": false,
+    "gold_medal": false,
+    "silver_medal": false,
+    "bronze_medal": false,
+    "above_median": true,
+    "submission_exists": true,
+    "valid_submission": true,
+    "is_lower_better": true,
+    "created_at": "2026-12-08T21:17:47.836444"
+  },
+  "submission_sha256": "17fcc63e7d7931ad13f18a6c691fc09fad3f6a69b80a0b218f4fc9aabb3120c4",
+  "encoder": "google/bert_uncased_L-2_H-128_A-2",
+  "encoder_revision": "30b0a37ccaaa32f332884b96992754e246e48c5f",
+  "encoder_weights_sha256": "7fb69ad9f6866d8983183c930e33828f326470bf6ad8bbb2ad4ed957a92e9414",
+  "selected": "style_mlp",
+  "temperature": 1.6,
+  "validation_log_loss": 1.0497308823809692,
+  "validation_candidates": {
+    "style_mlp": {
+      "0.8": 1.083028405397613,
+      "1.0": 1.061554632205712,
+      "1.25": 1.0519236279480306,
+      "1.6": 1.0497308823809692
+    },
+    "frozen_bert_mlp": {
+      "0.8": 1.5635037878536826,
+      "1.0": 1.3960330364179971,
+      "1.25": 1.276927404204708,
+      "1.6": 1.1881610623921561
+    }
+  },
+  "fit_pairs": 16000,
+  "validation_pairs": 7680,
+  "prediction_pairs": 5748,
+  "pair_feature_count": 608,
+  "elapsed_seconds": 449.2781660470009,
+  "execution_environment": "Google Colab standard CPU",
+  "source_commit": "7d80e886b77edcf64ebdf0ef6e117ec1f8665103"
+}

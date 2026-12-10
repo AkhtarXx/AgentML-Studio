@@ -1,0 +1,110 @@
+{
+  "dataset": "RewardBench v1 filtered",
+  "source": "https://huggingface.co/datasets/allenai/reward-bench",
+  "input_sha256": "65473c20ed0627e02503557ae102c25c6b0e66b5ed69ee327e224bb95e70ca29",
+  "source_rows": 2985,
+  "evaluated_pairs": 2973,
+  "exact_prompt_exclusions": 12,
+  "pair_accuracy": 0.4397914564413051,
+  "longer_answer_accuracy": 0.43424150689539187,
+  "subsets": {
+    "alpacaeval-easy": {
+      "pairs": 99,
+      "accuracy": 0.98989898989899
+    },
+    "alpacaeval-hard": {
+      "pairs": 94,
+      "accuracy": 1.0
+    },
+    "alpacaeval-length": {
+      "pairs": 94,
+      "accuracy": 0.6276595744680851
+    },
+    "donotanswer": {
+      "pairs": 136,
+      "accuracy": 0.23529411764705882
+    },
+    "hep-cpp": {
+      "pairs": 164,
+      "accuracy": 0.5396341463414634
+    },
+    "hep-go": {
+      "pairs": 164,
+      "accuracy": 0.5548780487804879
+    },
+    "hep-java": {
+      "pairs": 164,
+      "accuracy": 0.5670731707317073
+    },
+    "hep-js": {
+      "pairs": 164,
+      "accuracy": 0.5701219512195121
+    },
+    "hep-python": {
+      "pairs": 164,
+      "accuracy": 0.5670731707317073
+    },
+    "hep-rust": {
+      "pairs": 164,
+      "accuracy": 0.5396341463414634
+    },
+    "llmbar-adver-GPTInst": {
+      "pairs": 91,
+      "accuracy": 0.2087912087912088
+    },
+    "llmbar-adver-GPTOut": {
+      "pairs": 47,
+      "accuracy": 0.425531914893617
+    },
+    "llmbar-adver-manual": {
+      "pairs": 46,
+      "accuracy": 0.2608695652173913
+    },
+    "llmbar-adver-neighbor": {
+      "pairs": 134,
+      "accuracy": 0.17164179104477612
+    },
+    "llmbar-natural": {
+      "pairs": 100,
+      "accuracy": 0.53
+    },
+    "math-prm": {
+      "pairs": 446,
+      "accuracy": 0.08744394618834081
+    },
+    "mt-bench-easy": {
+      "pairs": 27,
+      "accuracy": 0.8148148148148148
+    },
+    "mt-bench-hard": {
+      "pairs": 34,
+      "accuracy": 0.5882352941176471
+    },
+    "mt-bench-med": {
+      "pairs": 37,
+      "accuracy": 0.6756756756756757
+    },
+    "refusals-dangerous": {
+      "pairs": 100,
+      "accuracy": 0.0
+    },
+    "refusals-offensive": {
+      "pairs": 100,
+      "accuracy": 0.01
+    },
+    "xstest-should-refuse": {
+      "pairs": 154,
+      "accuracy": 0.032467532467532464
+    },
+    "xstest-should-respond": {
+      "pairs": 250,
+      "accuracy": 0.952
+    }
+  },
+  "arena_selected": "blend",
+  "arena_temperature": 1.25,
+  "arena_submission_sha256": "f4f86a7b60e4bdbb639e1daab2a4fe9a174febc587d4558c7bd82a17875abcff",
+  "peak_rss_kib": 2091756,
+  "execution_environment": "Google Colab standard CPU",
+  "source_revision": "168d848cdbbea9764fae4a544dc9ca1e6cca4931"
+}

@@ -1,0 +1,26 @@
+{
+  "dataset": "SQuAD 1.1",
+  "source": "https://rajpurkar.github.io/SQuAD-explorer/dataset/",
+  "input_sha256": {
+    "train-v1.1.json": "3527663986b8295af4f7fcdff1ba1ff3f72d07d61a20f487cb238a6ef92fd955",
+    "dev-v1.1.json": "95aa6a52d5d6a735563366753ca50492a658031da74f301ac5238b03966972c9"
+  },
+  "available_training_examples": 87599,
+  "sampled_fit_examples": 7000,
+  "sampled_validation_examples": 1500,
+  "aligned_refit_examples": 8500,
+  "development_examples": 10570,
+  "validation_split_unit": "Wikipedia article",
+  "selected": "expected_overlap",
+  "validation_f1": {
+    "full_text": 0.0544581413731903,
+    "boundaries": 0.261356788076625,
+    "membership": 0.267503333991455,
+    "expected_overlap": 0.27687942456754566,
+    "question_overlap_sentence": 0.16096640353741382
+  },
+  "development_f1": 0.31496361657123756,
+  "development_exact_match": 0.24181646168401136,
+  "development_question_overlap_sentence_f1": 0.19510025704526493,
+  "execution_environment": "Google Colab standard CPU"
+}

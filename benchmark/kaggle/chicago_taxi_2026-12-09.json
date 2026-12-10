@@ -1,0 +1,53 @@
+{
+  "dataset": "City of Chicago Taxi Trips (2024\u2013)",
+  "source": "https://data.cityofchicago.org/resource/ajtu-isnz.csv",
+  "query": {
+    "$select": "trip_id,trip_start_timestamp,pickup_centroid_latitude,pickup_centroid_longitude,dropoff_centroid_latitude,dropoff_centroid_longitude,fare",
+    "$where": "trip_start_timestamp >= '2024-02-01T00:00:00' AND trip_start_timestamp < '2024-02-22T00:00:00'",
+    "$order": "trip_start_timestamp,trip_id",
+    "$limit": 1000000
+  },
+  "input_sha256": "2c821d666d3fbd05be8b662f422c2905688420ec59b05cfd7a2538e2e30a5f94",
+  "source_rows": 304859,
+  "first_date": "2024-02-01",
+  "validation_start": "2024-02-12",
+  "holdout_start": "2024-02-15",
+  "exclusive_end": "2024-02-22",
+  "fit_rows": 151408,
+  "validation_rows": 48702,
+  "refit_rows": 199990,
+  "holdout_rows": 103825,
+  "holdout_rmse": 13.892407742987668,
+  "holdout_mae": 4.498067988988536,
+  "holdout_mean_baseline_rmse": 19.790539137568118,
+  "holdout_slices": {
+    "within_fit_fare_range": {
+      "rows": 103568,
+      "rmse": 10.244064611450602
+    },
+    "outside_fit_fare_range": {
+      "rows": 257,
+      "rmse": 188.88991166784865
+    },
+    "with_both_locations": {
+      "rows": 93628,
+      "rmse": 10.883527996931262
+    },
+    "missing_location": {
+      "rows": 10197,
+      "rmse": 29.62247039480742
+    }
+  },
+  "validation_rmse": {
+    "mean": 18.338785971275122,
+    "position_time": 11.888955001606936,
+    "position_time_distance": 11.877315509119601
+  },
+  "best_iterations": {
+    "position_time": 213,
+    "position_time_distance": 121
+  },
+  "selected": "position_time_distance",
+  "elapsed_seconds": 29.200491093999972,
+  "execution_environment": "Google Colab standard CPU"
+}

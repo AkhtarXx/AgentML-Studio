@@ -24,6 +24,7 @@ _AUROC_MIN_TOTAL_ROWS = 30   # AUROC leakage screen needs >=30 aligned rows
 _AUROC_MIN_CLASS_ROWS = 5    # and >=5 rows in BOTH classes
 _AUROC_MIN_DISTINCT_VALUES = 3  # feature must be numeric-ish with >=3 distinct values
 _AUROC_MAX_DEVIATION = 0.45  # fire only when |AUROC - 0.5| > 0.45 (AUROC>0.95 or <0.05)
+_AUROC_BINARY_MAX_DEVIATION = 0.48  # binary feature: >=98% balanced agreement with the label
 
 _IMBALANCE_MIN_ROWS = 40     # class-imbalance screen needs >=40 labeled rows
 _IMBALANCE_MINORITY_SHARE = 0.05  # minority share < 5%
@@ -582,6 +583,7 @@ def compute_sota_statistical_findings(
             best_dev = 0.0
             best: dict[str, Any] | None = None
             screened = 0  # multiplicity ledger: features actually AUROC-tested
+            leaking: list[dict[str, Any]] = []
             for f_col, f_map in series_map.items():
                 if f_col in target_col_names:
                     continue
@@ -589,7 +591,10 @@ def compute_sota_statistical_findings(
                 if len(common_idx) < _AUROC_MIN_TOTAL_ROWS:
                     continue
                 xs = [f_map[i] for i in common_idx]
-                if len(set(xs)) < _AUROC_MIN_DISTINCT_VALUES:
+                binary_feature = len(set(xs)) == 2
+                # A 0/1 copy of the label (refund_flag, returned) is the classic leak, so binary
+                # features are screened too, but only at a stricter near-identity bar.
+                if len(set(xs)) < _AUROC_MIN_DISTINCT_VALUES and not binary_feature:
                     continue
                 ys = [t_map[i] for i in common_idx]
                 auroc = _mann_whitney_auroc(xs, ys)
@@ -597,26 +602,33 @@ def compute_sota_statistical_findings(
                     continue
                 screened += 1
                 dev = abs(auroc - 0.5)
+                record = {
+                    "target": t_col,
+                    "feature": f_col,
+                    "auroc": round(auroc, 4),
+                    "direction": (
+                        "high_feature_values_predict_positive_class"
+                        if auroc > 0.5
+                        else "low_feature_values_predict_positive_class"
+                    ),
+                    "rows_evaluated": len(common_idx),
+                }
+                # Every leaking feature is reported: a second leak must not hide behind the first.
+                if binary_feature:
+                    if dev > _AUROC_BINARY_MAX_DEVIATION:
+                        leaking.append(record)
+                    continue
+                if dev > _AUROC_MAX_DEVIATION:
+                    leaking.append(record)
                 if dev > best_dev:
-                    best_dev = dev
-                    best = {
-                        "target": t_col,
-                        "feature": f_col,
-                        "auroc": round(auroc, 4),
-                        "direction": (
-                            "high_feature_values_predict_positive_class"
-                            if auroc > 0.5
-                            else "low_feature_values_predict_positive_class"
-                        ),
-                        "rows_evaluated": len(common_idx),
-                    }
-            if best is not None:
+                    best_dev, best = dev, record
+            for record in leaking:
+                record["features_screened"] = screened
+            auroc_offenders.extend(leaking)
+            if not leaking and best is not None and best_dev >= _AUROC_REVIEW_DEVIATION:
                 best["features_screened"] = screened
-                if best_dev > _AUROC_MAX_DEVIATION:
-                    auroc_offenders.append(best)
-                elif best_dev >= _AUROC_REVIEW_DEVIATION:
-                    best["tier"] = "review"
-                    review_offenders.append(best)
+                best["tier"] = "review"
+                review_offenders.append(best)
 
         if auroc_offenders:
             worst = max(auroc_offenders, key=lambda rec: abs(rec["auroc"] - 0.5))
@@ -628,13 +640,16 @@ def compute_sota_statistical_findings(
                     metric_name="leakage_auroc",
                     metric_value={
                         "top_offender": worst,
-                        "all_offenders": auroc_offenders[:5],
+                        "all_offenders": sorted(
+                            auroc_offenders, key=lambda rec: -abs(rec["auroc"] - 0.5)
+                        ),
                         "deviation_threshold": _AUROC_MAX_DEVIATION,
                         "features_screened": worst["features_screened"],
                         "screen_basis": "heuristic screen (convention, no peer-reviewed basis)",
                     },
                     interpretation=(
-                        f"Feature '{worst['feature']}' alone separates the binary target "
+                        f"{len(auroc_offenders)} feature(s) each alone separate a binary target; "
+                        f"worst is '{worst['feature']}' on "
                         f"'{worst['target']}' with rank-AUROC {worst['auroc']:.4f} "
                         f"({worst['direction']}); a single feature this discriminative almost "
                         f"always indicates post-outcome leakage or target proxying. This is a "
@@ -645,13 +660,17 @@ def compute_sota_statistical_findings(
                         f"before it is stated as a finding."
                     ),
                     recommended_action=(
-                        f"Drop '{worst['feature']}' (or benign-exclusion it from modeling) and "
+                        f"Drop {sorted({rec['feature'] for rec in auroc_offenders})} "
+                        f"(or benign-exclusion them from modeling) and "
                         f"re-baseline; audit its upstream collection timing — it is likely computed "
                         f"after the label exists. Confirm by refitting WITHOUT the feature "
                         f"(drop-the-feature ablation): if the headline metric collapses, the feature "
                         f"was carrying the leak."
                     ),
-                    affected_columns=[worst["feature"], worst["target"]],
+                    affected_columns=list(dict.fromkeys(
+                        [rec["feature"] for rec in auroc_offenders]
+                        + [rec["target"] for rec in auroc_offenders]
+                    )),
                 )
             )
 

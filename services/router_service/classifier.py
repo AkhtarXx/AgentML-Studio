@@ -822,6 +822,11 @@ def _normalize_tokens(name: str) -> set[str]:
     snake = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name).lower().strip("_")
     parts = [p for p in re.split(r"[^a-z0-9]+", snake) if p]
     tokens = set(parts)
+    # Light inflection stemming so 'churned'/'orders'/'returned' hit 'churn'/'order'/'return'.
+    for part in parts:
+        for suffix in ("ed", "ing", "s"):
+            if part.endswith(suffix) and not part.endswith(("ss", "us", "is")) and len(part) - len(suffix) >= 4:
+                tokens.add(part[: -len(suffix)])
     tokens.add(snake)
     tokens.add(name.lower().strip())
     for i in range(len(parts) - 1):

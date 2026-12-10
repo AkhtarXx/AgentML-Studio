@@ -53,7 +53,13 @@ class MetadataCursor:
             columns, rows = ["studio_connection_test"], [(1,)]
         else:
             assert sql[0] == "SELECT", statement
+            cap = None
+            if ") AS studio_capped LIMIT " in statement:  # server-side row cap from _dbapi
+                cap = int(sql[-1])
+                statement = statement[len("SELECT * FROM ("):statement.rindex(") AS studio_capped")]
+                sql = statement.split()
             count = int(sql[-1]) if "LIMIT" in sql else 12
+            count = count if cap is None else min(count, cap)
             columns, rows = ["x", "y"], [(x, 3 * x + 8) for x in range(count)]
         self.description = [(name,) for name in columns]
         self.rows = iter(rows)

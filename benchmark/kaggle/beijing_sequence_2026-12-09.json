@@ -1,0 +1,27 @@
+{
+  "dataset": "Beijing Multi-Site Air-Quality Data",
+  "source": "https://archive.ics.uci.edu/static/public/501/beijing+multi+site+air+quality+data.zip",
+  "archive_sha256": "b04da438b2f331ac0ffd45aebdfec0d20d2367feb5f6948c4b1f7ce1191e33c4",
+  "input_rows": 420768,
+  "stations": 12,
+  "horizon_hours": 1,
+  "validation_target_start": "2016-01-01",
+  "holdout_target_start": "2016-07-01",
+  "fit_rows": 292138,
+  "validation_rows": 51343,
+  "holdout_rows": 68536,
+  "selected": "causal_history",
+  "validation_mae": {
+    "persistence": 9.668815612644373,
+    "snapshot": 9.313455187109918,
+    "causal_history": 8.718164290734856
+  },
+  "best_iterations": {
+    "snapshot": 213,
+    "causal_history": 219
+  },
+  "holdout_mae": 9.351390244615269,
+  "holdout_rmse": 18.793094538901556,
+  "holdout_persistence_mae": 10.59854674915373,
+  "execution_environment": "Google Colab standard CPU"
+}

@@ -1,0 +1,44 @@
+{
+  "competition": "new-york-city-taxi-fare-prediction",
+  "mle_bench_commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "training_rows_scanned": 55413942,
+  "source_feature_values": 332543136,
+  "rows_sampled": 1500000,
+  "rows_eligible_for_refit": 1499899,
+  "holdout_rows": 9914,
+  "validation_rows": 60000,
+  "validation_rmse": {
+    "mean": 9.886049116480407,
+    "position_time": 4.689273400817176,
+    "position_time_distance": 4.456452319438853
+  },
+  "best_iterations": {
+    "position_time": 450,
+    "position_time_distance": 449
+  },
+  "selected": "position_time_distance",
+  "submission_sha256": "1c911b0b2c592b1c5b2f1f0612b1269878ce533cda1ad8e518d3b1f81793da58",
+  "official_grade": {
+    "competition_id": "new-york-city-taxi-fare-prediction",
+    "score": 4.05614,
+    "gold_threshold": 2.83377,
+    "silver_threshold": 2.88191,
+    "bronze_threshold": 2.92371,
+    "median_threshold": 3.59741,
+    "any_medal": false,
+    "gold_medal": false,
+    "silver_medal": false,
+    "bronze_medal": false,
+    "above_median": false,
+    "submission_exists": true,
+    "valid_submission": true,
+    "is_lower_better": true,
+    "created_at": "2026-12-08T19:20:13.360125"
+  },
+  "leaderboard_top_reference": 1.38506,
+  "csv_scan_seconds": 150.32948526000018,
+  "elapsed_seconds": 519.9664345180004,
+  "peak_rss_kib": 777400,
+  "execution_environment": "Google Colab standard CPU",
+  "source_commit": "9bd0d2d69793f68a57e7b148fd007898a0987abf"
+}

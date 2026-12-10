@@ -8,7 +8,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-9%20Microservices-009688?logo=fastapi&logoColor=white)](./services/README.md)
 [![MCP Server](https://img.shields.io/badge/MCP-2025--06--18%20%2812%20Tools%29-6E56CF)](./studio/README.md)
 [![Data Contracts](https://img.shields.io/badge/Contracts-ODCS%20v3.x%20%7C%20OpenLineage-FF6F00)](./studio/docs/06_exporters.md)
-[![Tests](https://img.shields.io/badge/Tests-1%2C027%20Passing%20%280%20xfail%29-2EA44F)](./tests)
+[![Tests](https://img.shields.io/badge/Tests-1%2C139%20collected%20%280%20failing%29-2EA44F)](./tests)
 [![Benchmark](https://img.shields.io/badge/Benchmark-213%20Synthetic%20%2B%2028%20Real%20Datasets-0969DA)](./benchmark/README.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
@@ -28,7 +28,7 @@ Generic LLM data analysis and AutoML pipelines (naive code-generation loops over
 1. **Multi-Industry Domain Harness ([`services/`](./services/README.md)):** 7 specialized domain engines (`banking`, `accounting`, `timeseries`, `ecommerce`, `healthcare`, `supply_chain`, `hr`) + a semantic `router` and `orchestrator` that compile dataset profiles, run quantitative domain audits, and emit machine-verifiable agent contracts.
 2. **Guardrailed Data Workspace ([`studio/`](./studio/README.md)):** A pure-stdlib SQLite/CSV data lake, automatic domain data dictionary, **30 guardrailed preprocessing & feature-engineering actions** (each emitting reviewable pandas code + tamper-evident hash-chained lineage), Vega-Lite v5 visualizations, and deterministic claim verification.
 3. **Native MCP Server & Standards Interop:** A 12-tool `stdio` Model Context Protocol (MCP) server so any AI agent (Claude Desktop, Cursor, Antigravity, custom orchestrators) operates inside hard domain guardrails, plus one-command **ODCS v3.x** and **OpenLineage** quality facet exports.
-4. **Measured Ablation Advantage ([`benchmark/`](./benchmark/README.md)):** In a seeded ablation study across 8 literature-cited data-science failure types ($\times 6$ seeds = 48 runs), **AgentML Studio detects 100% (48/48) of planted flaws with 0% false positives**, compared to **18.8% (9/48)** for generic EDA baselines (**+81.25 percentage points**).
+4. **Measured Ablation Advantage ([`benchmark/`](./benchmark/README.md)):** In a seeded ablation study across 8 literature-cited data-science failure types ($\times 6$ seeds = 48 runs), **AgentML Studio detects 100% (48/48) of planted flaws with 0% false positives**, compared to **18.8% (9/48)** for generic EDA baselines (**+81.25 percentage points**). Read that headline with its caveats: the flaws were planted by the detectors' author, the 18.8% arm is this same tool with its core screens switched off, and the fairer arm (core screens on, domain gates off) reaches **56.2% (27/48)** - see [`benchmark/ablation_report.md`](./benchmark/ablation_report.md).
 
 ---
 
@@ -115,7 +115,33 @@ python -m venv .venv
 pip install -e ".[dev]"
 ```
 
-### 2. Using the `studio` CLI
+### 2. Ask the AI data scientist (bring your own key)
+
+The `ask` command lets a model of your choice drive the Studio tools (harness, dictionary,
+suggestions, charts, verification) on your lake. Keys stay in `~/.agentml/credentials.json`
+or environment variables and are never printed.
+
+```bash
+pip install -e ".[llm]"
+
+# Cloudflare Workers AI: paste the "token created" page into a file, or use --account-id + stdin
+python -m studio.cli llm login --provider cloudflare --cloudflare-file cloudflare_creds.txt
+python -m studio.cli llm models --provider cloudflare --tools-only
+python -m studio.cli llm use --provider cloudflare --model @cf/openai/gpt-oss-120b
+
+# OpenAI or Claude: the key is read from a prompt/stdin, never from the command line
+python -m studio.cli llm login --provider openai
+python -m studio.cli llm login --provider anthropic      # or `ant auth login`
+
+python -m studio.cli ask "Which columns in loans are safe to train a default model on?"
+```
+
+Write tools (ingest, apply_action) are only offered with `--allow-writes`. ChatGPT / Claude
+*subscriptions* are not API keys: subscription users run Studio inside their own client through
+the MCP server (`python -m studio.cli mcp`). Tool results, including redacted sample values, are
+sent to the provider you choose.
+
+### 3. Using the `studio` CLI
 
 Use the [warehouse connection guide](./studio/docs/warehouse.md) to sign in
 to Snowflake or Databricks, browse tables, and run imports and training in one
@@ -148,7 +174,7 @@ python -m studio.cli verify loans --claims '[{"name":"row_count","value":1000}]'
 python -m studio.cli export loans --format odcs
 ```
 
-### 3. Configuring the MCP Server (Claude Desktop / Cursor / Antigravity)
+### 4. Configuring the MCP Server (Claude Desktop / Cursor / Antigravity)
 
 Add **AgentML Studio** to your MCP client configuration (`mcp_config.json` or `claude_desktop_config.json`):
 
@@ -168,7 +194,7 @@ Add **AgentML Studio** to your MCP client configuration (`mcp_config.json` or `c
 
 Exposes **12 guardrailed MCP tools**: `ingest_file`, `list_datasets`, `get_dictionary`, `update_dictionary`, `run_harness`, `list_actions`, `suggest_actions`, `apply_action`, `get_lineage`, `make_chart`, `verify_report`, and `export_contract`.
 
-### 4. Python SDK Usage
+### 5. Python SDK Usage
 
 ```python
 from studio.datalake import DataLake
@@ -189,13 +215,13 @@ result = session.apply("drop_leakage_columns", {"columns": ["charge_off_date"]})
 print(result["status"], result["code_path"])
 ```
 
-### 5. Run All 9 Microservices via Docker Compose
+### 6. Run All 9 Microservices via Docker Compose
 
 ```bash
 docker compose up --build
 ```
 
-### 6. Run Test Suite & CI Benchmark Gate
+### 7. Run Test Suite & CI Benchmark Gate
 
 ```bash
 # Run the unit, security, ablation, and swarm integration tests

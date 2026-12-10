@@ -1,0 +1,153 @@
+{
+  "lite_revision": "9bd0d2d69793f68a57e7b148fd007898a0987abf",
+  "selected_revision": "7d80e886b77edcf64ebdf0ef6e117ec1f8665103",
+  "task_count": 75,
+  "named_members": {
+    "lite": {
+      "aerial-cactus-identification": {
+        "expected_checksum_files": 3,
+        "matching_member_names": 3,
+        "all_names_present": true
+      },
+      "aptos2019-blindness-detection": {
+        "expected_checksum_files": 4,
+        "matching_member_names": 4,
+        "all_names_present": true
+      },
+      "detecting-insults-in-social-commentary": {
+        "expected_checksum_files": 5,
+        "matching_member_names": 5,
+        "all_names_present": true
+      },
+      "dog-breed-identification": {
+        "expected_checksum_files": 3,
+        "matching_member_names": 3,
+        "all_names_present": true
+      },
+      "dogs-vs-cats-redux-kernels-edition": {
+        "expected_checksum_files": 2,
+        "matching_member_names": 2,
+        "all_names_present": true
+      },
+      "histopathologic-cancer-detection": {
+        "expected_checksum_files": 3,
+        "matching_member_names": 3,
+        "all_names_present": true
+      },
+      "jigsaw-toxic-comment-classification-challenge": {
+        "expected_checksum_files": 4,
+        "matching_member_names": 4,
+        "all_names_present": true
+      },
+      "leaf-classification": {
+        "expected_checksum_files": 4,
+        "matching_member_names": 4,
+        "all_names_present": true
+      },
+      "mlsp-2013-birds": {
+        "expected_checksum_files": 2,
+        "matching_member_names": 2,
+        "all_names_present": true
+      },
+      "new-york-city-taxi-fare-prediction": {
+        "expected_checksum_files": 4,
+        "matching_member_names": 4,
+        "all_names_present": true
+      },
+      "nomad2018-predict-transparent-conductors": {
+        "expected_checksum_files": 4,
+        "matching_member_names": 4,
+        "all_names_present": true
+      },
+      "plant-pathology-2020-fgvc7": {
+        "expected_checksum_files": 4,
+        "matching_member_names": 4,
+        "all_names_present": true
+      },
+      "random-acts-of-pizza": {
+        "expected_checksum_files": 4,
+        "matching_member_names": 4,
+        "all_names_present": true
+      },
+      "ranzcr-clip-catheter-line-classification": {
+        "expected_checksum_files": 4,
+        "matching_member_names": 4,
+        "all_names_present": true
+      },
+      "siim-isic-melanoma-classification": {
+        "expected_checksum_files": 4,
+        "matching_member_names": 4,
+        "all_names_present": true
+      },
+      "spooky-author-identification": {
+        "expected_checksum_files": 4,
+        "matching_member_names": 4,
+        "all_names_present": true
+      },
+      "tabular-playground-series-dec-2021": {
+        "expected_checksum_files": 4,
+        "matching_member_names": 4,
+        "all_names_present": true
+      },
+      "tabular-playground-series-may-2022": {
+        "expected_checksum_files": 5,
+        "matching_member_names": 5,
+        "all_names_present": true
+      },
+      "text-normalization-challenge-english-language": {
+        "expected_checksum_files": 2,
+        "matching_member_names": 2,
+        "all_names_present": true
+      },
+      "text-normalization-challenge-russian-language": {
+        "expected_checksum_files": 2,
+        "matching_member_names": 2,
+        "all_names_present": true
+      },
+      "the-icml-2013-whale-challenge-right-whale-redux": {
+        "expected_checksum_files": 2,
+        "matching_member_names": 2,
+        "all_names_present": true
+      }
+    },
+    "selected": {
+      "leaf-classification": {
+        "expected_checksum_files": 4,
+        "matching_member_names": 4,
+        "all_names_present": true
+      },
+      "lmsys-chatbot-arena": {
+        "expected_checksum_files": 4,
+        "matching_member_names": 4,
+        "all_names_present": true
+      },
+      "mlsp-2013-birds": {
+        "expected_checksum_files": 2,
+        "matching_member_names": 2,
+        "all_names_present": true
+      },
+      "text-normalization-challenge-english-language": {
+        "expected_checksum_files": 2,
+        "matching_member_names": 2,
+        "all_names_present": true
+      },
+      "tweet-sentiment-extraction": {
+        "expected_checksum_files": 4,
+        "matching_member_names": 4,
+        "all_names_present": true
+      },
+      "ventilator-pressure-prediction": {
+        "expected_checksum_files": 4,
+        "matching_member_names": 4,
+        "all_names_present": true
+      },
+      "whale-categorization-playground": {
+        "expected_checksum_files": 3,
+        "matching_member_names": 3,
+        "all_names_present": true
+      }
+    }
+  },
+  "mle_bench_commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+  "complete_named_members_union": 25
+}
