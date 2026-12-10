@@ -1211,6 +1211,17 @@ def _cmd_ask(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_sql(args: argparse.Namespace) -> int:
+    result = _tools_for(args).lake.query(args.name, args.query, version=args.version, max_rows=args.max_rows)
+    if args.json:
+        _dump_json(result, compact=True)
+    else:
+        _print_table(result["columns"], result["rows"])
+        more = " (truncated; raise --max-rows or aggregate)" if result["truncated"] else ""
+        print(f"{result['row_count']} row(s) from {result['dataset']} v{result['version']}{more}")
+    return 0
+
+
 def _cmd_mcp(args: argparse.Namespace) -> int:
     from studio import mcp_server
 
@@ -1607,6 +1618,13 @@ def _build_parser() -> _Parser:
         help="JSON list of claims, e.g. '[{\"name\": \"row_count\", \"value\": 42}]'",
     )
     verify.set_defaults(func=_cmd_verify)
+
+    sql = leaf("sql", "run a read-only SQL SELECT over a dataset (table `data`), fast on millions of rows")
+    sql.add_argument("name")
+    sql.add_argument("query", help="e.g. \"SELECT channel, AVG(amount) FROM data GROUP BY 1\"")
+    sql.add_argument("--version", type=int, default=None)
+    sql.add_argument("--max-rows", type=int, default=200)
+    sql.set_defaults(func=_cmd_sql)
 
     mcp = leaf("mcp", "launch the stdio MCP server (newline-delimited JSON-RPC 2.0)")
     mcp.set_defaults(func=_cmd_mcp)

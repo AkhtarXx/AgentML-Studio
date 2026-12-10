@@ -70,7 +70,7 @@ from urllib.parse import urlsplit
 from contextlib import closing
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable, Iterator
 
 from libs.harness_core import tabular_io
 from libs.harness_core.models import DatasetProfile
@@ -164,6 +164,8 @@ def _engine_fingerprint() -> str:
 _SCAN_LEAD_CHARS = frozenset("'") | frozenset(_FORMULA_LEAD_CHARS)
 
 ANALYSIS_SAMPLE_ROWS = 50_000
+#: Default row cap for file/URL ingest (rows past it are counted and reported).
+LAKE_FILE_MAX_ROWS = 10_000_000
 
 
 def _analysis_sample(rows: list[dict[str, Any]], cap: int = ANALYSIS_SAMPLE_ROWS) -> list[dict[str, Any]]:
@@ -172,6 +174,17 @@ def _analysis_sample(rows: list[dict[str, Any]], cap: int = ANALYSIS_SAMPLE_ROWS
         return rows
     stride = -(-len(rows) // cap)
     return rows[::stride]
+
+
+def _json_cell(value: Any) -> Any:
+    """JSON-safe form of one DuckDB result value (dates, decimals, NaN)."""
+    if value is None or isinstance(value, (bool, int, str)):
+        return value
+    if isinstance(value, float):
+        return None if math.isnan(value) or math.isinf(value) else value
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    return str(value)
 
 
 def _with_target(meta: dict[str, Any], rows: list[dict[str, Any]], target: str | None) -> dict[str, Any]:
@@ -446,10 +459,10 @@ class DataLake:
     def _write_csv(
         cls,
         path: Path,
-        rows: list[dict[str, Any]],
+        rows: Iterable[dict[str, Any]],
         columns: list[str],
         safe_csv: bool = True,
-    ) -> None:
+    ) -> int:
         """Write rows as the stored CSV (canonical strings) — the ONE CSV-write choke point.
 
         CSV formula-injection neutraliser (round 7 P0.3; OWASP "CSV Injection",
@@ -473,9 +486,10 @@ class DataLake:
         string numerals or null markers are recognised as data (see
         ``_needs_formula_quote``).
         """
+        count = 0
         with open(path, "w", encoding="utf-8", newline="") as handle:
             if not columns:
-                return  # empty dataset: empty file
+                return 0  # empty dataset: empty file
             if safe_csv:
                 fieldnames = [cls._safe_cell(col) for col in columns]
             else:
@@ -483,6 +497,7 @@ class DataLake:
             writer = csv.DictWriter(handle, fieldnames=fieldnames, restval="", extrasaction="ignore")
             writer.writeheader()
             for row in rows:
+                count += 1
                 displayed = cls._display_row(row)
                 if safe_csv:
                     writer.writerow(
@@ -493,22 +508,28 @@ class DataLake:
                     )
                 else:
                     writer.writerow({col: cls._canon_value(displayed.get(col)) for col in columns})
+        return count
 
     @staticmethod
     def _read_csv(path: Path) -> list[dict[str, str]]:
+        return list(DataLake._iter_csv(path))
+
+    @staticmethod
+    def _iter_csv(path: Path) -> Iterator[dict[str, str]]:
         if not path.exists():
-            return []
-        rows: list[dict[str, str]] = []
+            return
         with open(path, "r", encoding="utf-8", newline="") as handle:
             reader = csv.DictReader(handle)
             columns = reader.fieldnames or []
             for record in reader:
-                row: dict[str, str] = {}
-                for col in columns:
-                    value = record.get(col)
-                    row[col] = "" if value is None else value
-                rows.append(row)
-        return rows
+                yield {col: ("" if record.get(col) is None else record[col]) for col in columns}
+
+    @staticmethod
+    def _csv_sample(path: Path, row_count: int, cap: int | None = None) -> list[dict[str, str]]:
+        """The rows ``_analysis_sample`` would pick, read by streaming instead of loading all rows."""
+        cap = ANALYSIS_SAMPLE_ROWS if cap is None else cap
+        stride = -(-row_count // cap) if row_count > cap else 1
+        return [row for index, row in enumerate(DataLake._iter_csv(path)) if index % stride == 0]
 
     @staticmethod
     def _coerce_cell(raw: str, dtype: str | None) -> Any:
@@ -663,7 +684,7 @@ class DataLake:
 
     @classmethod
     def _scan_ingest_rows(
-        cls, name: str, version: int, raw_rows: list[dict[str, str]]
+        cls, name: str, version: int, raw_rows: Iterable[dict[str, str]]
     ) -> dict[str, Any]:
         """Deterministic prompt-injection / formula survey of the STORED canonical rows.
 
@@ -677,11 +698,15 @@ class DataLake:
         harness findings' shape) with per-column counts and MASKED samples —
         never raw cell text.
         """
-        columns: list[str] = list(raw_rows[0].keys()) if raw_rows else []
+        columns: list[str] = []
         per_column: dict[str, dict[str, Any]] = {}
         # Classification depends only on the cell text, so repeated values are scanned once.
         verdicts: dict[str, tuple[str | None, list[str], set[str]] | None] = {}
+        scanned = 0
         for row_index, row in enumerate(raw_rows):
+            scanned += 1
+            if not columns:
+                columns = list(row.keys())  # stored CSV rows all share the header
             for column in columns:
                 cell = row.get(column, "")
                 if not isinstance(cell, str):
@@ -731,7 +756,7 @@ class DataLake:
             "dataset": name,
             "version": version,
             "scanned_at": _now_iso(),
-            "row_count": len(raw_rows),
+            "row_count": scanned,
             "suspicious_cells": total,
             "columns": {column: per_column[column] for column in affected},
             "finding": finding,
@@ -903,11 +928,11 @@ class DataLake:
 
         if isinstance(sample_rows, list):
             harness_rows = [row for row in sample_rows if isinstance(row, dict)]
+        elif sample_rows is None:
+            harness_rows = self._typed_sample(name, version)
         else:
             rows = self.get_rows(name, version)
-            if sample_rows is None:
-                harness_rows = _analysis_sample(rows)
-            elif sample_rows < len(rows):
+            if sample_rows < len(rows):
                 stride = -(-len(rows) // sample_rows)  # systematic strided sample
                 harness_rows = rows[::stride]
             else:
@@ -926,11 +951,12 @@ class DataLake:
     def _store_version(
         self,
         name: str,
-        rows: list[dict[str, Any]],
+        rows: Iterable[dict[str, Any]],
         version: int,
         registered_at: str,
         profile_meta: dict[str, Any],
         before_commit: Any = None,
+        columns: list[str] | None = None,
     ) -> DatasetHandle:
         """Write data_v{version}.csv, refresh profile + harness snapshot, update the registry.
 
@@ -939,22 +965,23 @@ class DataLake:
         failure leaves the previous version intact. Registration rechecks the
         destination under the SQLite write transaction before publishing files.
         """
-        columns = self._columns_of(rows)
+        if columns is None:
+            columns = self._columns_of(rows)  # needs a list; streaming callers pass the header
         self.root.mkdir(parents=True, exist_ok=True)
         fd, tmp_name = tempfile.mkstemp(suffix=".csv", dir=self.root)
         os.close(fd)
         tmp_csv = Path(tmp_name)
         try:
-            self._write_csv(tmp_csv, rows, columns)
-            # Profile the STORED rows (raw canonical strings): the CSV is the truth.
-            raw_rows = self._read_csv(tmp_csv)
+            row_count = self._write_csv(tmp_csv, rows, columns)
+            # Everything below streams the STORED rows (the CSV is the truth), so memory
+            # stays bounded by the analysis sample, not by the dataset size.
             # Ingest scan (P0.3): deterministic prompt-injection / formula survey
             # of the stored cells -> ingest_scan.json sidecar + dictionary notes.
-            scan = self._scan_ingest_rows(name, version, raw_rows)
-            sample = _analysis_sample(raw_rows)
+            scan = self._scan_ingest_rows(name, version, self._iter_csv(tmp_csv))
+            sample = self._csv_sample(tmp_csv, row_count)
             meta = dict(profile_meta)
-            if len(sample) < len(raw_rows):
-                meta.update(lake_full_row_count=len(raw_rows), lake_analysis_rows=len(sample),
+            if len(sample) < row_count:
+                meta.update(lake_full_row_count=row_count, lake_analysis_rows=len(sample),
                             lake_analysis_sampling="strided")
             profile = profile_tabular_data(name, sample, metadata=meta)
             dtype_map = {column.name: column.dtype for column in profile.columns}
@@ -981,13 +1008,13 @@ class DataLake:
                 conn.execute(
                     "INSERT OR REPLACE INTO versions (dataset, version, row_count, column_count, path, created_at) "
                     "VALUES (?, ?, ?, ?, ?, ?)",
-                    (name, version, len(rows), len(columns), str(csv_path), now),
+                    (name, version, row_count, len(columns), str(csv_path), now),
                 )
                 conn.execute(
                     "INSERT OR REPLACE INTO datasets (name, row_count, column_count, storage_path, "
                     "registered_at, latest_version, industry, sub_domain) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
-                        name, len(rows), len(columns), str(dataset_dir), registered_at,
+                        name, row_count, len(columns), str(dataset_dir), registered_at,
                         version, result["industry"], result["sub_domain"],
                     ),
                 )
@@ -1002,7 +1029,7 @@ class DataLake:
 
         return DatasetHandle(
             name=name,
-            row_count=len(rows),
+            row_count=row_count,
             column_count=len(columns),
             storage_path=str(dataset_dir),
             registered_at=registered_at,
@@ -1042,10 +1069,11 @@ class DataLake:
     def _register(
         self,
         name: str,
-        rows: list[dict[str, Any]],
+        rows: Iterable[dict[str, Any]],
         *,
         replace: bool,
         profile_meta: dict[str, Any],
+        columns: list[str] | None = None,
     ) -> DatasetHandle:
         name = self._validate_name(name)
         def check_name(conn: sqlite3.Connection) -> str | None:
@@ -1078,6 +1106,7 @@ class DataLake:
             registered_at=_now_iso(),
             profile_meta=profile_meta,
             before_commit=reset,
+            columns=columns,
         )
 
     def register_rows(
@@ -1095,43 +1124,51 @@ class DataLake:
         self, name: str, path: str | Path, replace: bool = False,
         *, target: str | None = None, **load_kwargs: Any,
     ) -> DatasetHandle:
-        """Register rows from a local csv/tsv/zip file (tabular_io.load_rows)."""
-        rows, total_seen, member = tabular_io.load_rows(str(path), **load_kwargs)
-        if not rows:
-            raise ValueError(
-                f"no rows loaded from {str(path)!r} (load_kwargs={load_kwargs}); "
-                "refusing to register an empty dataset"
-            )
-        meta = {
-            "lake_registered_from": f"file:{path}",
-            "lake_registered_at": _now_iso(),
-            "lake_source_member": member,
-            "lake_rows_seen": total_seen,
-        }
-        return self._register(name, rows, replace=replace, profile_meta=_with_target(meta, rows, target))
+        """Register rows from a local csv/tsv/zip file, streamed (bounded memory)."""
+        return self._register_stream(name, str(path), f"file:{path}", replace, target, load_kwargs)
 
     def register_url(
         self, name: str, url: str, replace: bool = False,
         *, target: str | None = None, **load_kwargs: Any,
     ) -> DatasetHandle:
-        """Download a dataset file and register it (tabular_io.download + tabular_io.load_rows)."""
+        """Download a dataset file and register it (tabular_io.download + streamed rows)."""
         local_path = self._download_path(url)
         tabular_io.download(
             url, str(local_path), max_bytes=MAX_DOWNLOAD_BYTES, check_url=check_public_url
         )
-        rows, total_seen, member = tabular_io.load_rows(str(local_path), **load_kwargs)
-        if not rows:
+        return self._register_stream(name, str(local_path), f"url:{url}", replace, target, load_kwargs)
+
+    def _register_stream(
+        self, name: str, path: str, source: str, replace: bool, target: str | None, load_kwargs: dict[str, Any],
+    ) -> DatasetHandle:
+        load_kwargs = dict(load_kwargs)
+        max_rows = load_kwargs.pop("max_rows", None) or LAKE_FILE_MAX_ROWS
+        header, stream, member = tabular_io.iter_rows(path, **load_kwargs)
+        first = next(stream, None)
+        if first is None:
             raise ValueError(
-                f"no rows loaded from {url!r} (downloaded to {local_path}); "
+                f"no rows loaded from {source!r} (load_kwargs={load_kwargs}); "
                 "refusing to register an empty dataset"
             )
-        meta = {
-            "lake_registered_from": f"url:{url}",
+        meta: dict[str, Any] = {
+            "lake_registered_from": source,
             "lake_registered_at": _now_iso(),
             "lake_source_member": member,
-            "lake_rows_seen": total_seen,
         }
-        return self._register(name, rows, replace=replace, profile_meta=_with_target(meta, rows, target))
+
+        def capped() -> Iterator[dict[str, Any]]:
+            seen = 1
+            yield first
+            for row in stream:
+                seen += 1
+                if seen <= max_rows:
+                    yield row
+            # Rows past the cap are still counted so the truncation is reported, not silent.
+            meta["lake_rows_seen"] = seen
+
+        meta = _with_target(meta, [first], target)
+        return self._register(name, capped(), replace=replace, profile_meta=meta,
+                              columns=self._columns_of([dict.fromkeys(header)]))
 
     def _download_path(self, url: str) -> Path:
         digest = hashlib.md5(url.encode("utf-8")).hexdigest()[:12]
@@ -1170,6 +1207,82 @@ class DataLake:
             {key: None if value == "" else value for key, value in row.items()}
             for row in raw_rows
         ]
+
+    def query(self, name: str, sql: str, version: int | None = None, max_rows: int = 1000) -> dict[str, Any]:
+        """Run one read-only SQL SELECT over a stored version as table ``data`` (DuckDB).
+
+        Built for millions of rows: the version is converted once to a typed Parquet sidecar
+        and queried in place, never loaded as Python rows. The SQL is untrusted (it may come
+        from an AI agent), so the DuckDB connection may read only that one Parquet file:
+        ``allowed_paths`` + ``enable_external_access = false`` + ``lock_configuration``.
+        """
+        try:
+            import duckdb
+        except ImportError:
+            raise ValueError("SQL queries need DuckDB: pip install -e '.[scale]'") from None
+        if not isinstance(max_rows, int) or not 1 <= max_rows <= 100_000:
+            raise ValueError("max_rows must be between 1 and 100000")
+        name = self._validate_name(name)
+        self._require_dataset(name)
+        version = self.latest_version(name) if version is None else int(version)
+        csv_path = self._version_path(name, version)
+        if not csv_path.exists():
+            raise ValueError(f"dataset {name!r} has no version {version}")
+        parquet = self._parquet_sidecar(csv_path, duckdb)
+
+        con = duckdb.connect()
+        try:
+            literal = "'" + parquet.as_posix().replace("'", "''") + "'"
+            con.execute(f"SET allowed_paths = [{literal}]")
+            con.execute("SET enable_external_access = false")
+            con.execute("SET lock_configuration = true")
+            con.execute(f"CREATE VIEW data AS SELECT * FROM read_parquet({literal})")
+            statements = con.extract_statements(sql)
+            if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
+                raise ValueError("only a single read-only SELECT over table `data` is allowed")
+            try:
+                cursor = con.execute(sql)
+                columns = [column[0] for column in cursor.description]
+                rows = cursor.fetchmany(max_rows + 1)
+            except duckdb.Error as exc:
+                raise ValueError(f"query failed: {str(exc).splitlines()[0][:300]}") from None
+        finally:
+            con.close()
+        truncated = len(rows) > max_rows
+        return {
+            "dataset": name, "version": version, "columns": columns,
+            "rows": [[_json_cell(value) for value in row] for row in rows[:max_rows]],
+            "row_count": min(len(rows), max_rows), "truncated": truncated,
+        }
+
+    @staticmethod
+    def _parquet_sidecar(csv_path: Path, duckdb: Any) -> Path:
+        """Typed Parquet copy of a stored CSV version, rebuilt only when the CSV is newer."""
+        parquet = csv_path.with_suffix(".parquet")
+        if parquet.exists() and parquet.stat().st_mtime >= csv_path.stat().st_mtime:
+            return parquet
+        tmp = parquet.with_suffix(".parquet.tmp")
+        con = duckdb.connect()
+        try:
+            source = "'" + csv_path.as_posix().replace("'", "''") + "'"
+            target = "'" + tmp.as_posix().replace("'", "''") + "'"
+            # sample_size=-1: infer types from every row so a late text value can't break the cast.
+            con.execute(f"COPY (SELECT * FROM read_csv({source}, header = true, sample_size = -1)) "
+                        f"TO {target} (FORMAT parquet)")
+        finally:
+            con.close()
+        os.replace(tmp, parquet)
+        return parquet
+
+    def _typed_sample(self, name: str, version: int) -> list[dict[str, Any]]:
+        """The analysis sample of a stored version, streamed from disk and typed."""
+        path = self._version_path(name, version)
+        row_count = sum(1 for _ in self._iter_csv(path))
+        raw = self._csv_sample(path, row_count)
+        profile = self._stored_profile(name) if version == self.latest_version(name) else None
+        if profile is None:
+            profile = profile_tabular_data(name, raw)
+        return self._typed_rows(raw, {column.name: column.dtype for column in profile.columns})
 
     def get_rows(self, name: str, version: int | None = None) -> list[dict[str, Any]]:
         """Read back a stored version as best-effort typed rows (see module docstring)."""

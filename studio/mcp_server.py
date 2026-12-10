@@ -446,6 +446,66 @@ class StudioTools:
         return HarnessOrchestrator().verify_agent_report(request).model_dump(mode="json")
 
 
+    # ---- modelling -------------------------------------------------------------------
+    def _manifest_dir(self, name: str) -> Path:
+        path = self.lake._dataset_dir(self.lake._validate_name(name)) / "manifests"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def split_dataset(
+        self, name: str, target: str, group_column: str | None = None, time_column: str | None = None,
+        test_fraction: float = 0.2, seed: int = 0,
+    ) -> dict[str, Any]:
+        """Leakage-safe train/test split of the latest version, saved as a hashed manifest."""
+        from libs.harness_core.training_split import build_split_manifest, split_warnings
+
+        version = self.lake.latest_version(name)
+        rows = self.lake.get_snapshot_rows(name, version)
+        manifest = build_split_manifest(name, version, rows, target=target, test_fraction=test_fraction,
+                                        seed=seed, group_column=group_column, time_column=time_column)
+        manifest_id = manifest.manifest_hash[:16]
+        (self._manifest_dir(name) / f"{manifest_id}.json").write_text(
+            manifest.model_dump_json(), encoding="utf-8")
+        return {
+            "manifest_id": manifest_id, "version": version, "target": target,
+            "group_column": group_column, "time_column": time_column,
+            "train_rows": len(manifest.train_indices), "test_rows": len(manifest.test_indices),
+            "excluded_rows": len(manifest.excluded), "warnings": split_warnings(manifest),
+        }
+
+    def train_model(self, name: str, manifest_id: str, config: dict[str, Any]) -> dict[str, Any]:
+        """Train guarded baselines on a saved split; returns scores, never raw predictions."""
+        from libs.harness_core.training_split import SplitManifest
+        from studio.trainer import TrainingConfig, train_baseline
+
+        if not manifest_id.isalnum():
+            raise ToolArgumentError("manifest_id must be the id returned by split_dataset")
+        path = self._manifest_dir(name) / f"{manifest_id}.json"
+        if not path.exists():
+            raise ToolArgumentError(f"no split {manifest_id!r} for {name!r}; call split_dataset first")
+        manifest = SplitManifest.model_validate_json(path.read_text(encoding="utf-8"))
+        try:
+            training = TrainingConfig.model_validate(config)
+        except ValidationError as exc:
+            raise ToolArgumentError(f"invalid training config: {exc.errors()[0].get('msg')}") from None
+        report = train_baseline(self.lake.get_snapshot_rows(name, manifest.version), manifest, training)
+        models = self._manifest_dir(name).parent / "models"
+        models.mkdir(exist_ok=True)
+        report_path = models / f"{manifest_id}-{len(list(models.glob(manifest_id + '-*.json'))) + 1}.json"
+        report_path.write_text(json.dumps(report, default=str), encoding="utf-8")
+        test = report["test"]
+        return {
+            "industry": report["industry"], "selected": report["selected"],
+            "selection_metric": report["selection_metric"],
+            "candidates": [{"candidate": c.get("candidate"), "status": c.get("status"),
+                            "scores": c.get("scores")} for c in report["validation"]],
+            "test": {"support": test["support"], "scores": test["scores"],
+                     "subgroups": test["subgroups"][:20]},
+            "split_warnings": report.get("split_warnings", []),
+            "report": report_path.name,
+        }
+
+
 # ---------------------------------------------------------------------------
 # tool schemas (tools/list)
 # ---------------------------------------------------------------------------
@@ -522,6 +582,58 @@ def _tool_specs() -> list[dict[str, Any]]:
                     "target": {"type": "string", "description": "label column to pin (enables leakage screens)"},
                 },
                 ["name", "url"],
+            ),
+        },
+        {
+            "name": "split_dataset",
+            "description": (
+                "Create a leakage-safe train/test split of a dataset's latest version. Use group_column "
+                "for repeated entities (customer_id) and time_column for out-of-time tests. Returns a "
+                "manifest_id for train_model plus warnings about weak splits."
+            ),
+            "inputSchema": _schema(
+                {
+                    "name": name_prop,
+                    "target": {"type": "string", "description": "label column"},
+                    "group_column": {"type": "string"},
+                    "time_column": {"type": "string"},
+                    "test_fraction": {"type": "number", "minimum": 0.05, "maximum": 0.5, "default": 0.2},
+                    "seed": {"type": "integer", "default": 0},
+                },
+                ["name", "target"],
+            ),
+        },
+        {
+            "name": "train_model",
+            "description": (
+                "Train and compare guarded baseline models (naive, linear, optional LightGBM boosting) on "
+                "a split from split_dataset. Leaky and protected columns are refused. config: {task: "
+                "classification|regression, features: [...], boosting?: bool, discover?: bool, "
+                "confirmed_features?: [...], allow_protected?: bool, group_report?: column}."
+            ),
+            "inputSchema": _schema(
+                {
+                    "name": name_prop,
+                    "manifest_id": {"type": "string"},
+                    "config": {"type": "object", "description": "TrainingConfig fields"},
+                },
+                ["name", "manifest_id", "config"],
+            ),
+        },
+        {
+            "name": "query_dataset",
+            "description": (
+                "Run ONE read-only SQL SELECT (DuckDB dialect) over a dataset exposed as table `data`. "
+                "Fast on millions of rows: use it for EDA (counts, group-bys, distributions, joins of "
+                "data with itself) instead of pulling rows. Returns at most max_rows rows."
+            ),
+            "inputSchema": _schema(
+                {
+                    "name": name_prop,
+                    "sql": {"type": "string", "description": "a single SELECT over table data"},
+                    "max_rows": {"type": "integer", "minimum": 1, "maximum": 5000, "default": 200},
+                },
+                ["name", "sql"],
             ),
         },
         {
@@ -659,6 +771,9 @@ def _tool_specs() -> list[dict[str, Any]]:
         "ping": {"readOnlyHint": True},
         "list_datasets": {"readOnlyHint": True},
         "get_dictionary": {"readOnlyHint": True},
+        "query_dataset": {"readOnlyHint": True},
+        "split_dataset": {"readOnlyHint": False, "destructiveHint": False},
+        "train_model": {"readOnlyHint": False, "destructiveHint": False},
         "run_harness": {"readOnlyHint": True},
         "list_actions": {"readOnlyHint": True},
         "suggest_actions": {"readOnlyHint": True},
@@ -871,6 +986,36 @@ class StudioMCP:
             load_kwargs=load_kwargs,
             target=args.get("target") if isinstance(args.get("target"), str) else None,
         )
+
+    def _tool_split_dataset(self, args: dict[str, Any]) -> Any:
+        fraction = args.get("test_fraction", 0.2)
+        if not isinstance(fraction, (int, float)) or isinstance(fraction, bool) or not 0.05 <= fraction <= 0.5:
+            raise ToolArgumentError("argument 'test_fraction' must be between 0.05 and 0.5")
+        optional = {key: args[key] for key in ("group_column", "time_column") if isinstance(args.get(key), str)}
+        try:
+            return self.tools.split_dataset(_require_str(args, "name"), _require_str(args, "target"),
+                                            test_fraction=float(fraction),
+                                            seed=_optional_int(args, "seed", default=0), **optional)
+        except ValueError as exc:
+            raise ToolArgumentError(str(exc)) from None
+
+    def _tool_train_model(self, args: dict[str, Any]) -> Any:
+        try:
+            return self.tools.train_model(_require_str(args, "name"), _require_str(args, "manifest_id"),
+                                          _optional_dict(args, "config"))
+        except ToolArgumentError:
+            raise
+        except ValueError as exc:
+            raise ToolArgumentError(str(exc)) from None
+
+    def _tool_query_dataset(self, args: dict[str, Any]) -> Any:
+        max_rows = _optional_int(args, "max_rows", default=200)
+        if not 1 <= max_rows <= 5000:
+            raise ToolArgumentError("argument 'max_rows' must be between 1 and 5000")
+        try:
+            return self.tools.lake.query(_require_str(args, "name"), _require_str(args, "sql"), max_rows=max_rows)
+        except ValueError as exc:
+            raise ToolArgumentError(str(exc)) from None
 
     def _tool_get_dictionary(self, args: dict[str, Any]) -> Any:
         return self.tools.get_dictionary(_require_str(args, "name"))

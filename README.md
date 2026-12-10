@@ -6,7 +6,7 @@
 
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-9%20Microservices-009688?logo=fastapi&logoColor=white)](./services/README.md)
-[![MCP Server](https://img.shields.io/badge/MCP-2025--06--18%20%2812%20Tools%29-6E56CF)](./studio/README.md)
+[![MCP Server](https://img.shields.io/badge/MCP-2025--06--18%20%2815%20Tools%29-6E56CF)](./studio/README.md)
 [![Data Contracts](https://img.shields.io/badge/Contracts-ODCS%20v3.x%20%7C%20OpenLineage-FF6F00)](./studio/docs/06_exporters.md)
 [![Tests](https://img.shields.io/badge/Tests-1%2C139%20collected%20%280%20failing%29-2EA44F)](./tests)
 [![Benchmark](https://img.shields.io/badge/Benchmark-213%20Synthetic%20%2B%2028%20Real%20Datasets-0969DA)](./benchmark/README.md)
@@ -27,7 +27,7 @@ Generic LLM data analysis and AutoML pipelines (naive code-generation loops over
 **AgentML Studio** bridges the gap between raw enterprise tables and production-grade machine learning by providing:
 1. **Multi-Industry Domain Harness ([`services/`](./services/README.md)):** 7 specialized domain engines (`banking`, `accounting`, `timeseries`, `ecommerce`, `healthcare`, `supply_chain`, `hr`) + a semantic `router` and `orchestrator` that compile dataset profiles, run quantitative domain audits, and emit machine-verifiable agent contracts.
 2. **Guardrailed Data Workspace ([`studio/`](./studio/README.md)):** A pure-stdlib SQLite/CSV data lake, automatic domain data dictionary, **30 guardrailed preprocessing & feature-engineering actions** (each emitting reviewable pandas code + tamper-evident hash-chained lineage), Vega-Lite v5 visualizations, and deterministic claim verification.
-3. **Native MCP Server & Standards Interop:** A 12-tool `stdio` Model Context Protocol (MCP) server so any AI agent (Claude Desktop, Cursor, Antigravity, custom orchestrators) operates inside hard domain guardrails, plus one-command **ODCS v3.x** and **OpenLineage** quality facet exports.
+3. **Native MCP Server & Standards Interop:** A 15-tool `stdio` Model Context Protocol (MCP) server so any AI agent (Claude Desktop, Cursor, Antigravity, custom orchestrators) operates inside hard domain guardrails, plus one-command **ODCS v3.x** and **OpenLineage** quality facet exports.
 4. **Measured Ablation Advantage ([`benchmark/`](./benchmark/README.md)):** In a seeded ablation study across 8 literature-cited data-science failure types ($\times 6$ seeds = 48 runs), **AgentML Studio detects 100% (48/48) of planted flaws with 0% false positives**, compared to **18.8% (9/48)** for generic EDA baselines (**+81.25 percentage points**). Read that headline with its caveats: the flaws were planted by the detectors' author, the 18.8% arm is this same tool with its core screens switched off, and the fairer arm (core screens on, domain gates off) reaches **56.2% (27/48)** - see [`benchmark/ablation_report.md`](./benchmark/ablation_report.md).
 
 ---
@@ -273,7 +273,7 @@ Tested unedited against **28 real public datasets** up to **541,909 rows** (UCI 
 
 - [x] **Phase 1 — Multi-Industry Domain Harness (Completed):** 7 enterprise domain microservices, semantic router, orchestrator, and 213-dataset benchmark.
 - [x] **Phase 2 — Quantitative Engines & Verifiable Contracts (Completed):** In-process WoE/IV, PSI, Benford MAD, ADF/KPSS, CUPED, BG/NBD, Fisher's exact DIR, and deterministic `/verify` claim verification.
-- [x] **Phase 3 — Guardrailed Data Workspace, Security & Standards Interop (Completed):** Versioned data lake, 30 preprocessing actions, tamper-evident hash-chained lineage, 12-tool MCP server, and ODCS v3.x / OpenLineage exporters.
+- [x] **Phase 3 — Guardrailed Data Workspace, Security & Standards Interop (Completed):** Versioned data lake, 30 preprocessing actions, tamper-evident hash-chained lineage, 15-tool MCP server, and ODCS v3.x / OpenLineage exporters.
 - **Phase 4 — Domain-aware CPU trainer.** Binary classification and regression use version-bound splits, training-only preprocessing, validation-based selection, and replayable model artifacts.
 - **Phase 5 — Feature proposals and drift monitoring.** The typed workflow can compare allowlisted features, grade artifacts, and monitor prediction and calibration drift on a later lake version.
 
