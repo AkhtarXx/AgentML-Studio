@@ -17,4 +17,12 @@ def __getattr__(name: str):
         from studio import notebook
 
         return getattr(notebook, name)
+    if name == "history_features":
+        from studio import features
+
+        return features.history_features
+    if name in {"explore", "ExploreReport"}:
+        from studio import eda
+
+        return getattr(eda, name)
     raise AttributeError(f"module 'studio' has no attribute {name!r}")
