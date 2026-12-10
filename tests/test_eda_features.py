@@ -62,3 +62,33 @@ def test_history_features_pass_the_leakage_screen_on_realistic_data() -> None:
         out, new = history_features(frame, entity="customer_id", time="order_date",
                                     columns=["amount"], target="churned")
     assert "amount_mean_30d" in new and len(out) == len(frame)
+
+
+def test_explore_research_checks_missingness_time_text_imbalance_conflicts() -> None:
+    rng = random.Random(9)
+    rows = []
+    for i in range(12000):
+        month = 1 + i % 12
+        if month == 6 and rng.random() < 0.6:
+            continue  # an outage month: far fewer rows
+        y = int(rng.random() < 0.25)
+        joined = rng.random() < 0.2
+        rows.append({
+            "id": i, "ts": f"2025-{month:02d}-{1 + i % 27:02d}",
+            "bureau_score": None if joined else rng.randint(300, 850),
+            "bureau_age": None if joined else rng.randint(1, 30),          # co-missing with bureau_score
+            "phone": None if (y and rng.random() < 0.6) else "x",          # missing predicts the target
+            "price_txt": f"${rng.randint(1, 900):,}",                      # numbers stored as text
+            "tier": "gold" if rng.random() < 0.97 else rng.choice(["silver", "bronze"]),  # imbalanced
+            "y": y,
+        })
+    rows += [{**rows[0], "y": 1 - rows[0]["y"]}] * 2  # identical features, different label
+    report = explore(pd.DataFrame(rows), target="y")
+    combos = [set(c["columns"]) for c in report.missingness["co_missing"]]
+    assert {"bureau_score", "bureau_age"} in combos
+    assert "phone" in report.missingness["predicts_target"]
+    assert any(p["period"] == "2025-06" and p["what"] == "row count" for p in report.over_time)
+    flags = {c["name"]: c["flags"] for c in report.columns}
+    assert any(f.startswith("numbers stored as text") for f in flags["price_txt"])
+    assert any(f.startswith("imbalanced") for f in flags["tier"])
+    assert report.conflicting_labels >= 1
