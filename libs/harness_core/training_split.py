@@ -304,6 +304,23 @@ def build_split_manifest(
     return SplitManifest.model_validate({**record, "manifest_hash": _digest(record)})
 
 
+def entity_overlap_warning(rows: list[dict[str, Any]], dataset: str, group_column: str | None) -> list[str]:
+    """Warn when a split ignores an entity column whose values repeat across rows."""
+    if group_column is not None or not rows:
+        return []
+    from libs.harness_core.profiler import profile_tabular_data
+    from libs.harness_core.sota_stats import detect_entity_panel_columns
+
+    sample = rows[:: max(1, len(rows) // 20_000)]
+    entities = detect_entity_panel_columns(profile_tabular_data(dataset, sample), sample)
+    if not entities:
+        return []
+    top = entities[0]
+    return [f"column {top['column']!r} repeats (~{top['rows_per_entity']:.1f} rows per entity) but the split "
+            f"is not grouped: the same entity lands in train and test and inflates scores; "
+            f"pass group_column={top['column']!r}"]
+
+
 def split_warnings(manifest: SplitManifest, *, min_test_rows: int = 30) -> list[str]:
     """Plain-language problems with a split that is valid but statistically weak."""
     warnings: list[str] = []

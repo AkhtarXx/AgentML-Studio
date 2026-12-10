@@ -175,6 +175,32 @@ def _spearman_corr(xs: list[float], ys: list[float]) -> float | None:
     return _pearson_corr(_rank_vector(xs), _rank_vector(ys))
 
 
+_GROUPED_MIN_ROWS = 200     # grouped screen: enough rows that per-group rates are stable
+_GROUPED_MIN_GROUP = 30     # a bin/level needs this many rows to carry its own rate
+_GROUPED_MAX_LEVELS = 20    # more levels would let in-sample rates overfit (ids, free text)
+
+
+def _quantile_bins(values: list[float], bins: int = 10) -> list[int]:
+    """Decile bin index per value (ties share a bin)."""
+    ordered = sorted(values)
+    cuts = [ordered[int(len(ordered) * k / bins)] for k in range(1, bins)]
+    return [sum(1 for cut in cuts if value > cut) for value in values]
+
+
+def _grouped_auroc(keys: list[Any], ys: list[float]) -> float | None:
+    """AUROC of the in-sample label rate of each row's group; small groups get the global rate."""
+    totals: dict[Any, list[float]] = {}
+    for key, y in zip(keys, ys):
+        bucket = totals.setdefault(key, [0.0, 0.0])
+        bucket[0] += 1
+        bucket[1] += 1.0 if y > 0.5 else 0.0
+    usable = {key: pos / n for key, (n, pos) in totals.items() if n >= _GROUPED_MIN_GROUP}
+    if len(usable) < 2:
+        return None
+    overall = sum(1.0 for y in ys if y > 0.5) / len(ys)
+    return _mann_whitney_auroc([usable.get(key, overall) for key in keys], ys)
+
+
 def _mann_whitney_auroc(xs: list[float], ys: list[float]) -> float | None:
     """Rank-based single-feature AUROC vs a 0/1 target (Mann-Whitney U, tie-aware).
 
@@ -572,6 +598,8 @@ def compute_sota_statistical_findings(
             t_map = series_map.get(t_col)
             if not t_map:
                 continue
+            if len(set(t_map.values())) > 2:
+                continue  # AUROC is a binary-label screen; a regression target has no classes
             n_pos = sum(1 for v in t_map.values() if v > 0.5)
             n_neg = len(t_map) - n_pos
             if (
@@ -622,6 +650,37 @@ def compute_sota_statistical_findings(
                     leaking.append(record)
                 if dev > best_dev:
                     best_dev, best = dev, record
+            # Grouped screen: the label rate per value-bin (numeric) or per level (categorical),
+            # scored by AUROC. Catches non-monotone and categorical leaks that rank-AUROC misses.
+            flagged = {record["feature"] for record in leaking}
+            candidates: list[tuple[str, dict[int, Any], bool]] = [
+                (f_col, f_map, True) for f_col, f_map in series_map.items()
+                if f_col not in target_col_names and f_col not in flagged
+            ]
+            for col in profile.columns:
+                if (col.name in series_map or col.name in target_col_names or col.name in flagged
+                        or _column_is_phi(col.name)):
+                    continue
+                values = {i: rows[i].get(col.name) for i in t_map if i < len(rows)}
+                values = {i: str(v).strip() for i, v in values.items() if v not in (None, "")}
+                if 2 <= len(set(values.values())) <= _GROUPED_MAX_LEVELS:
+                    candidates.append((col.name, values, False))
+            for f_col, f_map, numeric in candidates:
+                common_idx = [i for i in t_map if i in f_map]
+                if len(common_idx) < _GROUPED_MIN_ROWS:
+                    continue
+                keys = _quantile_bins([f_map[i] for i in common_idx]) if numeric else [f_map[i] for i in common_idx]
+                ys = [t_map[i] for i in common_idx]
+                auroc = _grouped_auroc(keys, ys)
+                if auroc is None:
+                    continue
+                screened += 1
+                if auroc - 0.5 > _AUROC_MAX_DEVIATION:
+                    leaking.append({
+                        "target": t_col, "feature": f_col, "auroc": round(auroc, 4),
+                        "direction": "label_rate_differs_by_" + ("value_range" if numeric else "category"),
+                        "rows_evaluated": len(common_idx), "screen": "grouped",
+                    })
             for record in leaking:
                 record["features_screened"] = screened
             auroc_offenders.extend(leaking)

@@ -53,7 +53,7 @@ from libs.harness_core.fitted_imputation import (
     fit_imputation,
 )
 from libs.harness_core.models import AgentHarnessPayload
-from libs.harness_core.training_split import SplitManifest, build_split_manifest, split_warnings
+from libs.harness_core.training_split import SplitManifest, build_split_manifest, entity_overlap_warning, split_warnings
 from services.orchestrator_service.verification import (
     ExecutionEvidence,
     check_training_execution_evidence,
@@ -525,7 +525,7 @@ def _cmd_prep_split(args: argparse.Namespace) -> int:
         seed=args.seed, group_column=args.group_column, time_column=args.time_column,
         cutoff=args.cutoff, gap_seconds=args.gap_seconds,
     )
-    for warning in split_warnings(manifest):
+    for warning in [*split_warnings(manifest), *entity_overlap_warning(rows, args.name, args.group_column)]:
         print(f"warning: {warning}", file=sys.stderr)
     _write_training_result(args, manifest.model_dump(mode="json"))
     return 0
@@ -690,7 +690,10 @@ def _cmd_train(args: argparse.Namespace) -> int:
         _write_training_result(args, {"status": "verified", "manifest_hash": manifest.manifest_hash})
     else:
         config = TrainingConfig.model_validate(_read_config(args.config))
-        _write_training_result(args, train_baseline(rows, manifest, config))
+        report = train_baseline(rows, manifest, config)
+        for warning in report.get("warnings", []):
+            print(f"warning: {warning}", file=sys.stderr)
+        _write_training_result(args, report)
     return 0
 
 
@@ -1667,7 +1670,7 @@ def _build_parser() -> _Parser:
     ask.add_argument("--provider", default=None, choices=PROVIDERS)
     ask.add_argument("--model", default=None)
     ask.add_argument("--allow-writes", action="store_true", help="let the agent ingest data and apply prep actions")
-    ask.add_argument("--max-turns", type=int, default=12)
+    ask.add_argument("--max-turns", type=int, default=20)
     ask.add_argument("--ingest-root", default=None, help="folder the agent may ingest files from (default: cwd)")
     ask.set_defaults(func=_cmd_ask)
 

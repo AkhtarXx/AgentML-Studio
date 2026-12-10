@@ -49,7 +49,15 @@ def run(question: str, *, provider: str, model: str, toolbox: Any, system: str, 
             text, is_error = toolbox.call(block.name, block.input)
             results.append({"type": "tool_result", "tool_use_id": block.id, "content": text, "is_error": is_error})
         messages.append({"role": "user", "content": results})
-    return (_text(response) if response else "") + "\n[stopped: max turns reached]", max_turns, "max_turns"
+    # Out of turns: one tool-free call so the work done so far becomes an answer, not silence.
+    from studio.llm.agent import FINAL_ANSWER_PROMPT
+
+    # Every tool_use already has its result; tools stay declared but tool_choice none forbids new calls.
+    messages.append({"role": "user", "content": FINAL_ANSWER_PROMPT})
+    final = client.beta.messages.create(model=model, max_tokens=16000, system=system, tools=tools,
+                                        tool_choice={"type": "none"}, messages=messages,
+                                        output_config={"effort": "high"}, **extra)
+    return _text(final), max_turns + 1, "max_turns"
 
 
 def _text(response: Any) -> str:

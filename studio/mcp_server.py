@@ -457,7 +457,7 @@ class StudioTools:
         test_fraction: float = 0.2, seed: int = 0,
     ) -> dict[str, Any]:
         """Leakage-safe train/test split of the latest version, saved as a hashed manifest."""
-        from libs.harness_core.training_split import build_split_manifest, split_warnings
+        from libs.harness_core.training_split import build_split_manifest, entity_overlap_warning, split_warnings
 
         version = self.lake.latest_version(name)
         rows = self.lake.get_snapshot_rows(name, version)
@@ -470,7 +470,8 @@ class StudioTools:
             "manifest_id": manifest_id, "version": version, "target": target,
             "group_column": group_column, "time_column": time_column,
             "train_rows": len(manifest.train_indices), "test_rows": len(manifest.test_indices),
-            "excluded_rows": len(manifest.excluded), "warnings": split_warnings(manifest),
+            "excluded_rows": len(manifest.excluded),
+            "warnings": [*split_warnings(manifest), *entity_overlap_warning(rows, name, group_column)],
         }
 
     def train_model(self, name: str, manifest_id: str, config: dict[str, Any]) -> dict[str, Any]:
@@ -501,7 +502,7 @@ class StudioTools:
                             "scores": c.get("scores")} for c in report["validation"]],
             "test": {"support": test["support"], "scores": test["scores"],
                      "subgroups": test["subgroups"][:20]},
-            "split_warnings": report.get("split_warnings", []),
+            "warnings": report.get("warnings", []),
             "report": report_path.name,
         }
 
