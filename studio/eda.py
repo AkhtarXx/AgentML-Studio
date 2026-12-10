@@ -43,11 +43,15 @@ class ExploreReport:
     signals: list[dict[str, Any]]
     redundant: list[dict[str, Any]]
     notes: list[str] = field(default_factory=list)
+    missingness: dict[str, Any] = field(default_factory=dict)
+    over_time: list[dict[str, Any]] = field(default_factory=list)
+    conflicting_labels: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {key: getattr(self, key) for key in (
             "rows", "analysed_rows", "target", "grain", "primary_key", "entity", "time", "columns",
-            "target_summary", "signals", "redundant", "notes")}
+            "target_summary", "signals", "redundant", "notes", "missingness", "over_time",
+            "conflicting_labels")}
 
     def __str__(self) -> str:
         sampled = f" (explored {self.analysed_rows:,})" if self.analysed_rows < self.rows else ""
@@ -124,6 +128,9 @@ def explore(data: Any, target: str | None = None, *, sample_rows: int = SAMPLE_R
             nums = sorted(p for p in parsed if p is not None and math.isfinite(p))
             numeric[name] = {i: p for i, p in enumerate(parse_dirty_numeric(v) if not _is_null(v) else None for v in raw) if p is not None}
             info.update(kind="numeric", min=nums[0], median=statistics.median(nums), max=nums[-1])
+            texts = [v for v in present[:500] if isinstance(v, str)]
+            if texts and any(not _plain_number(v) for v in texts):
+                info["flags"].append("numbers stored as text (e.g. currency, commas)")
             q1, q3 = nums[len(nums) // 4], nums[(3 * len(nums)) // 4]
             spread = q3 - q1
             outliers = sum(1 for x in nums if spread and (x < q1 - 3 * spread or x > q3 + 3 * spread))
@@ -134,6 +141,17 @@ def explore(data: Any, target: str | None = None, *, sample_rows: int = SAMPLE_R
             info.update(kind=kind, top=sorted(counts.items(), key=lambda kv: -kv[1])[:5])
             if kind == "categorical":
                 text[name] = {i: str(v).strip() for i, v in enumerate(raw) if not _is_null(v)}
+        if info["kind"] == "categorical" and values:
+            parsed_share = sum(p is not None for p in parsed) / len(present)
+            if 0.9 <= parsed_share < 1.0 or (parsed_share == 1.0 and any(not str(v).replace(".", "", 1).lstrip("-").isdigit() for v in values[:200])):
+                info["flags"].append(f"numbers stored as text ({parsed_share:.0%} parse)")
+            if len(counts) >= 2:
+                shares = [v / len(values) for v in counts.values()]
+                entropy = -sum(q * math.log2(q) for q in shares if q > 0)
+                imbalance = 1 - entropy / math.log2(len(counts))
+                info["imbalance"] = round(imbalance, 3)
+                if imbalance > 0.5:  # ydata-profiling's alert level
+                    info["flags"].append(f"imbalanced ({imbalance:.2f})")
         top_share = max(counts.values()) / len(values) if values else 1.0
         if len(counts) <= 1:
             info["flags"].append("constant")
@@ -153,13 +171,31 @@ def explore(data: Any, target: str | None = None, *, sample_rows: int = SAMPLE_R
     entity = _entity(by_name, profile, n, key)
     time_info = _time_span(rows, by_name)
     grain = _grain(key, entity, time_info, n)
+    if n < total:
+        grain += f" (counts from an even sample of {n:,} rows)"
     target_summary, signals = _target_links(rows, target, numeric, text, names) if target else (None, [])
     redundant = _redundant(numeric, text, n)
 
+    missingness = _missingness(rows, names, target)
+    over_time = _over_time(rows, time_info, numeric) if time_info else []
+    conflicts = _conflicting_labels(rows, names, target) if target else 0
+
     notes = []
+    for combo in missingness.get("co_missing", [])[:2]:
+        notes.append(f"{' + '.join(combo['columns'])} go missing together in {combo['rows']:,} rows: "
+                     "likely one upstream source or join")
+    for column, auc in missingness.get("predicts_target", {}).items():
+        notes.append(f"whether {column} is missing predicts the target (AUROC {auc:.2f}): "
+                     "missing-not-at-random; keep a missing flag and check it is not a leak")
+    for period in over_time:
+        notes.append(f"{period['period']}: {period['what']} jumps ({period['detail']}) - outage, backfill or logging change?")
+    if conflicts:
+        notes.append(f"{conflicts} groups of identical feature rows carry different labels: label noise or missing features")
     for c in columns:
         if "constant" in c["flags"] or any(f.startswith("near-constant") for f in c["flags"]):
             notes.append(f"{c['name']} barely varies: it carries almost no information")
+        if any(f.startswith("numbers stored as text") for f in c["flags"]):
+            notes.append(f"{c['name']} holds numbers as text: parse it (parse_dirty_numeric) before using it")
         if "mostly missing" in c["flags"]:
             notes.append(f"{c['name']} is {c['missing_pct']:.0f}% missing: decide drop vs a missing-indicator")
     if entity:
@@ -172,7 +208,8 @@ def explore(data: Any, target: str | None = None, *, sample_rows: int = SAMPLE_R
         notes.append(f"target is rare ({target_summary['minority_share']:.1%}): use AUC/PR-AUC, not accuracy")
     return ExploreReport(rows=total, analysed_rows=n, target=target, grain=grain, primary_key=key,
                          entity=entity, time=time_info, columns=columns, target_summary=target_summary,
-                         signals=signals, redundant=redundant, notes=notes)
+                         signals=signals, redundant=redundant, notes=notes, missingness=missingness,
+                         over_time=over_time, conflicting_labels=conflicts)
 
 
 def _primary_key(rows, names, n) -> list[str] | None:
@@ -319,3 +356,81 @@ def _redundant(numeric, text, n) -> list[dict[str, Any]]:
         if len({p[0] for p in pairs}) == len(pairs) == len({p[1] for p in pairs}):
             found.append({"a": a, "b": b, "how": "one-to-one mapping (same information)"})
     return found
+
+
+def _missingness(rows, names, target) -> dict[str, Any]:
+    """Columns that go missing together, and missing-indicators that predict the target (MNAR)."""
+    n = len(rows)
+    holes = {c: [i for i, r in enumerate(rows) if _is_null(r.get(c))] for c in names if c != target}
+    holes = {c: set(v) for c, v in holes.items() if 0.01 * n <= len(v) <= 0.99 * n}
+    co = []
+    for a, b in combinations(sorted(holes), 2):
+        both = len(holes[a] & holes[b])
+        union = len(holes[a] | holes[b])
+        if union and both / union >= 0.9:
+            co.append({"columns": [a, b], "rows": both})
+    co.sort(key=lambda x: -x["rows"])
+    predicts = {}
+    if target:
+        labels = [rows[i].get(target) for i in range(n)]
+        present = {str(v).strip() for v in labels if not _is_null(v)}
+        if len(present) == 2:
+            positive = sorted(present)[-1]
+            idx = [i for i, v in enumerate(labels) if not _is_null(v)]
+            ys = [1.0 if str(labels[i]).strip() == positive else 0.0 for i in idx]
+            for column, missing in holes.items():
+                auc = _grouped_auroc([i in missing for i in idx], ys)
+                if auc is not None and auc >= 0.6:
+                    predicts[column] = round(auc, 3)
+    return {"co_missing": co, "predicts_target": predicts}
+
+
+def _over_time(rows, time_info, numeric) -> list[dict[str, Any]]:
+    """Per-month row counts and numeric means; flag months beyond 3 sigma of the others (Deequ-style)."""
+    column = time_info["column"]
+    months: dict[str, list[int]] = {}
+    for i, row in enumerate(rows):
+        stamp = normalize_timestamp(row.get(column))
+        if stamp is not None:
+            months.setdefault(stamp.strftime("%Y-%m"), []).append(i)
+    if len(months) < 6:
+        return []
+    found = []
+    ordered = sorted(months)
+
+    def outliers(series: dict[str, float], what: str, unit: str) -> None:
+        for period in ordered[1:-1]:  # first/last months are often partial
+            others = [series[p] for p in ordered[1:-1] if p != period and p in series]
+            if len(others) < 4 or period not in series:
+                continue
+            mean, sd = statistics.fmean(others), statistics.pstdev(others)
+            # 3 sigma, but never tighter than 10% of the mean (flat series have sigma ~ 0).
+            if abs(series[period] - mean) > max(3 * sd, 0.1 * abs(mean)):
+                found.append({"period": period, "what": what,
+                              "detail": f"{series[period]:.4g}{unit} vs typical {mean:.4g}{unit}"})
+
+    outliers({p: float(len(ix)) for p, ix in months.items()}, "row count", " rows")
+    for name in list(numeric)[:20]:
+        means = {p: statistics.fmean(v) for p, ix in months.items()
+                 if (v := [numeric[name][i] for i in ix if i in numeric[name]])}
+        outliers(means, f"mean of {name}", "")
+    return found[:10]
+
+
+def _conflicting_labels(rows, names, target) -> int:
+    groups: dict[tuple, set] = {}
+    features = [c for c in names if c != target]
+    for row in rows:
+        label = row.get(target)
+        if _is_null(label):
+            continue
+        groups.setdefault(tuple(str(row.get(c)) for c in features), set()).add(str(label))
+    return sum(1 for labels in groups.values() if len(labels) > 1)
+
+
+def _plain_number(text: str) -> bool:
+    try:
+        float(text)
+        return True
+    except ValueError:
+        return False

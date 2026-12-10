@@ -10,13 +10,13 @@ Items are ordered by expected everyday value, cheap ones first.
 |---|---|---|---|
 | A1 | Grain, key, entity, time span, column health, target links, redundancy | profiling + rank/grouped AUROC, Spearman | shipped: `explore()` |
 | A2 | Per-feature train/test (or old/new) skew | L-infinity for categoricals (TFDV example 0.01); Jensen-Shannon / Wasserstein >= 0.1 above 1000 rows, KS / chi-square p < 0.05 below (Evidently). Breck et al. advise distances over hypothesis tests on large data. [Breck 2019](https://mlsys.org/Conferences/2019/doc/2019/167.pdf), [TFDV](https://www.tensorflow.org/tfx/data_validation/get_started), [Evidently](https://docs.evidentlyai.com/metrics/customize_data_drift) | shipped: `compare()` |
-| A3 | Exact duplicates across splits; identical features with conflicting labels | hash feature columns; flag any hash with more than one label. [Kapoor & Narayanan L1.4](https://arxiv.org/pdf/2207.07048), [Shome et al. data smells](https://arxiv.org/pdf/2203.08007) | shipped in `compare()`; `explore()` next |
+| A3 | Exact duplicates across splits; identical features with conflicting labels | hash feature columns; flag any hash with more than one label. [Kapoor & Narayanan L1.4](https://arxiv.org/pdf/2207.07048), [Shome et al. data smells](https://arxiv.org/pdf/2203.08007) | shipped: `compare()` and `explore().conflicting_labels` |
 | A4 | Unseen categories and schema conformance | new/missing columns, out-of-domain categorical values, type changes; the three most common production anomalies in Breck et al.; Deequ suggestion rules [Schelter 2018](https://www.vldb.org/pvldb/vol11/p1781-schelter.pdf) | shipped: `compare()` |
 | A5 | Adversarial validation | classifier train-vs-test; AUC ~0.5 = no shift; top features = drifting ones; iterate dropping. [Uber 2020](https://arxiv.org/abs/2004.03045), [follow-up](https://arxiv.org/pdf/2310.03778) | shipped: `compare()` (per-feature + 5-fold HGB AUC) |
-| A6 | Missingness patterns / MNAR | co-missing column combinations; AUROC of each missing indicator vs target. [Kuhn & Johnson ch. 8](https://feat.engineering/08-Handling_Missing_Data.html) | next |
-| A7 | Quality metrics over time | per-period row count, missing %, mean, distinct; alert beyond k sigma (Deequ OnlineNormal) | next |
-| A8 | Numbers stored as text / unit smells | share of values that parse as numbers in a text column [Shome et al.](https://arxiv.org/pdf/2203.08007) | next |
-| A9 | Imbalance score | 1 - entropy / log2(k), alert > 0.5 (ydata-profiling) | next |
+| A6 | Missingness patterns / MNAR | co-missing column combinations; AUROC of each missing indicator vs target. [Kuhn & Johnson ch. 8](https://feat.engineering/08-Handling_Missing_Data.html) | shipped: `explore().missingness` |
+| A7 | Quality metrics over time | per-period row count, missing %, mean, distinct; alert beyond k sigma (Deequ OnlineNormal) | shipped: `explore().over_time` (3 sigma or 10%) |
+| A8 | Numbers stored as text / unit smells | share of values that parse as numbers in a text column [Shome et al.](https://arxiv.org/pdf/2203.08007) | shipped: column flag |
+| A9 | Imbalance score | 1 - entropy / log2(k), alert > 0.5 (ydata-profiling) | shipped: column flag |
 | A10 | Label noise | confident learning (cleanlab) - expensive, on request | later |
 | A11 | Non-IID ordering | kNN index-gap test (cleanlab non_iid) - moderate | later |
 
