@@ -10,6 +10,8 @@ import urllib.request
 import zipfile
 from typing import Any, Iterator
 
+from libs.harness_core import xlsx_reader
+
 DEFAULT_MAX_ROWS = 100_000
 USER_AGENT = "Mozilla/5.0 (harness-real-data-validation)"
 
@@ -120,6 +122,19 @@ def _looks_numeric(tok: str) -> bool:
         return False
 
 
+def _resolve_header(
+    fields: list[str], has_header: bool | None, synthetic_header: str | None
+) -> tuple[bool, list[str]]:
+    """Shared csv/xlsx header sniffing: returns (has_header, header)."""
+    if has_header is None:
+        has_header = any(not _looks_numeric(field) for field in fields)
+    if has_header:
+        return has_header, fields
+    if synthetic_header and synthetic_header != "auto":
+        return has_header, [field.strip() for field in synthetic_header.split(",")]
+    return has_header, [f"col_{i + 1}" for i in range(len(fields))]
+
+
 def _row_dict(header: list[str] | None, vals: list[str]) -> dict[str, Any]:
     if header:
         if len(vals) > len(header):  # ragged: join overflow into last col
@@ -128,17 +143,55 @@ def _row_dict(header: list[str] | None, vals: list[str]) -> dict[str, Any]:
     return {f"col_{i + 1}": v for i, v in enumerate(vals)}
 
 
+def _xlsx_iter_rows(
+    path: str, sheet: str | int | None, has_header: bool | None, synthetic_header: str | None
+) -> tuple[list[str], Iterator[dict[str, Any]], str]:
+    """Stream one .xlsx worksheet through the SAME row/header contract as the csv path.
+
+    The reader yields canonical cell strings (see libs/harness_core/xlsx_reader),
+    so header sniffing, ``synthetic_header`` and ``_row_dict`` semantics are
+    byte-identical to a csv of the same content — the datalake ingests sheets
+    with zero changes.
+    """
+    _, row_iter, member = xlsx_reader.iter_sheet_rows(path, sheet=sheet)
+    first = next(row_iter, None)
+    if first is None:
+        return [], iter(()), member  # explicitly selected empty sheet
+    resolved, header = _resolve_header([field.strip() for field in first], has_header, synthetic_header)
+
+    def rows() -> Iterator[dict[str, Any]]:
+        try:
+            if not resolved:
+                yield _row_dict(header, first)  # first row is DATA without a header
+            for row in row_iter:
+                yield _row_dict(header, row)
+        finally:
+            row_iter.close()
+
+    return header, rows(), member
+
+
 def iter_rows(
     path: str,
     delimiter: str | None = None,
     has_header: bool | None = None,
     synthetic_header: str | None = None,
+    sheet: str | int | None = None,
 ) -> tuple[list[str], Iterator[dict[str, Any]], str]:
-    """Stream a csv/tsv/whitespace file (or zip of one) as dict rows without loading it.
+    """Stream a csv/tsv/whitespace file (or zip of one) or an .xlsx worksheet as dict rows.
 
     Same sniffing rules as :func:`load_rows`. Returns ``(header, rows, member_name)``;
     the file closes when ``rows`` is exhausted or garbage-collected.
+
+    .xlsx (OOXML spreadsheet) workbooks: parsed by the pure-stdlib reader
+    (libs/harness_core/xlsx_reader — shared strings, inline strings, dates,
+    booleans, merged cells, empty-sheet skipping). ``sheet`` selects the
+    worksheet by name or 1-based index; the default is the first sheet WITH
+    data (the member string notes skipped empty sheets). The csv path is
+    untouched for non-spreadsheet files, including zips of csvs.
     """
+    if xlsx_reader.is_xlsx(path):
+        return _xlsx_iter_rows(path, sheet, has_header, synthetic_header)
     stream, member = _open_maybe_zip(path)
     first = next((line.rstrip("\r\n") for line in stream if line.strip()), None)
     if first is None:
@@ -157,14 +210,7 @@ def iter_rows(
         return line.split() if ws else next(csv.reader([line], delimiter=delimiter))
 
     fields = [f.strip() for f in split_line(first)]
-    if has_header is None:
-        has_header = any(not _looks_numeric(f) for f in fields)
-    if has_header:
-        header = fields
-    elif synthetic_header and synthetic_header != "auto":
-        header = [f.strip() for f in synthetic_header.split(",")]
-    else:
-        header = [f"col_{i + 1}" for i in range(len(fields))]
+    has_header, header = _resolve_header(fields, has_header, synthetic_header)
 
     def rows() -> Iterator[dict[str, Any]]:
         try:
@@ -186,16 +232,18 @@ def load_rows(
     delimiter: str | None = None,
     has_header: bool | None = None,
     synthetic_header: str | None = None,
+    sheet: str | int | None = None,
 ) -> tuple[list[dict[str, Any]], int, str]:
-    """Load a csv/tsv/whitespace file (or zip of one) into a list of dict rows.
+    """Load a csv/tsv/whitespace file (or zip of one) or an .xlsx worksheet into a list of dict rows.
 
-    - delimiter: None = sniff (comma > tab > whitespace)
+    - delimiter: None = sniff (comma > tab > whitespace; ignored for .xlsx)
     - has_header: None = sniff (first row non-numeric => header)
     - synthetic_header: "auto" (or None when has_header=False) => col_1..col_N; else comma-joined names
+    - sheet: .xlsx worksheet by name or 1-based index (default: first sheet with data)
     - max_rows: hard cap on RETURNED rows; total rows seen are counted and returned.
     Returns (rows, total_rows_seen, member_name).
     """
-    _, stream, member = iter_rows(path, delimiter, has_header, synthetic_header)
+    _, stream, member = iter_rows(path, delimiter, has_header, synthetic_header, sheet)
     rows: list[dict[str, Any]] = []
     total = 0
     for row in stream:
