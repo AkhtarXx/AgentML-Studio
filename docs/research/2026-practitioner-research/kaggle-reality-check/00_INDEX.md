@@ -31,7 +31,7 @@ Three parallel agents, each owning one real Kaggle competition in a dedicated wo
 | KC5 | Amazon Employee + Otto (W1-E) | ✅ **DONE** — Amazon: 0.83383 RAW / 0.69305 GROUP vs winner 0.92360 = **21.2%/54.4% depth (first decisive loss, ~7 SEs)**; HR harness scored 0.00 on its home comp; Otto: **MULTICLASS WALL — the governed trainer cannot fit >2 classes** (ValueError at trainer.py:243; a mirrored multiclass GBM would be 7.4% depth); fix-wave-3 list: multiclass support, categorical encoding, HR vocabulary, confirmed_features escape for domain rules, suggest-safety on all-categorical data |
 | W1-A | Higgs + Titanic | 🔄 running |
 | W1-B | Home Credit + 27M-row lake probe | 🔄 running |
-| W1-C | Heritage Health + West Nile | 🔄 running |
+| KC4 | Heritage Health + West Nile (W1-C) | ✅ **DONE** — HHP: 0.46532/0.46186 RMSLE vs best-human-ever 0.46119 = **7.0%/1.2% depth — POWERDOT inside our bootstrap CI; $3M threshold unbeaten by anyone (49.2%)**. WNV: 0.83679 vs winner 0.85991 = **6.4% depth — winner's edge was a test-set leak the tool's dup screen CAUGHT AND REFUSED**. New traps: log(x)-not-log1p destroys 84.5% of zero-inflated targets w/ check green; L1-objective GBM broken for RMSLE; brier-selection AUC-blind; routing missed public-health both ways |
 | W1-D | NYC Taxi 1.46M + Instacart 33.8M scale probes | 🔄 running |
 
 ## Round-2 Note
