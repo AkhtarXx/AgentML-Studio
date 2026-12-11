@@ -196,12 +196,23 @@ def test_adversarial_validation_clean_controls_stay_below_the_entity_shift_bar(t
     on, plus Wave 1's own type (i) control) through the same seeded splits
     train_baseline builds. Measured distribution: AUC 0.32-0.60, median 0.47 —
     48/48 pre-Wave-1 controls silent. Requirement: 0% findings above the
-    near-1.0 entity-shift bar."""
+    near-1.0 entity-shift bar.
+
+    Wave 2 extended the ablation corpus to 18 types (108 clean controls), but
+    this measurement stays scoped to the Wave-1 controls the trainer
+    thresholds were resolved on: every Wave-1 type carries an ML target
+    column, while the Wave-2 detection bases (AP invoices, A/B sessions,
+    inventory, store panels, hiring) intentionally do not.
+    """
     from studio.trainer import _ADVERSARIAL_ENTITY_SHIFT_AUC
 
     above_bar = 0
     statuses: list[str] = []
-    controls = [v for v in build_ablation_corpus(ABLATION_SEEDS) if not v.is_flawed]
+    controls = [
+        v
+        for v in build_ablation_corpus(ABLATION_SEEDS)
+        if not v.is_flawed and v.flaw_type in _CONTROL_TARGETS
+    ]
     assert len(controls) == 54
     for variant in controls:
         target = _CONTROL_TARGETS[variant.flaw_type]
