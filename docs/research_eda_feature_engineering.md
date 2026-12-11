@@ -41,7 +41,7 @@ Items are ordered by expected everyday value, cheap ones first.
 | # | Method | Defaults | Status |
 |---|---|---|---|
 | C1 | Permutation importance on a held-out fold | n_repeats 5 (docs examples 30); cluster correlated features first. [scikit-learn](https://scikit-learn.org/stable/modules/permutation_importance.html) | shipped: `TrainedModel.importance()` |
-| C2 | PSI per feature per period | reference deciles; < 0.10 stable, 0.10-0.25 check, > 0.25 shifted (rules of thumb, inflated on small samples) | next |
+| C2 | PSI per feature per period | reference deciles; < 0.10 stable, 0.10-0.25 check, > 0.25 shifted (rules of thumb, inflated on small samples) | partial: `compare()` reports PSI per numeric feature; per-period PSI next |
 | C3 | Null-importance selection | ~80 target-shuffled refits, empirical p-values. [Altmann 2010](https://pubmed.ncbi.nlm.nih.gov/20385727/) - heavy, on request | later |
 | C4 | Purged / embargoed time CV | K blocks, purge overlapping label windows, embargo ~1%. [Bergmeir & Benitez 2012](https://dl.acm.org/doi/abs/10.1016/j.ins.2011.12.028) | later |
 | C5 | Boruta, stability selection | heavy; on request | later |

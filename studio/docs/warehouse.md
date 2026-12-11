@@ -30,8 +30,9 @@ Complete the browser sign-in and return to the terminal when prompted.
 
 ### Sign in once, not on every command
 
-The first successful `check` remembers the connection fields (never secrets) in
-`~/.agentml/warehouses.json`, so later commands need only the provider name:
+Any successful browser-connected command remembers the connection fields (never secrets) in
+`~/.agentml/warehouses.json` (or `$AGENTML_CONFIG_DIR/warehouses.json`), so later commands need
+only the provider name; flags you pass still win:
 
 ```bash
 python -m studio.cli warehouse-connect snowflake check --account ORG-ACCOUNT --role ROLE --compute WH
@@ -64,7 +65,9 @@ python -m studio.cli warehouse-connect snowflake pat-setup --pat-days 90
 
 It runs, as the signed-in user:
 
-1. `CREATE AUTHENTICATION POLICY IF NOT EXISTS AGENTML_ADMIN.POLICIES.AGENTML_PAT_POLICY
+1. Creates database `AGENTML_ADMIN` and schema `AGENTML_ADMIN.POLICIES` if absent (your role
+   needs those privileges), then
+   `CREATE AUTHENTICATION POLICY IF NOT EXISTS AGENTML_ADMIN.POLICIES.AGENTML_PAT_POLICY
    PAT_POLICY = (NETWORK_POLICY_EVALUATION = ENFORCED_NOT_REQUIRED)` and sets it on your
    user only (an existing user policy is kept, never replaced). This lifts only the PAT
    *network-policy requirement*; any network policy you have is still enforced and other
@@ -72,6 +75,10 @@ It runs, as the signed-in user:
 2. `ALTER USER ... ADD PAT AGENTML_STUDIO ROLE_RESTRICTION = '<role>' DAYS_TO_EXPIRY = N`,
    replacing an older `AGENTML_STUDIO` token.
 3. Stores the secret straight into the OS credential store. It is never printed.
+
+The profile is switched to `auth: pat`, so every later `warehouse-connect` / `warehouse-sync`
+uses the token without a browser. `--auth browser` on a command switches back to browser OAuth,
+and that choice is remembered too.
 
 PAT sign-in uses your `LOGIN_NAME` (for Google/SSO users usually your email), which
 `pat-setup` reads from `DESCRIBE USER` and remembers. Re-run `pat-setup` to rotate. Prefer a

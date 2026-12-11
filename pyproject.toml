@@ -35,7 +35,7 @@ dependencies = [
 [project.optional-dependencies]
 llm = ["openai>=2,<3", "anthropic>=2.19,<3"]
 scale = ["duckdb>=1.5,<2"]
-notebook = ["pandas>=2.2,<4"]
+notebook = ["pandas>=2.2,<4", "scipy>=1.11,<2", "scikit-learn>=1.5,<2"]
 mlflow = ["mlflow>=2.14"]
 warehouse = ["sqlglot>=27,<32", "google-cloud-bigquery>=3,<4", "snowflake-connector-python[secure-local-storage]>=3.16,<5", "redshift-connector>=2,<3", "databricks-sql-connector[pyarrow]>=4,<5"]
 boosting = ["lightgbm>=4.6,<5"]

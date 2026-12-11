@@ -1,3 +1,9 @@
+> **Historical document.** This is the Round 6 multi-agent build brief, kept for provenance. It
+> predates the rename of `platform/` to `studio/`, the 17-tool MCP server, streaming ingest,
+> DuckDB SQL and the notebook API, and some names in it are out of date (for example the MCP
+> server now reports `agentml-studio`, and `quarantine_pii` takes `method: mask|hash`). For the
+> current behaviour see [README.md](./README.md) and [docs/](./docs/), which are checked against the code.
+
 # PLATFORM CONTRACTS — Round 6 Build
 
 The platform layer is the product on top of the harness: one-place ingest (mini data lake

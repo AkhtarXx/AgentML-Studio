@@ -2,6 +2,9 @@
 
 _Verified by the integrator on 2026-11-27, independently of the agents' own claims. Every check below was executed, not assumed._
 
+> **Historical snapshot (2026-11-27).** Counts here (1,027 tests, 12 MCP tools) describe the code at
+> that date. Current numbers are in the [root README](../README.md).
+
 ## Verdict
 
 **PASS with 2 real gaps found and fixed during verification** (content-hash wiring; 2 stale AML claims) + **1 new capability added** (data-vs-lineage integrity audit).

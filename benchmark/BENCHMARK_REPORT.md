@@ -1,6 +1,6 @@
 # SOTA Harness Swarm - Consolidated Benchmark Report
 
-_Generated 2026-11-29 20:04 UTC by `benchmark/run_benchmark.py`._
+_Generated 2026-12-11 07:53 UTC by `benchmark/run_benchmark.py`._
 
 - Result files aggregated: **8** (skipped: 1)
 - Total datasets benchmarked: **213**
@@ -283,7 +283,7 @@ _Generated 2026-11-29 20:04 UTC by `benchmark/run_benchmark.py`._
 - [supply_chain] Survivorship finding still triggers only on degenerate failure rates (0% or 100% at n>=8); partially censored fleet extracts (e.g. 85% failure rate) and small extracts remain unflagged.
 - [supply_chain] GroupKFold gate remains metadata-dependent: a run-to-failure dataset submitted with no cv_strategy metadata passes Gate 6 silently (an info-level advisory for machine-ID + cycle/RUL schemas without declared split metadata is still open).
 - [timeseries] Cross-series lead-lag detection is exact-copy only at lags 1-2; a statistical cross-correlation envelope (CCF significance bands per entity pair) is not computed, so near-copies (rounded, scaled, or lag-7 weekly copies) evade gate 8.
-- [timeseries] The wired ADF/KPSS path requires 40 <= n <= 2000 contiguous observations; all benchmark fixtures are <= 20 rows (hygiene cap), so the real unit-root tests are proven by unit tests on synthetic 48-120-obs series rather than end-to-end fixtures, and pooled wide-grid day cells deliberately stay on the heuristic screen.
+- [timeseries] The wired ADF/KPSS path requires 40 <= n <= 5000 contiguous observations (cap raised from 2000); all benchmark fixtures are <= 20 rows (hygiene cap), so the real unit-root tests are proven by unit tests on synthetic 48-120-obs series rather than end-to-end fixtures, and pooled wide-grid day cells deliberately stay on the heuristic screen.
 - [timeseries] Hierarchical coherence needs evidence rows (Total column, parent_id linkage, or Total-labelled entity rows); M5-style bottom-level wide grids ship no aggregate rows, so gate 8 passes with a 'verify after aggregation' note rather than checking numerically.
 - [timeseries] TS_GATE_07 mandates pinball/WIS evaluation but computes no scores (the harness deliberately computes no forecasts); empirical coverage calibration and naive-quantile benchmarks remain execution-pipeline responsibilities.
 - [timeseries] Mixed timezone / DST-discontinuity detection is described in guidance text but still never tested numerically on timestamps.

@@ -282,7 +282,7 @@
   ],
   "remaining_gaps": [
     "Cross-series lead-lag detection is exact-copy only at lags 1-2; a statistical cross-correlation envelope (CCF significance bands per entity pair) is not computed, so near-copies (rounded, scaled, or lag-7 weekly copies) evade gate 8.",
-    "The wired ADF/KPSS path requires 40 <= n <= 2000 contiguous observations; all benchmark fixtures are <= 20 rows (hygiene cap), so the real unit-root tests are proven by unit tests on synthetic 48-120-obs series rather than end-to-end fixtures, and pooled wide-grid day cells deliberately stay on the heuristic screen.",
+    "The wired ADF/KPSS path requires 40 <= n <= 5000 contiguous observations (cap raised from 2000); all benchmark fixtures are <= 20 rows (hygiene cap), so the real unit-root tests are proven by unit tests on synthetic 48-120-obs series rather than end-to-end fixtures, and pooled wide-grid day cells deliberately stay on the heuristic screen.",
     "Hierarchical coherence needs evidence rows (Total column, parent_id linkage, or Total-labelled entity rows); M5-style bottom-level wide grids ship no aggregate rows, so gate 8 passes with a 'verify after aggregation' note rather than checking numerically.",
     "TS_GATE_07 mandates pinball/WIS evaluation but computes no scores (the harness deliberately computes no forecasts); empirical coverage calibration and naive-quantile benchmarks remain execution-pipeline responsibilities.",
     "Mixed timezone / DST-discontinuity detection is described in guidance text but still never tested numerically on timestamps.",
