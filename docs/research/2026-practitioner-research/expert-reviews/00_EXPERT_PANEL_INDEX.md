@@ -75,3 +75,22 @@ Six parallel batches implemented the remaining slate items (the ~22 pending NOW-
 **Independent review: R8_IMPLEMENTATION_REVIEW.md — verdict MERGE READY WITH NOTES.** All six worktrees PASS with exact count matches; merged-tree simulation found exactly the 1 predicted failure (the 57-gate frozen-mapping pin vs TS_GATE_10) with a prescribed one-line fix — applied in `c76f681` along with the honest count bumps (58 gates, 1,380 tests, 19 MCP tools, 9-type/54-flaw ablation). **Post-merge main: 1,380 tests, 0 failures, 12 skipped.** All 8 implementer/reviewer claim adjudications went to the implementers (incl. two spec bugs caught: K&H arithmetic in Wave 0, WIS naming in Wave 1 — both verified against primary sources).
 
 **Remaining documented TODOs (R8 §6 items 10-15, all optional seams):** xlsx multi-sheet fan-out one-liner at `datalake.py:1628`; MCP/CLI surfacing for lineage-threaded resampling gate; CONTRACTS.md sidecar lists; THREAT_MODEL xlsx row.
+
+---
+
+## IMPLEMENTATION WAVE 2 — COMPLETED, REVIEWED & MERGED ✅
+
+Six parallel batches implemented the remaining 16 IMPLEMENT-NEXT verdicts (the full slate's last tier); merged at `1c5023d`/`93bbc90` (conflict resolved by the R9-prescribed union rule)/`86957b7`/`10405e3`/`7998ae9`/`22b6415` + fix commit `38aa23b`. **Post-merge main: 1,492 tests, 0 failures, 12 skipped — R9's union prediction exact.**
+
+| Batch | Commit | Signature achievement |
+|---|---|---|
+| W2-A Health | `d98ead6` | O/E + flexible calibration curves (Wilson CIs, 100/100 + 200/200 event floors), pmsampsize CI-width audit (Riley 9,835/177 reproduced), PetFinder hash-shaped-identifier screen |
+| W2-B Banking | `08523f1` | Trainer label maturity + maturation windows (fraud 14d/credit 90d/readmission 30d), BNK-FIND-15 structured upgrade, banking Cox slope — with the program's biggest honest audit: the 0.158-vs-0.930 magnitude honestly NOT reproduced; the mechanically-guaranteed prevalence understatement (30.6% vs 41.7% on the fixture) asserted instead |
+| W2-C Lake | `4664a19` | Row-fate index (`studio why --row X`, byte-rebuildable), join-cardinality violated-uniqueness, duplicate-payment standalone (`studio check --dupes`) |
+| W2-D Evals | `b549823` | Run-pinned metric receipts + era-mixing ("two definition eras in one window"), answer deltas, dbt-eval SQL assertions graded on held-out versions (literal-paste fails, correct query passes) |
+| W2-E MinT | `d1bf720` | Two-tier public/private evaluation + shake-up detector, MinT reconciliation (FPP3 ordering reproduced; TS_GATE_08 independent) — with the honest 20-config sweep showing MinT-shrink does NOT universally win |
+| W2-F Ablation | `1d36d22` | Planted-flaw corpus extended to ALL 7 harnesses: 18 types × 6 seeds, 108/108 recall, 0% FPR, +91.67pp — all via existing gates, nothing loosened |
+
+**Independent review: R9_IMPLEMENTATION_REVIEW.md — verdict MERGE READY WITH NOTES.** All six worktree suites exact-match; the W2-A×W2-F shared-file conflict verified and resolved by the prescribed union rule (regenerated artifacts = W2-F's numbers + the 6th methodology screen, definition strings only); the reviewer found a FOURTH coupling file no implementer could see (health's hash-screen corpus pin 54→108 — fixed in `38aa23b`); union prediction pre-registered and exact (1492/1480/12/0). Banking's stale prose number (44.4% → actual 41.7%) and the datalake `duckdb.ParserException` escape documented as TODOs.
+
+**THE CONSENSUS SLATE IS NOW FULLY EXHAUSTED**: 36 IMPLEMENT NOW (Waves 0-1) + 16 IMPLEMENT NEXT (Wave 2) all shipped, reviewed, and merged. Remaining: the deliberately-parked REJECT/DEFER ledger (11 items, evidence-based) and the small TODO seams listed in R8 §6 / R9 §6.5.
