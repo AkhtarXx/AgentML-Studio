@@ -26,7 +26,7 @@ benchmark/real_data/**/*.arff
 benchmark/real_data/**/*.data
 benchmark/real_data/**/*.txt
 
-# Worktree acceptance-run downloads (raw Kaggle mirrors for the KC2 re-run)
+# Worktree acceptance-run downloads (raw Kaggle mirrors for the KC re-runs)
 # and junit test-run reports (parsed for counts, never committed)
 data/
 baseline.xml
