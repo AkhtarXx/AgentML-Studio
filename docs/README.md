@@ -37,12 +37,18 @@ Eight code-verified industry engineering reports mapping authoritative regulatio
 - [`07_banking_finance.md`](./research/round7/07_banking_finance.md) · [`08_accounting_audit.md`](./research/round7/08_accounting_audit.md) · [`09_healthcare.md`](./research/round7/09_healthcare.md) · [`10_ecommerce_timeseries.md`](./research/round7/10_ecommerce_timeseries.md) · [`11_supplychain_hr.md`](./research/round7/11_supplychain_hr.md)
 - [`12_competitors_llm_analytics.md`](./research/round7/12_competitors_llm_analytics.md) · [`13_dataquality_tools_semantic_layer.md`](./research/round7/13_dataquality_tools_semantic_layer.md) · [`14_security_privacy_governance.md`](./research/round7/14_security_privacy_governance.md) · [`15_stats_methodology_kaggle.md`](./research/round7/15_stats_methodology_kaggle.md)
 
-### 4. Foundational Competition & Ecosystem Surveys (`research/`)
+### 4. 2026 Practitioner Research & Implementation Record (`research/2026-practitioner-research/`)
+18 fact-based research reports (~480 findings), a 6-expert review panel (~74 verdicts), the consensus slate, and the full Wave 0–2 implementation + independent review record:
+- **[`00_MASTER_INDEX.md`](./research/2026-practitioner-research/00_MASTER_INDEX.md)** · **[`99_SYNTHESIS.md`](./research/2026-practitioner-research/99_SYNTHESIS.md)** — the mission index and the pain→evidence→feature synthesis
+- **[`expert-reviews/99_CONSENSUS_SLATE.md`](./research/2026-practitioner-research/expert-reviews/99_CONSENSUS_SLATE.md)** — the cross-panel consensus and the 3-wave build order
+- **[`expert-reviews/implementation/`](./research/2026-practitioner-research/expert-reviews/implementation/)** — per-batch implementation reports (Wave 0/1/2) and the R7/R8/R9 independent reviews
+
+### 5. Foundational Competition & Ecosystem Surveys (`research/`)
 - **[`github_solutions_analysis.md`](./research/github_solutions_analysis.md)** — Architectural comparison of TaskWeaver, LIDA, PandasAI, MetaGPT, and Data-Copilot.
 - **[`competition_notebooks_playbooks.md`](./research/competition_notebooks_playbooks.md)** — Winning Kaggle & Grandmaster patterns for Banking, Accounting, and Time-Series.
 - **[`additional_industries_playbooks.md`](./research/additional_industries_playbooks.md)** — Winning patterns for E-Commerce, Healthcare, Supply Chain, and HR.
 
-### 5. Lab research for AgentML Studio improvements
+### 6. Lab research for AgentML Studio improvements
 
 The [country research index](./research/country-lab-research/README.md) links separate South Korea, USA, and China dossiers. The [implementation and evaluation plan](./research/country-lab-research/IMPLEMENTATION-PLAN.md) connects the papers to code paths, dependencies, and acceptance tests.
 

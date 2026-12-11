@@ -13,7 +13,7 @@ never blocking) fires on the VALUE signature of an identifier-role column:
 the standard digest serialisations (32/40/64/128 hex chars; 24/28/44/88
 padded-base64 chars). Explicit NON-targets are regression-tested: dashed
 UUIDs, Snowflake-style decimal ids, repeated categorical codes, short
-alphanumeric voucher codes, and non-unique hash encodings. The 54 seeded
+alphanumeric voucher codes, and non-unique hash encodings. The 108 seeded
 ablation clean controls (tests/test_harness_ablation.py corpus) are also run
 directly: the detector must stay silent on all of them (0% FPR).
 """
@@ -194,7 +194,7 @@ def test_resolved_target_column_is_never_screened() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Determinism + the 54 seeded ablation clean controls stay silent (0% FPR)
+# Determinism + the 108 seeded ablation clean controls stay silent (0% FPR)
 # ---------------------------------------------------------------------------
 
 def test_detection_is_deterministic_and_sorted() -> None:
@@ -207,16 +207,16 @@ def test_detection_is_deterministic_and_sorted() -> None:
 
 
 def test_ablation_corpus_clean_controls_stay_silent() -> None:
-    """The 54 seeded clean controls (9 flaw types x 6 seeds) of the planted-
+    """The 108 seeded clean controls (18 flaw types x 6 seeds) of the planted-
     flaw corpus: the screen must not fire on ANY of them (0% FPR), nor on the
-    54 flawed variants (their planted flaws are leakage/duplication/sentinel
+    108 flawed variants (their planted flaws are leakage/duplication/sentinel
     shapes, not digest smuggling). The corpus ids are PAT-####/decimal-style,
     never fixed-length pure-hex."""
     from tests.test_harness_ablation import SEEDS, build_ablation_corpus
 
     corpus = build_ablation_corpus(SEEDS)
     clean = [v for v in corpus if not v.is_flawed]
-    assert len(clean) == 54
+    assert len(clean) == 108
     fired_clean = fired_flawed = 0
     for variant in corpus:
         profile = profile_tabular_data(variant.variant_id, variant.rows)

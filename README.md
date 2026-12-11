@@ -8,7 +8,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-9%20Microservices-009688?logo=fastapi&logoColor=white)](./services/README.md)
 [![MCP Server](https://img.shields.io/badge/MCP-2025--06--18%20%2821%20Tools%29-6E56CF)](./studio/README.md)
 [![Data Contracts](https://img.shields.io/badge/Contracts-ODCS%20v3.x%20%7C%20OpenLineage-FF6F00)](./studio/docs/06_exporters.md)
-[![Tests](https://img.shields.io/badge/Tests-1%2C380%20collected%20%280%20failing%29-2EA44F)](./tests)
+[![Tests](https://img.shields.io/badge/Tests-1%2C492%20collected%20%280%20failing%29-2EA44F)](./tests)
 [![Benchmark](https://img.shields.io/badge/Benchmark-213%20Synthetic%20%2B%2028%20Real%20Datasets-0969DA)](./benchmark/README.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
@@ -30,7 +30,7 @@ Generic LLM data analysis and AutoML pipelines (naive code-generation loops over
 1. **Multi-Industry Domain Harness ([`services/`](./services/README.md)):** 7 specialized domain engines (`banking`, `accounting`, `timeseries`, `ecommerce`, `healthcare`, `supply_chain`, `hr`) + a semantic `router` and `orchestrator` that compile dataset profiles, run quantitative domain audits, and emit machine-verifiable agent contracts.
 2. **Guardrailed Data Workspace ([`studio/`](./studio/README.md)):** A pure-stdlib SQLite/CSV data lake, automatic domain data dictionary, **30 guardrailed preprocessing & feature-engineering actions** (each emitting reviewable pandas code + tamper-evident hash-chained lineage), Vega-Lite v5 visualizations, and deterministic claim verification.
 3. **Native MCP Server & Standards Interop:** A 17-tool `stdio` Model Context Protocol (MCP) server so any AI agent (Claude Desktop, Cursor, Antigravity, custom orchestrators) operates inside hard domain guardrails, plus one-command **ODCS v3.x** and **OpenLineage** quality facet exports.
-4. **Measured Ablation Advantage ([`benchmark/`](./benchmark/README.md)):** In a seeded ablation study across 9 literature-cited data-science failure types ($\times 6$ seeds = 54 flawed + 54 clean synthetic tables), **AgentML Studio detects 100% (54/54) of planted flaws with 0% false positives**, compared to **16.7% (9/54)** for generic EDA baselines (**+83.33 percentage points**). Read that headline with its caveats: the flaws were planted by the detectors' author, the 16.7% arm is this same tool with its core screens switched off, and the fairer arm (core screens on, domain gates off) reaches **61.1% (33/54)** - see [`benchmark/ablation_report.md`](./benchmark/ablation_report.md).
+4. **Measured Ablation Advantage ([`benchmark/`](./benchmark/README.md)):** In a seeded ablation study across 18 literature-cited data-science failure types ($\times 6$ seeds = 108 flawed + 108 clean synthetic tables), **AgentML Studio detects 100% (108/108) of planted flaws with 0% false positives**, compared to **8.3% (9/108)** for generic EDA baselines (**+91.67 percentage points**). Read that headline with its caveats: the flaws were planted by the detectors' author, the 8.3% arm is this same tool with its core screens switched off, and the fairer arm (core screens on, domain gates off) reaches **30.6% (33/108)** - see [`benchmark/ablation_report.md`](./benchmark/ablation_report.md).
 
 ---
 
@@ -270,7 +270,7 @@ pytest -v
 python benchmark/run_benchmark.py --check --min-routing 0.95 --min-recall 0.80
 ```
 
-The test-count badge moves as tests are added: at the Wave 1 merge the full merged suite ran **1,380 collected (1,368 passed, 12 skipped, 0 failing)**—run `pytest -q` for the live count.
+The test-count badge moves as tests are added: at the Wave 2 merge the full merged suite ran **1,492 collected (1,480 passed, 12 skipped, 0 failing)**—run `pytest -q` for the live count.
 <!-- Verified count per docs/research/2026-practitioner-research/expert-reviews/implementation/R7_IMPLEMENTATION_REVIEW.md §4 (simulated merged tree: 1235 collected, 1223 passed, 12 skipped, 0 failed) and §5.2 (badge was stale at 1,180). -->
 
 ---
@@ -281,7 +281,7 @@ Detailed documentation: **[`benchmark/README.md`](./benchmark/README.md)** · Fu
 
 ### 1. The Ablation Proof (`benchmark/ablation_report.md`)
 
-The deterministic harness detected **54/54 planted flaws** across nine failure types and six seeds. The generic-statistics baseline detected **9/54**. Both produced zero false positives on the 54 clean controls. The [ablation report](./benchmark/ablation_report.md) gives the per-type breakdown and evaluation conditions.
+The deterministic harness detected **108/108 planted flaws** across eighteen failure types and six seeds. The generic-statistics baseline detected **9/108**. Both produced zero false positives on the 108 clean controls. The [ablation report](./benchmark/ablation_report.md) gives the per-type breakdown and evaluation conditions.
 
 ### 2. 213-Dataset Synthetic Industry Benchmark
 
@@ -342,7 +342,7 @@ AgentML-Studio/
 ├── benchmark/                      # 213-Dataset Synthetic Benchmark, Ablation Study & 28 Real Datasets
 │   ├── README.md                   # Benchmark reproduction guide & methodology
 │   ├── BENCHMARK_REPORT.md         # Consolidated 213-dataset report (4,523 assertions)
-│   ├── ablation_report.md          # Seeded ablation study, 54 flawed + 54 clean tables (+83.33pp)
+│   ├── ablation_report.md          # Seeded ablation study, 108 flawed + 108 clean tables (+91.67pp)
 │   └── real_data/                  # Real-data runners, per-domain reports & REAL_DATA_VALIDATION.md
 ├── docs/                           # Industry research playbooks, literature surveys & verification reports
 │   └── README.md                   # Complete index of 35+ research & domain engineering documents
