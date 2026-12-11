@@ -21,6 +21,13 @@ Round 5 hygiene & disambiguation contract (real-data validation fixes):
   (optionally ``hour``/``minute``) columns coexist, they are recorded in
   ``metadata['composite_temporal_axis']`` so time-series engines can assemble
   the timestamp axis instead of treating the parts as plain numeric features.
+* **Identifier-shape evidence (KC2 3.3)** — the name-evidenced ``identifier``
+  semantic tag additionally requires identifier-SHAPED data (>= 90% distinct
+  non-null values) once a column carries >= 20 values, so low-cardinality
+  count/ordinal columns whose names merely contain an id-ish token (GMSC's
+  ``NumberOf*`` delinquency counts) never take the tag; below 20 values (or
+  for empty columns) the name-only evidence stands.  Identifier *dtype*
+  inference is unchanged (see ``_identifier_shaped``).
 """
 
 from __future__ import annotations
@@ -381,6 +388,35 @@ _TARGET_CONCENTRATION_SHARE = 0.20
 #: Composite date-part names (exact canonical match) for P1-8.
 _DATE_PART_NAMES = ("year", "month", "day", "hour", "minute")
 
+# --------------------------------------------------------------------------------------
+# Identifier-shape evidence (KC2 3.3, docs/research/2026-practitioner-research/
+# kaggle-reality-check/KC2_give_me_some_credit.md):
+#
+# The name-only identifier tag misfired on AgentML Studio's HOME dataset: all
+# five GMSC low-cardinality count columns (NumberOfTime30-59DaysPastDueNotWorse,
+# NumberOfTimes90DaysLate, NumberRealEstateLoansOrLines,
+# NumberOfTime60-89DaysPastDueNotWorse, NumberOfDependents — ~13 distinct
+# counts across 150,000 rows) matched the bare 'number' identifier token and
+# were tagged 'identifier', so `prep suggest` proposed grouping the split by a
+# DELINQUENCY COLUMN.  A column now needs identifier-SHAPED data as well as an
+# identifier-ish name: near-unique values (>= 90% distinct of the non-null
+# values).  With fewer than _IDENTIFIER_SHAPE_MIN_ROWS values the shape is
+# unmeasurable (2 duplicated rows cannot distinguish a broken PK from a count
+# column), so name evidence stands there — the regime every tiny fixture and
+# empty id-named column lives in.  Legit identifiers keep the tag: Ames `Id`
+# and clinical `patient_id` are 100% unique; a repeated `customer_id` keeps its
+# identifier *dtype* (name-driven, unchanged) which every dtype-or-tag consumer
+# (entity-panel detection, PK findings, EDA entity) already keys on.
+# --------------------------------------------------------------------------------------
+
+#: Minimum distinct-value share of a column's non-null values for the
+#: name-evidenced 'identifier' semantic tag (the "near-cardinality-equals-rows"
+#: rule; KC2 measured the misfire columns at ~0.01%).
+_IDENTIFIER_MIN_UNIQUE_RATIO = 0.90
+#: Below this many non-null values the data cannot testify about shape, so the
+#: name-only tag stands (small-n fixtures; an empty id-named column).
+_IDENTIFIER_SHAPE_MIN_ROWS = 20
+
 
 def _is_null(val: Any) -> bool:
     if val is None:
@@ -591,6 +627,24 @@ def dotted_numeric_aliases(name: str) -> set[str]:
     return aliases
 
 
+def _identifier_shaped(non_null_values: list[Any], unique_count: int) -> bool:
+    """True when the column's DATA corroborates the identifier role (KC2 3.3).
+
+    An identifier-shaped column is near-unique: >= _IDENTIFIER_MIN_UNIQUE_RATIO
+    of its non-null values are distinct (Ames ``Id``, ``patient_id``, surrogate
+    keys).  With fewer than _IDENTIFIER_SHAPE_MIN_ROWS non-null values the
+    shape is statistically meaningless — two duplicated rows are both a broken
+    PK and a count column — so the name-only evidence stands; ``unique_count``
+    is then not consulted.  Low-cardinality count/ordinal columns (GMSC's
+    ``NumberOf*`` delinquency counts, ~13 distinct of 150,000 rows) return
+    False and never take the 'identifier' semantic tag.
+    """
+    n = len(non_null_values)
+    if n < _IDENTIFIER_SHAPE_MIN_ROWS:
+        return True
+    return unique_count / n >= _IDENTIFIER_MIN_UNIQUE_RATIO
+
+
 def _infer_semantic_tags(
     col_name: str,
     inferred_dtype: str,
@@ -664,10 +718,13 @@ def _infer_semantic_tags(
         tags.append("rate_or_ratio")
 
     if (
-        inferred_dtype == "identifier"
-        or (tokens & _IDENTIFIER_TOKENS)
-        or lower_name.startswith("sk_id_")
-        or lower_name.endswith(("_id", "_uid", "_key", "_code", "_num", "_no", "_uuid", "number"))
+        (
+            inferred_dtype == "identifier"
+            or (tokens & _IDENTIFIER_TOKENS)
+            or lower_name.startswith("sk_id_")
+            or lower_name.endswith(("_id", "_uid", "_key", "_code", "_num", "_no", "_uuid", "number"))
+        )
+        and _identifier_shaped(non_null_values, unique_count)
     ):
         tags.append("identifier")
 

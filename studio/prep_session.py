@@ -27,7 +27,14 @@ records its lineage with ``blocked=True`` and DOES NOT save a version;
 suggest() reads the FULL harness output (findings, gate results, what_to_ignore
 guidance, the stored profile's semantic tags) — not a static catalog — and
 proposes the matching registered action for each signal, with every reason
-citing the finding_id / gate_id / profiler tag it came from. Two Round 7
+citing the finding_id / gate_id / profiler tag it came from. NUMERIC sentinel
+semantics are wired too (KC2 3.3): findings from the CORE numeric sentinel
+screen, and domain findings whose recommended_action names sentinel mapping
+(banking BNK-FIND-07 on GMSC: "Map sentinel codes to NaN ..."), produce
+``sentinel_to_null`` suggestions with the DETECTED values pre-filled —
+recovered from the full stored version, because the finding's row sample can
+miss rare sentinel values (KC2 3.1 saw values=[98.0]; the version holds 96
+and 98). Two Round 7
 P1.4 advisories are note-only (``action_id=None``): the metric-ambiguity
 advisory when >= 2 columns carry competing monetary metric tokens
 (revenue/gmv/sales/turnover — ktx/LinkedIn evidence), and the coverage
@@ -38,8 +45,9 @@ instead of guessing).
 """
 from __future__ import annotations
 
+import ast
 import re
-from typing import Any
+from typing import Any, Callable
 
 from libs.harness_core.profiler import parse_dirty_numeric
 from studio.actions import get_action, row_count_before_after
@@ -50,6 +58,40 @@ from studio.types import ActionResult
 __all__ = ["PrepSession"]
 
 _BLOCKER_SEVERITY = "blocker"
+
+#: Numeric-sentinel suggestion wiring (KC2 3.3,
+#: docs/research/2026-practitioner-research/kaggle-reality-check/
+#: KC2_give_me_some_credit.md): BNK-FIND-07 fired verbatim on GMSC — its
+#: recommended_action says "Map sentinel codes to NaN ..." — yet the engine
+#: wired only the CORE *string*-sentinel finding into sentinel_to_null
+#: suggestions, so the numeric 96/98 cleanup had to be discovered and typed
+#: by hand. A domain finding carries numeric-sentinel semantics when its
+#: recommended_action names sentinel mapping: it must mention sentinels AND
+#: an explicit null/NaN recoding target.
+_SENTINEL_ACTION_RE = re.compile(r"sentinel", re.IGNORECASE)
+_SENTINEL_NULL_RE = re.compile(r"nan|null", re.IGNORECASE)
+
+#: Issue-kind substrings of a domain finding's per-column issue strings
+#: ("{column}: {kind} values=[...]") -> the value predicate that recovers the
+#: DETECTED sentinel values from the STORED version. Mirrors the banking
+#: harness's own BNK-FIND-07 detection families (services/banking_harness/
+#: harness.py): FICO HELOC -9/-8/-9 codes, the GMSC 96/98 delinquency-count
+#: pair, spikes >= 90 on number*-named counts, Home Credit DAYS_EMPLOYED
+#: 365243, pdays-style -1/999/9999 markers. The scan runs on the FULL stored
+#: version, not the finding's row sample: KC2 phase 3.1's 10,000-row sample
+#: showed only values=[98.0] while the version also holds the 5 rows with 96
+#: — the suggestion must pre-fill exactly what KC2 applied by hand,
+#: {"sentinals": [96, 98], "columns": [...]}.
+_SENTINEL_KIND_PREDICATES: tuple[tuple[str, Callable[[float], bool]], ...] = (
+    ("96/98 sentinel pair", lambda value: value in (96.0, 98.0)),
+    ("sentinel >= 90", lambda value: value >= 90.0),
+    ("sentinel-code", lambda value: value in (-9.0, -8.0, -7.0)),
+    ("days_employed sentinel", lambda value: value > 100000.0),
+    ("day-offset sentinel", lambda value: value in (-1.0, 999.0, 9999.0, 99999.0)),
+)
+
+#: Issue strings of a sentinel finding: "{column}: {kind} values=[v1, v2, ...]".
+_SENTINEL_ISSUE_RE = re.compile(r"^(?P<column>.+?): (?P<kind>.*?) values=(?P<values>\[.*\])$")
 
 #: what_to_ignore guidance is treated as LEAKAGE advice when its text matches
 #: this (field_pattern + reason + handling + pitfalls are scanned).
@@ -100,6 +142,31 @@ def _is_dirty_numeric_string(value: Any) -> bool:
     except ValueError:
         return True
     return False
+
+
+def _sentinel_token(value: float) -> int | float:
+    """Display form of one detected sentinel value: integral floats become ints
+    (96.0 -> 96) so a suggestion's params read exactly like the operator's
+    manual apply (KC2 3.6: {"sentinals": [96, 98], ...})."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
+def _detected_sentinel_values(
+    rows: list[dict[str, Any]],
+    column: str,
+    predicate: Callable[[float], bool],
+) -> list[float]:
+    """Distinct values of ``column`` matching the sentinel-family predicate,
+    ascending — the DETECTED sentinel values on the full stored version (the
+    numeric sentinels the finding fired on; see ``_SENTINEL_KIND_PREDICATES``)."""
+    found: set[float] = set()
+    for row in rows:
+        parsed = parse_dirty_numeric(row.get(column) if isinstance(row, dict) else None)
+        if parsed is not None and predicate(parsed):
+            found.add(parsed)
+    return sorted(found)
 
 
 class PrepSession:
@@ -254,22 +321,150 @@ class PrepSession:
             )
         return None
 
+    # ------------------------------------------------------------------ numeric sentinel wiring (KC2 3.3)
+
+    def _numeric_sentinel_suggestions(
+        self,
+        dataset: str,
+        findings: dict[str, dict[str, Any]],
+        target: str | None,
+        already_proposed: set[str],
+    ) -> list[dict[str, Any]]:
+        """``sentinel_to_null`` suggestions for findings carrying NUMERIC
+        sentinel semantics (KC2 3.3) — the CORE numeric sentinel screen AND
+        domain findings whose recommended_action names sentinel mapping
+        (BNK-FIND-07's own text says "Map sentinel codes to NaN ..." yet the
+        engine used to leave that discovery to the operator).
+
+        Columns sharing the same detected sentinel values merge into ONE
+        suggestion, mirroring the operator's manual apply (KC2 3.6):
+        ``{"sentinals": [96, 98], "columns": [the three delinquency columns]}``.
+        """
+        groups: dict[tuple[float, ...], dict[str, Any]] = {}
+        proposed: set[str] = set(already_proposed)
+        rows: list[dict[str, Any]] | None = None  # full stored version, read once, only if needed
+
+        def add(sentinels: list[float], column: str, reason: str) -> None:
+            proposed.add(column)
+            key = tuple(sentinels)
+            group = groups.setdefault(key, {"columns": [], "reasons": []})
+            if column not in group["columns"]:
+                group["columns"].append(column)
+            group["reasons"].append(reason)
+
+        # (a) CORE numeric sentinel screen: one dominant defaulted value per
+        # flagged numeric column (the 999.99 / $1.2T class).
+        core = findings.get("core_stat_sentinel_numeric_columns")
+        if core is not None:
+            for flagged in (core.get("metric_value") or {}).get("columns") or []:
+                if not isinstance(flagged, dict):
+                    continue
+                column, value = flagged.get("column"), flagged.get("value")
+                if not column or column == target or column in proposed:
+                    continue
+                if not isinstance(value, (int, float)) or isinstance(value, bool):
+                    continue
+                add(
+                    [float(value)],
+                    column,
+                    f"finding core_stat_sentinel_numeric_columns: column {column!r} is {value:g} on "
+                    f"{flagged.get('share', 0):.1%} of its non-null rows — a defaulted/sentinel "
+                    "number corrupting means, standard deviations and bins",
+                )
+
+        # (b) domain findings whose recommended_action names sentinel mapping:
+        # parse the per-column issue strings, keep only sentinel-kind issues,
+        # and recover the DETECTED values from the stored version. The finding's
+        # own issues list shows at most the first three sample values (KC2 3.1
+        # showed values=[98.0] while the version also holds the five rows with
+        # 96), so the full-version scan is what makes the suggestion pre-fill
+        # exactly [96, 98].
+        for finding in findings.values():
+            if finding.get("finding_id") in (
+                "core_stat_sentinel_string_columns",
+                "core_stat_sentinel_numeric_columns",
+            ):
+                continue  # handled by the dedicated blocks
+            action_text = str(finding.get("recommended_action") or "")
+            if not (_SENTINEL_ACTION_RE.search(action_text) and _SENTINEL_NULL_RE.search(action_text)):
+                continue
+            finding_id = str(finding.get("finding_id") or "domain_finding")
+            for issue in (finding.get("metric_value") or {}).get("issues") or []:
+                match = _SENTINEL_ISSUE_RE.match(str(issue))
+                if match is None:
+                    continue
+                column = match.group("column")
+                kind = match.group("kind")
+                if "sentinel" not in kind.lower():
+                    continue  # an issue kind without sentinel semantics (e.g.
+                    # "extreme utilization > 150%") must never become a
+                    # sentinel_to_null proposal
+                if not column or column == target or column in proposed:
+                    continue
+                predicate = next(
+                    (pred for token, pred in _SENTINEL_KIND_PREDICATES if token in kind), None
+                )
+                if predicate is not None:
+                    if rows is None:
+                        rows = self.lake.get_rows(dataset)
+                    sentinels = _detected_sentinel_values(rows, column, predicate)
+                else:
+                    # Unknown sentinel family: fall back to the values the
+                    # issue string itself lists (deduped; the finding truncates
+                    # to three — best effort, documented here).
+                    try:
+                        listed = ast.literal_eval(match.group("values"))
+                    except (ValueError, SyntaxError):
+                        continue
+                    sentinels = sorted(
+                        {
+                            float(value)
+                            for value in listed or []
+                            if isinstance(value, (int, float)) and not isinstance(value, bool)
+                        }
+                    )
+                if not sentinels:
+                    continue
+                add(
+                    sentinels,
+                    column,
+                    f"finding {finding_id}: column {column!r} carries {kind} (detected values "
+                    f"{[_sentinel_token(value) for value in sentinels]} on the stored version); "
+                    "its recommended_action maps sentinel codes to NaN",
+                )
+
+        suggestions: list[dict[str, Any]] = []
+        for sentinels, group in groups.items():
+            tokens = [_sentinel_token(value) for value in sentinels]
+            suggestions.append(
+                {
+                    "action_id": "sentinel_to_null",
+                    "params": {"sentinals": tokens, "columns": group["columns"]},
+                    "reason": "; ".join(group["reasons"])
+                    + f"; sentinel_to_null recodes {tokens} to explicit nulls",
+                }
+            )
+        return suggestions
+
     # ------------------------------------------------------------------ suggestions
 
     def suggest(self, dataset: str, limit: int = 10) -> list[dict[str, Any]]:
         """Harness-driven action suggestions for the latest version of ``dataset``.
 
-        Sources (in contract order): the core sentinel-string finding, leakage
-        guidance (what_to_ignore matches + the AUROC leakage screen), the
-        duplicate-rows finding, failing PHI gates, string-dated temporal columns,
-        dirty numerics, group/temporal split keys, and the class-imbalance note
-        (advice only — ``action_id=None``). Two P1.4 (Round 7) note-only
-        advisories follow: the metric-ambiguity advisory (>= 2 competing
-        monetary metric tokens among revenue/gmv/sales/turnover columns —
-        ktx/LinkedIn evidence) and, finally, the coverage advisory when the
-        harness directive carries the Round 5 low-evidence markers. Every
-        reason cites the finding_id / gate_id / profiler tag it was derived
-        from.
+        Sources (in contract order): the core sentinel-string finding, the
+        NUMERIC sentinel findings (KC2 3.3 wiring: the core numeric sentinel
+        screen plus domain findings whose recommended_action names sentinel
+        mapping, e.g. BNK-FIND-07 on GMSC — both -> sentinel_to_null with the
+        detected values pre-filled), leakage guidance (what_to_ignore matches +
+        the AUROC leakage screen), the duplicate-rows finding, failing PHI
+        gates, string-dated temporal columns, dirty numerics, group/temporal
+        split keys, and the class-imbalance note (advice only —
+        ``action_id=None``). Two P1.4 (Round 7) note-only advisories follow:
+        the metric-ambiguity advisory (>= 2 competing monetary metric tokens
+        among revenue/gmv/sales/turnover columns — ktx/LinkedIn evidence)
+        and, finally, the coverage advisory when the harness directive carries
+        the Round 5 low-evidence markers. Every reason cites the finding_id /
+        gate_id / profiler tag it was derived from.
         """
         if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
             raise ValueError(f"limit must be a positive integer, got {limit!r}")
@@ -321,6 +516,22 @@ class PrepSession:
                         ),
                     }
                 )
+
+        # 1b) NUMERIC sentinel findings -> sentinel_to_null (KC2 3.3 wiring):
+        # the CORE numeric sentinel screen plus domain findings whose
+        # recommended_action names sentinel mapping (BNK-FIND-07 on GMSC).
+        # Columns sharing the same detected sentinel values merge into ONE
+        # suggestion — KC2's manual apply was exactly one such group
+        # ({"sentinals": [96, 98], "columns": [3 delinquency columns]}).
+        string_sentinel_columns = {
+            suggestion["params"]["columns"][0]
+            for suggestion in suggestions
+            if suggestion.get("action_id") == "sentinel_to_null"
+            and (suggestion.get("params") or {}).get("columns")
+        }
+        suggestions.extend(
+            self._numeric_sentinel_suggestions(dataset, findings, target, string_sentinel_columns)
+        )
 
         # 2) leakage: what_to_ignore matches + AUROC offenders -> drop_leakage_columns
         leakage_columns: list[str] = []
