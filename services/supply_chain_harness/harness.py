@@ -500,6 +500,52 @@ def _croston_forecast(series: list[float], alpha: float = _CROSTON_ALPHA) -> flo
     return z / p
 
 
+def _croston_fitted_series(series: list[float], alpha: float = _CROSTON_ALPHA) -> list[float]:
+    """Strictly causal per-period Croston rate forecasts (state BEFORE each period).
+
+    fitted[t] is the z/p estimate an analyst would have issued for period t using
+    only periods 1..t-1 (0.0 before the first demand is observed). Feeding these
+    one-step-ahead forecasts to the error metric is the standard way to score a
+    Croston/SBA fit on an intermittent series.
+    """
+    fitted: list[float] = []
+    z: float | None = None
+    p: float | None = None
+    last_demand_t: int | None = None
+    for t, v in enumerate(series, start=1):
+        fitted.append(0.0 if z is None or p is None or p <= 1e-9 else z / p)
+        if v > 1e-9:
+            if z is None or p is None or last_demand_t is None:
+                z = v
+                p = float(t)
+            else:
+                gap = float(t - last_demand_t)
+                z += alpha * (v - z)
+                p += alpha * (gap - p)
+            last_demand_t = t
+    return fitted
+
+
+def _maape(actuals: list[float], forecasts: list[float]) -> float:
+    """MAAPE — mean arctan absolute percentage error (Kim & Kim 2016).
+
+    MAAPE = mean(arctan(|y - y_hat| / |y|)): bounded in [0, pi/2] and
+    zero-division-proof, unlike MAPE which explodes to infinity on zero actuals.
+    A zero actual with a non-zero forecast contributes arctan(inf) = pi/2; a
+    perfect zero-vs-zero forecast contributes 0. This is the percentage-error
+    metric the MAPE-trap guidance recommends for zero-inflated intermittent demand.
+    """
+    ratios: list[float] = []
+    for actual, forecast in zip(actuals, forecasts):
+        abs_error = abs(actual - forecast)
+        scale = abs(actual)
+        if scale == 0.0:
+            ratios.append(0.0 if abs_error == 0.0 else math.pi / 2.0)
+        else:
+            ratios.append(math.atan(abs_error / scale))
+    return statistics.mean(ratios) if ratios else 0.0
+
+
 def _demand_pattern_stats(series: list[float]) -> dict[str, Any]:
     """Classify a demand series with Syntetos-Boylan ADI/CV^2 cutoffs + Croston/SBA.
 
@@ -507,6 +553,14 @@ def _demand_pattern_stats(series: list[float]) -> dict[str, Any]:
     intermittent (ADI >= 1.32, CV^2 < 0.49), erratic (ADI < 1.32, CV^2 >= 0.49),
     lumpy (ADI >= 1.32, CV^2 >= 0.49). Lumpy/intermittent series get Croston /
     SBA steering instead of normal-approximation safety stock.
+
+    Wave 0 (TS batch): the Kostencko & Hyndman (2006) diagonal refinement is
+    reported ALONGSIDE the primary SBC label — "use SBA whenever
+    CV^2 > 2 - (3/2)*ADI" (the diagonal crosses the ADI axis at the 4/3 limit,
+    not SBC's 1.32). `kh_sba_recommended` never reclassifies `demand_pattern`;
+    `croston_sba_maape` scores the causal Croston fit with the zero-division-proof
+    MAAPE (Kim & Kim 2016) instead of MAPE, which is undefined on zero-demand
+    periods.
     """
     n = len(series)
     nonzero = [v for v in series if v > 1e-9]
@@ -520,6 +574,8 @@ def _demand_pattern_stats(series: list[float]) -> dict[str, Any]:
             "demand_pattern": "no_demand",
             "croston_forecast": 0.0,
             "sba_forecast": 0.0,
+            "kh_sba_recommended": False,
+            "croston_sba_maape": round(_maape(series, _croston_fitted_series(series)), 4),
             "recommended_method": "dead_stock_review",
         }
     adi = round(n / len(nonzero), 4)
@@ -534,6 +590,12 @@ def _demand_pattern_stats(series: list[float]) -> dict[str, Any]:
         pattern = "lumpy"
     croston = round(_croston_forecast(series), 4)
     sba = round(croston * (1.0 - _CROSTON_ALPHA / 2.0), 4)
+    # Kostencko & Hyndman (2006): SBA whenever CV^2 > 2 - (3/2)*ADI. The diagonal
+    # crosses the ADI axis at 4/3, so beyond ADI = 4/3 SBA is always preferred;
+    # the genuine disagreement band with SBC's intermittent quadrant is
+    # 1.32 <= ADI < 4/3 with tiny CV^2. Reported alongside, never reclassifying.
+    kh_sba_recommended = size_cv2 > (2.0 - 1.5 * adi)
+    maape = round(_maape(series, _croston_fitted_series(series)), 4)
     return {
         "periods": n,
         "zero_demand_share": zero_share,
@@ -542,6 +604,8 @@ def _demand_pattern_stats(series: list[float]) -> dict[str, Any]:
         "demand_pattern": pattern,
         "croston_forecast": croston,
         "sba_forecast": sba,
+        "kh_sba_recommended": kh_sba_recommended,
+        "croston_sba_maape": maape,
         "recommended_method": (
             "croston_sba"
             if pattern in ("lumpy", "intermittent")
@@ -3056,7 +3120,10 @@ class SupplyChainHarness(BaseIndustryHarness):
                                 f"lumpy/intermittent demand detected on {', '.join(sorted(lumpy_skus))} "
                                 f"(zero-demand share >= {int(_LUMPY_ZERO_SHARE_CUTOFF * 100)}% of periods, "
                                 "Syntetos-Boylan ADI/CV^2 grid) - steer these SKUs to Croston/SBA "
-                                "forecasts instead of the normal-approximation safety-stock formula"
+                                "forecasts instead of the normal-approximation safety-stock formula "
+                                "(Kostencko & Hyndman 2006 diagonal: use SBA whenever CV^2 > 2 - (3/2)*ADI; "
+                                "per-SKU Croston fits are scored with the zero-division-proof MAAPE, "
+                                "Kim & Kim 2016, instead of MAPE)"
                                 if lumpy_skus
                                 else "no lumpy/intermittent demand patterns detected"
                             )
