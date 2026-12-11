@@ -534,6 +534,44 @@ _MIN_STABLE_FOLD_COUNT = 5
 # Wave 0 Item 3: declared baseline-skill evidence keys for LLM/FM forecasters.
 _BASELINE_SKILL_META_KEYS = ("baseline_skill", "baseline_skill_evidence")
 
+# Wave 1 (Item 2): the universal skill-vs-baseline-family gate (TS_GATE_10). The
+# M5 Accuracy post-competition analysis found that only 7.5% of the 5,507
+# participating teams beat the bottom-level exponential-smoothing benchmark ES_bu
+# (92.5% did not), many of them undone by misleading validation setups - so ANY
+# declared forecast model (classical or foundation-model) carries a burden of
+# evidence, not just the FM family of gate 09. The same `baseline_skill` metadata
+# key satisfies BOTH gates, so an evidenced model is never failed twice through
+# divergent evidence requirements.
+_DECLARED_FORECAST_MODEL_META_KEYS = ("forecast_model", "selected_model")
+# Benchmark-family model tokens (canonical punctuation-stripped lowercase; exact
+# match only, so 'naive_bayes' can never pose as a baseline row). A row under one
+# of these names among declared `cv_fold_scores` counts as a computed skill row -
+# the benchmark rows the studio forecast module now ships (last_value /
+# seasonal_naive / ses / holt / damped / comb / dlinear, and m5_replay's ES_bu)
+# plus the classical statistical bar (ETS/ARIMA/Croston/SBA/Theta).
+_BASELINE_FAMILY_MODEL_TOKENS = frozenset({
+    "naive", "naive2", "lastvalue", "seasonalnaive", "snaive", "seasonalmean",
+    "ses", "holt", "damped", "dampedtrend", "holtdamped", "comb", "dlinear", "esbu",
+    "ets", "arima", "sarima", "croston", "sba", "theta",
+})
+
+# Wave 1 (Item 3): per-quantile empirical-vs-nominal coverage. Weights are the
+# absolute actuals (the WSPL dollar-volume analog: the M5-U WSPL weights score by
+# price x volume; a generic profile has no price column, so unit volume is the
+# honest proxy) - structural-zero rows carry zero weight, so a zero actual never
+# inflates coverage of the structurally-zero low quantiles. The M5-Uncertainty
+# post-competition analysis documented systematic overconfidence: grand
+# miscalibration ~ -4.6% with the worst series at -15%; a quantile is flagged
+# overconfident when its dollar-weighted empirical coverage sits more than 2
+# percentage points below nominal, and the warning is suppressed below 5
+# effective (nonzero-volume) observations - coverage of a handful of rows is
+# noise, not evidence.
+_COVERAGE_OVERCONFIDENCE_GAP_PP = 2.0
+_COVERAGE_MIN_EFFECTIVE_OBS = 5
+_COVERAGE_LEVEL_META_KEYS = ("level_column", "level_columns")
+_COVERAGE_M5U_GRAND_MISCALIBRATION_PCT = -4.6
+_COVERAGE_M5U_WORST_MISCALIBRATION_PCT = -15.0
+
 # Wave 0 Item 4: Kostencko & Hyndman (2006, "A note on the categorization of demand
 # patterns") refinement of the Syntetos-Boylan cutoffs — "use SBA whenever
 # v > 2 − (3/2)p" — a diagonal rule whose intersection with the ADI axis is the 4/3
@@ -1540,6 +1578,44 @@ class TimeSeriesHarness(BaseIndustryHarness):
                 return {"metadata_key": key, "measures": measures}
         return None
 
+    def _declared_forecast_model(self, profile: DatasetProfile) -> dict[str, Any] | None:
+        """Read a metadata-declared forecast model - ANY model (Wave 1, Item 2).
+
+        Returns ``{"model": name, "metadata_key": key}`` for the first non-empty
+        string under the ``forecast_model``/``selected_model`` metadata keys, or
+        None. Gate 09 scans for LLM/FM name tokens anywhere in metadata; gate 10
+        instead keys on these explicit declaration keys, so a classical
+        ``{"forecast_model": "lightgbm"}`` payload is covered by the universal
+        baseline-skill rule.
+        """
+        meta = profile.metadata if isinstance(profile.metadata, dict) else {}
+        for key in _DECLARED_FORECAST_MODEL_META_KEYS:
+            value = meta.get(key)
+            if isinstance(value, str) and value.strip():
+                return {"model": value.strip(), "metadata_key": key}
+        return None
+
+    def _computed_baseline_skill_rows(self, profile: DatasetProfile) -> dict[str, Any] | None:
+        """Find benchmark-family rows among declared cv_fold_scores (Wave 1, Item 2).
+
+        A fold-score table that carries a benchmark-family row next to the declared
+        model (e.g. ``cv_fold_scores = {"lightgbm": [...], "seasonal_naive": [...]}``)
+        IS computed skill evidence - the report already measures the model against
+        a baseline. Keys are canonicalized (lowercase, non-alphanumerics stripped)
+        and matched EXACTLY against the token set, so 'naive_bayes' never poses as
+        a baseline row. Returns ``{"rows": [...], "metadata_key": ...}`` or None.
+        """
+        meta = profile.metadata if isinstance(profile.metadata, dict) else {}
+        raw = meta.get(_CV_FOLD_SCORES_META_KEY)
+        if not isinstance(raw, dict):
+            return None
+        matched = [
+            str(name)
+            for name in sorted(raw.keys(), key=str)
+            if re.sub(r"[^a-z0-9]+", "", str(name).lower()) in _BASELINE_FAMILY_MODEL_TOKENS
+        ]
+        return {"rows": matched, "metadata_key": _CV_FOLD_SCORES_META_KEY} if matched else None
+
     def _declared_cv_fold_context(
         self, profile: DatasetProfile
     ) -> tuple[dict[str, list[float]], str] | None:
@@ -1624,6 +1700,185 @@ class TimeSeriesHarness(BaseIndustryHarness):
             "metric_family": "quantile_aware",
             "compatible": False,
         }
+
+    # ------------------------------------------------------------------
+    # Wave 1 (Item 3): per-quantile empirical-vs-nominal coverage audit.
+    # ------------------------------------------------------------------
+
+    def _audit_quantile_coverage(
+        self,
+        profile: DatasetProfile,
+        rows: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        """Empirical-vs-nominal coverage per quantile column (Wave 1, Item 3).
+
+        Triggered whenever a probabilistic forecast context exists (quantile or
+        interval columns, or uncertainty metadata). When a non-quantile target
+        column carries actual values on the same rows, the audit computes
+        DOLLAR-WEIGHTED empirical coverage per quantile: weights are |actual|, the
+        WSPL volume-weighting analog, so structural-zero rows (zero actuals) carry
+        no weight and can never inflate the coverage of the structurally-zero low
+        quantiles. A per-level breakdown is added when `level_column` /
+        `level_columns` metadata names a groupable column in the rows. When two
+        columns encode the same quantile level (e.g. `q_0.5` and `p50`), the
+        last column in (level, name) sort order is the one scored - deterministic,
+        never an average of two forecasts. Returns None when no probabilistic
+        context exists; otherwise a status dict with ``status = "computed"``
+        (coverage table + overconfidence verdict) or ``status = "not_computable"``
+        (honest reason - the mandate finding).
+        """
+        quant = self._detect_quantile_forecasts(profile)
+        if quant is None:
+            return None
+        quantile_columns = quant["level_columns"]
+        interval_columns = quant["interval_columns"]
+
+        def _not_computable(reason: str) -> dict[str, Any]:
+            context: dict[str, Any] = {
+                "status": "not_computable",
+                "reason": reason,
+                "quantile_columns": quantile_columns,
+                "interval_columns": interval_columns,
+            }
+            if reason == "no_actuals":
+                quant_names = set(quantile_columns) | set(interval_columns)
+                context["actual_column_candidates"] = [
+                    name for name in self._find_target_columns(profile) if name not in quant_names
+                ]
+            return context
+
+        if not quantile_columns and not interval_columns:
+            return _not_computable("no_quantile_columns")
+        level_pairs: list[tuple[str, float]] = []
+        for col in profile.columns:
+            match = _QUANTILE_LEVEL_COL_REGEX.match(col.name)
+            if match:
+                level = _parse_quantile_level(match.group(2))
+                if level is not None:
+                    level_pairs.append((col.name, level))
+        level_pairs.sort(key=lambda pair: (pair[1], pair[0]))
+        if not level_pairs:
+            return _not_computable("no_parseable_quantile_levels")
+
+        usable_rows = [r for r in rows if isinstance(r, dict)]
+        quant_names = set(quantile_columns) | set(interval_columns)
+        actual_column = None
+        for candidate in self._find_target_columns(profile):
+            if candidate in quant_names:
+                continue
+            if any(_clean_number(r.get(candidate)) is not None for r in usable_rows):
+                actual_column = candidate
+                break
+        if actual_column is None:
+            return _not_computable("no_actuals")
+
+        meta = profile.metadata if isinstance(profile.metadata, dict) else {}
+        group_columns: list[str] = []
+        for key in _COVERAGE_LEVEL_META_KEYS:
+            declared = meta.get(key)
+            names = (
+                [declared] if isinstance(declared, str) and declared.strip()
+                else [str(name) for name in declared] if isinstance(declared, (list, tuple))
+                else []
+            )
+            group_columns = [name for name in names if any(name in r for r in usable_rows)]
+            if group_columns:
+                break
+
+        observations: list[tuple[float, dict[float, float], str | None]] = []
+        for row in usable_rows:
+            actual = _clean_number(row.get(actual_column))
+            if actual is None:
+                continue
+            values: dict[float, float] | None = {}
+            for name, level in level_pairs:
+                value = _clean_number(row.get(name))
+                if value is None:
+                    values = None
+                    break
+                values[level] = value
+            if values is None:
+                continue
+            label = "/".join(str(row.get(col)) for col in group_columns) if group_columns else None
+            observations.append((actual, values, label))
+        if not observations:
+            return _not_computable("no_complete_rows")
+
+        weights = [abs(actual) for actual, _, _ in observations]
+        total_weight = sum(weights)
+        effective_obs = sum(1 for weight in weights if weight > 0.0)
+        if total_weight <= 0.0:
+            return _not_computable("all_zero_volume")
+
+        levels_sorted = sorted({level for _, level in level_pairs})
+        coverage_table: list[dict[str, Any]] = []
+        for level in levels_sorted:
+            covered_weight = 0.0
+            for (actual, values, _), weight in zip(observations, weights):
+                if weight > 0.0 and actual <= values[level]:
+                    covered_weight += weight
+            empirical = covered_weight / total_weight
+            coverage_table.append(
+                {
+                    "quantile": level,
+                    "nominal": level,
+                    "empirical": round(empirical, 6),
+                    "gap_pp": round((empirical - level) * 100.0, 4),
+                }
+            )
+        gaps_under = [-row["gap_pp"] for row in coverage_table]
+        overconfident = effective_obs >= _COVERAGE_MIN_EFFECTIVE_OBS and any(
+            gap > _COVERAGE_OVERCONFIDENCE_GAP_PP for gap in gaps_under
+        )
+        # `+ 0.0` normalizes a fully-calibrated table's -0.0 to 0.0.
+        worst_under_gap_pp = round(max(gaps_under), 4) + 0.0
+
+        per_level: dict[str, Any] = {}
+        if group_columns:
+            labels = sorted({label for _, _, label in observations})
+            for label in labels:
+                indices = [
+                    index for index, entry in enumerate(observations)
+                    if entry[2] == label and weights[index] > 0.0
+                ]
+                group_weight = sum(weights[index] for index in indices)
+                if group_weight <= 0.0:
+                    continue  # zero-volume level: coverage would be garbage, skip it
+                per_level[label] = {
+                    "empirical_by_quantile": {
+                        str(level): round(
+                            sum(
+                                weights[index]
+                                for index in indices
+                                if observations[index][0] <= observations[index][1][level]
+                            )
+                            / group_weight,
+                            6,
+                        )
+                        for level in levels_sorted
+                    },
+                    "effective_obs": len(indices),
+                }
+
+        context: dict[str, Any] = {
+            "status": "computed",
+            "actual_column": actual_column,
+            "rows_with_actuals": len(observations),
+            "effective_obs": effective_obs,
+            "weighting": (
+                "dollar_volume |actual| (WSPL analog; zero-volume rows carry no weight)"
+            ),
+            "coverage_table": coverage_table,
+            "mean_gap_pp": round(statistics.mean(row["gap_pp"] for row in coverage_table), 4),
+            "worst_under_gap_pp": worst_under_gap_pp,
+            "overconfidence_threshold_pp": _COVERAGE_OVERCONFIDENCE_GAP_PP,
+            "overconfident": overconfident,
+        }
+        if effective_obs < _COVERAGE_MIN_EFFECTIVE_OBS:
+            context["warning_suppressed_small_sample"] = True
+        if per_level:
+            context["per_level"] = per_level
+        return context
 
     # ------------------------------------------------------------------
     # Round 7 (L04 F12): multi-series panel with shared observation dates
@@ -2991,7 +3246,9 @@ class TimeSeriesHarness(BaseIndustryHarness):
                         "(~1,400x faster training) - an LLM-architecture forecaster must demonstrate skill against "
                         "a simple baseline before it is credited. Declare metadata `baseline_skill` (e.g. "
                         '{"mase_vs_seasonal_naive": 0.9}) measured against seasonal naive on a barrier-respecting '
-                        "walk-forward split. This gate demands evidence - it never bans the model family."
+                        "walk-forward split. This gate demands evidence - it never bans the model family. The "
+                        "universal skill-vs-baseline-family rule for ANY declared model is TS_GATE_10; the same "
+                        "baseline_skill evidence satisfies both gates."
                     ),
                     affected_columns=[],
                 )
@@ -3013,7 +3270,9 @@ class TimeSeriesHarness(BaseIndustryHarness):
                         "(Tan et al., NeurIPS 2024: removing the LLM component improved accuracy in 26 of 26 "
                         "cases with ~12,000x fewer parameters - evidence, not architecture, settles it). Keep the "
                         "pretraining-overlap caveat: only 6% of 401 benchmark datasets never appeared in TSFM "
-                        "pretraining (arXiv 2510.13654), so zero-shot 'wins' still need a temporal barrier."
+                        "pretraining (arXiv 2510.13654), so zero-shot 'wins' still need a temporal barrier. The "
+                        "same evidence also satisfies the universal skill-vs-baseline-family gate "
+                        "(TS_GATE_10) - an evidenced forecaster is never failed twice."
                     ),
                     affected_columns=[],
                 )
@@ -3029,7 +3288,108 @@ class TimeSeriesHarness(BaseIndustryHarness):
                         "(ETS/ARIMA/LightGBM) are exempt from the burden-of-proof gate. If a foundation-model "
                         "forecaster is later declared, accompany it with `baseline_skill` evidence (Tan et al., "
                         "NeurIPS 2024: removing the LLM component improved accuracy in 26 of 26 cases with "
-                        "~12,000x fewer parameters)."
+                        "~12,000x fewer parameters). A DECLARED forecaster of any family is still subject to the "
+                        "universal skill-vs-baseline-family gate (TS_GATE_10)."
+                    ),
+                    affected_columns=[],
+                )
+            )
+
+        # Gate 10: universal skill-vs-baseline-family evidence (Wave 1, Item 2).
+        # The M5 Accuracy post-competition analysis found that only 7.5% of the
+        # 5,507 participating teams beat the bottom-level exponential-smoothing
+        # benchmark ES_bu (92.5% did not), many of them undone by misleading
+        # validation setups. The M5 lesson is broader than gate 09's FM burden of
+        # proof: NO declared forecast model is credited without skill evidence
+        # against the benchmark family. Complementary by design - gate 09 = the FM
+        # burden of proof, gate 10 = the universal baseline-skill rule - and the
+        # same `baseline_skill` metadata key satisfies both, so an evidenced
+        # forecaster never fails either. Evidence also arrives as computed skill
+        # rows: a declared cv_fold_scores table carrying a benchmark-family row
+        # (seasonal_naive / SES-Holt-Damped / Comb / DLinear / ES_bu / ETS /
+        # ARIMA / Croston-SBA / Theta) is itself a measured skill comparison.
+        declared_model = self._declared_forecast_model(profile)
+        skill_rows = self._computed_baseline_skill_rows(profile)
+        if declared_model is None:
+            results.append(
+                GateCheckResult(
+                    gate_id="TS_GATE_10_SKILL_VS_BASELINE_FAMILY",
+                    passed=True,
+                    severity="warning",
+                    details=(
+                        "No forecast_model/selected_model declared, so the skill-vs-baseline-family gate has "
+                        "nothing to cross-examine. The M5 evidence it enforces: only 7.5% of the 5,507 M5-Accuracy "
+                        "teams beat the bottom-level exponential-smoothing benchmark ES_bu (92.5% did not) - many "
+                        "submitted worse-than-best models on misleading validation. When a forecast model IS "
+                        "declared, accompany it with baseline-skill evidence measured against seasonal naive AND "
+                        "the ES_bu/Comb family (benchmark rows live in studio/forecast.py: ses/holt/damped/comb; "
+                        "benchmark/kaggle/m5_replay.py: es_bu)."
+                    ),
+                    affected_columns=[],
+                )
+            )
+        elif fm_skill_evidence is not None:
+            evidence_text = ", ".join(
+                f"{name}={value:g}" for name, value in fm_skill_evidence["measures"].items()
+            )
+            results.append(
+                GateCheckResult(
+                    gate_id="TS_GATE_10_SKILL_VS_BASELINE_FAMILY",
+                    passed=True,
+                    severity="warning",
+                    details=(
+                        f"Declared forecast model '{declared_model['model']}' (metadata key "
+                        f"'{declared_model['metadata_key']}') carries baseline-skill evidence in "
+                        f"`{fm_skill_evidence['metadata_key']}` ({evidence_text}): the model is credited WITH "
+                        "declared evidence, not architecture. Keep measuring against the full benchmark family - "
+                        "seasonal_naive plus the ES_bu/Comb rows (studio/forecast.py ses/holt/damped/comb; "
+                        "m5_replay es_bu) - because the M5 bar is harsh: only 7.5% of the 5,507 Accuracy teams "
+                        "beat ES_bu (92.5% did not). For an FM forecaster this same evidence also satisfies "
+                        "TS_GATE_09."
+                    ),
+                    affected_columns=[],
+                )
+            )
+        elif skill_rows is not None:
+            results.append(
+                GateCheckResult(
+                    gate_id="TS_GATE_10_SKILL_VS_BASELINE_FAMILY",
+                    passed=True,
+                    severity="warning",
+                    details=(
+                        f"Declared forecast model '{declared_model['model']}' (metadata key "
+                        f"'{declared_model['metadata_key']}') has computed skill rows in the report: the declared "
+                        f"`{skill_rows['metadata_key']}` table carries benchmark-family row(s) "
+                        f"{', '.join(skill_rows['rows'])} alongside it - a measured skill comparison already "
+                        "exists. Keep the baseline rows in every CV report: the M5 evidence says only 7.5% of the "
+                        "5,507 Accuracy teams beat the bottom-level ES_bu benchmark (92.5% did not), and a model "
+                        "selected without a baseline row in its own CV table is exactly how worse-than-baseline "
+                        "submissions happen."
+                    ),
+                    affected_columns=[],
+                )
+            )
+        else:
+            results.append(
+                GateCheckResult(
+                    gate_id="TS_GATE_10_SKILL_VS_BASELINE_FAMILY",
+                    passed=False,
+                    severity="warning",
+                    details=(
+                        "FAILS until skill-vs-baseline evidence is provided: metadata declares forecast model "
+                        f"'{declared_model['model']}' (key '{declared_model['metadata_key']}') with NO "
+                        "baseline_skill evidence and NO computed skill rows in the report. M5 evidence: only 7.5% "
+                        "of the 5,507 participating teams beat the bottom-level exponential-smoothing benchmark "
+                        "ES_bu (92.5% did not), and many submitted worse-than-best models because misleading "
+                        "validation hid the shortfall - a declared model with no baseline comparison is presumed "
+                        "below the benchmark family until measured. Provide EITHER (a) metadata `baseline_skill` "
+                        "(e.g. {\"mase_vs_seasonal_naive\": 0.9}) measured on a barrier-respecting walk-forward "
+                        "split, OR (b) computed skill rows: run the declared model against the required baselines "
+                        "- seasonal_naive plus the ES_bu/Comb family (benchmark rows: studio/forecast.py "
+                        "ses/holt/damped/comb; benchmark/kaggle/m5_replay.py es_bu) - and keep those baseline rows "
+                        "in the cv_fold_scores report. This gate demands evidence for ANY model family, classical "
+                        "or foundation-model; an FM forecaster additionally answers to TS_GATE_09 with the same "
+                        "baseline_skill key."
                     ),
                     affected_columns=[],
                 )
@@ -3888,6 +4248,109 @@ class TimeSeriesHarness(BaseIndustryHarness):
                     affected_columns=[],
                 )
             )
+
+        # 3f. Wave 1 (Item 3): per-quantile empirical-vs-nominal coverage with an
+        #     overconfidence warning. The harness mandates pinball/WIS in prose
+        #     (gate 07); this audit computes the calibration those scores imply.
+        coverage_ctx = self._audit_quantile_coverage(profile, rows)
+        if coverage_ctx is not None:
+            coverage_metric: dict[str, Any] = dict(coverage_ctx)
+            coverage_metric.pop("status", None)
+            if coverage_ctx["status"] == "computed":
+                table = coverage_ctx["coverage_table"]
+                worst_row = max(table, key=lambda row: row["nominal"] - row["empirical"])
+                overconfident = bool(coverage_ctx["overconfident"])
+                findings.append(
+                    _make_finding(
+                        finding_id="ts_finding_quantile_coverage_calibration",
+                        title=(
+                            f"Quantile Coverage Calibration: {'systematic OVERCONFIDENCE' if overconfident else 'within tolerance'} "
+                            f"(worst quantile shortfall {coverage_ctx['worst_under_gap_pp']:.1f}pp)"
+                        ),
+                        severity="warning" if overconfident else "insight",
+                        metric_name="quantile_coverage_calibration",
+                        metric_value=coverage_metric,
+                        interpretation=(
+                            f"Dollar-weighted empirical coverage of the {len(table)} quantile forecast column(s) "
+                            f"against actuals in `{coverage_ctx['actual_column']}` "
+                            f"({coverage_ctx['effective_obs']} nonzero-volume observation(s) of "
+                            f"{coverage_ctx['rows_with_actuals']} row(s) with actuals): "
+                            + "; ".join(
+                                f"q={row['quantile']:g} nominal {row['nominal']:.3f} vs empirical "
+                                f"{row['empirical']:.3f} ({row['gap_pp']:+.2f}pp)"
+                                for row in table
+                            )
+                            + "."
+                            + (
+                                " The predictive intervals are systematically too tight: the worst quantile "
+                                f"({worst_row['quantile']:g}) is {coverage_ctx['worst_under_gap_pp']:.1f}pp short of "
+                                "nominal. M5-Uncertainty documented exactly this failure mode: systematic "
+                                f"overconfidence with grand miscalibration ~ {_COVERAGE_M5U_GRAND_MISCALIBRATION_PCT:g}% "
+                                f"(worst series {_COVERAGE_M5U_WORST_MISCALIBRATION_PCT:g}%) - a bias pinball/WIS "
+                                "scores alone never make legible. Coverage is volume-weighted like WSPL, so "
+                                "structural-zero rows never flatter the low quantiles."
+                                if overconfident
+                                else " Every quantile sits within the "
+                                f"{_COVERAGE_OVERCONFIDENCE_GAP_PP:g}pp overconfidence band of its nominal "
+                                "coverage (or over-covers it); keep reporting this table on every probabilistic "
+                                "evaluation."
+                                + (
+                                    " Note: the overconfidence warning is suppressed - fewer than "
+                                    f"{_COVERAGE_MIN_EFFECTIVE_OBS} nonzero-volume observations make coverage "
+                                    "noise, not evidence."
+                                    if "warning_suppressed_small_sample" in coverage_ctx
+                                    else ""
+                                )
+                            )
+                        ),
+                        recommended_action=(
+                            "Recalibrate before shipping any interval: refit or rescale the quantile spread on "
+                            "rolling-origin validation (conformal or quantile-regression recalibration), re-check "
+                            "empirical-vs-nominal coverage per quantile and per hierarchy level, and attach the "
+                            "coverage table to every probabilistic score report. Never recalibrate against the "
+                            "holdout itself - use past origins only."
+                            if overconfident
+                            else "Keep computing empirical-vs-nominal coverage per quantile (and per level) on "
+                            "every probabilistic evaluation; a score table without a coverage table cannot "
+                            "expose overconfidence."
+                        ),
+                        affected_columns=[coverage_ctx["actual_column"]],
+                    )
+                )
+            else:
+                reasons = {
+                    "no_quantile_columns": "a probabilistic context is declared but no quantile/interval columns ship in the rows",
+                    "no_parseable_quantile_levels": "quantile column(s) exist but no column name carries a parseable quantile level",
+                    "no_actuals": "quantile forecast columns ship without actual values on the same rows (forecast-only payload)",
+                    "no_complete_rows": "no row carries both a parseable actual and every quantile value",
+                    "all_zero_volume": "every actual is zero, so dollar-weighted coverage has no volume to weigh",
+                }
+                findings.append(
+                    _make_finding(
+                        finding_id="ts_finding_quantile_coverage_calibration",
+                        title="Quantile Coverage Not Computable - Empirical Coverage Reporting Mandated",
+                        severity="insight",
+                        metric_name="quantile_coverage_calibration",
+                        metric_value=coverage_metric,
+                        interpretation=(
+                            f"Probabilistic forecast context detected "
+                            f"({len(coverage_ctx.get('quantile_columns', []))} quantile column(s), "
+                            f"{len(coverage_ctx.get('interval_columns', []))} interval column(s)) but coverage is "
+                            f"not computable: {reasons.get(coverage_ctx['reason'], coverage_ctx['reason'])}. "
+                            "Honest gap, not a pass: the M5-Uncertainty field was systematically overconfident "
+                            f"(grand miscalibration ~ {_COVERAGE_M5U_GRAND_MISCALIBRATION_PCT:g}%, worst series "
+                            f"{_COVERAGE_M5U_WORST_MISCALIBRATION_PCT:g}%) and only per-quantile empirical coverage "
+                            "exposes it."
+                        ),
+                        recommended_action=(
+                            "coverage not computable - mandate empirical coverage reporting: join the realized "
+                            "actuals to the quantile forecast rows (or ship them together) and report "
+                            "empirical-vs-nominal coverage per quantile and per hierarchy level, volume-weighted, "
+                            "before any interval forecast is trusted or scored."
+                        ),
+                        affected_columns=list(coverage_ctx.get("quantile_columns", []))[:9],
+                    )
+                )
 
         # 4. Rossmann Closed-Store Sales Anomaly (Open == 0 and Sales > 0) & Rolling MAD Outlier Spike Scan
         open_col = next(
