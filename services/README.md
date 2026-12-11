@@ -35,10 +35,9 @@ docker compose up --build
 All 9 services can also be invoked directly in-process without spinning up HTTP sockets (used by `studio` and the test suite):
 
 ```python
-from libs.harness_core.models import OrchestrationRequest
-from services.orchestrator_service.orchestrator import OrchestratorEngine
+from services.orchestrator_service.orchestrator import HarnessOrchestrator, OrchestrationRequest
 
-engine = OrchestratorEngine(in_process=True)
+engine = HarnessOrchestrator()
 response = engine.orchestrate(
     OrchestrationRequest(
         dataset_name="loan_tape",
@@ -49,7 +48,7 @@ response = engine.orchestrate(
     )
 )
 
-print("Routed Domain:", response.routing.primary_industry)
+print("Routed Domain:", response.routing_decision.primary_industry)
 print("Failed Quality Gates:", [g.gate_id for g in response.primary_harness.gate_results if not g.passed])
 print("Agent Checklist:", response.primary_harness.agent_checklist)
 ```
@@ -58,8 +57,10 @@ print("Agent Checklist:", response.primary_harness.agent_checklist)
 
 ## 🔍 Key REST Endpoints
 
-Each domain harness (`:8001`–`:8007`) and the orchestrator (`:8009`) expose:
-- `GET /health` — Liveness & readiness check.
-- `POST /analyze` (Domain Harness) / `POST /orchestrate` (Orchestrator) — Profiles a dataset, evaluates domain quality gates, computes quantitative `real_data_findings`, and returns an `AgentHarnessPayload`.
-- `GET /contract/{industry}` — Returns the machine-readable JSON Schema contract for the specified domain.
-- `POST /verify` — Deterministically verifies an AI agent's submitted analysis report and split-procedure claims (`VERIFIED`, `REJECTED`, or `UNVERIFIABLE`) against recomputed dataset evidence.
+Every service exposes `GET /health`. Beyond that:
+
+- **Domain harnesses (`:8001`–`:8007`):** `POST /detect-affinity` (how well a dataset profile fits the domain), `POST /analyze-profile` (quality gates and findings, returns an `AgentHarnessPayload`), `GET /playbooks`.
+- **Router (`:8008`):** `POST /profile` (profile raw rows), `POST /route` (pick the industry), `GET /industries`.
+- **Orchestrator (`:8009`):** `POST /orchestrate` (alias `POST /analyze`; profile, route, run the harness end to end), `GET /contract/{industry}` (machine-readable JSON Schema contract), `POST /verify` (checks an agent's analysis and split-procedure claims against recomputed evidence: `VERIFIED`, `REJECTED` or `UNVERIFIABLE`), `GET /harnesses`.
+
+The services have no authentication: run them on a trusted network only.

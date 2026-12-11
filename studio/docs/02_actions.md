@@ -1,7 +1,7 @@
 # Platform Actions Reference (02)
 
 Preprocessing actions for the guided prep flow. Every action is registered in
-`platform/actions/registry.py` and built by `platform/actions/<category>.py`
+`studio/actions/registry.py` and built by `studio/actions/<category>.py`
 modules; `import studio.actions` loads all of them.
 
 ## Execution model
@@ -72,7 +72,7 @@ gates, string datetimes, dirty numerics, group/temporal keys).
   materialize filled values.
 - **`cast_type` datetime** accepts ISO-8601 (incl. `Z`, offsets, space
   separators) plus `%m/%d/%Y`, `%d-%m-%Y`, `%Y/%m/%d`, `%d.%m.%Y`,
-  `%Y%m%d`, `Jan 15, 2024`-style and more (see `platform/actions/_util.py
+  `%Y%m%d`, `Jan 15, 2024`-style and more (see `studio/actions/_util.py
   DT_FORMATS`); unparseable values stay `null` (documented, not fatal).
 - **`filter_rows`** numeric ops coerce both sides; uncoercible cells are
   excluded, not fatal. `eq/ne/in/not_in` use numeric-bridge equality

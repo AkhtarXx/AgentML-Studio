@@ -10,8 +10,9 @@ reimplemented here.
 
 ## MCP tools (stdio, newline-delimited JSON-RPC 2.0)
 
-Launch: `python -m studio.mcp_server [--root LAKE_ROOT]` (root default:
-`$AGENTANALYSE_LAKE_ROOT` or `./datalake`). One JSON message per line on
+Launch: `python -m studio.mcp_server [--root LAKE_ROOT] [--ingest-root PATH]` (root default:
+`$AGENTANALYSE_LAKE_ROOT` or `./datalake`; `ingest_file` may only read files under the ingest
+root, default `$STUDIO_INGEST_ROOT` or the current folder). One JSON message per line on
 stdin, responses flushed immediately to stdout; `initialize` echoes the
 client's `protocolVersion` (default `2025-06-18`) and returns
 `serverInfo {"name": "agentml-studio", "version": "0.1.0"}`;
@@ -25,14 +26,19 @@ cleanly (code 0). `tools/call` returns
 |------|-----------|---------|
 | `ping` | — | `{"pong": true}` |
 | `list_datasets` | — | `[DatasetHandle]` |
-| `ingest_file` | `name`, `path`, `replace?`, `load_kwargs?` | DatasetHandle fields + `dictionary_pointer` (column names, `via: get_dictionary(name)`) |
-| `ingest_url` | `name`, `url`, `replace?`, `load_kwargs?` | DatasetHandle |
+| `ingest_file` | `name`, `path`, `replace?`, `load_kwargs?`, `target?` | DatasetHandle fields + `dictionary_pointer` (column names, `via: get_dictionary(name)`) |
+| `ingest_url` | `name`, `url`, `replace?`, `load_kwargs?`, `target?` | DatasetHandle |
 | `sync_warehouse` | `job` | Version and row count for an operator-configured [warehouse job](warehouse.md). Available when `STUDIO_WAREHOUSE_CONFIG` is set. |
+| `explore_dataset` | `name`, `target?` | grain and key, entity, time span, column health, missingness patterns, monthly jumps, target links, redundant columns |
+| `compare_versions` | `name`, `reference_version`, `current_version?`, `target?` | schema changes, per-feature drift, unseen categories, shared rows, conflicting labels, adversarial AUC |
+| `query_dataset` | `name`, `sql`, `max_rows?=200` (max 5000) | one read-only DuckDB SELECT over table `data` (sandboxed: this dataset only, 2 GB, 4 threads, 60 s) |
+| `split_dataset` | `name`, `target`, `group_column?`, `time_column?`, `test_fraction?=0.2` (0.05-0.5), `seed?=0` | `manifest_id`, train/test/excluded row counts, split warnings |
+| `train_model` | `name`, `manifest_id`, `config` (TrainingConfig: `task`, `features`, `boosting?`, ...) | selected model, candidates, held-out scores incl. AUC/Gini/KS, warnings; leaky and protected columns are refused |
 | `get_dictionary` | `name` | DataDictionary (dtype, tags, null ratio, unique count, samples, domain notes) |
 | `run_harness` | `name`, `refresh?` | trimmed harness summary: industry, sub_domain, gate failures, findings (id/severity/title), `agent_checklist_count` |
 | `list_actions` | — | `[ActionSpec]` (action_id, category, params_schema, harness_guarded) |
 | `suggest_actions` | `name`, `limit?=10` | harness-driven suggestions; every reason cites a finding/gate id |
-| `apply_action` | `name`, `action_id`, `params?`, `force?` | ActionResult (blocked/blocked_reason, new_version, gate+findings diffs, notes) |
+| `apply_action` | `name`, `action_id`, `params?` (no `force`: an operator enables overrides with `AGENTML_ALLOW_FORCE=1`) | ActionResult (blocked/blocked_reason, new_version, gate+findings diffs, notes) |
 | `get_lineage` | `name` | `[LineageEntry]` (blocked applies included) |
 | `make_chart` | `name`, `kind`, `columns?`, `version?` | self-contained Vega-Lite v5 spec |
 | `verify_report` | `name`, `claims` | POST /verify response: per-claim `verified`/`rejected`/`unverifiable` + evidence + summary counts |
@@ -64,12 +70,12 @@ never `verified`.
 
 `python -m studio.cli <command>` — every subcommand takes `--json`
 (machine output) and `--root PATH` (lake root). Exit codes: `0` success,
-`1` handled error (friendly message on stderr). A blocked `prep apply` is a
+`1` handled error (friendly message on stderr), `2` `check` found a blocking data problem. A blocked `prep apply` is a
 recorded outcome, not a failure (exit 0).
 
 | command | purpose |
 |---------|---------|
-| `ingest --name N (--file P \| --url U \| --rows-json F) [--replace] [--max-rows N]` | register a dataset (runs the full harness + dictionary on ingest) |
+| `ingest --name N (--file P \| --url U \| --rows-json F) [--replace] [--max-rows N] [--target COLUMN]` | register a dataset; files are streamed (capped at 10,000,000 rows unless `--max-rows`) and the harness and dictionary run on a 50k-row strided sample; `--target COLUMN` pins the label |
 | `ls` | list datasets |
 | `dict NAME` | auto data dictionary |
 | `harness NAME [--refresh]` | trimmed harness summary |
@@ -79,6 +85,13 @@ recorded outcome, not a failure (exit 0).
 | `lineage NAME` | transformation history |
 | `chart NAME KIND [--columns a,b] [--version N] [--html OUT] [--ascii COL]` | Vega-Lite spec to stdout |
 | `verify NAME --claims '<json>'` | POST /verify semantics |
+| `export NAME [--odcs OUT] [--openlineage OUT]` | ODCS v3.x contract and/or OpenLineage facet |
+| `sql NAME "SELECT ... FROM data" [--version N] [--max-rows 200]` | read-only DuckDB SQL (needs `.[scale]`) |
+| `check (--file F \| --name N) --target C [--group-column G] [--time-column T] [--fail-on blocker\|warning]` | leakage / fairness / split gate; exit 2 when the data must not be modelled |
+| `predict --model M --file F --output O [--keep COL]` | score a CSV with a model saved by `studio.fit(...).save()` |
+| `llm status\|login\|logout\|models\|use` | connect Cloudflare / OpenAI / Claude API keys (stored in the OS keyring) and pick a model |
+| `ask "QUESTION" [--provider P] [--model M] [--allow-writes] [--max-turns 20] [--ingest-root PATH]` | AI data scientist driving these tools |
+| `warehouse-connect PROVIDER [ACTION]`, `warehouse-sync` | Snowflake / Databricks, see [warehouse.md](warehouse.md) |
 | `mcp` | launch the stdio MCP server |
 
 `chart` contract: stdout is the spec JSON (indent=2 human, compact `--json`);

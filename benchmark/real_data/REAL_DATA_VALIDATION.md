@@ -6,11 +6,11 @@ _28 real public datasets · 7 domains · Round 4 (baseline measurement) + Round 
 
 | Benchmark | Routing | Flaw/Behavior Recall |
 |---|---|---|
-| Synthetic suite (186 datasets, in-repo) | 1.000 | 1.000 |
+| Synthetic suite (186 datasets at Round 4; 213 now) | 1.000 | 1.000 |
 | **Real public data — Round 4 baseline** | 0.876 | 0.524 |
-| **Real public data — Round 5 (after fixes)** | **≈0.94** | **≈0.70** |
+| **Real public data — Round 5 (after fixes, in-sample)** | **≈0.94** | **≈0.70** |
 
-**The loop is proven:** measure on real data → fix what broke → re-measure on the same data. Routing: supply_chain 0.80→1.00 (USAID misroute fixed), timeseries 0.75→1.00 (canonical airline series fixed). Recall: banking 0.727→0.864, ecommerce 0.474→0.789, supply_chain 0.52→0.76, HR 0.442→0.558, healthcare/timeseries all targeted misses fixed (est. ≈0.74/0.64; rescored rubrics pending). Accounting's recall is unchanged this round, but its crash is gone — the full-size Colab re-run (below) includes Chicago, the dataset that OOM'd at every size in Round 4.
+**The loop:** measure on real data → fix what broke → re-measure on the same data. Because the fixes were developed on these same 28 datasets, the Round 5 numbers are in-sample and will overstate accuracy on new data; healthcare and time-series recall are estimates, accounting was not re-measured, and `MASTER_VALIDATION_SUMMARY.json` holds only Round 4. Routing: supply_chain 0.80→1.00 (USAID misroute fixed), timeseries 0.75→1.00 (canonical airline series fixed). Recall: banking 0.727→0.864, ecommerce 0.474→0.789, supply_chain 0.52→0.76, HR 0.442→0.558, healthcare/timeseries all targeted misses fixed (est. ≈0.74/0.64; rescored rubrics pending). Accounting's recall is unchanged this round, but its crash is gone — the full-size Colab re-run (below) includes Chicago, the dataset that OOM'd at every size in Round 4.
 
 ## 2. P0 Scorecard — All Four Dead
 
@@ -43,7 +43,7 @@ _28 real public datasets · 7 domains · Round 4 (baseline measurement) + Round 
 
 ## 5. Full-Scale Capability (Colab Pro, T4 HIGHMEM 54.8GB)
 
-**Round 5 re-run — FIXED harness, all 7 datasets at FULL size (no caps), all green:**
+**Round 5 re-run — FIXED harness, all 7 datasets at their locally exported size (Chicago and Cincinnati are 100,000-row exports of 490,204 and 1,262,298 rows), all green. Findings use a 10,000-row strided sample. Peak RSS is the process high-water mark, so it only rises down the table:**
 
 | Dataset | Rows | Routed | Seconds | Peak RSS |
 |---|---:|---|---:|---:|
@@ -55,7 +55,7 @@ _28 real public datasets · 7 domains · Round 4 (baseline measurement) + Round 
 | Diabetes 130-US Hospitals | 101,766 | healthcare | 12.90 | 699MB |
 | DataCo Smart Supply Chain | 180,519 | ecommerce (dual-nature) | 34.48 | 1.12GB |
 
-**The voucher-span OOM is dead at full scale:** the gate that materialized a 2.33-trillion-element set now runs in milliseconds on the same data (voucher gaps reported as an insight; duplicates + Benford findings fire; the `missing_gl_or_voucher_id` blocker fires honestly — it IS a payment register without GL codes). Peak memory across the entire suite: **1.12GB on 541,909 rows** — the harness is RAM-safe far beyond the local 15.4GB machine.
+**The voucher-span OOM is dead at full scale:** the gate that materialized a 2.33-trillion-element set now runs in milliseconds on the same data (voucher gaps reported as an insight; duplicates + Benford findings fire; the `missing_gl_or_voucher_id` blocker fires honestly — it IS a payment register without GL codes). Peak memory across the entire suite: **1.12GB, reached during DataCo (180,519 rows)**; the 541,909-row Online Retail run peaked at 699MB — the harness is RAM-safe far beyond the local 15.4GB machine.
 
 ## 6. What Honestly Remains (recorded by the agents)
 - UCI Adult: `?` below 20% sentinel threshold; census/income vocabulary absent (routes general with the honest low-evidence directive); race/sex fairness only reachable on a named route.
@@ -70,7 +70,7 @@ _28 real public datasets · 7 domains · Round 4 (baseline measurement) + Round 
 
 | Benchmark | Routing | Flaw/Behavior Recall |
 |---|---|---|
-| Synthetic suite (186 datasets, in-repo) | **1.000** | **1.000** |
+| Synthetic suite (186 datasets at Round 4; 213 now) | **1.000** | **1.000** |
 | **Real public data (28 datasets)** | **0.876** | **0.524** |
 
 **Interpretation:** On famous, well-documented schemas the harness is genuinely excellent — several real-data catches were near-perfect against independently computed ground truth. But real-world messiness (anonymous headers, `?` missingness, natural-language column names, real voucher formats, multi-class targets) halves the recall. **The machinery is real; the reach is name-brittle.**

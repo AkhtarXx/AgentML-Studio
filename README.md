@@ -8,13 +8,13 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-9%20Microservices-009688?logo=fastapi&logoColor=white)](./services/README.md)
 [![MCP Server](https://img.shields.io/badge/MCP-2025--06--18%20%2817%20Tools%29-6E56CF)](./studio/README.md)
 [![Data Contracts](https://img.shields.io/badge/Contracts-ODCS%20v3.x%20%7C%20OpenLineage-FF6F00)](./studio/docs/06_exporters.md)
-[![Tests](https://img.shields.io/badge/Tests-1%2C161%20collected%20%280%20failing%29-2EA44F)](./tests)
+[![Tests](https://img.shields.io/badge/Tests-1%2C180%20collected%20%280%20failing%29-2EA44F)](./tests)
 [![Benchmark](https://img.shields.io/badge/Benchmark-213%20Synthetic%20%2B%2028%20Real%20Datasets-0969DA)](./benchmark/README.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
 **AgentML Studio** is an enterprise-grade **Domain Harness, Guardrailed Data Workspace, and Agentic ML Platform** that prevents AI agents from making silent data-science failures—enforcing domain quality gates, blocking target/temporal leakage, executing verified feature engineering, and preparing leakage-safe pipelines for model training across **7 core enterprise industries**.
 
-[Quickstart](#-quickstart) · [Architecture](#-system-architecture) · [AgentML Studio & MCP](#-agentml-studio--the-one-place-data--ml-workspace) · [7 Enterprise Domains](#-why-generic-ai-agents-fail-on-industry-data) · [SOTA Benchmarks](#-sota-benchmarks--ablation-proof) · [Agentic ML Training Roadmap](#-roadmap-agentic-model-training--domain-aware-automl) · [Documentation](#-documentation-index)
+[Quickstart](#-quickstart) · [Architecture](#-system-architecture) · [AgentML Studio & MCP](#-agentml-studio--the-one-place-data--ml-workspace) · [7 Enterprise Domains](#-why-generic-ai-agents-fail-on-industry-data) · [SOTA Benchmarks](#-sota-benchmarks--ablation-proof) · [Agentic ML Training Roadmap](#-roadmap-agentic-model-training--domain-aware-automl) · [Documentation](#-repository-structure--documentation-index)
 
 </div>
 
@@ -28,7 +28,7 @@ Generic LLM data analysis and AutoML pipelines (naive code-generation loops over
 1. **Multi-Industry Domain Harness ([`services/`](./services/README.md)):** 7 specialized domain engines (`banking`, `accounting`, `timeseries`, `ecommerce`, `healthcare`, `supply_chain`, `hr`) + a semantic `router` and `orchestrator` that compile dataset profiles, run quantitative domain audits, and emit machine-verifiable agent contracts.
 2. **Guardrailed Data Workspace ([`studio/`](./studio/README.md)):** A pure-stdlib SQLite/CSV data lake, automatic domain data dictionary, **30 guardrailed preprocessing & feature-engineering actions** (each emitting reviewable pandas code + tamper-evident hash-chained lineage), Vega-Lite v5 visualizations, and deterministic claim verification.
 3. **Native MCP Server & Standards Interop:** A 17-tool `stdio` Model Context Protocol (MCP) server so any AI agent (Claude Desktop, Cursor, Antigravity, custom orchestrators) operates inside hard domain guardrails, plus one-command **ODCS v3.x** and **OpenLineage** quality facet exports.
-4. **Measured Ablation Advantage ([`benchmark/`](./benchmark/README.md)):** In a seeded ablation study across 8 literature-cited data-science failure types ($\times 6$ seeds = 48 runs), **AgentML Studio detects 100% (48/48) of planted flaws with 0% false positives**, compared to **18.8% (9/48)** for generic EDA baselines (**+81.25 percentage points**). Read that headline with its caveats: the flaws were planted by the detectors' author, the 18.8% arm is this same tool with its core screens switched off, and the fairer arm (core screens on, domain gates off) reaches **56.2% (27/48)** - see [`benchmark/ablation_report.md`](./benchmark/ablation_report.md).
+4. **Measured Ablation Advantage ([`benchmark/`](./benchmark/README.md)):** In a seeded ablation study across 8 literature-cited data-science failure types ($\times 6$ seeds = 48 flawed + 48 clean synthetic tables), **AgentML Studio detects 100% (48/48) of planted flaws with 0% false positives**, compared to **18.8% (9/48)** for generic EDA baselines (**+81.25 percentage points**). Read that headline with its caveats: the flaws were planted by the detectors' author, the 18.8% arm is this same tool with its core screens switched off, and the fairer arm (core screens on, domain gates off) reaches **56.2% (27/48)** - see [`benchmark/ablation_report.md`](./benchmark/ablation_report.md).
 
 ---
 
@@ -83,7 +83,7 @@ flowchart TD
 
 Detailed documentation: **[`studio/README.md`](./studio/README.md)** · Formal contracts: **[`studio/CONTRACTS.md`](./studio/CONTRACTS.md)**
 
-**AgentML Studio** turns the domain harness into an interactive, auditable workspace with zero heavy runtime dependencies (pure Python stdlib `sqlite3`/`csv`/`json` + `numpy` + `pydantic`):
+**AgentML Studio** turns the domain harness into an interactive, auditable workspace with few runtime dependencies (Python stdlib `sqlite3`/`csv`/`json` + `numpy` + `pydantic`, plus `fastapi`/`httpx`/`uvicorn` for the services; heavier tools are optional extras):
 
 - **30 Guardrailed Preprocessing Actions** across 8 categories (`schema`, `missing`, `clean`, `filter`, `transform`, `reshape`, `domain`, `split`) — every applied action runs before/after domain harness checks, emits a standalone reproducible `pandas` script, and appends an immutable lineage record.
 - **Hard Guardrail Blockers (B1–B3):**
@@ -117,7 +117,7 @@ pip install -e ".[dev]"
 
 ### 2. In a notebook: understand, engineer, check, model
 
-Works on your own pandas DataFrame; no lake or CLI needed (`pip install -e ".[notebook,scale]"`).
+Works on your own pandas DataFrame; no lake or CLI needed (`pip install -e ".[notebook]"`; add `scale` for SQL, `mlflow` for experiment logging, `warehouse` for Snowflake / Databricks).
 
 ```python
 from studio import explore, compare, history_features, asof_join, Encoder, check, split, fit
@@ -198,7 +198,17 @@ python -m studio.cli chart loans profile_dashboard
 python -m studio.cli verify loans --claims '[{"name":"row_count","value":1000}]'
 
 # 8. Export ODCS v3.x data contract or OpenLineage quality assertions
-python -m studio.cli export loans --format odcs
+python -m studio.cli export loans --odcs loans.odcs.yaml --openlineage loans.ol.json
+
+# 9. Fast read-only SQL over millions of rows (DuckDB, needs .[scale])
+python -m studio.cli sql loans "SELECT grade, AVG(loan_amnt) FROM data GROUP BY 1"
+
+# 10. CI gate (exit 2 when the data must not be modelled) and batch scoring
+python -m studio.cli check --file loans.csv --target default
+python -m studio.cli predict --model model.json --file new_loans.csv --output scored.csv --keep customer_id
+
+# 11. Snowflake without a browser on every command: create a role-restricted token once
+python -m studio.cli warehouse-connect snowflake pat-setup --pat-days 90
 ```
 
 ### 5. Configuring the MCP Server (Claude Desktop / Cursor / Antigravity)
@@ -239,7 +249,7 @@ lake.register_rows(
 session = PrepSession(lake)
 suggestions = session.suggest("credit_risk")   # flags 'charge_off_date' post-outcome leakage
 result = session.apply("credit_risk", "drop_leakage_columns", {"columns": ["charge_off_date"]})
-print(result["status"], result["code_path"])
+print(result.blocked, result.new_version, result.lineage_id)   # emitted pandas code: result.emitted_code
 ```
 
 ### 7. Run All 9 Microservices via Docker Compose
@@ -270,7 +280,7 @@ The deterministic harness detected **48/48 planted flaws** across eight failure 
 
 ### 2. 213-Dataset Synthetic Industry Benchmark
 
-Modeled on landmark Kaggle competitions (Amex, Home Credit, IEEE-CIS, Santander, Olist, Favorita, M5, Rossmann), UCI classics (German Credit, Diabetes-130, Online Retail II, Enron GL), and enterprise regulatory schemas (IFRS9/Basel ECL, CMS DE-SynPUF, NASA C-MAPSS, SOX/ICFR):
+Modeled on landmark Kaggle competitions (Amex, Home Credit, IEEE-CIS, Santander, Olist, Favorita, M5, Rossmann), UCI classics (German Credit, Diabetes-130, Online Retail II, Enron GL), and enterprise regulatory schemas (IFRS9/Basel ECL, CMS DE-SynPUF, NASA C-MAPSS, SOX/ICFR). These are hand-built synthetic fixtures (most have 20 rows or fewer) written alongside the fixes they test, so the 1.000 scores show coverage of known cases, not accuracy on unseen data:
 
 | Domain Suite | Datasets | Assertions | Routing Accuracy | Sub-Domain Accuracy | Planted-Flaw Recall |
 | :--- | ---: | ---: | ---: | ---: | ---: |
@@ -286,8 +296,8 @@ Modeled on landmark Kaggle competitions (Amex, Home Credit, IEEE-CIS, Santander,
 
 ### 3. 28-Dataset Real-World Public Data Validation
 
-Tested unedited against **28 real public datasets** up to **541,909 rows** (UCI German Credit, Bank Marketing 41k, Diabetes-130 101k, Online Retail 541k, Chicago/Dallas/Cincinnati/Fulton municipal payment registers, GMSC 150k, Olist 99k, DataCo 180k, NASA C-MAPSS, USAID SCMS, Beijing PM2.5, Box-Jenkins Airline):
-- **Real-Data Routing Accuracy:** **$\approx 0.94$** (up from $0.876$ baseline)
+Tested against **28 real public datasets** up to **541,909 rows** (some row-capped exports) (UCI German Credit, Bank Marketing 41k, Diabetes-130 101k, Online Retail 541k, Chicago/Dallas/Cincinnati/Fulton municipal payment registers, GMSC 150k, Olist 99k, DataCo 180k, NASA C-MAPSS, USAID SCMS, Beijing PM2.5, Box-Jenkins Airline):
+- **Real-Data Routing Accuracy:** **$\approx 0.94$** (up from $0.876$; in-sample, since the fixes were developed on these datasets)
 - **Real-Data Flaw Recall:** **$\approx 0.70$** (up from $0.524$ baseline)
 - **Throughput & Memory:** The reported Round 5 Online Retail run processed **541,909 rows in 10.18s at 699 MB peak RAM**.
 - Full report: **[`benchmark/real_data/REAL_DATA_VALIDATION.md`](./benchmark/real_data/REAL_DATA_VALIDATION.md)**
@@ -327,7 +337,7 @@ AgentML-Studio/
 ├── benchmark/                      # 213-Dataset Synthetic Benchmark, Ablation Study & 28 Real Datasets
 │   ├── README.md                   # Benchmark reproduction guide & methodology
 │   ├── BENCHMARK_REPORT.md         # Consolidated 213-dataset report (4,523 assertions)
-│   ├── ablation_report.md          # Seeded 48-run ablation study (+81.25pp flaw detection)
+│   ├── ablation_report.md          # Seeded ablation study, 48 flawed + 48 clean tables (+81.25pp)
 │   └── real_data/                  # Real-data runners, per-domain reports & REAL_DATA_VALIDATION.md
 ├── docs/                           # Industry research playbooks, literature surveys & verification reports
 │   └── README.md                   # Complete index of 35+ research & domain engineering documents

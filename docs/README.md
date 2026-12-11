@@ -6,8 +6,12 @@ The `docs/` directory contains the domain engineering research, competition play
 
 ## 📚 Documentation Map
 
+### 0. Current guides
+- **[`research_eda_feature_engineering.md`](./research_eda_feature_engineering.md)** — cited EDA, feature engineering and validation methods, and which ones the notebook API ships.
+- **[`../studio/docs/`](../studio/docs/)** — lake, actions, executor, charts, MCP/CLI, exporters and warehouse guides.
+
 ### 1. Verification & Architecture Specs
-- **[`VERIFICATION_REPORT.md`](./VERIFICATION_REPORT.md)** — Round 7 final verification report across security hardening, honest regulatory citations, ODCS/OpenLineage exporters, and the 48-run ablation study.
+- **[`VERIFICATION_REPORT.md`](./VERIFICATION_REPORT.md)** — historical (2026-11-27) Round 7 verification report across security hardening, honest regulatory citations, ODCS/OpenLineage exporters, and the 48-run ablation study.
 - **[`swarm/declarative_gates_spec.md`](./swarm/declarative_gates_spec.md)** — Specification for the declarative quality-gate engine and PHI-redacting evidence capture.
 - **[`swarm/SOTA_ROADMAP.md`](./swarm/SOTA_ROADMAP.md)** — Next-generation roadmap items for domain-aware analytics and agentic machine learning.
 

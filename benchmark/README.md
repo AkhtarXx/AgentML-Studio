@@ -1,21 +1,28 @@
 # AgentML Studio — SOTA Benchmarks, Ablation & Real-Data Validation
 
-The `benchmark/` directory houses three distinct, reproducible evaluation suites for **[AgentML Studio](../README.md)**:
+The `benchmark/` directory houses three evaluation suites for **[AgentML Studio](../README.md)**:
 
 1. **The 213-Dataset Synthetic Industry Benchmark** ([`BENCHMARK_REPORT.md`](./BENCHMARK_REPORT.md))
-2. **The Seeded 48-Run Ablation Study** ([`ablation_report.md`](./ablation_report.md))
-3. **The 28-Dataset Real-World Public Data Validation Suite** ([`real_data/REAL_DATA_VALIDATION.md`](./real_data/REAL_DATA_VALIDATION.md))
+2. **The Seeded Ablation Study** (8 failure types × 6 seeds: 48 flawed + 48 clean datasets) ([`ablation_report.md`](./ablation_report.md))
+3. **The 28-Dataset Public Data Validation Suite** ([`real_data/REAL_DATA_VALIDATION.md`](./real_data/REAL_DATA_VALIDATION.md))
 
 ---
 
 ## 1. 213-Dataset Industry Benchmark (`run_benchmark.py`)
 
-The committed reports aggregate **4,523 reported assertions** across **213 datasets** modeled on Kaggle competitions (Amex, Home Credit, IEEE-CIS, Santander, Olist, Favorita, M5, Rossmann), UCI benchmarks (German Credit, Diabetes-130, Online Retail II, Enron GL), and enterprise regulatory schemas (IFRS9/Basel ECL, CMS DE-SynPUF, NASA C-MAPSS, HIPAA, SOX/ICFR).
+The committed reports aggregate **4,523 assertion counts self-reported by the domain suites** in
+`results/*.json` (773 recorded passing tests) across **213 hand-built synthetic fixtures** (193 have 20
+rows or fewer) modeled on Kaggle competitions (Amex, Home Credit, IEEE-CIS, Santander, Olist, Favorita, M5, Rossmann), UCI benchmarks (German Credit, Diabetes-130, Online Retail II, Enron GL), and enterprise regulatory schemas (IFRS9/Basel ECL, CMS DE-SynPUF, NASA C-MAPSS, HIPAA, SOX/ICFR).
 
 ```bash
-# Run the CI benchmark aggregator and enforce thresholds
+# Re-aggregate the committed result files and check the scores they report
 python benchmark/run_benchmark.py --check --min-routing 0.95 --min-recall 0.80
 ```
+
+`run_benchmark.py` reads the committed `results/*.json`; it does not re-run the tests (run
+`pytest tests` for that) and it rewrites `BENCHMARK_REPORT.md`. The 1.000 scores are measured on the
+fixtures the harness fixes were written against, so they show coverage of those cases, not accuracy on
+unseen data; see the real-data suite below for that.
 
 | Suite | Datasets | Assertions | Routing | Sub-Domain | Flaw Recall | Detailed Report |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
@@ -33,10 +40,11 @@ python benchmark/run_benchmark.py --check --min-routing 0.95 --min-recall 0.80
 
 ## 2. The Ablation Proof (`ablation_report.md`)
 
-Reproducible via `pytest tests/test_harness_ablation.py`. Tests 8 literature-cited data-science failure types across 6 seeds ($48$ runs):
+Reproducible via `pytest tests/test_harness_ablation.py`. Tests 8 literature-cited data-science failure types across 6 seeds (48 flawed + 48 clean synthetic tables of 108–192 rows; the flaws were planted by the detectors' authors):
 - **AgentML Studio (`Harness ON`):** **100.0% recall (48/48)** · **0.0% false-positive rate** on clean negative controls.
-- **Generic EDA Baseline (`Harness OFF`):** **18.8% recall (9/48)**.
-- **Net Improvement:** **+81.25 percentage points** (21/48 planted flaws are caught exclusively by domain-specific quality gates that generic schema/EDA profilers cannot see).
+- **`Harness OFF` arm:** **18.8% recall (9/48)**. This is the same tool with its screens switched off, not an external EDA tool.
+- **Sensitivity arm (core screens on, domain gates off):** **56.2% (27/48)**.
+- **Net Improvement:** **+81.25 percentage points**: 18 flaws come from the four core screens and 21 only from domain gates.
 
 Full report: **[`ablation_report.md`](./ablation_report.md)** · Machine-readable output: **[`results/ablation.json`](./results/ablation.json)**
 
@@ -44,7 +52,7 @@ Full report: **[`ablation_report.md`](./ablation_report.md)** · Machine-readabl
 
 ## 3. Real-Data Validation Suite (`real_data/`)
 
-Validates the harness against **28 unedited public datasets** (UCI repositories, municipal vendor payment ledgers, NASA C-MAPSS, USAID SCMS, Olist, Online Retail 541k):
+Validates the harness against **28 public datasets** (some are row-capped exports, e.g. Chicago and Cincinnati at 100,000 rows; some were also run with headers removed as a test variant) (UCI repositories, municipal vendor payment ledgers, NASA C-MAPSS, USAID SCMS, Olist, Online Retail 541k):
 
 - Master summary: **[`real_data/REAL_DATA_VALIDATION.md`](./real_data/REAL_DATA_VALIDATION.md)**
 - Domain validation reports:
@@ -56,7 +64,7 @@ Validates the harness against **28 unedited public datasets** (UCI repositories,
   - [`real_data/supply_chain_validation_report.md`](./real_data/supply_chain_validation_report.md)
   - [`real_data/hr_validation_report.md`](./real_data/hr_validation_report.md)
 
-> **Note on Raw Dataset Caches:** Raw third-party CSV/ZIP files are automatically downloaded on demand by `benchmark/real_data/runner.py` and ignored via `.gitignore` to keep the repository lightweight. All pre-computed validation JSON results (`*_validation.json`) and markdown reports are tracked in Git.
+> **Note on Raw Dataset Caches:** Raw third-party CSV/ZIP files are downloaded by the per-domain scripts under `real_data/<domain>/` (`runner.py` only provides shared download, parse and measure helpers) and ignored via `.gitignore`. The routing and recall figures in the summary were measured after fixes developed on these same datasets, so they are in-sample. All pre-computed validation JSON results (`*_validation.json`) and markdown reports are tracked in Git.
 
 ## Training roadmap smoke checks
 
