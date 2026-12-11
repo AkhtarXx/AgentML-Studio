@@ -56,9 +56,9 @@ table (or in the repo's own benchmark reports), it does not go in our materials.
 | **66%** | Top AI-tool frustration: "AI solutions that are almost right, but not quite." #2, at 45%: "Debugging AI-generated code is more time-consuming." | Stack Overflow Developer Survey 2025 | Reports 09 F14, 17 F14 |
 | **39% little/no trust (24% high)** | Independent cross-check of the trust collapse, from Google's own research program. | DORA / Accelerate State of DevOps 2024 (~3,000 professionals) | Reports 09 F20, 17 F15 |
 | **7.5%** | Share of the 5,507 M5 competition teams that beat simple exponential smoothing (415 teams; 92.5% failed). Our baseline-trap gates encode this prior. | Makridakis, Spiliotis & Assimakopoulos, "M5 accuracy competition," *IJF* (2022) | Report 15 F4 — [SNIPPET]-grade in our corpus; we say so when we cite it |
-| **48/48 vs 18.8%** | Planted-flaw detection recall of the harness ON vs a generic-stats layer OFF, across 8 literature-cited failure types × 6 seeds (48 flawed + 48 clean synthetic tables). **0% false positives in both arms (0/48 clean).** Fairer sensitivity arm (core screens on, domain gates off): 56.2% (27/48). Delta: +81.25 pp. | This repo's seeded ablation (seeds 20261–20266; offline, LLM-free; regenerable via `python tests/test_harness_ablation.py`) | [`benchmark/ablation_report.md`](../benchmark/ablation_report.md) |
-| **57 unique gate ids** | Quality gates actually shipped in the merged tree (55 domain + 2 general; 56 before the timeseries batch added TS_GATE_09). Counted, not "around 90" — and an earlier panel's "34" was a regex artifact that missed the 20 hyphen-style ids. | Code recount (this repo, `services/`), independently reproduced twice | IMPL_MLEVAL_report item 7; R7 review B.2 + §5.4 |
-| **1,235 tests (0 failing, 12 skipped)** | The merged-suite count at the Wave 0 merge (1,223 passed). The badge number *moves* as tests are added — the count is a dated snapshot, not a property. | R7 independent review, simulated merged tree, full suite | R7 review §4, §5.2 |
+| **54/54 vs 16.7%** | Planted-flaw detection recall of the harness ON vs a generic-stats layer OFF, across 9 literature-cited failure types × 6 seeds (54 flawed + 54 clean synthetic tables). **0% false positives in both arms (0/54 clean).** Fairer sensitivity arm (core screens on, domain gates off): 61.1% (33/54). Delta: +83.33 pp. | This repo's seeded ablation (seeds 20261–20266; offline, LLM-free; regenerable via `python tests/test_harness_ablation.py`) | [`benchmark/ablation_report.md`](../benchmark/ablation_report.md) |
+| **58 unique gate ids** | Quality gates actually shipped in the merged tree (56 domain + 2 general; 57 before the timeseries batch added TS_GATE_10). Counted, not "around 90" — and an earlier panel's "34" was a regex artifact that missed the 20 hyphen-style ids. | Code recount (this repo, `services/`), independently reproduced twice | IMPL_MLEVAL_report item 7; R7 review B.2 + §5.4 |
+| **1,380 tests (0 failing, 12 skipped)** | The merged-suite count at the Wave 1 merge (1,368 passed). The badge number *moves* as tests are added — the count is a dated snapshot, not a property. | R8 independent review, merged tree, full suite | R8 review §3, §5 |
 | **213 + 28 datasets** | The synthetic industry benchmark (213 hand-built fixtures, most ≤20 rows, 4,523 assertions — coverage of known cases, *not* accuracy on unseen data) plus 28 real public datasets (up to 541,909 rows; real-data routing ≈0.94 in-sample; real-data flaw recall ≈0.70). | This repo's benchmark suite | [`benchmark/README.md`](../benchmark/README.md); [`REAL_DATA_VALIDATION.md`](../benchmark/real_data/REAL_DATA_VALIDATION.md) |
 
 ---
@@ -111,7 +111,7 @@ honesty"); the material ones:
 3. **The no-tool arm is definitional (0), not measured** — a bare agent emits no machine findings
    to grade.
 4. **The generic-EDA arm is a construction** (this same tool with its core screens switched off);
-   the fairer sensitivity arm — core screens on, domain gates off — reaches 56.2%, and we publish
+   the fairer sensitivity arm — core screens on, domain gates off — reaches 61.1%, and we publish
    both.
 5. **Grading is column-anchored**; findings that fire on clean controls are excluded from graders
    but recorded per variant.
@@ -149,7 +149,7 @@ Every figure above traces to one of these committed corpus files (all under
 | `18_expert_agents_daily_workflow.md` | Klarna reversal arc; Brex unlabeled "99.7%"; Microsoft WTI 2026 "evaluation infrastructure"; dbt evals |
 | `99_SYNTHESIS.md` §4 | The claim-trace table this page implements |
 | `99_CONSENSUS_SLATE.md` | The honest-numbers discipline; the GTM track that commissioned this page |
-| `expert-reviews/implementation/IMPL_MLEVAL_report.md`, `expert-reviews/implementation/R7_IMPLEMENTATION_REVIEW.md` | 56→57 gate recount; the 1,235-test merged-suite run; the "nothing to fix" gate-claim audit |
+| `expert-reviews/implementation/IMPL_MLEVAL_report.md`, `expert-reviews/implementation/R7_IMPLEMENTATION_REVIEW.md`, `expert-reviews/implementation/R8_IMPLEMENTATION_REVIEW.md` | 56→57→58 gate recount (TS_GATE_10, Wave 1); the 1,380-test merged-suite run; the "nothing to fix" gate-claim audit |
 | `benchmark/ablation_report.md`, `benchmark/README.md`, `benchmark/real_data/REAL_DATA_VALIDATION.md` | Ablation numbers + published limitations; 213/28 dataset suites |
 
 The security counterpart of this page — attack classes, shipped defenses, and what we do *not*

@@ -8,6 +8,8 @@ The `docs/` directory contains the domain engineering research, competition play
 
 ### 0. Current guides
 - **[`research_eda_feature_engineering.md`](./research_eda_feature_engineering.md)** — cited EDA, feature engineering and validation methods, and which ones the notebook API ships.
+- **[`METHODOLOGY.md`](./METHODOLOGY.md)** — the claim-trace page: banned folk numbers with their myth-traces, the verified-numbers appendix, anti-hype positioning, honest limitations.
+- **[`THREAT_MODEL.md`](./THREAT_MODEL.md)** — attack classes vs. shipped defenses, the execution model, and honest limits ("detects and masks ≠ immune").
 - **[`../studio/docs/`](../studio/docs/)** — lake, actions, executor, charts, MCP/CLI, exporters and warehouse guides.
 
 ### 1. Verification & Architecture Specs

@@ -3,7 +3,7 @@
 The `benchmark/` directory houses three evaluation suites for **[AgentML Studio](../README.md)**:
 
 1. **The 213-Dataset Synthetic Industry Benchmark** ([`BENCHMARK_REPORT.md`](./BENCHMARK_REPORT.md))
-2. **The Seeded Ablation Study** (8 failure types × 6 seeds: 48 flawed + 48 clean datasets) ([`ablation_report.md`](./ablation_report.md))
+2. **The Seeded Ablation Study** (9 failure types × 6 seeds: 54 flawed + 54 clean datasets) ([`ablation_report.md`](./ablation_report.md))
 3. **The 28-Dataset Public Data Validation Suite** ([`real_data/REAL_DATA_VALIDATION.md`](./real_data/REAL_DATA_VALIDATION.md))
 
 ---
@@ -40,11 +40,11 @@ unseen data; see the real-data suite below for that.
 
 ## 2. The Ablation Proof (`ablation_report.md`)
 
-Reproducible via `pytest tests/test_harness_ablation.py`. Tests 8 literature-cited data-science failure types across 6 seeds (48 flawed + 48 clean synthetic tables of 108–192 rows; the flaws were planted by the detectors' authors):
-- **AgentML Studio (`Harness ON`):** **100.0% recall (48/48)** · **0.0% false-positive rate** on clean negative controls.
-- **`Harness OFF` arm:** **18.8% recall (9/48)**. This is the same tool with its screens switched off, not an external EDA tool.
-- **Sensitivity arm (core screens on, domain gates off):** **56.2% (27/48)**.
-- **Net Improvement:** **+81.25 percentage points**: 18 flaws come from the four core screens and 21 only from domain gates.
+Reproducible via `pytest tests/test_harness_ablation.py`. Tests 9 literature-cited data-science failure types across 6 seeds (54 flawed + 54 clean synthetic tables of 108–192 rows; the flaws were planted by the detectors' authors):
+- **AgentML Studio (`Harness ON`):** **100.0% recall (54/54)** · **0.0% false-positive rate** on clean negative controls.
+- **`Harness OFF` arm:** **16.7% recall (9/54)**. This is the same tool with its screens switched off, not an external EDA tool.
+- **Sensitivity arm (core screens on, domain gates off):** **61.1% (33/54)**.
+- **Net Improvement:** **+83.33 percentage points**: 33 flaws come from the core screens and 21 only from domain gates.
 
 Full report: **[`ablation_report.md`](./ablation_report.md)** · Machine-readable output: **[`results/ablation.json`](./results/ablation.json)**
 

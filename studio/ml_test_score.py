@@ -109,6 +109,7 @@ verify_training_run and monitor_model joins, not by ingest-time gates)::
         "TS_GATE_07_PROBABILISTIC_EVALUATION": "model",
         "TS_GATE_08_HIERARCHICAL_COHERENCE_AND_CROSS_SERIES_LEAKAGE": "model",
         "TS_GATE_09_LLM_FORECASTER_BURDEN_OF_PROOF": "model",
+        "TS_GATE_10_SKILL_VS_BASELINE_FAMILY": "model",
     }
 """
 from __future__ import annotations
@@ -191,6 +192,7 @@ GATE_BRECK_CATEGORIES: dict[str, str] = {
     "TS_GATE_07_PROBABILISTIC_EVALUATION": "model",
     "TS_GATE_08_HIERARCHICAL_COHERENCE_AND_CROSS_SERIES_LEAKAGE": "model",
     "TS_GATE_09_LLM_FORECASTER_BURDEN_OF_PROOF": "model",
+    "TS_GATE_10_SKILL_VS_BASELINE_FAMILY": "model",
 }
 
 #: Breck's canonical 28 tests (4 categories x 7), verbatim from the 2017

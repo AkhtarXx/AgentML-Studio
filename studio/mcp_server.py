@@ -613,6 +613,7 @@ _LOAD_KWARGS_SCHEMA: dict[str, Any] = {
         "delimiter": {"type": "string", "description": "None = sniff (comma > tab > whitespace)"},
         "has_header": {"type": "boolean", "description": "None = sniff the first row"},
         "synthetic_header": {"type": "string", "description": "comma-joined names when the file has no header"},
+        "sheet": {"type": "string", "description": "xlsx worksheet name (defaults to the first sheet; ignored for csv/tsv)"},
     },
     "additionalProperties": False,
 }

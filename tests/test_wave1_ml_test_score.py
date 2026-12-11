@@ -84,7 +84,7 @@ def test_frozen_mapping_pins_every_live_gate_id() -> None:
     assert set(GATE_BRECK_CATEGORIES.values()) <= {"data", "model"}
     # no gate maps to infrastructure/monitoring: those Breck categories are
     # evidenced by the verify_training_run / monitor_model joins instead
-    assert len(GATE_BRECK_CATEGORIES) == 57
+    assert len(GATE_BRECK_CATEGORIES) == 58
 
 
 def test_mapping_is_published_verbatim_in_the_docstring() -> None:
