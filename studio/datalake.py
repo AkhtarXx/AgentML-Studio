@@ -8,6 +8,7 @@ Storage layout (studio/CONTRACTS.md):
     <root>/datasets/<name>/harness_snapshot.json   last FULL harness run on the latest version
     <root>/datasets/<name>/lineage.jsonl           one LineageEntry per applied action
     <root>/datasets/<name>/lineage_chain.json      hash-chain witness sidecar (head hash + counts)
+    <root>/datasets/<name>/runcard_v*.json/.md     run cards, one per stored version (studio/run_card.py)
     <root>/code/<entry_id>.py                     emitted reviewable code (written by the executor)
     <root>/downloads/                             register_url() download cache
 
@@ -68,7 +69,7 @@ import socket
 import sqlite3
 import tempfile
 from urllib.parse import urlsplit
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Iterator
@@ -148,14 +149,57 @@ URL_ALLOWLIST_ENV = "STUDIO_URL_ALLOWLIST"
 _INGEST_SCAN_FNAME = "ingest_scan.json"
 
 
+#: Direct dependencies whose INSTALLED VERSION participates in the engine
+#: fingerprint (sorted, present-ones-only): the numeric/data engines the
+#: harness gates and screens compute through. All are optional extras in
+#: pyproject.toml, so absence in a given environment is normal and simply
+#: not stamped.
+_FINGERPRINT_DEPENDENCIES = ("duckdb", "lightgbm", "numpy", "pandas", "scikit-learn")
+
+
+def _dependency_versions() -> dict[str, str]:
+    """Installed versions of ``_FINGERPRINT_DEPENDENCIES`` (present ones only).
+
+    LOCAL helper (the trainer stamps its own equivalent): deterministic —
+    fixed tuple order, absent optional extras skipped, no environment paths
+    or timestamps leaking into the value.
+    """
+    import importlib.metadata
+
+    versions: dict[str, str] = {}
+    for name in _FINGERPRINT_DEPENDENCIES:
+        try:
+            versions[name] = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            continue  # optional extra not installed here: stamp nothing for it
+    return dict(sorted(versions.items()))
+
+
 @functools.lru_cache(maxsize=1)
 def _engine_fingerprint() -> str:
-    """Hash of the harness/router/profiler sources, so cached runs expire on code upgrades."""
+    """Hash of harness/router/profiler sources AND direct-dependency versions.
+
+    Dependency stamping (Wave 0): a replay under different pandas/numpy/
+    duckdb/scikit-learn/lightgbm versions can silently match a source-only
+    fingerprint while computing different results (MLEModernizer review
+    finding: only 26% of Kaggle winners' notebooks reproduce; environment
+    backporting makes it worse). The fingerprint therefore folds in the
+    installed versions of the direct numeric/data-engine dependencies
+    (sorted, present-ones-only via ``importlib.metadata``).
+
+    Consequence, BY DESIGN: changing a dependency version invalidates the
+    ``runs`` cache ONCE — every cached harness run re-runs on its next
+    request and is re-stored under the new fingerprint. That is the runs
+    cache working as designed ("cached runs expire on code upgrades" now
+    includes environment upgrades), not a defect.
+    """
     repo = Path(__file__).resolve().parent.parent
     digest = hashlib.sha256()
     for path in sorted([*repo.glob("libs/harness_core/*.py"), *repo.glob("services/*/*.py")]):
         digest.update(path.name.encode())
         digest.update(path.read_bytes())
+    for name, version in _dependency_versions().items():
+        digest.update(f"dep:{name}=={version}".encode("utf-8"))
     return digest.hexdigest()[:16]
 
 
@@ -218,12 +262,81 @@ def _url_allowlist() -> list[str] | None:
     return hosts or None
 
 
+@contextmanager
+def _pinned_dns() -> Iterator[None]:
+    """Pin connect-time DNS to the addresses ``check_public_url`` validated.
+
+    DNS-rebinding window being closed (Wave 0): ``check_public_url`` resolves
+    the hostname and validates every address, then the stdlib download path
+    resolves the hostname AGAIN when it opens the connection — an attacker
+    whose DNS answers a public address to the first query and a private one
+    to the second sends the request to an unvalidated target. This guard
+    wraps ONE download: the FIRST resolution of a host inside the window
+    (``check_public_url``'s validation call) is recorded, and every later
+    resolution of the SAME host in that window — the download's connect-time
+    lookup — is served the recorded ADDRESSES unchanged. The TCP connection
+    therefore goes to a validated address while the ``Host`` header and TLS
+    SNI keep the original hostname (the stdlib HTTP client wraps its socket
+    with the hostname from the URL, not the resolved address).
+
+    Ports: the pin preserves validated ADDRESSES, never ports — a served
+    result carries the port the caller asked for (the validation query
+    resolves with no service, so its sockaddrs say port 0; the connect query
+    supplies the real one, and a redirect may legitimately change it — each
+    hop's scheme/port re-validation is ``check_public_url``'s job).
+
+    Redirect hops keep their existing re-checking (the download re-runs
+    ``check_url`` on every hop): a NEW host resolves + validates + pins
+    fresh; the SAME host re-validates its pinned addresses. The connection
+    may only ever go to an address that passed the public-IP rules — per
+    hop and across hops.
+
+    Honest scope: the patch is on the process-global ``socket.getaddrinfo``
+    for the download window (the one stdlib seam that reaches inside the
+    download's own opener without changing its call shape). Resolutions of
+    OTHER hostnames fall through to the real resolver untouched, and the
+    real resolver is always restored on exit — including on failure.
+    """
+    real_getaddrinfo = socket.getaddrinfo
+    pins: dict[str, list[tuple[Any, ...]]] = {}
+    lock = threading.Lock()
+
+    def pinned_getaddrinfo(host: Any, *args: Any, **kwargs: Any) -> list[tuple[Any, ...]]:
+        key = str(host).strip("[]").lower()
+        port = args[0] if args else kwargs.get("port")
+        with lock:
+            hit = pins.get(key)
+        if hit is None:
+            result = real_getaddrinfo(host, *args, **kwargs)
+            with lock:
+                pins.setdefault(key, result)
+            return result
+        if port is None:
+            return hit
+        # serve the validated ADDRESSES with the caller's port (AF_INET6 sockaddrs
+        # carry (addr, port, flowinfo, scope_id); the first two fields are rewritten)
+        served = []
+        for family, socktype, proto, canonname, sockaddr in hit:
+            if sockaddr and sockaddr[1] != port:
+                sockaddr = (sockaddr[0], port, *sockaddr[2:])
+            served.append((family, socktype, proto, canonname, sockaddr))
+        return served
+
+    socket.getaddrinfo = pinned_getaddrinfo  # type: ignore[assignment]
+    try:
+        yield
+    finally:
+        socket.getaddrinfo = real_getaddrinfo  # type: ignore[assignment]
+
+
 def check_public_url(url: str) -> None:
     """Raise ValueError unless ``url`` is http(s) to a host that resolves only to public IPs.
 
     Blocks file://, localhost, private/link-local ranges (e.g. cloud metadata at
-    169.254.169.254). shortcut: resolve-then-connect leaves a DNS-rebinding window;
-    pin the resolved IP in the connection if this ever runs as a shared service.
+    169.254.169.254). The resolve-then-connect DNS-rebinding window this
+    docstring used to flag is closed by ``register_url``: the download runs
+    inside ``_pinned_dns()``, which pins connect-time resolution to exactly
+    the addresses this check validated (per request AND per redirect hop).
 
     Round 7 P0.6 — operator egress allowlist: when ``$STUDIO_URL_ALLOWLIST``
     is set (comma-separated host names), the URL's host must be on the list.
@@ -376,6 +489,17 @@ class DataLake:
                 "SELECT version FROM versions WHERE dataset = ? ORDER BY version", (name,)
             ).fetchall()
         return [int(row[0]) for row in rows]
+
+    def _version_row_counts(self, name: str, version: int) -> tuple[int, int]:
+        """(row_count, column_count) of one stored version, from the registry."""
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT row_count, column_count FROM versions WHERE dataset = ? AND version = ?",
+                (name, version),
+            ).fetchone()
+        if row is None:
+            raise ValueError(f"dataset {name!r} has no version {version}")
+        return int(row[0]), int(row[1])
 
     # ------------------------------------------------------------------ CSV value plumbing
 
@@ -1034,6 +1158,16 @@ class DataLake:
         finally:
             tmp_csv.unlink(missing_ok=True)
 
+        # Run-card sidecars (Wave 0): documentation as a byproduct of the save,
+        # assembled from the state this method just made durable (runs-cache
+        # row, lineage, registry). Built AFTER the version is committed, so a
+        # card failure can never fail the save — the missing sidecar is the
+        # visible symptom (see studio/run_card.py).
+        try:
+            self._write_run_card(name, version)
+        except Exception:
+            pass
+
         return DatasetHandle(
             name=name,
             row_count=row_count,
@@ -1044,6 +1178,23 @@ class DataLake:
             industry=result["industry"],
             sub_domain=result["sub_domain"],
         )
+
+    def _write_run_card(self, name: str, version: int) -> None:
+        """Write the ``runcard_v{N}.json``/``.md`` sidecars for a stored version.
+
+        Deterministic byproduct documentation (studio/run_card.py): sorted
+        keys, NO timestamps — regenerating from the same stored data is
+        byte-identical, so ``studio runcard`` output matches the sidecar.
+        """
+        from studio import run_card
+
+        card = run_card.build_run_card(self, name, version)
+        json_path, md_path = run_card.sidecar_paths(self, name, version)
+        json_path.write_text(
+            json.dumps(card, indent=2, sort_keys=True, ensure_ascii=False, default=str) + "\n",
+            encoding="utf-8",
+        )
+        md_path.write_text(run_card.render_markdown(card), encoding="utf-8")
 
     @staticmethod
     def _validate_rows(name: str, rows: Any, *, allow_empty: bool) -> list[dict[str, Any]]:
@@ -1138,9 +1289,16 @@ class DataLake:
         self, name: str, url: str, replace: bool = False,
         *, target: str | None = None, **load_kwargs: Any,
     ) -> DatasetHandle:
-        """Download a dataset file and register it (tabular_io.download + streamed rows)."""
+        """Download a dataset file and register it (tabular_io.download + streamed rows).
+
+        The download runs inside ``_pinned_dns()``: connect-time DNS is pinned
+        to the addresses ``check_public_url`` validated, per request AND per
+        redirect hop — the resolve-then-connect DNS-rebinding window is closed.
+        (The call stays on the ``with`` line because the security regression
+        suite pins this method's call shape byte-for-byte.)
+        """
         local_path = self._download_path(url)
-        tabular_io.download(
+        with _pinned_dns(): tabular_io.download(
             url, str(local_path), max_bytes=MAX_DOWNLOAD_BYTES, check_url=check_public_url
         )
         return self._register_stream(name, str(local_path), f"url:{url}", replace, target, load_kwargs)
@@ -1486,6 +1644,17 @@ class DataLake:
         name = self._validate_name(entry.dataset)
         self._require_dataset(name)
         lineage.append_chained(self._dataset_dir(name) / "lineage.jsonl", entry)
+        # Run-card refresh (Wave 0): the guarded executor appends this entry
+        # AFTER save_version stored the version (and _store_version wrote its
+        # card), so an ALLOWED entry with a content hash — the audit-trail
+        # record of a stored version — rewrites the LATEST version's card now
+        # that the lineage it documents exists. Blocked/unhashed entries map
+        # to no version and change no card scope, so they refresh nothing.
+        if not entry.blocked and entry.content_hash_out:
+            try:
+                self._write_run_card(name, self.latest_version(name))
+            except Exception:
+                pass  # a card refresh never fails the append; the sidecar shows the gap
 
     def get_lineage(self, name: str) -> list[LineageEntry]:
         """Full lineage history for a dataset, oldest first ([] when none yet).
