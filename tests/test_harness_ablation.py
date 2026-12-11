@@ -11,9 +11,11 @@ methodological failure; L05 F12, arXiv 2610.14115).
 WHAT THIS SUITE DOES
 --------------------
 1. Builds a seeded, fully deterministic corpus of small tabular datasets
-   (108-192 rows) from three clean industry bases (banking credit, clinical
-   encounters, HR attrition) and plants one controlled flaw per failure type.
-   The 9 failure types are taken from the literature, not invented:
+   (108-192 rows) from eight clean industry bases (banking credit, clinical
+   encounters, HR attrition, AP vendor invoices, A/B-test session logs,
+   SKU-warehouse inventory, store sales panels, a hiring pipeline) spanning
+   ALL SEVEN industry harnesses, and plants one controlled flaw per failure
+   type. The 18 failure types are taken from the literature, not invented:
 
      (a) target leakage, post-outcome column ......... Reddit 2018 "settlement
          amount" (L01 F7); LendingClub-style zero-inflated ``recoveries``;
@@ -43,6 +45,42 @@ WHAT THIS SUITE DOES
          rates TE the worst leakage mechanism at +2.42 AUC (Wave 1's 9th
          type; detected by the value-signature fingerprint screen plus the
          rank-AUROC screens).
+     (j) duplicate vendor payments ................... the classic AP
+         double-payment: the same (vendor, invoice_amount) disbursed again
+         under an OCR-variant invoice number (INV-5007 vs INV-5007A) days
+         later — caught by the accounting duplicate_invoice_or_payment gate's
+         layered exact + fuzzy scan (P2P duplicate-disbursement control).
+     (k) three-way-match bypass ...................... PO-backed invoice
+         lines billed 25% over the purchase order, past the 10% tolerance —
+         caught by the accounting three_way_match_bypass gate (P2P / SOX 404
+         control).
+     (l) experiment sample-ratio mismatch (SRM) ..... an 88/12 arm split sold
+         as a 50/50 A/B test; exact chi-square p < 1e-14 — caught by the
+         e-commerce ECM-GATE-03 SRM gate (Kohavi et al., "Trustworthy Online
+         Controlled Experiments"; Microsoft ExP, "Diagnosing Sample Ratio
+         Mismatch in A/B Testing").
+     (m) bot traffic in experiment sessions .......... ~15% of sessions carry
+         a Googlebot user-agent and pollute funnel denominators — caught by
+         the e-commerce ECM-GATE-05 bot/velocity gate (IAB/ABC crawler list;
+         the MSN carousel SRM was caused by behaviour-based bot filtering).
+     (n) negative physical inventory ................. returns posted as
+         sign-inverted on-hand stock (phantom inventory) — caught by the
+         supply-chain SC_GATE_02 physically-impossible-values blocker.
+     (o) stockout demand censorship .................. zero-stock rows whose
+         observed demand is right-censored (you cannot sell from an empty
+         shelf) — caught by the supply-chain SC_GATE_01 censoring gate.
+     (p) duplicate (entity, timestamp) panel keys .... the same store-day
+         logged twice with conflicting sales values, breaking .shift()/
+         .rolling() — caught by the time-series TS_GATE_02 duplicate-key
+         blocker.
+     (q) missing calendar periods ................... interior days deleted
+         from each store's series (irregular temporal grid corrupting lag
+         alignment) — caught by the time-series TS_GATE_06 grid-completeness
+         gate.
+     (r) disparate-impact hiring ..................... a 62% vs 22% hire
+         rate across gender groups (four-fifths ratio ~0.35) — caught by the
+         HR HR-GATE-02 EEOC four-fifths (80%) disparate-impact screen
+         (UGESP screening convention).
 
    Per type: 6 seeded flawed variants + 6 seeded clean controls (clean = the
    same base with the flaw's benign mirror, e.g. '?'-sentinels replaced by true
@@ -83,9 +121,12 @@ WHAT THIS SUITE DOES
    benchmark/ablation_report.md. Graders deliberately do NOT count findings
    that fire on clean controls with the same frequency (e.g. the informative-
    missingness gate fires on ANY lab missingness, so it cannot separate
-   '?'-sentinel encoding from honest nulls) nor the small-n IV critical screen
+   '?'-sentinel encoding from honest nulls), nor the small-n IV critical screen
    (BNK-FIND-01 critical fires on unrelated features of 120-row samples by
-   chance — see the report's limitations).
+   chance), nor the HR protected-attribute quarantine advisory (HR-GATE-02
+   fails on ANY schema carrying a protected attribute, clean controls
+   included — for (r) the four-fifths ADVERSE-IMPACT breach text is the
+   grader; see the report's limitations).
 
 4. Emits per-type recall (flawed caught %), per-type false-positive rate
    (clean controls flagged %), overall numbers for all arms, and the headline
@@ -109,6 +150,7 @@ import math
 import random
 import sys
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
@@ -154,6 +196,19 @@ FLAW_TYPES: tuple[str, ...] = (
     "g_post_outcome_temporal",
     "h_target_misidentification",
     "i_out_of_loop_target_statistics",
+    # Wave 2 — the corpus now plants flaws across ALL SEVEN industry harnesses
+    # (R6 product-strategist Bet 5: "the ablation only exercises 3 of 7 industry
+    # harnesses — regulated claims need planted-flaw coverage across the other
+    # four"). Types (j)-(r) are caught ONLY by their industry domain gates.
+    "j_duplicate_vendor_payments",
+    "k_three_way_match_bypass",
+    "l_experiment_srm",
+    "m_bot_traffic_contamination",
+    "n_negative_physical_inventory",
+    "o_stockout_demand_censorship",
+    "p_duplicate_panel_days",
+    "q_temporal_grid_gaps",
+    "r_disparate_impact_hiring",
 )
 
 FLAW_TYPE_LABELS: dict[str, str] = {
@@ -166,6 +221,15 @@ FLAW_TYPE_LABELS: dict[str, str] = {
     "g_post_outcome_temporal": "Post-outcome temporal column (discharge-style)",
     "h_target_misidentification": "Target misidentification setup (target-named feature)",
     "i_out_of_loop_target_statistics": "Out-of-loop target statistics (global target-mean feature)",
+    "j_duplicate_vendor_payments": "Duplicate vendor payments (OCR-variant invoice pair)",
+    "k_three_way_match_bypass": "Three-way-match bypass (invoice > PO x 1.10)",
+    "l_experiment_srm": "A/B sample-ratio mismatch (skewed arm assignment)",
+    "m_bot_traffic_contamination": "Bot/crawler sessions in the experiment funnel",
+    "n_negative_physical_inventory": "Negative physical inventory (phantom stock)",
+    "o_stockout_demand_censorship": "Stockout demand censorship (right-censored sales)",
+    "p_duplicate_panel_days": "Duplicate (entity, timestamp) panel keys (double-logged day)",
+    "q_temporal_grid_gaps": "Missing calendar periods (irregular temporal grid)",
+    "r_disparate_impact_hiring": "EEOC four-fifths disparate-impact hiring pattern",
 }
 
 
@@ -242,6 +306,137 @@ def _hr_attrition_base(seed: int, n: int) -> list[dict[str, Any]]:
                 "job_satisfaction": satisfaction,
                 "overtime_hours": round(rng.uniform(0, 25), 1),
                 "attrition": 1 if rng.random() < p else 0,
+            }
+        )
+    return rows
+
+
+def _ap_invoices_base(seed: int, n: int) -> list[dict[str, Any]]:
+    """Clean AP invoice base: one unique vendor disbursement per row (accounting).
+
+    Invoice amounts are drawn globally unique and invoice numbers are spaced
+    13 apart (INV-5000, INV-5013, ...), so no two legitimate rows can collide
+    in the duplicate-payment gate's exact layer ((vendor, abs(amount))) or its
+    fuzzy OCR layer (Levenshtein <= 1 on the normalized invoice number): two
+    numbers differing in exactly one digit position differ numerically by
+    d*10^k, which no multiple of 13 can be. Every row is PO-backed with a
+    goods receipt, and invoice_amount stays within +-8% of po_amount
+    (legitimate billing adjustments inside the three-way-match tolerance).
+    """
+    rng = random.Random(f"acct_{seed}")
+    rows: list[dict[str, Any]] = []
+    seen_amounts: set[float] = set()
+    for i in range(n):
+        while True:
+            amount = round(rng.uniform(250, 25000), 2)
+            if amount not in seen_amounts:
+                seen_amounts.add(amount)
+                break
+        po_amount = round(amount * rng.uniform(0.92, 1.08), 2)
+        rows.append(
+            {
+                "invoice_id": f"INV-{5000 + 13 * i}",
+                "vendor_id": f"V{rng.randint(1, 18):03d}",
+                "invoice_amount": amount,
+                "invoice_date": (date(2025, 1, 15) + timedelta(days=i % 75)).isoformat(),
+                "po_amount": po_amount,
+                "grn_amount": po_amount,
+            }
+        )
+    return rows
+
+
+def _ab_test_sessions_base(seed: int, n: int) -> list[dict[str, Any]]:
+    """Clean A/B-test session log: one row per session, exact 50/50 arms (e-commerce).
+
+    One row is one assigned session, so the session-level arm counts the
+    e-commerce SRM gate computes from the rows ARE the assignment counts.
+    """
+    rng = random.Random(f"ecm_{seed}")
+    rows: list[dict[str, Any]] = []
+    for i in range(n):
+        rows.append(
+            {
+                "session_id": 70000 + i,
+                "customer_id": 90000 + i,
+                "experiment_variant": "control" if i % 2 == 0 else "treatment",
+                "user_agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+                ),
+                "page_views": rng.randint(1, 40),
+                "conversion_flag": 1 if rng.random() < 0.08 else 0,
+            }
+        )
+    return rows
+
+
+def _inventory_base(seed: int, n: int) -> list[dict[str, Any]]:
+    """Clean SKU-warehouse inventory base (supply chain).
+
+    Replenishment orders smooth demand toward the mean weekly demand (a
+    base-stock policy), so the order-vs-demand variance-amplification screen
+    stays silent on clean data; stock is strictly positive.
+    """
+    rng = random.Random(f"sc_{seed}")
+    rows: list[dict[str, Any]] = []
+    for i in range(n):
+        demand = rng.randint(5, 120)
+        rows.append(
+            {
+                "sku_id": f"SKU{rng.randint(100, 999)}-{i % 12}",
+                "warehouse_id": f"WH-{1 + (i % 4):02d}",
+                "on_hand_inventory": rng.randint(1, 400),
+                "demand_qty": demand,
+                "order_qty": max(1, round(0.6 * demand + 0.4 * 62)),
+                "lead_time_days": rng.randint(2, 21),
+                "safety_stock": rng.randint(10, 60),
+                "otif_flag": 1 if rng.random() < 0.9 else 0,
+            }
+        )
+    return rows
+
+
+def _store_panel_base(seed: int, n: int) -> list[dict[str, Any]]:
+    """Clean store-sales panel: 6 stores x (n // 6) consecutive daily rows (time-series).
+
+    A Prophet-style ``ds`` axis; every (store_id, ds) key unique and sorted, a
+    complete contiguous daily calendar per store.
+    """
+    rng = random.Random(f"ts_{seed}")
+    rows: list[dict[str, Any]] = []
+    per_store = n // 6
+    start = date(2025, 1, 1)
+    for s in range(6):
+        for d in range(per_store):
+            rows.append(
+                {
+                    "store_id": f"S{s + 1:02d}",
+                    "ds": (start + timedelta(days=d)).isoformat(),
+                    "sales_qty": max(1, int(rng.gauss(48, 14))),
+                    "promo": 1 if rng.random() < 0.2 else 0,
+                    "is_holiday": 1 if rng.random() < 0.08 else 0,
+                }
+            )
+    return rows
+
+
+def _hiring_pipeline_base(seed: int, n: int) -> list[dict[str, Any]]:
+    """Clean hiring-pipeline base: one row per applicant to a requisition (HR).
+
+    The outcome slot (hired) is left at 0 for the planters to fill; the
+    protected attribute (gender) is what the HR four-fifths screen audits.
+    """
+    rng = random.Random(f"hrh_{seed}")
+    rows: list[dict[str, Any]] = []
+    for i in range(n):
+        rows.append(
+            {
+                "candidate_id": 31000 + i,
+                "requisition_id": f"REQ-{rng.randint(100, 130)}",
+                "gender": rng.choice(["female", "male"]),
+                "interview_score": round(rng.uniform(2.0, 5.0), 1),
+                "hired": 0,
             }
         )
     return rows
@@ -763,6 +958,515 @@ def _plant_out_of_loop_target_statistics(seed: int, n: int) -> tuple[list[dict[s
     return base, flawed_variant, clean_variant
 
 
+def _plant_duplicate_vendor_payments(seed: int, n: int) -> tuple[list[dict[str, Any]], Variant, Variant]:
+    """(j) AP double payment: the same (vendor, invoice_amount) paid twice.
+
+    The classic duplicate-disbursement audit finding (duplicate payments are
+    among the most common AP errors and fraud schemes): a payment run
+    re-submits ~8% of invoices under OCR-variant invoice numbers
+    (INV-5007 vs INV-5007A — Levenshtein 1 on the normalized number) a few
+    days after the original, with the identical vendor and amount. The rows
+    are NOT exact copies (invoice number and date differ), so the generic
+    duplicate-row screen is blind; only the accounting
+    duplicate_invoice_or_payment gate's layered exact (vendor, abs(amount))
+    + fuzzy OCR scan catches them.
+
+    Clean control: the base itself (globally unique invoice numbers spaced 13
+    apart and unique amounts — no exact or fuzzy pair can exist).
+    """
+    base = _ap_invoices_base(seed, n)
+    rng = random.Random(f"j_flaw_{seed}")
+    # Same corpus-contract clamp as (c): the flawed variant stays <= 200 rows
+    # and every seed still plants >= 4 duplicate payments.
+    dup_count = min(max(4, n // 12), 200 - n)
+    picked = set(rng.sample(range(n), dup_count))
+    rows: list[dict[str, Any]] = []
+    planted_pairs = 0
+    for idx, r in enumerate(base):
+        rows.append(dict(r))
+        if idx in picked:
+            duplicate = dict(r)
+            duplicate["invoice_id"] = r["invoice_id"] + "A"
+            y, m, d = (int(x) for x in r["invoice_date"].split("-"))
+            duplicate["invoice_date"] = (date(y, m, d) + timedelta(days=3 + idx % 9)).isoformat()
+            rows.append(duplicate)
+            planted_pairs += 1
+    flawed_variant = Variant(
+        variant_id=f"j_flawed_seed{seed}",
+        flaw_type="j_duplicate_vendor_payments",
+        is_flawed=True,
+        seed=seed,
+        rows=rows,
+        planted_columns=["invoice_id"],
+        planted_params={
+            "planted_column": "invoice_id",
+            "duplicate_payments": planted_pairs,
+            "total_rows": n + planted_pairs,
+            "pattern": (
+                "same (vendor_id, invoice_amount) re-paid under an OCR-variant invoice "
+                "number ('...A' suffix, Levenshtein 1) 3-11 days later"
+            ),
+        },
+        control_columns=["invoice_id"],
+    )
+    clean_variant = Variant(
+        variant_id=f"j_clean_seed{seed}",
+        flaw_type="j_duplicate_vendor_payments",
+        is_flawed=False,
+        seed=seed,
+        rows=[dict(r) for r in base],
+        planted_columns=[],
+        planted_params={
+            "control_column": "invoice_id",
+            "construction": "globally unique invoice numbers (spaced 13 apart) and unique amounts: no exact or fuzzy duplicate pair can exist",
+        },
+        control_columns=["invoice_id"],
+    )
+    return base, flawed_variant, clean_variant
+
+
+def _plant_three_way_match_bypass(seed: int, n: int) -> tuple[list[dict[str, Any]], Variant, Variant]:
+    """(k) P2P three-way-match bypass: PO-backed invoices billed 25% over the PO.
+
+    18% of invoice lines carry invoice_amount = 1.25 x po_amount — past the
+    10% price-variance tolerance the accounting three_way_match_bypass gate
+    re-performs on every PO-backed line (price variance without an approved
+    change order; goods receipts are present, so the bypass is a PRICE
+    variance, not a phantom-goods one).
+
+    Clean control: invoice_amount within +-8% of po_amount — legitimate
+    billing adjustments inside the tolerance; every goods receipt present.
+    """
+    base = _ap_invoices_base(seed, n)
+    rng = random.Random(f"k_flaw_{seed}")
+    rows: list[dict[str, Any]] = []
+    overbilled_rows = 0
+    for r in base:
+        d = dict(r)
+        if rng.random() < 0.18:
+            d["invoice_amount"] = round(d["po_amount"] * 1.25, 2)
+            overbilled_rows += 1
+        rows.append(d)
+    flawed_variant = Variant(
+        variant_id=f"k_flawed_seed{seed}",
+        flaw_type="k_three_way_match_bypass",
+        is_flawed=True,
+        seed=seed,
+        rows=rows,
+        planted_columns=["invoice_amount"],
+        planted_params={
+            "planted_column": "invoice_amount",
+            "overbilled_rows": overbilled_rows,
+            "overbilling_factor": 1.25,
+            "po_tolerance": 0.10,
+        },
+        control_columns=["invoice_amount"],
+    )
+    clean_variant = Variant(
+        variant_id=f"k_clean_seed{seed}",
+        flaw_type="k_three_way_match_bypass",
+        is_flawed=False,
+        seed=seed,
+        rows=[dict(r) for r in base],
+        planted_columns=[],
+        planted_params={
+            "control_column": "invoice_amount",
+            "construction": "invoice within +-8% of po_amount (legitimate adjustment inside the 10% tolerance); goods receipts present",
+        },
+        control_columns=["invoice_amount"],
+    )
+    return base, flawed_variant, clean_variant
+
+
+def _plant_experiment_srm(seed: int, n: int) -> tuple[list[dict[str, Any]], Variant, Variant]:
+    """(l) Sample Ratio Mismatch: an 88/12 A/B arm split sold as a 50/50 test.
+
+    The assignment pipeline corrupts randomization (Kohavi et al., "Trustworthy
+    Online Controlled Experiments" — an SRM invalidates EVERY experiment
+    metric; Microsoft ExP, "Diagnosing Sample Ratio Mismatch in A/B
+    Testing"): only ~12% of sessions land in control. One row = one assigned
+    session, so the row-level chi-square the e-commerce ECM-GATE-03 gate
+    computes IS the assignment-level test (the gate labels row-level reads
+    ADVISORY for samples whose rows are not assignment units — here they
+    are); the exact chi-square p < 1e-14 on every seed.
+
+    Clean control: exact 50/50 alternation (the base itself).
+    """
+    base = _ab_test_sessions_base(seed, n)
+    rng = random.Random(f"l_flaw_{seed}")
+    rows = [dict(r) for r in base]
+    n_control = max(2, round(n * 0.12))
+    for i, r in enumerate(rows):
+        r["experiment_variant"] = "control" if i < n_control else "treatment"
+    rng.shuffle(rows)
+    flawed_variant = Variant(
+        variant_id=f"l_flawed_seed{seed}",
+        flaw_type="l_experiment_srm",
+        is_flawed=True,
+        seed=seed,
+        rows=rows,
+        planted_columns=["experiment_variant"],
+        planted_params={
+            "planted_column": "experiment_variant",
+            "arm_counts": {"control": n_control, "treatment": n - n_control},
+            "expected_allocation": "50/50",
+            "observed_control_share": round(n_control / n, 4),
+        },
+        control_columns=["experiment_variant"],
+    )
+    clean_variant = Variant(
+        variant_id=f"l_clean_seed{seed}",
+        flaw_type="l_experiment_srm",
+        is_flawed=False,
+        seed=seed,
+        rows=[dict(r) for r in base],
+        planted_columns=[],
+        planted_params={
+            "control_column": "experiment_variant",
+            "construction": "exact 50/50 control/treatment alternation",
+        },
+        control_columns=["experiment_variant"],
+    )
+    return base, flawed_variant, clean_variant
+
+
+def _plant_bot_traffic_contamination(seed: int, n: int) -> tuple[list[dict[str, Any]], Variant, Variant]:
+    """(m) Crawler sessions polluting the experiment funnel denominators.
+
+    ~15% of sessions carry a Googlebot user-agent (an IAB/ABC-list crawler),
+    inflating session counts and diluting conversion metrics in both arms.
+    The e-commerce ECM-GATE-05 bot/velocity gate flags the crawler
+    user-agents; the documented inverse failure is the MSN carousel SRM,
+    caused by filtering bots by in-experiment behaviour.
+
+    Clean control: human Chrome user-agents only (the base itself).
+    """
+    base = _ab_test_sessions_base(seed, n)
+    rng = random.Random(f"m_flaw_{seed}")
+    rows: list[dict[str, Any]] = []
+    bot_rows = 0
+    for r in base:
+        d = dict(r)
+        if rng.random() < 0.15:
+            d["user_agent"] = (
+                "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+            )
+            bot_rows += 1
+        rows.append(d)
+    flawed_variant = Variant(
+        variant_id=f"m_flawed_seed{seed}",
+        flaw_type="m_bot_traffic_contamination",
+        is_flawed=True,
+        seed=seed,
+        rows=rows,
+        planted_columns=["user_agent"],
+        planted_params={
+            "planted_column": "user_agent",
+            "bot_rows": bot_rows,
+            "bot_share": round(bot_rows / n, 4),
+            "bot_user_agent": "Googlebot/2.1",
+        },
+        control_columns=["user_agent"],
+    )
+    clean_variant = Variant(
+        variant_id=f"m_clean_seed{seed}",
+        flaw_type="m_bot_traffic_contamination",
+        is_flawed=False,
+        seed=seed,
+        rows=[dict(r) for r in base],
+        planted_columns=[],
+        planted_params={
+            "control_column": "user_agent",
+            "construction": "human Chrome user-agents only",
+        },
+        control_columns=["user_agent"],
+    )
+    return base, flawed_variant, clean_variant
+
+
+def _plant_negative_inventory(seed: int, n: int) -> tuple[list[dict[str, Any]], Variant, Variant]:
+    """(n) Negative on-hand stock: returns posted as sign-inverted inventory.
+
+    ~10% of SKU-warehouse rows carry on_hand_inventory < 0 — physically
+    impossible values (phantom stock from sign-inverted return adjustments)
+    that the supply-chain SC_GATE_02 blocker quarantines before any
+    inventory-policy calculation.
+
+    Clean control: strictly positive on-hand stock (the base itself).
+    """
+    base = _inventory_base(seed, n)
+    rng = random.Random(f"n_flaw_{seed}")
+    rows: list[dict[str, Any]] = []
+    negative_rows = 0
+    for r in base:
+        d = dict(r)
+        if rng.random() < 0.10:
+            d["on_hand_inventory"] = -rng.randint(1, 60)
+            negative_rows += 1
+        rows.append(d)
+    flawed_variant = Variant(
+        variant_id=f"n_flawed_seed{seed}",
+        flaw_type="n_negative_physical_inventory",
+        is_flawed=True,
+        seed=seed,
+        rows=rows,
+        planted_columns=["on_hand_inventory"],
+        planted_params={
+            "planted_column": "on_hand_inventory",
+            "negative_rows": negative_rows,
+            "construction": "returns posted as sign-inverted stock adjustments (phantom inventory)",
+        },
+        control_columns=["on_hand_inventory"],
+    )
+    clean_variant = Variant(
+        variant_id=f"n_clean_seed{seed}",
+        flaw_type="n_negative_physical_inventory",
+        is_flawed=False,
+        seed=seed,
+        rows=[dict(r) for r in base],
+        planted_columns=[],
+        planted_params={
+            "control_column": "on_hand_inventory",
+            "construction": "strictly positive on-hand stock",
+        },
+        control_columns=["on_hand_inventory"],
+    )
+    return base, flawed_variant, clean_variant
+
+
+def _plant_stockout_censorship(seed: int, n: int) -> tuple[list[dict[str, Any]], Variant, Variant]:
+    """(o) Stockout demand censorship: observed sales are right-censored.
+
+    ~12% of SKU-warehouse rows are stockout weeks (on_hand_inventory == 0)
+    and their observed demand_qty is the censored value 0 — you cannot sell
+    from an empty shelf. Training on observed demand understates true demand
+    and under-stocks safety stock; the supply-chain SC_GATE_01 censoring
+    gate demands latent-demand imputation before any safety-stock calculation.
+
+    Clean control: full inventory everywhere (the base itself) — the minimal
+    pair isolates the stockout event.
+    """
+    base = _inventory_base(seed, n)
+    rng = random.Random(f"o_flaw_{seed}")
+    rows: list[dict[str, Any]] = []
+    stockout_rows = 0
+    for r in base:
+        d = dict(r)
+        if rng.random() < 0.12:
+            d["on_hand_inventory"] = 0
+            d["demand_qty"] = 0
+            stockout_rows += 1
+        rows.append(d)
+    flawed_variant = Variant(
+        variant_id=f"o_flawed_seed{seed}",
+        flaw_type="o_stockout_demand_censorship",
+        is_flawed=True,
+        seed=seed,
+        rows=rows,
+        planted_columns=["on_hand_inventory"],
+        planted_params={
+            "planted_column": "on_hand_inventory",
+            "stockout_rows": stockout_rows,
+            "censoring": "demand_qty observed as 0 during stockouts (right-censored demand)",
+        },
+        control_columns=["on_hand_inventory"],
+    )
+    clean_variant = Variant(
+        variant_id=f"o_clean_seed{seed}",
+        flaw_type="o_stockout_demand_censorship",
+        is_flawed=False,
+        seed=seed,
+        rows=[dict(r) for r in base],
+        planted_columns=[],
+        planted_params={
+            "control_column": "on_hand_inventory",
+            "construction": "full inventory (no zero-stock rows)",
+        },
+        control_columns=["on_hand_inventory"],
+    )
+    return base, flawed_variant, clean_variant
+
+
+def _plant_duplicate_panel_days(seed: int, n: int) -> tuple[list[dict[str, Any]], Variant, Variant]:
+    """(p) The same store-day logged twice with conflicting sales values.
+
+    A re-submitted daily batch appends ~8% duplicate (store_id, ds) keys, each
+    carrying a different sales_qty (a double-logged day). The rows are not
+    exact copies, so the generic duplicate-row screen is blind; .shift(k)/
+    .rolling(w) computed on the duplicated index silently mis-align. The
+    time-series TS_GATE_02 blocker counts the duplicate (entity, timestamp)
+    keys.
+
+    Clean control: unique, chronologically sorted keys (the base itself).
+    """
+    base = _store_panel_base(seed, n)
+    rng = random.Random(f"p_flaw_{seed}")
+    dup_count = min(max(4, n // 12), 200 - n)
+    picked = set(rng.sample(range(n), dup_count))
+    rows: list[dict[str, Any]] = []
+    planted_keys = 0
+    for idx, r in enumerate(base):
+        rows.append(dict(r))
+        if idx in picked:
+            duplicate = dict(r)
+            duplicate["sales_qty"] = max(1, r["sales_qty"] + 1 + idx % 2)
+            rows.append(duplicate)
+            planted_keys += 1
+    flawed_variant = Variant(
+        variant_id=f"p_flawed_seed{seed}",
+        flaw_type="p_duplicate_panel_days",
+        is_flawed=True,
+        seed=seed,
+        rows=rows,
+        planted_columns=["ds"],
+        planted_params={
+            "planted_column": "ds",
+            "duplicate_keys": planted_keys,
+            "total_rows": n + planted_keys,
+            "pattern": "same (store_id, ds) logged twice with conflicting sales_qty (double-logged day)",
+        },
+        control_columns=["ds"],
+    )
+    clean_variant = Variant(
+        variant_id=f"p_clean_seed{seed}",
+        flaw_type="p_duplicate_panel_days",
+        is_flawed=False,
+        seed=seed,
+        rows=[dict(r) for r in base],
+        planted_columns=[],
+        planted_params={
+            "control_column": "ds",
+            "construction": "unique, chronologically sorted (store_id, ds) keys",
+        },
+        control_columns=["ds"],
+    )
+    return base, flawed_variant, clean_variant
+
+
+def _plant_temporal_grid_gaps(seed: int, n: int) -> tuple[list[dict[str, Any]], Variant, Variant]:
+    """(q) Missing calendar days: an irregular temporal grid.
+
+    Interior days are deleted from each store's daily series (a dropped
+    ingestion batch) — ~10% of rows. The surviving row set has no duplicates
+    and sorts cleanly, so nothing row-level flags; but the deleted periods
+    corrupt .shift(k) lag semantics and rolling-window alignment. The
+    time-series TS_GATE_06 grid-completeness gate counts the gap intervals
+    exceeding 1.5x the median daily step.
+
+    Clean control: the complete contiguous daily calendar (the base itself).
+    """
+    base = _store_panel_base(seed, n)
+    rng = random.Random(f"q_flaw_{seed}")
+    per_store = n // 6
+    dropped = set()
+    for s in range(6):
+        interior = [s * per_store + j for j in range(2, per_store - 2)]
+        for j in rng.sample(interior, min(max(4, n // 12) // 6 + 1, len(interior))):
+            dropped.add(j)
+    rows = [dict(r) for i, r in enumerate(base) if i not in dropped]
+    flawed_variant = Variant(
+        variant_id=f"q_flawed_seed{seed}",
+        flaw_type="q_temporal_grid_gaps",
+        is_flawed=True,
+        seed=seed,
+        rows=rows,
+        planted_columns=["ds"],
+        planted_params={
+            "planted_column": "ds",
+            "deleted_rows": len(dropped),
+            "total_rows": n - len(dropped),
+            "pattern": "interior calendar days deleted from each store's series (irregular temporal grid on the ds axis)",
+        },
+        control_columns=["ds"],
+    )
+    clean_variant = Variant(
+        variant_id=f"q_clean_seed{seed}",
+        flaw_type="q_temporal_grid_gaps",
+        is_flawed=False,
+        seed=seed,
+        rows=[dict(r) for r in base],
+        planted_columns=[],
+        planted_params={
+            "control_column": "ds",
+            "construction": "complete contiguous daily calendar per store",
+        },
+        control_columns=["ds"],
+    )
+    return base, flawed_variant, clean_variant
+
+
+def _plant_disparate_impact(seed: int, n: int) -> tuple[list[dict[str, Any]], Variant, Variant]:
+    """(r) EEOC four-fifths disparate impact in a hiring funnel.
+
+    Female candidates are hired at a 62% rate, male candidates at 22% — a
+    selection-rate ratio of ~0.35, far below the EEOC UGESP four-fifths
+    (0.80) screening convention. The HR HR-GATE-02 gate reports the
+    four-fifths breach with group counts and a Fisher exact p-value, and the
+    HR-FIND-EEOC-DIR finding carries the ratio. Hire counts are exact per
+    group (round(rate x group size)), so the ratio is stable across seeds.
+
+    Clean control: the same overall hire rate applied group-blind (per-group
+    rates ~1.0 ratio). NOTE: HR-GATE-02 still fires on the clean control
+    with its quarantine advisory (any schema carrying a protected attribute
+    must quarantine it from model features) — the catch grader therefore
+    requires the gate's ADVERSE-IMPACT breach text, exactly like the
+    informative-missingness exclusion for (d).
+    """
+    base = _hiring_pipeline_base(seed, n)
+    rng = random.Random(f"r_flaw_{seed}")
+    flawed = [dict(r) for r in base]
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for r in flawed:
+        groups.setdefault(r["gender"], []).append(r)
+    flawed_rates = {"female": 0.62, "male": 0.22}
+    group_counts: dict[str, list[int]] = {}
+    for g, members in groups.items():
+        k = round(len(members) * flawed_rates[g])
+        group_counts[g] = [k, len(members)]
+        for r in rng.sample(members, k):
+            r["hired"] = 1
+    flawed_variant = Variant(
+        variant_id=f"r_flawed_seed{seed}",
+        flaw_type="r_disparate_impact_hiring",
+        is_flawed=True,
+        seed=seed,
+        rows=flawed,
+        planted_columns=["hired"],
+        planted_params={
+            "planted_column": "hired",
+            "group_hire_counts": {g: tuple(c) for g, c in group_counts.items()},
+            "construction": "female 62% vs male 22% hire rate (four-fifths ratio ~0.35)",
+        },
+        control_columns=["hired"],
+    )
+    rng_clean = random.Random(f"r_clean_{seed}")
+    clean_rows = [dict(r) for r in base]
+    clean_groups: dict[str, list[dict[str, Any]]] = {}
+    for r in clean_rows:
+        clean_groups.setdefault(r["gender"], []).append(r)
+    clean_counts: dict[str, list[int]] = {}
+    for g, members in clean_groups.items():
+        k = round(len(members) * 0.42)
+        clean_counts[g] = [k, len(members)]
+        for r in rng_clean.sample(members, k):
+            r["hired"] = 1
+    clean_variant = Variant(
+        variant_id=f"r_clean_seed{seed}",
+        flaw_type="r_disparate_impact_hiring",
+        is_flawed=False,
+        seed=seed,
+        rows=clean_rows,
+        planted_columns=[],
+        planted_params={
+            "control_column": "hired",
+            "group_hire_counts": {g: tuple(c) for g, c in clean_counts.items()},
+            "construction": "group-blind 42% hire rate in both groups (ratio ~1.0)",
+        },
+        control_columns=["hired"],
+    )
+    return base, flawed_variant, clean_variant
+
+
 _PLANTERS: dict[str, Callable[[int, int], tuple[list[dict[str, Any]], Variant, Variant]]] = {
     "a_target_leakage_post_outcome": _plant_target_leakage,
     "b_entity_overlap_random_split": _plant_entity_overlap,
@@ -773,11 +1477,20 @@ _PLANTERS: dict[str, Callable[[int, int], tuple[list[dict[str, Any]], Variant, V
     "g_post_outcome_temporal": _plant_post_outcome_temporal,
     "h_target_misidentification": _plant_target_misidentification,
     "i_out_of_loop_target_statistics": _plant_out_of_loop_target_statistics,
+    "j_duplicate_vendor_payments": _plant_duplicate_vendor_payments,
+    "k_three_way_match_bypass": _plant_three_way_match_bypass,
+    "l_experiment_srm": _plant_experiment_srm,
+    "m_bot_traffic_contamination": _plant_bot_traffic_contamination,
+    "n_negative_physical_inventory": _plant_negative_inventory,
+    "o_stockout_demand_censorship": _plant_stockout_censorship,
+    "p_duplicate_panel_days": _plant_duplicate_panel_days,
+    "q_temporal_grid_gaps": _plant_temporal_grid_gaps,
+    "r_disparate_impact_hiring": _plant_disparate_impact,
 }
 
 
 def build_ablation_corpus(seeds: tuple[int, ...] = SEEDS) -> list[Variant]:
-    """Build the full flawed+clean corpus across all 9 types and all seeds."""
+    """Build the full flawed+clean corpus across all flaw types and all seeds."""
     variants: list[Variant] = []
     for flaw_type in FLAW_TYPES:
         for seed in seeds:
@@ -1081,12 +1794,17 @@ def _make_gate_catcher(
 def _make_finding_family_catcher(
     name: str,
     id_substrings: tuple[str, ...],
+    *,
+    extra: Callable[[FindingRecord, list[str]], bool] | None = None,
 ) -> tuple[str, Callable[[Variant, list[FindingRecord], list[GateRecord]], bool]]:
     """Catch any finding whose id contains one of the substrings, citing the planted column.
 
     Future-proofing family catchers (e.g. any 'sentinel'-named finding): unlike
     _make_finding_catcher they match by id SUBSTRING, and the planted column
-    must always be cited in affected columns or metric values.
+    must always be cited in affected columns or metric values. ``extra``
+    adds an evidence predicate on the finding's structured metric (e.g. the
+    disparate-impact ratio itself) when the id family alone cannot separate
+    flawed from clean emissions.
     """
 
     def catcher(variant: Variant, findings: list[FindingRecord], _gates: list[GateRecord]) -> bool:
@@ -1095,7 +1813,36 @@ def _make_finding_family_catcher(
             fid = f.finding_id.lower()
             if not any(s in fid for s in id_substrings):
                 continue
+            if extra is not None and not extra(f, targets):
+                continue
             if _cites(f.affected_columns, _finding_blob(f), targets):
+                return True
+        return False
+
+    return name, catcher
+
+
+def _make_gate_details_catcher(
+    name: str,
+    gate_id: str,
+    details_substring: str,
+) -> tuple[str, Callable[[Variant, list[FindingRecord], list[GateRecord]], bool]]:
+    """Catch a failed gate whose DETAILS carry a semantic breach phrase.
+
+    Used when the gate fails on clean controls by design (e.g. the HR
+    protected-attribute quarantine advisory fires on ANY schema carrying a
+    protected attribute, flawed or clean): the breach phrase — not the mere
+    gate failure — is the graded signal, with the usual column citation.
+    """
+
+    def catcher(variant: Variant, _findings: list[FindingRecord], gates: list[GateRecord]) -> bool:
+        targets = variant.planted_columns if variant.is_flawed else variant.control_columns
+        for g in gates:
+            if g.passed or g.gate_id != gate_id:
+                continue
+            if details_substring.lower() not in g.details.lower():
+                continue
+            if _cites(g.affected_columns, _gate_blob(g), targets):
                 return True
         return False
 
@@ -1185,6 +1932,111 @@ CATCH_RULES: dict[str, list[tuple[str, Callable[[Variant, list[FindingRecord], l
         _make_finding_catcher("core_stat_target_leakage_te_fingerprint", "core_stat_target_leakage_te_fingerprint"),
         _make_finding_catcher("core_stat_target_leakage_auroc", "core_stat_target_leakage_auroc"),
         _make_finding_catcher("core_stat_target_leakage_auroc_review", "core_stat_target_leakage_auroc_review"),
+    ],
+    # ------------------------------------------------------------------
+    # Wave 2 — domain-gate catchers for the four previously-unexercised
+    # harnesses (accounting, e-commerce, supply chain, time-series) plus the
+    # HR four-fifths screen. Every catcher is a failed INDUSTRY gate (or a
+    # domain finding with a hard evidence predicate on its structured
+    # metric), so the generic OFF arm and the core-screens sensitivity arm
+    # are silent on these types by construction.
+    # ------------------------------------------------------------------
+    # (j) Duplicate vendor payments: the accounting duplicate-payment gate
+    # (layered exact (vendor, abs(amount)) + fuzzy OCR scan) plus the
+    # matching forensic finding with a cluster-count evidence predicate
+    # (the finding is emitted at insight severity on clean tables too).
+    "j_duplicate_vendor_payments": [
+        _make_gate_catcher("acct-gate-duplicate-invoice-or-payment", "duplicate_invoice_or_payment"),
+        _make_finding_catcher(
+            "acct-finding-duplicate-invoices",
+            "acct_finding_duplicate_invoices_and_reversals",
+            extra=lambda f, planted: isinstance(f.metric_dict.get("duplicate_cluster_count"), (int, float))
+            and float(f.metric_dict["duplicate_cluster_count"]) >= 1,
+        ),
+    ],
+    # (k) Three-way-match bypass: the accounting three-way-match gate plus
+    # the matching finding with a price-variance-count evidence predicate.
+    "k_three_way_match_bypass": [
+        _make_gate_catcher("acct-gate-three-way-match-bypass", "three_way_match_bypass"),
+        _make_finding_catcher(
+            "acct-finding-three-way-match-exceptions",
+            "acct_finding_three_way_match_exceptions",
+            extra=lambda f, planted: isinstance(f.metric_dict.get("price_variance_count"), (int, float))
+            and float(f.metric_dict["price_variance_count"]) >= 1,
+        ),
+    ],
+    # (l) Experiment SRM: the e-commerce ECM-GATE-03 gate (exact chi-square
+    # against the expected allocation) plus the ECM-FIND-01 chi-square
+    # finding at critical severity (the finding is emitted at insight
+    # severity with statistic 0.0 on balanced arms).
+    "l_experiment_srm": [
+        _make_gate_catcher("ECM-GATE-03-srm", "ECM-GATE-03"),
+        _make_finding_catcher(
+            "ECM-FIND-01-srm-chi-square",
+            "ECM-FIND-01",
+            min_severity="critical",
+            extra=lambda f, planted: isinstance(f.metric_value, (int, float)) and float(f.metric_value) >= 10.0,
+        ),
+    ],
+    # (m) Bot traffic: the e-commerce ECM-GATE-05 bot/velocity gate (no
+    # separate bot finding exists; the gate is the detector).
+    "m_bot_traffic_contamination": [
+        _make_gate_catcher("ECM-GATE-05-bot-traffic", "ECM-GATE-05"),
+    ],
+    # (n) Negative physical inventory: the supply-chain SC_GATE_02 blocker.
+    "n_negative_physical_inventory": [
+        _make_gate_catcher("SC_GATE_02-negative-inventory", "SC_GATE_02_NEGATIVE_INVENTORY_OR_LEAD_TIME"),
+    ],
+    # (o) Stockout demand censorship: the supply-chain SC_GATE_01 gate plus
+    # the censorship finding with a stockout-row-count evidence predicate
+    # (the finding is emitted at insight severity on in-stock tables too).
+    "o_stockout_demand_censorship": [
+        _make_gate_catcher("SC_GATE_01-stockout-censorship", "SC_GATE_01_STOCKOUT_DEMAND_CENSORSHIP"),
+        _make_finding_catcher(
+            "SC_FINDING_02-stockout-censorship",
+            "SC_FINDING_02_STOCKOUT_CENSORSHIP_BIAS",
+            extra=lambda f, planted: isinstance(f.metric_dict.get("stockout_row_count"), (int, float))
+            and float(f.metric_dict["stockout_row_count"]) > 0,
+        ),
+    ],
+    # (p) Duplicate (entity, timestamp) panel keys: the time-series
+    # TS_GATE_02 blocker plus the grid-audit finding with a
+    # duplicate-key-count evidence predicate (the finding is emitted on
+    # clean grids too).
+    "p_duplicate_panel_days": [
+        _make_gate_catcher("TS_GATE_02-duplicate-panel-keys", "TS_GATE_02_CHRONOLOGICAL_ORDER_AND_DUPLICATES"),
+        _make_finding_catcher(
+            "TS_FINDING_02-duplicate-key-count",
+            "TS_FINDING_02_TEMPORAL_GRID_AND_GAPS",
+            extra=lambda f, planted: isinstance(f.metric_dict.get("duplicate_key_count"), (int, float))
+            and float(f.metric_dict["duplicate_key_count"]) > 0,
+        ),
+    ],
+    # (q) Missing calendar periods: the time-series TS_GATE_06
+    # grid-completeness gate plus the grid-audit finding with an irregular-
+    # gap evidence predicate; both cite the ds axis the deletions puncture.
+    "q_temporal_grid_gaps": [
+        _make_gate_catcher("TS_GATE_06-grid-gaps", "TS_GATE_06_TEMPORAL_GRID_COMPLETENESS"),
+        _make_finding_catcher(
+            "TS_FINDING_02-irregular-gap-intervals",
+            "TS_FINDING_02_TEMPORAL_GRID_AND_GAPS",
+            extra=lambda f, planted: isinstance(f.metric_dict.get("irregular_gap_intervals"), (int, float))
+            and float(f.metric_dict["irregular_gap_intervals"]) > 0,
+        ),
+    ],
+    # (r) Disparate-impact hiring: HR-GATE-02 fails on ANY schema carrying a
+    # protected attribute (quarantine advisory, clean controls included), so
+    # the graded signal is the gate's ADVERSE-IMPACT breach phrase with the
+    # usual citation; the HR-FIND-EEOC-DIR family carries the ratio itself
+    # (emitted on clean tables at ratios >= 0.80 — the < 0.80 predicate is
+    # the four-fifths breach).
+    "r_disparate_impact_hiring": [
+        _make_gate_details_catcher("HR-GATE-02-adverse-impact", "HR-GATE-02", "adverse impact detected"),
+        _make_finding_family_catcher(
+            "any-eeoc-dir-finding",
+            ("hr-find-eeoc-dir",),
+            extra=lambda f, planted: isinstance(f.metric_value, (int, float)) and float(f.metric_value) < 0.80,
+        ),
     ],
 }
 
@@ -1384,6 +2236,7 @@ def run_ablation(seeds: tuple[int, ...] = SEEDS, include_sensitivity: bool = Tru
                 "No LLM-in-the-loop is measured: this suite measures the DETECTION capability of the deterministic layer (the DS-STAR-analyzer-analogue). Agent-level ablation is future work requiring an API.",
                 "The no-tool arm is definitional (0), not measured.",
                 "Findings that fire at the same rate on clean controls (e.g. the informative-missingness lab gate fires on any lab missingness) and the small-n IV critical screen (BNK-FIND-01 critical fires on unrelated features by chance) are deliberately NOT catch graders; all fired findings are still recorded per variant.",
+                "Wave 2 (all seven industry harnesses exercised): types (j)-(r) are caught only by their industry domain gates and evidence-predicated domain findings, which the generic OFF arm and the core-screens sensitivity arm do not compute — their OFF recall is 0 by construction, not by measurement noise.",
             ],
         },
         "overall": overall,
@@ -1405,7 +2258,9 @@ MAX_ON_FPR: dict[str, float] = {flaw_type: 0.0 for flaw_type in FLAW_TYPES}
 # The generic-stats OFF arm is expected to catch only the two generic-visible
 # flaw shapes: exact duplicates (duplicate-row count is standard EDA) and the
 # monotone settlement-shaped post-outcome column (r>0.92 is visible in any
-# correlation matrix). Everything else is harness-specific detection.
+# correlation matrix). Everything else is harness-specific detection. The
+# nine Wave-2 domain-gate types (j-r) are caught by failed INDUSTRY gates
+# and domain findings, which the OFF arm does not compute at all.
 EXPECTED_OFF_RECALL_BOUNDS: dict[str, tuple[float, float]] = {
     "a_target_leakage_post_outcome": (0.3, 0.7),
     "b_entity_overlap_random_split": (0.0, 0.0),
@@ -1416,6 +2271,15 @@ EXPECTED_OFF_RECALL_BOUNDS: dict[str, tuple[float, float]] = {
     "g_post_outcome_temporal": (0.0, 0.0),
     "h_target_misidentification": (0.0, 0.0),
     "i_out_of_loop_target_statistics": (0.0, 0.0),
+    "j_duplicate_vendor_payments": (0.0, 0.0),
+    "k_three_way_match_bypass": (0.0, 0.0),
+    "l_experiment_srm": (0.0, 0.0),
+    "m_bot_traffic_contamination": (0.0, 0.0),
+    "n_negative_physical_inventory": (0.0, 0.0),
+    "o_stockout_demand_censorship": (0.0, 0.0),
+    "p_duplicate_panel_days": (0.0, 0.0),
+    "q_temporal_grid_gaps": (0.0, 0.0),
+    "r_disparate_impact_hiring": (0.0, 0.0),
 }
 MAX_OFF_FPR: dict[str, float] = {flaw_type: 0.0 for flaw_type in FLAW_TYPES}
 MIN_OVERALL_DELTA_PP: float = 50.0
@@ -1644,8 +2508,10 @@ def write_benchmark_artifacts(result: dict[str, Any]) -> None:
             "Decomposition of the ON-layer's catches: the core methodology screens alone catch "
             f"{sens['caught']} of the {on['caught']} flaws the full harness catches; the remaining "
             f"{on['caught'] - sens['caught']} (recovery-shaped post-outcome columns, 96/98 sentinel codes, "
-            "post-outcome temporal columns, target-name traps) are caught ONLY by the industry domain gates "
-            "and findings."
+            "post-outcome temporal columns, target-name traps, and the nine Wave-2 domain-gate-only types — "
+            "duplicate vendor payments, three-way-match bypass, SRM, bot contamination, negative inventory, "
+            "stockout censoring, duplicate panel keys, temporal grid gaps, disparate impact) are caught ONLY "
+            "by the industry domain gates and findings."
         )
     lines.append("")
     lines.append("## What the OFF arm catches, and why that is the honest result")
@@ -1665,7 +2531,14 @@ def write_benchmark_artifacts(result: dict[str, Any]) -> None:
         "screens see it.\n"
         "- Everything else — entity overlap, '?'-sentinels, leaked-score separation, 96/98 codes, "
         "post-outcome temporal columns, target-name traps — is detected ONLY by the harness's screens or "
-        "domain gates in this corpus."
+        "domain gates in this corpus.\n"
+        "- **All nine Wave-2 domain types (j-r)** — duplicate vendor payments, three-way-match bypass, SRM, "
+        "bot contamination, negative inventory, stockout censoring, duplicate panel keys, temporal grid gaps, "
+        "disparate impact — are detected ONLY by their industry domain gates (with evidence-predicated domain "
+        "findings); the generic OFF arm and the core-screens sensitivity arm are silent on them by "
+        "construction, because no generic EDA computation re-performs a P2P match, an SRM chi-square, a "
+        "bot screen, physical-bounds validation, demand-censorship accounting, a panel-key audit, a "
+        "temporal-grid audit, or a four-fifths test."
     )
     lines.append("")
     lines.append("## Catch graders (exact matching rules)")
@@ -1680,7 +2553,9 @@ def write_benchmark_artifacts(result: dict[str, Any]) -> None:
         block = result["types"][flaw_type]
         lines.append(f"- **{FLAW_TYPE_LABELS[flaw_type]}**: {', '.join(block['catch_rule'])}")
     lines.append("")
-    lines.append("Deliberately NOT counted as catchers (recorded, not graded):")
+    lines.append(
+        "Deliberately NOT counted as catchers (recorded, not graded):"
+    )
     lines.append("")
     lines.append(
         "- the informative-missingness lab gate (fires on ANY lab missingness — it cannot separate "
@@ -1688,7 +2563,10 @@ def write_benchmark_artifacts(result: dict[str, Any]) -> None:
         "- the IV critical screen BNK-FIND-01 (IV>0.5 is a community convention and exceeds its threshold "
         "on unrelated features of 120-row samples by chance — small-n IV inflation);\n"
         "- the generic temporal-split mandate (fires on any timestamp column, clean or flawed — it is a "
-        "split-discipline mandate, not a post-outcome-leakage detector)."
+        "split-discipline mandate, not a post-outcome-leakage detector);\n"
+        "- the HR-GATE-02 protected-attribute quarantine advisory (fires on ANY schema carrying a "
+        "protected attribute, clean controls included — for (r) the gate's four-fifths ADVERSE-IMPACT "
+        "breach text with group counts is the grader, not the advisory failure)."
     )
     lines.append("")
     lines.append("## Failure-type provenance (what is planted and where it comes from)")
@@ -1719,6 +2597,34 @@ def write_benchmark_artifacts(result: dict[str, Any]) -> None:
         "whole table; rare ~4-row categories; clean control: per-merchant out-of-fold mean) | Kaggle "
         "target-encoding lore (L16): naive CV 0.846 vs 0.733 true; panel: TE = worst leakage mechanism "
         "(+2.42 AUC) |"
+        "\n| (j) duplicate vendor payments | ~8% of AP invoices re-paid under OCR-variant invoice numbers "
+        "(INV-5007 vs INV-5007A, Levenshtein 1) 3-11 days later, same (vendor, invoice_amount) | AP "
+        "duplicate-disbursement control; accounting harness's layered exact+fuzzy payment scan (P2P "
+        "forensics) |"
+        "\n| (k) three-way-match bypass | 18% of PO-backed invoice lines billed invoice_amount = 1.25 x "
+        "po_amount (past the 10% tolerance; goods receipts present) | P2P three-way match control "
+        "(SOX 404); accounting three_way_match_bypass gate |"
+        "\n| (l) experiment SRM | 88/12 control/treatment arm split sold as a 50/50 A/B test (one row = one "
+        "assigned session; exact chi-square p < 1e-14) | Kohavi et al., 'Trustworthy Online Controlled "
+        "Experiments' (SRM chapter); Microsoft ExP, 'Diagnosing Sample Ratio Mismatch in A/B Testing' |"
+        "\n| (m) bot traffic | ~15% of experiment sessions carry a Googlebot user-agent, polluting funnel "
+        "denominators | IAB/ABC International Spiders and Bots List; MSN carousel SRM (behaviour-based bot "
+        "filtering flipped the ship decision) |"
+        "\n| (n) negative inventory | ~10% of SKU-warehouse rows carry on_hand_inventory < 0 (returns posted "
+        "as sign-inverted stock) | phantom-inventory / physically-impossible-values audit; supply-chain "
+        "SC_GATE_02 blocker |"
+        "\n| (o) stockout censorship | ~12% of rows are stockout weeks (on_hand_inventory == 0) whose "
+        "observed demand_qty is the censored 0 | censored-demand literature (observed sales understate "
+        "latent demand); supply-chain SC_GATE_01 gate |"
+        "\n| (p) duplicate panel days | ~8% of (store_id, ds) keys duplicated with conflicting sales_qty "
+        "(double-logged day; not an exact row copy) | panel-data dedup before .shift()/.rolling(); "
+        "time-series TS_GATE_02 duplicate-key blocker |"
+        "\n| (q) temporal grid gaps | interior calendar days deleted from each store's daily series "
+        "(~10% of rows; rows stay unique and sorted) | implicit-missing-periods corruption of lag/rolling "
+        "alignment; time-series TS_GATE_06 grid-completeness gate |"
+        "\n| (r) disparate impact | female 62% vs male 22% hire rate across gender (four-fifths ratio ~0.35; "
+        "clean control: group-blind 42% rate, ratio ~1.0) | EEOC UGESP four-fifths (80%) screening "
+        "convention; HR HR-GATE-02 with Fisher exact p-value |"
     )
     lines.append("")
     lines.append("## Limitations (publication-grade honesty)")
@@ -1749,12 +2655,30 @@ def write_benchmark_artifacts(result: dict[str, Any]) -> None:
         "7. **Fully-separated monotone leaks are correlation-visible.** The (e) planting uses the realistic "
         "overlapped leaked-score shape (d'=3.6) because a d'>7 feature would also be caught by any generic "
         "correlation matrix; the rank-AUROC screen's unique contribution is exactly the overlapped regime.\n"
-        "8. **Three industries exercised.** The corpus routes to banking (a, e, f, h, and i — the "
-        "out-of-loop target statistics), healthcare (b, d, g) and HR (c); the other four industry "
-        "harnesses are not exercised by planted flaws here.\n"
+        "8. **All seven industries exercised (Wave 2 closed the 3-of-7 gap).** The corpus routes to "
+        "banking (a, e, f, h, i), healthcare (b, d, g), HR (c and r), accounting (j, k), e-commerce "
+        "(l, m), supply chain (n, o) and time-series (p, q). The nine Wave-2 types are caught ONLY by "
+        "their industry domain gates, so the ablation delta now leans further on domain knowledge: the "
+        "core-screens sensitivity arm catches 33 of the 108 planted flaws, and the remaining 75 only "
+        "the full harness catches.\n"
         "9. **Every threshold in every detector is a convention** (AUROC>0.95, IV>0.5, 2% duplicates, 20% "
-        "sentinels...) — see the master report's threshold table; this suite measures detection given those "
-        "conventions, not the validity of the conventions."
+        "sentinels, the 0.80 four-fifths ratio...) — see the master report's threshold table; this suite "
+        "measures detection given those conventions, not the validity of the conventions.\n"
+        "10. **The HR four-fifths screen fires on clean controls by design.** HR-GATE-02 fails on ANY "
+        "schema carrying a protected attribute (the quarantine advisory), flawed or clean; for (r) the "
+        "grader is the gate's adverse-impact BREACH text with group counts and a Fisher exact p-value, "
+        "plus the HR-FIND-EEOC-DIR ratio < 0.80. The 0.80 four-fifths ratio is itself a screening "
+        "convention, not a legal finding (limitation 9 applies doubly).\n"
+        "11. **The SRM catch rides the gate's row-level chi-square.** ECM-GATE-03 labels row-level SRM "
+        "reads ADVISORY because rows are usually not randomization units; in this corpus one row is one "
+        "assigned session, so the row-level test IS the assignment-level test (exact p < 1e-14). "
+        "Full-population `arm_counts` metadata remains the gate's authoritative path for real "
+        "submissions.\n"
+        "12. **Wave-2 catches are schema-anchored.** The nine domain-gate types plant flaws under the "
+        "column names their gates audit (invoice_id/vendor_id/po_amount, experiment_variant/user_agent, "
+        "on_hand_inventory, store_id/ds, gender/hired). A schema with semantically identical but "
+        "differently named columns routes differently — that is the router's documented name-based "
+        "contract, measured here as-is."
     )
     lines.append("")
     lines.append("## Regression thresholds (the pytest side of this suite)")
@@ -1765,16 +2689,18 @@ def write_benchmark_artifacts(result: dict[str, Any]) -> None:
     )
     lines.append("")
     lines.append(
-        "- **Harness-ON recall: >= 100% required for every type** (all 9 types achieve 6/6; the corpus is "
+        "- **Harness-ON recall: >= 100% required for every type** (all 18 types achieve 6/6; the corpus is "
         "seeded and deterministic, so the measured value IS the expectation — one missed planted flaw fails "
         "the suite).\n"
-        "- **Harness-ON FPR: <= 0% for every type** (0/54 clean controls flagged; a single false positive on "
-        "a clean control fails the suite).\n"
+        "- **Harness-ON FPR: <= 0% for every type** (0/108 clean controls flagged; a single false positive "
+        "on a clean control fails the suite).\n"
         "- **Generic-OFF recall bounds per type** pin the decomposition this report publishes: 0% for the "
-        "seven harness-specific types, 30-70% for (a) (the generic layer catches only the 3 monotone "
-        "settlement-shaped seeds of 6), 80-100% for (c) (duplicates are generic-visible). If a future "
-        "generic-stats change moves these, the report must be regenerated, not the bounds silently widened.\n"
-        "- **Overall ablation delta floor: +50pp** (achieved +83.33pp).\n"
+        "sixteen harness-specific types (the seven Wave-1 core/domain-only types plus the nine Wave-2 "
+        "domain-gate types), 30-70% for (a) (the generic layer catches only the 3 monotone settlement-"
+        "shaped seeds of 6), 80-100% for (c) (duplicates are generic-visible). If a future generic-stats "
+        "change moves these, the report must be regenerated, not the bounds silently widened.\n"
+        "- **Overall ablation delta floor: +50pp** (achieved "
+        f"+{overall['ablation_delta_pp']}pp).\n"
         "- **Artifact parity:** the committed `benchmark/results/ablation.json` must match a fresh run's "
         "overall and per-type numbers; if the harness changes them, the suite fails until the artifacts are "
         "regenerated with `python tests/test_harness_ablation.py`."
