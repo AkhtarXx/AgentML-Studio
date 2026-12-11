@@ -54,6 +54,9 @@ MCP_TOOL_NAMES = {
     # Wave 1: receipts batch
     "ml_test_score",
     "audit_bundle",
+    # Wave 2: evals batch (deliberate pin update: receipts/evals family grows)
+    "certify_answer",
+    "answer_delta",
 }
 
 
