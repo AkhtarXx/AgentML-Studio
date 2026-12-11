@@ -41,6 +41,24 @@ Covers:
 #   rows: studio/forecast.py ses/holt/damped/comb, benchmark/kaggle/m5_replay.py es_bu).
 #   The same `baseline_skill` key satisfies gates 09 and 10 - an evidenced forecaster
 #   is never failed twice.
+#
+# Wave 2 (TS batch) changelog:
+# - New studio/reconciliation.py: the MinT machinery this playbook always advised
+#   benchmarking (summing matrix S, OLS + structural-WLS projections, Ledoit-Wolf-
+#   style shrinkage covariance, benchmark_reconciliation() running base vs bottom-up
+#   vs OLS vs WLS vs MinT-shrink per level) - the benchmark-first pattern, honoring
+#   "do not assume MinT wins". New advisory finding
+#   ts_finding_mint_reconciliation_available fires whenever a hierarchy context exists;
+#   TS_GATE_08 (the coherence CHECK) stays independent of the reconciliation FIX -
+#   an incoherent hierarchy still trips gate 08, because reconciling garbage base
+#   forecasts yields confidently coherent garbage.
+# - benchmark/kaggle/m5_replay.py: two-tier public/private evaluation (the documented
+#   first/second temporal half of the fixed 28-day window): wrmsse_public AND
+#   wrmsse_private per method (+ WIS per tier), the submission-attempt counter as a
+#   first-class output field (the Baidu lesson: a submission limit is regularization
+#   on the test set), per-tier winner-validation asserts, and the shake-up detector -
+#   the Mercedes -2,700-place lesson ("public LB was effectively useless"): never
+#   tune on the public tier within a run.
 # --------------------------------------------------------------------------------------
 
 from __future__ import annotations
@@ -115,7 +133,7 @@ SUB_DOMAINS: dict[str, dict[str, Any]] = {
             "3. Profile Intermittency & Zero-Inflation: Compute zero-demand ratio, ADI (Average Demand Interval), and CV^2 per series to classify Smooth, Erratic, Intermittent, or Lumpy regimes; differentiate true zero demand from stockout/closed-store censorship.",
             "4. Multi-Seasonal & Calendar Decomposition: Apply STL / MSTL decomposition across intraday, day-of-week, day-of-month, paydays/SNAP cycles, and annual seasonality; construct pre/post holiday lead-lag window counters (-7 to +3 days).",
             "5. Horizon-Safe Feature Engineering: Build grouped lag features (t-H, t-H-7, t-H-14, t-H-28), multi-scale rolling aggregations (mean, std, skewness, decay-weighted EMA over 7/14/28/56/90 windows), and momentum ratios (rolling_mean_7 / rolling_mean_28) strictly shifted past the forecast cutoff.",
-            "6. Scale-Free Loss & Hierarchical Reconciliation: Train with Tweedie (p=1.1-1.5) or Poisson objective for zero-inflated counts or log1p(y) for multiplicative retail sales; validate across multiple rolling walk-forward cutoffs using WAPE, RMSSE, or MASE (skip MASE/RMSSE on constant training windows where the naive scale is 0 - never feed inf/NaN into aggregates), and benchmark OLS/WLS/MinT reconciliation against bottom-up across store/category hierarchies (FPP3 examples: MinT best in one, OLS best in another - do not assume MinT wins).",
+            "6. Scale-Free Loss & Hierarchical Reconciliation: Train with Tweedie (p=1.1-1.5) or Poisson objective for zero-inflated counts or log1p(y) for multiplicative retail sales; validate across multiple rolling walk-forward cutoffs using WAPE, RMSSE, or MASE (skip MASE/RMSSE on constant training windows where the naive scale is 0 - never feed inf/NaN into aggregates), and benchmark OLS/WLS/MinT reconciliation against bottom-up across store/category hierarchies (FPP3 examples: MinT best in one, OLS best in another - do not assume MinT wins; implemented in studio/reconciliation.py - Hierarchy + benchmark_reconciliation).",
         ],
     },
     "telemetry_iot_and_anomaly_detection": {
@@ -702,7 +720,8 @@ QUALITY_GATES_LIBRARY: list[QualityGate] = [
             "Repair the aggregation ETL so Total == Sum(children) per timestamp before any modeling (an "
             "incoherent hierarchy poisons every rollup), and reconcile forecasts by benchmarking "
             "OLS/WLS/MinT (shrinkage) against bottom-up on a rolling origin (FPP3 examples: MinT best "
-            "in one, OLS best in another - do not assume MinT wins) instead of using provably biased "
+            "in one, OLS best in another - do not assume MinT wins; implemented in "
+            "studio/reconciliation.py) instead of using provably biased "
             "pure top-down. Drop cross-series duplicated features produced by ungrouped merges/shifts, "
             "and group every lag/shift/merge by the entity key. Correlated series across splits are "
             "temporal-overlap leakage (arXiv 2510.13654): split by time, not by series alone."

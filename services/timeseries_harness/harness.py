@@ -572,6 +572,14 @@ _COVERAGE_LEVEL_META_KEYS = ("level_column", "level_columns")
 _COVERAGE_M5U_GRAND_MISCALIBRATION_PCT = -4.6
 _COVERAGE_M5U_WORST_MISCALIBRATION_PCT = -15.0
 
+# Wave 2 (Item 2): the FPP3 ch. 11 reconciliation reference (Wickramasuriya,
+# Athanasopoulos & Hyndman 2019, JASA; Australian-tourism test set, all-series
+# MASE): MinT-shrink 0.98 < OLS 1.03 < base 1.04 < bottom-up 1.08, and ALL
+# pure top-down methods are biased. The DOCUMENTED ordering the reconciliation
+# advisory cites next to "do not assume MinT wins" (FPP3's own examples split:
+# MinT best in one, OLS best in another) - the advisory never mandates a winner.
+_FPP3_RECONCILIATION_MASE = {"base": 1.04, "ols": 1.03, "bottom_up": 1.08, "mint_shrink": 0.98}
+
 # Wave 0 Item 4: Kostencko & Hyndman (2006, "A note on the categorization of demand
 # patterns") refinement of the Syntetos-Boylan cutoffs — "use SBA whenever
 # v > 2 − (3/2)p" — a diagonal rule whose intersection with the ADI axis is the 4/3
@@ -4351,6 +4359,63 @@ class TimeSeriesHarness(BaseIndustryHarness):
                         affected_columns=list(coverage_ctx.get("quantile_columns", []))[:9],
                     )
                 )
+
+        # 3g. Wave 2 (Item 2): reconciliation availability advisory. The MinT
+        #     machinery now exists (studio/reconciliation.py: summing matrix,
+        #     OLS/structural-WLS projections, Ledoit-Wolf-style shrinkage
+        #     covariance, benchmark_reconciliation). The harness stays
+        #     benchmark-first: the finding ADVISES, never mandates a winner,
+        #     and TS_GATE_08's coherence CHECK stays independent of this FIX -
+        #     an incoherent hierarchy must still trip gate 08 even when
+        #     reconciliation exists (reconciling garbage base forecasts yields
+        #     confidently coherent garbage).
+        reconciliation_ctx = self._audit_hierarchical_coherence(profile, rows, temporal_cols=axis_cols)
+        if reconciliation_ctx is not None:
+            hierarchy_display = reconciliation_ctx["hierarchy_columns"][:4] or ["(unkeyed)"]
+            findings.append(
+                _make_finding(
+                    finding_id="ts_finding_mint_reconciliation_available",
+                    title=(
+                        "Hierarchical Reconciliation Available - Benchmark OLS/WLS/MinT "
+                        "Against Bottom-Up Before Adopting"
+                    ),
+                    severity="insight",
+                    metric_name="reconciliation_available",
+                    metric_value={
+                        "hierarchy_mode": reconciliation_ctx["mode"],
+                        "hierarchy_columns": list(reconciliation_ctx["hierarchy_columns"][:8]),
+                        "methods": ["bottom_up", "ols", "wls", "mint_shrink"],
+                        "module": "studio/reconciliation.py",
+                        "metadata_convention": ["level_column", "level_columns"],
+                        "fpp3_all_series_mase": dict(_FPP3_RECONCILIATION_MASE),
+                    },
+                    interpretation=(
+                        f"Hierarchical context detected (mode '{reconciliation_ctx['mode']}' over "
+                        f"{', '.join(hierarchy_display)}): independent per-series forecasts can be made "
+                        "coherent by reconciliation. Wickramasuriya, Athanasopoulos & Hyndman (2019, "
+                        "JASA): optimal trace-minimization reconciliation 'should always be preferred' - "
+                        "on the FPP3 Australian-tourism test set the all-series MASE ordering was "
+                        "MinT-shrink 0.98 < OLS 1.03 < base 1.04 < bottom-up 1.08, and ALL pure "
+                        "top-down methods are biased (their aggregate forecast is never the sum of "
+                        "their bottom forecasts). But FPP3's own examples split (MinT best in one, "
+                        "OLS best in another) - do not assume MinT wins."
+                    ),
+                    recommended_action=(
+                        "reconciliation available - benchmark before adopting: run base vs bottom-up "
+                        "vs OLS vs WLS vs MinT(shrinkage) per hierarchy level before shipping any "
+                        "single one (studio/reconciliation.py: Hierarchy.from_level_columns / "
+                        "benchmark_reconciliation; declare the hierarchy with the same "
+                        "level_column/level_columns metadata convention the coverage audit uses, or "
+                        "pass an explicit summing matrix). MinT can WORSEN per-level accuracy when "
+                        "the base forecasts are strong at the leaves, and reconciling garbage base "
+                        "forecasts yields confidently coherent garbage. TS_GATE_08's coherence CHECK "
+                        "stays independent of this FIX: an incoherent hierarchy must still trip gate "
+                        "08 (repair the aggregation ETL first) - reconciliation never repairs "
+                        "incoherent DATA."
+                    ),
+                    affected_columns=list(reconciliation_ctx["hierarchy_columns"][:5]),
+                )
+            )
 
         # 4. Rossmann Closed-Store Sales Anomaly (Open == 0 and Sales > 0) & Rolling MAD Outlier Spike Scan
         open_col = next(
