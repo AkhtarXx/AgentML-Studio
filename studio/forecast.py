@@ -23,6 +23,26 @@ METHODS = ("last_value", "seasonal_naive")
 SEASONAL_MEAN = "seasonal_mean"
 DLINEAR = "dlinear"
 
+# Wave 1 (TS batch): the exponential-smoothing benchmark family. M4's benchmark
+# "Comb" is the arithmetic mean of SES, Holt and Damped-trend forecasts, and only
+# combination methods (Comb25/Comb50-style) beat it in that competition (Makridakis,
+# Spiliotis & Assimakopoulos 2020, the M4 competition). In M5, the bottom-level
+# exponential-smoothing benchmark ES_bu was beaten by only 7.5% of the 5,507
+# participating Accuracy teams (92.5% failed) — the bar every declared model must
+# clear before it is credited (see TS_GATE_10 in the timeseries harness). The
+# smoothing constants below are FIXED, not optimized per series: the M4 benchmark
+# optimized them, but the fixed variants stay hand-checkable on a fixture and
+# bit-identical across runs (documented simplification, never a fabricated fit).
+SES = "ses"
+HOLT = "holt"
+DAMPED = "damped"
+COMB = "comb"
+ES_BU = "es_bu"
+_SES_ALPHA = 0.3
+_HOLT_ALPHA = 0.3
+_HOLT_BETA = 0.1
+_DAMPED_PHI = 0.98
+
 # DLinear lookback is pinned at >= 2x the season length (Zeng et al., AAAI 2023 use a
 # fixed lookback window; two full seasons is the shortest window over which a
 # moving-average trend split can still separate trend from seasonality). The lookback
@@ -49,6 +69,101 @@ def seasonal_mean_predictions(history, season_steps, horizons):
     else:
         seasonal = cycles.mean(axis=0)
     return [seasonal[step % season_steps] for step in range(horizons)]
+
+
+def ses_predictions(history, horizons, alpha=_SES_ALPHA):
+    """Simple exponential smoothing (fixed alpha): flat forecast of the final level.
+
+    The standard SES level recursion (Hyndman & Athanasopoulos, fpp, "simple
+    exponential smoothing"): ``l_t = alpha*y_t + (1-alpha)*l_{t-1}`` initialized at
+    ``l_0 = y_0`` (statsmodels' SimpleExpSmoothing initialization), forecasting a
+    flat level. Zeros are smoothed like any other observation — never masked — and
+    a single-observation history honestly falls back to that value; an empty
+    history is rejected rather than fabricated.
+    """
+    values = np.asarray(history, dtype=np.float64)
+    if values.ndim != 1 or values.size < 1:
+        raise ValueError("simple exponential smoothing requires a non-empty 1-D history")
+    level = float(values[0])
+    for value in values[1:]:
+        level = alpha * float(value) + (1.0 - alpha) * level
+    return [level] * horizons
+
+
+def holt_predictions(history, horizons, alpha=_HOLT_ALPHA, beta=_HOLT_BETA):
+    """Holt's linear-trend method (fixed alpha, beta): level + slope recursions.
+
+    ``l_t = alpha*y_t + (1-alpha)*(l_{t-1} + b_{t-1})`` and
+    ``b_t = beta*(l_t - l_{t-1}) + (1-beta)*b_{t-1}``, initialized at
+    ``l_0 = y_0, b_0 = y_1 - y_0`` (statsmodels' Holt initialization); the
+    h-step forecast is ``l + h*b``. A history shorter than two observations cannot
+    seed a slope and honestly falls back to the flat SES level (documented, never
+    fabricated).
+    """
+    values = np.asarray(history, dtype=np.float64)
+    if values.ndim != 1 or values.size < 1:
+        raise ValueError("Holt's method requires a non-empty 1-D history")
+    if values.size < 2:
+        return [float(values[0])] * horizons
+    level = float(values[0])
+    slope = float(values[1] - values[0])
+    for value in values[1:]:
+        previous = level
+        level = alpha * float(value) + (1.0 - alpha) * (level + slope)
+        slope = beta * (level - previous) + (1.0 - beta) * slope
+    return [level + (step + 1) * slope for step in range(horizons)]
+
+
+def damped_predictions(history, horizons, alpha=_HOLT_ALPHA, beta=_HOLT_BETA, phi=_DAMPED_PHI):
+    """Damped-trend smoothing (fixed alpha, beta, phi=0.98): Holt with a decaying slope.
+
+    ``l_t = alpha*y_t + (1-alpha)*(l_{t-1} + phi*b_{t-1})`` and
+    ``b_t = beta*(l_t - l_{t-1}) + (1-beta)*phi*b_{t-1}``; the h-step forecast is
+    ``l + b*(phi + phi^2 + ... + phi^h)``. Damped trend is the M3/M4-competitions'
+    most robust simple trend method (fpp: typical damping parameters lie in
+    0.80-0.98, pinned at 0.98 here) — it extrapolates a trend without Holt's
+    linear blow-up. Short-history fallback as in ``holt_predictions``.
+    """
+    values = np.asarray(history, dtype=np.float64)
+    if values.ndim != 1 or values.size < 1:
+        raise ValueError("damped-trend smoothing requires a non-empty 1-D history")
+    if values.size < 2:
+        return [float(values[0])] * horizons
+    level = float(values[0])
+    slope = float(values[1] - values[0])
+    for value in values[1:]:
+        previous = level
+        level = alpha * float(value) + (1.0 - alpha) * (level + phi * slope)
+        slope = beta * (level - previous) + (1.0 - beta) * phi * slope
+    forecasts = []
+    cumulative = 0.0
+    power = phi
+    for _ in range(horizons):
+        cumulative += power  # phi + phi^2 + ... + phi^h
+        power *= phi
+        forecasts.append(level + cumulative * slope)
+    return forecasts
+
+
+def es_bu_predictions(history, horizons, alpha=_SES_ALPHA):
+    """M5's ES_bu building block: SES levels over a bottom-level (series, steps) matrix.
+
+    Fits the SES level recursion independently per bottom-level series (vectorized
+    across the series axis) and returns one ``(series,)`` level vector per horizon
+    step — a flat forecast per series — matching ``baseline_predictions``'
+    list-of-column-vectors convention so ``benchmark/kaggle/m5_replay.aggregate()``
+    can roll the bottom-level forecasts upward (ES_bu = Exponential Smoothing,
+    Bottom-Up). Zeros (pre-launch items, stockouts) are smoothed like any other
+    observation — ES_bu never masks them. The matrix is consumed column by column
+    so a float32 archive is never materialized twice in float64.
+    """
+    values = np.asarray(history)
+    if values.ndim != 2 or values.shape[1] < 1:
+        raise ValueError("ES_bu requires a (series, steps) bottom-level history matrix")
+    levels = values[:, 0].astype(np.float64)
+    for step in range(1, values.shape[1]):
+        levels = alpha * values[:, step].astype(np.float64) + (1.0 - alpha) * levels
+    return [levels] * horizons
 
 
 def _centered_moving_average(values, kernel):
@@ -207,8 +322,13 @@ def benchmark_forecast(lake: DataLake, plan: ForecastPlan) -> dict:
     origins_seen = 0
     history_steps = plan.season_steps * (plan.seasonal_mean_cycles or 1)
     # DLinear runs last so the classic methods keep selection tie-break priority.
+    # Wave 1: the exponential-smoothing family (SES / Holt / Damped and the M4
+    # benchmark "Comb" = arithmetic mean of the three) joins between the seasonal
+    # family and DLinear — classic methods keep tie-break priority over both.
     methods = (
-        (*METHODS, SEASONAL_MEAN, DLINEAR) if plan.seasonal_mean_cycles else (*METHODS, DLINEAR)
+        (*METHODS, SEASONAL_MEAN, SES, HOLT, DAMPED, COMB, DLINEAR)
+        if plan.seasonal_mean_cycles
+        else (*METHODS, SES, HOLT, DAMPED, COMB, DLINEAR)
     )
     dlinear_lookback = min(history_steps, _DLINEAR_MIN_LOOKBACK_SEASONS * plan.season_steps)
     for entity, series in sorted(_series(rows, plan).items()):
@@ -230,6 +350,16 @@ def benchmark_forecast(lake: DataLake, plan: ForecastPlan) -> dict:
                 predictions = baseline_predictions(history[-plan.season_steps:], plan.horizons)
                 if plan.seasonal_mean_cycles:
                     predictions[SEASONAL_MEAN] = seasonal_mean_predictions(history, plan.season_steps, plan.horizons)
+                ses = ses_predictions(history, plan.horizons)
+                holt = holt_predictions(history, plan.horizons)
+                damped = damped_predictions(history, plan.horizons)
+                predictions[SES] = ses
+                predictions[HOLT] = holt
+                predictions[DAMPED] = damped
+                # M4's benchmark "Comb": arithmetic mean of SES, Holt and Damped.
+                predictions[COMB] = [
+                    (a + b + c) / 3.0 for a, b, c in zip(ses, holt, damped)
+                ]
                 predictions[DLINEAR] = dlinear_predictions(history, plan.season_steps, plan.horizons)
                 windows.append({
                     "entity": entity or None, "origin": origin_time,

@@ -32,6 +32,14 @@ row in benchmark_forecast, TS_GATE_09_LLM_FORECASTER_BURDEN_OF_PROOF (Tan et al.
 gate count moves 8 -> 9), K&H refined intermittency rule reported alongside the primary SBC
 label (never reclassifying), MAAPE (Kim & Kim 2016) in the zero-inflation vocabulary, and the
 Gneiting (2011) objective-vs-metric misalignment warning (MSE-trained + pinball-evaluated).
+
+Wave 1 (TS batch): TS_GATE_10_SKILL_VS_BASELINE_FAMILY (the universal M5 7.5%/92.5% rule —
+only 7.5% of the 5,507 M5-Accuracy teams beat the ES_bu bottom-level exponential-smoothing
+benchmark, 92.5% did not; ANY declared forecast_model needs baseline_skill evidence or
+computed skill rows — gate count moves 9 -> 10), and ts_finding_quantile_coverage_calibration
+(dollar-weighted per-quantile empirical-vs-nominal coverage with an overconfidence warning
+beyond 2pp, citing the M5-U grand miscalibration ~ -4.6% / worst -15%). The SES/Holt/Damped/
+Comb + ES_bu benchmark rows live in tests/test_wave1_ts_upgrades.py with the WIS tests.
 """
 
 from __future__ import annotations
@@ -578,8 +586,10 @@ def test_swarm_timeseries_base_routing_and_contract(ds: dict[str, Any]) -> None:
     assert len(payload.analysis_angles) >= 6
     # Wave 0 (TS batch): 9 typed gates — Round 3's 8 plus
     # TS_GATE_09_LLM_FORECASTER_BURDEN_OF_PROOF (Tan et al., NeurIPS 2024).
-    assert len(payload.quality_gates) == 9
-    assert len(payload.gate_results) == 9
+    # Wave 1 (TS batch): 10 typed gates — TS_GATE_10_SKILL_VS_BASELINE_FAMILY
+    # joins (the universal M5 7.5%/92.5% skill rule for ANY declared model).
+    assert len(payload.quality_gates) == 10
+    assert len(payload.gate_results) == 10
     assert len(payload.real_data_findings) >= 2
     assert len(payload.step_by_step_workflow) >= 4
     assert "AI Agent Data Analysis Harness Directive: TIMESERIES" in payload.system_prompt_directive

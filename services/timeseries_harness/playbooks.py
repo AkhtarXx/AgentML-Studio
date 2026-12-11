@@ -29,6 +29,18 @@ Covers:
 #   passes only with declared `baseline_skill` evidence (Tan et al., NeurIPS 2024:
 #   removing the LLM component improved accuracy in 26 of 26 cases with ~12,000x fewer
 #   parameters, ~1,400x faster training). Evidence is demanded, the family is never banned.
+#
+# Wave 1 (TS batch) changelog:
+# - New TS_GATE_10_SKILL_VS_BASELINE_FAMILY: the universal 7.5% rule - ANY declared
+#   forecast model (classical or FM), not just the FM family of gate 09, must carry
+#   skill-vs-baseline evidence: declared `baseline_skill` metadata or computed skill
+#   rows (a benchmark-family row in the cv_fold_scores report). M5 Accuracy: only 7.5%
+#   of the 5,507 participating teams beat the bottom-level exponential-smoothing
+#   benchmark ES_bu (92.5% did not), many on misleading validation; the required
+#   baselines are seasonal_naive plus the ES_bu/Comb family (now actual benchmark
+#   rows: studio/forecast.py ses/holt/damped/comb, benchmark/kaggle/m5_replay.py es_bu).
+#   The same `baseline_skill` key satisfies gates 09 and 10 - an evidenced forecaster
+#   is never failed twice.
 # --------------------------------------------------------------------------------------
 
 from __future__ import annotations
@@ -710,8 +722,9 @@ QUALITY_GATES_LIBRARY: list[QualityGate] = [
             "moirai, llmtime, timegpt, lagllama, gpt, ...) with the existing key-type guards. When a token "
             "matches, pass only if metadata declares baseline-skill evidence (e.g. "
             "`baseline_skill = {\"mase_vs_seasonal_naive\": 0.9}`); fail otherwise. Classical forecasters "
-            "(LightGBM/ETS/ARIMA) never match the token set and always pass - the gate demands evidence, "
-            "it does not ban the model family."
+            "(LightGBM/ETS/ARIMA) never match the token set and always pass THIS gate - the universal "
+            "baseline-skill rule for ANY declared model is TS_GATE_10; the same baseline_skill evidence "
+            "satisfies both gates."
         ),
         remediation=(
             "Tan et al. (NeurIPS 2024, 'Are Language Models Actually Useful for Time Series Forecasting?') "
@@ -723,6 +736,38 @@ QUALITY_GATES_LIBRARY: list[QualityGate] = [
             "applies: only 6% of 401 benchmark datasets never appeared in some TSFM's pretraining corpus "
             "(arXiv 2510.13654 family), and LLM backtests on historical data are not skill evidence "
             "(arXiv 2608.02985)."
+        ),
+    ),
+    QualityGate(
+        gate_id="TS_GATE_10_SKILL_VS_BASELINE_FAMILY",
+        name="Universal Skill-vs-Baseline-Family Evidence Gate (M5 7.5% Rule)",
+        severity="warning",
+        check_description=(
+            "Requires skill-vs-baseline evidence for ANY metadata-declared forecast model "
+            "(forecast_model/selected_model) - classical or foundation-model - before the model "
+            "is credited."
+        ),
+        validation_logic=(
+            "When a forecast model is declared under the forecast_model/selected_model metadata keys, pass "
+            "only if skill evidence exists: declared `baseline_skill` (or `baseline_skill_evidence`) metadata, "
+            "OR computed skill rows - a benchmark-family row (seasonal_naive / SES-Holt-Damped / Comb / "
+            "DLinear / ES_bu / ETS / ARIMA / Croston-SBA / Theta) in the declared cv_fold_scores report. "
+            "Fail otherwise, citing the M5 evidence: only 7.5% of the 5,507 Accuracy teams beat the "
+            "bottom-level exponential-smoothing benchmark ES_bu (92.5% did not). No declared model -> pass "
+            "(nothing to cross-examine). The required baselines are seasonal_naive plus the ES_bu/Comb "
+            "family, shipped as benchmark rows in studio/forecast.py (ses/holt/damped/comb) and "
+            "benchmark/kaggle/m5_replay.py (es_bu)."
+        ),
+        remediation=(
+            "M5 Accuracy post-competition analysis: only 7.5% of the 5,507 participating teams beat the "
+            "bottom-level exponential-smoothing benchmark ES_bu - 92.5% did not - and many submitted "
+            "worse-than-best models because misleading validation setups hid the shortfall. A declared "
+            "model with no baseline comparison is presumed below the benchmark family until measured. "
+            "Provide `baseline_skill` metadata (e.g. {\"mase_vs_seasonal_naive\": 0.9}) measured on a "
+            "barrier-respecting walk-forward split, or run the declared model against the required "
+            "baselines (seasonal_naive + ES_bu/Comb) and keep those baseline rows in the cv_fold_scores "
+            "report. Complementary to TS_GATE_09 (FM burden of proof): the same baseline_skill key "
+            "satisfies both, so an evidenced forecaster is never failed twice."
         ),
     ),
 ]
