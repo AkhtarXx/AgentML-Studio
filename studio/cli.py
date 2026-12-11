@@ -213,6 +213,21 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
     else:
         print(f"ingested {handle.get('name')!r} from {source}")
         _print_handle(handle)
+    # KC2 3.4: unnamed header cells auto-named at ingest surface as explicit
+    # notes in the ingest output (stdout in human mode; stderr next to the
+    # truncation warning in --json mode so stdout stays pure JSON).
+    auto_named = (tools.lake.get_profile(args.name).metadata or {}).get("lake_auto_named_columns") or []
+    auto_notes = [
+        f"unnamed column at position {record.get('position')} auto-named {record.get('name')!r} "
+        "(rename recorded in lineage)"
+        for record in auto_named
+        if isinstance(record, dict) and record.get("name")
+    ]
+    for note in auto_notes:
+        if args.json:
+            print(f"note: {note}", file=sys.stderr)
+        else:
+            print(f"note: {note}")
     if args.file or args.url:
         seen = (tools.lake.get_profile(args.name).metadata or {}).get("lake_rows_seen")
         if isinstance(seen, int) and seen > int(handle.get("row_count") or 0):

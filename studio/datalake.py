@@ -24,6 +24,19 @@ the per-(dataset, version) ``runs`` cache in sqlite, so a plain
 re-runs when the version, the ``sample_rows`` param, or ``refresh=True``
 demands it.
 
+UNNAMED-HEADER AUTO-NAMING AT INGEST (KC2 3.4)
+-----------------------------------------------
+A file whose header carries empty/unnamed cells (the canonical Kaggle
+cs-training.csv's unnamed row-index column) is auto-named at ingest with
+deterministic safe names (first unnamed cell -> ``row_id``, later ones ->
+``column_<position>``), so the stored version — and every split / drop /
+rename after it — works without an external header fix. The repair is
+recorded three ways: profile metadata (``lake_auto_named_columns``), a
+finding-shaped record in the ``ingest_scan.json`` sidecar
+(``ingest_unnamed_columns_auto_named``) with a CLI note line, and a
+lineage entry (``ingest_auto_name_columns``) whose params carry each
+rename. Data bytes are unchanged; only the empty header cell gains a name.
+
 WAVE 1 LAKE WIRING (auto-drift receipts — studio/data_quality.py,
 studio/eval_sets.py, studio/explain.py): every stored version also gets a
 ``save_receipt_v<N>.json`` sidecar assembled where the evidence is produced
@@ -176,6 +189,87 @@ URL_ALLOWLIST_ENV = "STUDIO_URL_ALLOWLIST"
 
 #: Ingest-scan sidecar file (per dataset, describes the latest stored version).
 _INGEST_SCAN_FNAME = "ingest_scan.json"
+
+# --------------------------------------------------------------------------------------
+# Unnamed-header auto-naming at ingest (KC2 3.4, docs/research/2026-practitioner-
+# research/kaggle-reality-check/KC2_give_me_some_credit.md):
+#
+# The canonical cs-training.csv ships with an UNNAMED first header cell (the
+# row index Kaggle's mirror exports).  Ingest stored it verbatim, so rows
+# carried an empty-string column name and every downstream repair refused it:
+# `prep split` failed ("Split source requires row objects with nonempty string
+# column names"), drop_columns refused empty names and rename_column refused
+# an empty old_name — the tool could not split, and could not self-repair,
+# the raw Kaggle file as distributed (KC2 needed an EXTERNAL header fix).
+# At ingest we now auto-name every empty/unnamed header cell with a
+# deterministic safe name (first unnamed cell -> "row_id", later ones ->
+# "column_<position>"), record the rename in lineage, and surface a note in
+# the ingest output + the ingest-scan sidecar + the data dictionary.  The
+# data BYTES are unchanged: only the header cell that was empty gains a name.
+# --------------------------------------------------------------------------------------
+
+#: Auto-name for the FIRST unnamed header cell: Kaggle-style exports put the
+#: row index there, and that is what the operator needs it called (KC2's
+#: external fix named the cell exactly this).
+_AUTO_NAME_FIRST = "row_id"
+#: Auto-name prefix for later unnamed header cells ("column_2", "column_5", ...).
+_AUTO_NAME_PREFIX = "column_"
+
+
+def _unnamed_header_cell(cell: Any) -> bool:
+    """True for a header cell that carries no usable column name: empty,
+    whitespace-only, or just a BOM (Excel/Windows writers — the profiler and
+    the lake's display keys strip one leading BOM, so a BOM-only cell names
+    nothing)."""
+    if not isinstance(cell, str):
+        return cell is None
+    return not cell.replace(_BOM, "").strip()
+
+
+def _auto_name_unnamed_headers(header: list[str]) -> tuple[dict[int, str], dict[str, str]]:
+    """Deterministic auto-names for the unnamed cells of a file header (KC2 3.4).
+
+    Returns ``(position_map, raw_key_map)``: ``position_map`` is 1-based
+    header position -> assigned name for every unnamed cell; ``raw_key_map``
+    maps each RAW header string to the name of its first unnamed position
+    (the csv reader yields one dict key per distinct raw header string, so a
+    second cell with the same empty string never reaches the rows — its
+    auto-name is still recorded in ``position_map``/lineage, and the stored
+    version keeps the column schema-truthfully with empty cells; the data was
+    already collapsed upstream by the duplicate-name reader, a pre-existing
+    limitation this fix does not widen).
+
+    Names are safe by construction (``[a-z0-9_]``, stricter than the lake's
+    own ``_NAME_RE``) and unique against the other named header cells and
+    each other: a collision appends ``_2``, ``_3``, ... deterministically.
+    """
+    position_map: dict[int, str] = {}
+    raw_key_map: dict[str, str] = {}
+    taken = {cell for cell in header if isinstance(cell, str) and not _unnamed_header_cell(cell)}
+    unnamed_seen = False
+    for position, cell in enumerate(header, start=1):
+        if not _unnamed_header_cell(cell):
+            continue
+        base = _AUTO_NAME_FIRST if not unnamed_seen else f"{_AUTO_NAME_PREFIX}{position}"
+        unnamed_seen = True
+        name = base
+        suffix = 2
+        while name in taken:
+            name = f"{base}_{suffix}"
+            suffix += 1
+        taken.add(name)
+        position_map[position] = name
+        if cell not in raw_key_map:
+            raw_key_map[cell] = name
+    return position_map, raw_key_map
+
+
+def _rename_row_keys(row: dict[str, Any], raw_key_map: dict[str, str]) -> dict[str, Any]:
+    """Re-key one row dict by the ingest auto-name map (only keys present in
+    the map move; values, key order and missing keys are untouched)."""
+    if not raw_key_map:
+        return row
+    return {raw_key_map.get(key, key): value for key, value in row.items()}
 
 
 #: Direct dependencies whose INSTALLED VERSION participates in the engine
@@ -1138,6 +1232,27 @@ class DataLake:
             # Ingest scan (P0.3): deterministic prompt-injection / formula survey
             # of the stored cells -> ingest_scan.json sidecar + dictionary notes.
             scan = self._scan_ingest_rows(name, version, self._iter_csv(tmp_csv))
+            # KC2 3.4: the unnamed-header auto-naming record joins the same
+            # sidecar so the ingest output carries the repair as a finding.
+            auto_named = [
+                record
+                for record in (profile_meta or {}).get("lake_auto_named_columns") or []
+                if isinstance(record, dict) and record.get("name")
+            ]
+            if auto_named:
+                scan["auto_named_columns"] = {
+                    "finding_id": "ingest_unnamed_columns_auto_named",
+                    "severity": "info",
+                    "title": "unnamed header cells auto-named at ingest (KC2 3.4)",
+                    "metric_name": "auto_named_columns",
+                    "metric_value": {"columns": auto_named},
+                    "affected_columns": [record["name"] for record in auto_named],
+                    "details": "; ".join(
+                        f"unnamed column at position {record.get('position')} "
+                        f"auto-named {record.get('name')!r}"
+                        for record in auto_named
+                    )[:400],
+                }
             sample = self._csv_sample(tmp_csv, row_count)
             meta = dict(profile_meta)
             # Wave 1 severity mode: a save carrying materialization provenance
@@ -1639,19 +1754,80 @@ class DataLake:
             "lake_source_member": member,
         }
 
+        # KC2 3.4: auto-name unnamed header cells (the raw cs-training.csv's
+        # empty first cell) so the stored version — and every split / drop /
+        # rename after it — works with no external header fix.  The rename is
+        # deterministic (position-derived), recorded in profile metadata and
+        # lineage, and the data bytes are unchanged.
+        auto_positions, auto_raw_keys = _auto_name_unnamed_headers(header)
+        if auto_raw_keys:
+            meta["lake_auto_named_columns"] = [
+                {"position": position, "name": auto_positions[position]}
+                for position in sorted(auto_positions)
+            ]
+            first = _rename_row_keys(first, auto_raw_keys)
+
         def capped() -> Iterator[dict[str, Any]]:
             seen = 1
             yield first
             for row in stream:
                 seen += 1
                 if seen <= max_rows:
-                    yield row
+                    yield _rename_row_keys(row, auto_raw_keys) if auto_raw_keys else row
             # Rows past the cap are still counted so the truncation is reported, not silent.
             meta["lake_rows_seen"] = seen
 
         meta = _with_target(meta, [first], target)
-        return self._register(name, capped(), replace=replace, profile_meta=meta,
-                              columns=self._columns_of([dict.fromkeys(header)]))
+        renamed_header = [
+            auto_positions.get(position, cell)
+            for position, cell in enumerate(header, start=1)
+        ]
+        handle = self._register(name, capped(), replace=replace, profile_meta=meta,
+                                columns=self._columns_of([dict.fromkeys(renamed_header)]))
+        if auto_raw_keys:
+            self._record_auto_name_lineage(name, source, header, auto_positions, handle)
+        return handle
+
+    def _record_auto_name_lineage(
+        self,
+        name: str,
+        source: str,
+        header: list[str],
+        position_map: dict[int, str],
+        handle: DatasetHandle,
+    ) -> None:
+        """Append the ingest auto-naming record to the dataset's lineage chain
+        (KC2 3.4: "the rename is recorded in lineage").
+
+        The entry documents the header repair: ``params`` carries each
+        position's assigned name, ``columns_before``/``after`` show the empty
+        cell and the name it got.  It deliberately carries NO content hashes:
+        the entry produced no new version (the data bytes are unchanged —
+        this is metadata about how version 1 was stored), and every
+        version-attribution consumer (run cards, row-fate, receipts) counts
+        only allowed+hashed ACTION entries, of which exactly N-1 produce
+        versions 2..N.  The chain's ``entry_hash`` still binds the record
+        tamper-evidently like any other entry.
+        """
+        positions = sorted(position_map)
+        entry = lineage.new_entry(
+            dataset=name,
+            action_id="ingest_auto_name_columns",
+            params={
+                "source": source,
+                "renames": [{"position": position, "name": position_map[position]} for position in positions],
+            },
+            rows_before=handle.row_count,
+            rows_after=handle.row_count,
+            columns_before=[str(cell) for cell in header],
+            columns_after=[position_map.get(position, str(cell)) for position, cell in enumerate(header, start=1)],
+            emitted_code=(
+                "df = df.rename(columns={"
+                + ", ".join(f"{str(header[position - 1])!r}: {position_map[position]!r}" for position in positions)
+                + "})"
+            ),
+        )
+        self.append_lineage(entry)
 
     def _download_path(self, url: str) -> Path:
         digest = hashlib.md5(url.encode("utf-8")).hexdigest()[:12]
@@ -1926,6 +2102,16 @@ class DataLake:
             for column, info in (scan.get("columns") or {}).items():
                 if isinstance(info, dict) and info.get("suspicious_cells"):
                     notes.setdefault(column, []).append(self._ingest_scan_note(info))
+            # KC2 3.4: the auto-named columns are documented in place — the
+            # operator reading the dictionary sees the name was assigned at
+            # ingest, not present in the source file.
+            for record in ((scan.get("auto_named_columns") or {}).get("metric_value") or {}).get("columns") or []:
+                if isinstance(record, dict) and record.get("name"):
+                    notes.setdefault(record["name"], []).append(
+                        f"AUTO-NAMED AT INGEST: unnamed column at position "
+                        f"{record.get('position')} auto-named {record.get('name')!r} "
+                        "(source header cell was empty; rename recorded in lineage)"
+                    )
 
         entries = [
             ColumnDictEntry(
