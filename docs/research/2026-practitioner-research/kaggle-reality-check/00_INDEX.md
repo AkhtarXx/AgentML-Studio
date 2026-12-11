@@ -28,6 +28,11 @@ Three parallel agents, each owning one real Kaggle competition in a dedicated wo
 | KC1 | House Prices | ✅ **DONE** — best tool run 0.14391 log-RMSE = 9.4% depth (90.6% of naive→winner distance covered with boosting+log); DEFAULT config 46.6% depth; false accounting-domain blocker; linear candidate can't fit log targets; 2 cheap fixes identified (LassoCV pool + target-skew gate) |
 | KC2 | Give Me Some Credit | ✅ **DONE** — 0.86748 AUC vs winner 0.86955 = **0.56% depth** (gap within 1 SE of our estimate; winner inside our bootstrap CI); BNK-FIND-07 caught the 96/98 family BY NAME; the entire gap = winner's ~60 features + 5-model ensemble |
 | KC3 | Santander | ✅ **DONE** — 0.8164 AUC (clean) vs winner 0.829072 private = 96.2% discriminability (raw gap 1.27pp < split-to-split spread); uniqueness artifact ABSENT from 2016 data (measured); 3 new home-grown bugs found for fix wave 2 (155-FP num-token identifier storm, duplicate screen blinded by ID, budget starvation) |
+| KC5 | Amazon Employee + Otto (W1-E) | ✅ **DONE** — Amazon: 0.83383 RAW / 0.69305 GROUP vs winner 0.92360 = **21.2%/54.4% depth (first decisive loss, ~7 SEs)**; HR harness scored 0.00 on its home comp; Otto: **MULTICLASS WALL — the governed trainer cannot fit >2 classes** (ValueError at trainer.py:243; a mirrored multiclass GBM would be 7.4% depth); fix-wave-3 list: multiclass support, categorical encoding, HR vocabulary, confirmed_features escape for domain rules, suggest-safety on all-categorical data |
+| W1-A | Higgs + Titanic | 🔄 running |
+| W1-B | Home Credit + 27M-row lake probe | 🔄 running |
+| W1-C | Heritage Health + West Nile | 🔄 running |
+| W1-D | NYC Taxi 1.46M + Instacart 33.8M scale probes | 🔄 running |
 
 ## Round-2 Note
 M5 Forecasting (the repo's flagship TS story — `benchmark/kaggle/m5_replay.py` with winner-validation asserts + two-tier evaluation already shipped) requires the Kaggle archive download, which needs Kaggle credentials/rules-acceptance. If the user provides `kaggle.json`, a fourth agent runs the full M5 replay against the real winner numbers.
