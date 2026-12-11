@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import time
 from collections import Counter, defaultdict
+from datetime import date, datetime, timezone
 from itertools import groupby
 from pathlib import Path
 from typing import Literal
@@ -56,6 +57,19 @@ class TrainingConfig(BaseModel):
     # resampled pipeline vs the un-resampled baseline (the replayable trainer can
     # produce both arms; scores() reports all three numbers per arm).
     resampling_calibration_ab: "ResamplingCalibrationAB | None" = None
+    # Wave 2, Item 1 (R1 item 8 / R2 item 11): label-maturity metadata. Fraud
+    # labels arrive with chargeback/investigation delay (median 7 days, 15%
+    # never; Report 11 F8), so rows near the snapshot's edge carry censored
+    # labels — naive training on labels-known-today measured AUC-PR 0.158 vs
+    # 0.930 with 14-day-matured labels, the strongest measured leakage story
+    # in the corpus. ``maturation_window_days`` declares the domain maturation
+    # window; ``label_available_time`` declares a per-row label-arrival
+    # timestamp column (the Tecton-style bitemporal axis). Either declaration
+    # switches the trainer from flag-only to exclusion: rows whose labels
+    # cannot have matured by the snapshot as-of time are excluded from
+    # fitting AND from test scoring, with a named finding in the report.
+    maturation_window_days: int | None = Field(default=None, ge=1, le=3650)
+    label_available_time: str | None = None
 
 
 class CalibrationArm(BaseModel):
@@ -550,6 +564,224 @@ def _resampling_lineage_actions(lineage) -> list[str]:
     return actions
 
 
+# --- Wave 2, Item 1: label maturity (Report 11 F8; R1 item 8 / R2 item 11) ------
+#
+# Per-domain default maturation windows: provisional defaults, explicitly
+# labeled "provisional, confirm profile" — the same pattern the supply-chain
+# harness uses for the OTIF 95% target (a named profile is a benchmark, a
+# default is a placeholder pending the domain profile). The fraud entry
+# encodes the chargeback maturation of Report 11 F8 (median 7-day delay, 15%
+# never mature; naive AUC-PR 0.158 vs 0.930 with 14-day-matured labels), the
+# credit entry the 90+ days-past-due default definition, the readmission
+# entry the 30-day readmission horizon. Consumed by the flag-only path: the
+# trainer flags — never excludes — on provisional defaults alone.
+_LABEL_MATURATION_WINDOWS: dict[str, dict[str, object]] = {
+    "fraud": {
+        "days": 14,
+        "profile": "provisional_default",
+        "source": (
+            "fraud chargeback maturation window (median 7-day chargeback delay, 15% never mature; "
+            "naive AUC-PR 0.158 vs 0.930 with 14-day-matured labels, Report 11 F8) - provisional, "
+            "confirm profile"
+        ),
+    },
+    "credit": {
+        "days": 90,
+        "profile": "provisional_default",
+        "source": "credit default maturation window (90+ days-past-due default definition) - provisional, confirm profile",
+    },
+    "readmission": {
+        "days": 30,
+        "profile": "provisional_default",
+        "source": "readmission maturation window (30-day readmission horizon) - provisional, confirm profile",
+    },
+}
+
+
+def _epoch_tick(value) -> float | None:
+    """Tolerant epoch-seconds parse for label-maturity arithmetic (None when unparseable).
+
+    Unlike studio.missingness._timestamp this never raises: the maturity audit
+    treats an unparseable event/arrival cell as "not yet matured" instead of
+    aborting the training run. Naive values denote UTC.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, datetime):
+        point = value
+    elif isinstance(value, date):
+        point = datetime.combine(value, datetime.min.time())
+    elif isinstance(value, str):
+        try:
+            point = datetime.fromisoformat(value.strip())
+        except ValueError:
+            return None
+    else:
+        return None
+    if point.tzinfo is None:
+        point = point.replace(tzinfo=timezone.utc)
+    try:
+        return point.timestamp()
+    except (OSError, OverflowError, ValueError):
+        return None
+
+
+def _banking_maturity_hint(payload):
+    """The banking harness's BNK-FIND-15 label-maturity finding, when it fired.
+
+    Wave 2, Item 1(d): without declared maturity metadata the trainer still
+    flags the pattern when the domain harness already detects it
+    heuristically (origination/disbursement-date + observation-window
+    columns). The upgraded finding carries ``maturation_recommended_days``
+    and the label style, so the trainer's flag cites the harness verdict
+    instead of re-implementing a second heuristic.
+    """
+    for finding in getattr(payload, "real_data_findings", None) or ():
+        if getattr(finding, "finding_id", None) == "BNK-FIND-15":
+            return finding
+    return None
+
+
+def _label_maturity_audit(rows, manifest, config, hint):
+    """Named immature-label finding; exclusion only on declared metadata.
+
+    A row's label is mature when it can have arrived by the snapshot as-of
+    time R — the latest observable event/label-arrival timestamp in the
+    snapshot, the data's own "today". Two determination modes:
+
+    - declared arrivals (``config.label_available_time``): mature iff the row
+      carries a parseable label-arrival timestamp at or before R. A missing
+      arrival timestamp is the never-maturing case (Report 11 F8's 15%) and
+      is flagged immature deliberately: that label is either still censored
+      or a permanent false negative.
+    - declared or provisional window: mature iff
+      ``event_time + maturation_window <= R``. Threshold selection happens at
+      the snapshot's today, not at the train/test boundary (Report 11:
+      "labels matured >= N days before threshold selection"), and with the
+      snapshot drawn as of the split cutoff this is exactly the
+      ``event_time + maturation_window > cutoff`` rule.
+
+    Exclusion (from fit, inner validation, final refit and test scoring)
+    happens ONLY when the user declared the window/arrival column; on the
+    harness heuristic alone (BNK-FIND-15) the finding is flag-only — no
+    false-positive blocking (R2 item 11 risk note). Returns ``(block,
+    immature_positions)``: the block is None when the audit is silent (no
+    time axis, no declaration, no heuristic hit, or no matured-window breach);
+    ``immature_positions`` is nonempty only in exclusion mode.
+    """
+    arrival_col = config.label_available_time
+    event_col = manifest.time_column
+    declared_window = config.maturation_window_days
+    if arrival_col is not None and arrival_col not in set(manifest.columns):
+        raise ValueError(f"label_available_time column {arrival_col!r} is missing from the snapshot")
+    if arrival_col is None and event_col is None:
+        if declared_window is not None:
+            raise ValueError("maturation_window_days requires a time column or a label_available_time column")
+        return None, frozenset()
+    declared = declared_window is not None or arrival_col is not None
+    window_days: int | None = None
+    window_source: str | None = None
+    domain: str | None = None
+    provisional = False
+    evidence = ("Report 11 F8: fraud labels mature at median 7-day chargeback delay, 15% never mature; "
+                "naive training on labels-known-today measured AUC-PR 0.158 vs 0.930 with 14-day-matured "
+                "labels (synthetic fixed-seed)")
+    if not declared:
+        # Flag-only path: the banking harness must already have flagged the
+        # pattern; its recommended window (14-day fraud / 90-day credit) is
+        # provisional and only ever names rows — never excludes them.
+        if hint is None or event_col is None:
+            return None, frozenset()
+        metric = getattr(hint, "metric_value", None) or {}
+        recommended = metric.get("maturation_recommended_days")
+        style = str(metric.get("label_style") or "")
+        if not recommended:
+            return None, frozenset()
+        window_days = int(recommended)
+        entry = _LABEL_MATURATION_WINDOWS.get(style)
+        window_source = str(entry["source"]) if entry else (
+            f"provisional {window_days}-day harness-recommended maturation window - confirm profile")
+        domain = style or None
+        provisional = True
+    elif arrival_col is None:
+        window_days = declared_window
+        window_source = "config.maturation_window_days"
+
+    # Snapshot as-of time: the latest observable event/arrival timestamp.
+    reference = None
+    for row in rows:
+        for column in (event_col, arrival_col):
+            if column is None:
+                continue
+            tick = _epoch_tick(row.get(column))
+            if tick is not None and (reference is None or tick > reference):
+                reference = tick
+    if reference is None:
+        # Nothing timestamped is measurable: no maturity verdict is possible.
+        return None, frozenset()
+
+    immature: set[int] = set()
+    window_seconds = window_days * 86400 if window_days is not None else None
+    for index, row in enumerate(rows):
+        if arrival_col is not None:
+            arrival = _epoch_tick(row.get(arrival_col))
+            if arrival is None or arrival > reference:
+                immature.add(index)
+        else:
+            event = _epoch_tick(row.get(event_col))
+            if event is None or event + window_seconds > reference:
+                immature.add(index)
+
+    train_hits = sum(1 for index in manifest.train_indices if index in immature)
+    test_hits = sum(1 for index in manifest.test_indices if index in immature)
+    mode = ("declared_arrivals" if arrival_col is not None
+            else "declared_window" if declared_window is not None
+            else "harness_heuristic")
+    if not train_hits and not test_hits:
+        if not declared:
+            return None, frozenset()
+        # Declared metadata with nothing to exclude: report the clean verdict
+        # so the operator knows the window was enforced and found no breaches.
+        return {"status": "clean", "mode": mode, "window_days": window_days,
+                "window_source": window_source, "provisional": provisional, "domain": domain,
+                "event_time_column": event_col, "label_available_time": arrival_col,
+                "reference_time": datetime.fromtimestamp(reference, tz=timezone.utc).isoformat(),
+                "train_rows_flagged": 0, "test_rows_flagged": 0, "evidence": evidence, "warning": None}, frozenset()
+
+    reference_iso = datetime.fromtimestamp(reference, tz=timezone.utc).isoformat()
+    if declared:
+        status = "excluded"
+        if arrival_col is not None:
+            detail = (f"their label arrival timestamps are missing (the never-maturing 15%) or "
+                      f"after the snapshot as-of time {reference_iso}")
+        else:
+            detail = (f"event_time + {window_days} days exceeds the snapshot as-of time {reference_iso}, "
+                      f"so their labels cannot have matured")
+        warning = (
+            f"immature-label rows excluded: {train_hits + test_hits} ({train_hits} train, {test_hits} test) - "
+            f"{detail}; naive training on labels-known-today measured AUC-PR 0.158 vs 0.930 with matured "
+            f"labels (Report 11 F8) - fitting and test scoring are restricted to matured rows"
+        )
+    else:
+        status = "flagged"
+        warning = (
+            f"immature-label rows flagged: {train_hits + test_hits} ({train_hits} train, {test_hits} test) - "
+            f"within the provisional {window_days}-day {domain} maturation window their labels cannot have "
+            f"matured by the snapshot as-of time {reference_iso}; training on them naively measured "
+            f"AUC-PR 0.158 vs 0.930 with matured labels (Report 11 F8). Window is provisional - confirm "
+            f"profile; declare config.maturation_window_days (or label_available_time) to exclude them"
+        )
+    block = {
+        "status": status, "mode": mode, "window_days": window_days,
+        "window_source": window_source, "provisional": provisional, "domain": domain,
+        "event_time_column": event_col, "label_available_time": arrival_col,
+        "reference_time": reference_iso,
+        "train_rows_flagged": train_hits, "test_rows_flagged": test_hits,
+        "evidence": evidence, "warning": warning,
+    }
+    return block, (frozenset(immature) if declared else frozenset())
+
+
 def _validate_features(manifest, config, prohibited):
     protected = {manifest.target, manifest.group_column, manifest.time_column}
     if len(set(config.features)) != len(config.features):
@@ -634,12 +866,41 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     record dicts, or bare action-id strings) so the Wave 1 resampling
     provenance gate can require pre/post calibration evidence when a
     class-resampling action appears in the dataset's history.
+
+    Wave 2, Item 1: label maturity. With ``config.maturation_window_days`` or
+    ``config.label_available_time`` declared, rows whose labels cannot have
+    matured by the snapshot as-of time are excluded from fitting and test
+    scoring and named in the report ("immature-label rows excluded: N");
+    without a declaration the check stays flag-only (firing when the banking
+    harness's BNK-FIND-15 heuristic already flagged the pattern) and datasets
+    without arrival-timestamp data keep today's silent behavior.
     """
     verify_split_manifest(manifest, rows)
     started = time.monotonic()
     deadline = started + config.budget_seconds
-    train = [rows[index] for index in manifest.train_indices]
-    test = [rows[index] for index in manifest.test_indices]
+    train_positions = list(manifest.train_indices)
+    test_positions = list(manifest.test_indices)
+    train = [rows[index] for index in train_positions]
+    test = [rows[index] for index in test_positions]
+    # Wave 2, Item 1: label-maturity audit, exclusion mode. DECLARED metadata
+    # (window / arrival column) acts before the inner split so fitting and test
+    # scoring are restricted to matured rows; it needs no harness payload. The
+    # flag-only heuristic path is computed after the fits instead (see below):
+    # its extra harness pass must never starve the training budget, and a
+    # flag-only finding never filters rows, so late computation is identical.
+    maturity_block = None
+    if config.maturation_window_days is not None or config.label_available_time is not None:
+        maturity_block, immature_positions = _label_maturity_audit(rows, manifest, config, None)
+        if immature_positions:
+            # Exclusion mode (declared metadata only): drop the immature rows
+            # from fitting AND from test scoring; the positions bookkeeping keeps
+            # the label-review mapping aligned with the filtered partitions.
+            kept_train = [(p, r) for p, r in zip(train_positions, train) if p not in immature_positions]
+            train_positions = [p for p, _ in kept_train]
+            train = [r for _, r in kept_train]
+            kept_test = [(p, r) for p, r in zip(test_positions, test) if p not in immature_positions]
+            test_positions = [p for p, _ in kept_test]
+            test = [r for _, r in kept_test]
     inner, fit, validation = _inner_split(train, manifest)
     industry, prohibited = _domain_exclusions(fit, config, manifest)
     # Wave 1, Item 2: the in-loop target-encoding fingerprint on the training
@@ -721,7 +982,7 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         class_support = Counter(y_valid)
         eligible = []
         for index, observed, predicted_label in zip(inner.test_indices, y_valid, predictions):
-            position = manifest.train_indices[index]
+            position = train_positions[index]
             eligible.append(position)
             confidence = float(predicted_label if observed else 1 - predicted_label)
             if confidence < .25 and class_support[observed] >= config.min_group:
@@ -741,6 +1002,24 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     reasons = consultation_reasons(manifest.manifest_hash, path=holdout_ledger)
     split_warn = split_warnings(manifest)
     report_warnings = [*split_warn, *([fallback_warning] if fallback_warning else [])]
+    label_maturity_report = None
+    if maturity_block is None and manifest.time_column is not None:
+        # Wave 2, Item 1(d): flag-only heuristic path. The banking harness's
+        # BNK-FIND-15 verdict (origination/disbursement-date + observation-window
+        # tokens) supplies the provisional recommended window; the flag names
+        # rows but never filters them, so computing it after the fits cannot
+        # change any score - it only keeps the extra harness pass from eating
+        # the model-fitting budget (a timed-out candidate would make results
+        # load-dependent, breaking replay determinism).
+        hint = _banking_maturity_hint(harness_payload(manifest.dataset, train, manifest.target))
+        maturity_block, _ = _label_maturity_audit(rows, manifest, config, hint)
+    if maturity_block is not None:
+        # The named immature-label finding: "immature-label rows excluded/flagged:
+        # N" (Wave 2, Item 1), surfaced in the warnings channel and stored as a
+        # structured block for audit/replay.
+        if maturity_block["warning"]:
+            report_warnings.append(maturity_block["warning"])
+        label_maturity_report = {key: value for key, value in maturity_block.items() if key != "warning"}
     if resampling["status"] == "comparison_required":
         # Wave 1, Item 3: resampling in provenance without the pre/post
         # calibration comparison. A warning finding, never a block: the
@@ -799,6 +1078,7 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         "split_warnings": split_warn,
         "adversarial_validation": adversarial,
         "resampling_provenance": resampling,
+        "label_maturity": label_maturity_report,
         "warnings": report_warnings,
         "seconds": time.monotonic()-started,
     }
@@ -847,6 +1127,14 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
     config = TrainingConfig.model_validate(report["config"])
     training = [rows[index] for index in manifest.train_indices]
     test = [rows[index] for index in manifest.test_indices]
+    # Wave 2, Item 1: replay the label-maturity exclusion. Only a DECLARED
+    # window/arrival column ever excluded rows (the heuristic path is
+    # flag-only), so the replay needs no harness payload — the recorded config
+    # reproduces the filter deterministically.
+    _, immature_positions = _label_maturity_audit(rows, manifest, config, None)
+    if immature_positions:
+        training = [row for index, row in zip(manifest.train_indices, training) if index not in immature_positions]
+        test = [row for index, row in zip(manifest.test_indices, test) if index not in immature_positions]
     inner = SplitManifest.model_validate(report["validation_manifest"])
     verify_split_manifest(inner, training, dataset=manifest.dataset, version=manifest.version)
     # Holdout metering: identities all agree, so the replay below will re-score

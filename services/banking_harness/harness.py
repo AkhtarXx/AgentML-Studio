@@ -10,6 +10,12 @@ from datetime import date as _date_cls
 from datetime import datetime as _dt_cls
 from typing import Any, Literal
 
+# Wave 2, Item 3: the B4a calibration slope/intercept is a healthcare-parity
+# port (same pure-NumPy Newton-Raphson as healthcare_harness's calibration
+# audit). NumPy is a core dependency (studio/trainer.py imports it
+# unconditionally), so this adds no new dependency.
+import numpy as np
+
 from pydantic import BaseModel, ConfigDict, Field
 
 import libs.harness_core.models as _core_models
@@ -488,6 +494,31 @@ _OBSERVATION_WINDOW_TOKENS: tuple[str, ...] = (
     "orig_term",
     "term_months",
 )
+
+# Wave 2 (BNK-FIND-15 structured upgrade, R1 item 8 / R2 item 11): the
+# recommended maturation window by label style. Fraud-style labels carry the
+# measured chargeback delay (Report 11 F8: median 7-day delay, 15% never
+# mature; naive training on labels-known-today measured AUC-PR 0.158 vs
+# 0.930 with 14-day-matured labels - the strongest measured label-maturity
+# case in the corpus); credit-style defaults mature over the 90+ DPD
+# definition. Both are provisional defaults - confirm the profile (the OTIF
+# pattern: a named profile is a benchmark, a default is a placeholder).
+_FRAUD_STYLE_TARGET_TOKENS: tuple[str, ...] = _FRAUD_TARGET_TOKENS
+_MATURATION_DAYS_BY_LABEL_STYLE: dict[str, int | None] = {"fraud": 14, "credit": 90, "unresolved": None}
+_MATURATION_PROFILE = "provisional_default"
+_MATURATION_SOURCE_BY_STYLE: dict[str, str] = {
+    "fraud": (
+        "fraud chargeback maturation window (median 7-day chargeback delay, 15% never mature; "
+        "Report 11 F8) - provisional, confirm profile"
+    ),
+    "credit": "credit default maturation window (90+ days-past-due default definition) - provisional, confirm profile",
+}
+# Split metadata keys that declare the as-of time for the matured-share
+# cross-check (the split manifest's cutoff / snapshot date).
+_MATURITY_AS_OF_METADATA_KEYS: tuple[str, ...] = ("split_cutoff", "cutoff", "snapshot_date", "as_of_date")
+# Recent-vintage (immature) share tolerance for the cross-check; mirrors the
+# split audit's quarter-of-rows convention in training_split.split_warnings.
+_IMMATURE_VINTAGE_SHARE_MAX = 0.25
 
 # GMSC/Taiwan sentinel family (L07 F14): 96 AND 98 both present on a
 # past-due/delinquency count column is the named Give-Me-Some-Credit sentinel
@@ -2703,6 +2734,89 @@ class BankingHarness(BaseIndustryHarness):
                         }
                     )
                 miscalibrated = abs(mean_pred - obs_rate) > 0.15 or brier > base_brier + 0.02
+                # B4a (Wave 2, Item 3): Cox calibration slope/intercept - logistic
+                # recalibration of the outcome on logit(PD) (Van Calster 2019 /
+                # TRIPOD+AI), the same pure-NumPy Newton-Raphson as the healthcare
+                # harness's calibration audit. Event floor: >= 100 events AND >= 100
+                # non-events (Report 14 F7/F9: "at least 100 events and 100
+                # non-events to assess the calibration intercept and slope"); below
+                # the floor the numbers are suppressed WITH the named reason - an
+                # unstable slope is worse than no slope. The slope verdict is
+                # reported alongside the existing PD-vs-observed miscalibration
+                # flag and never changes it or the severity.
+                n_events = sum(1 for _, yv in cal_pairs if yv == 1)
+                n_nonevents = n_pairs - n_events
+                slope: float | None = None
+                intercept: float | None = None
+                slope_note = ""
+                if n_events >= 100 and n_nonevents >= 100:
+                    p_vec = np.clip(np.asarray([cp for cp, _ in cal_pairs], dtype=float), 1e-6, 1.0 - 1e-6)
+                    y_vec = np.asarray([cy for _, cy in cal_pairs], dtype=float)
+                    logit_pd = np.log(p_vec / (1.0 - p_vec))
+                    if float(logit_pd.std()) > 1e-9:
+                        design = np.column_stack([np.ones_like(logit_pd), logit_pd])
+                        beta = np.zeros(2)
+                        estimable = True
+                        for _ in range(60):
+                            eta = np.clip(design @ beta, -30.0, 30.0)
+                            mu = 1.0 / (1.0 + np.exp(-eta))
+                            weight = np.clip(mu * (1.0 - mu), 1e-6, None)
+                            grad = design.T @ (y_vec - mu)
+                            hess = design.T @ (design * weight[:, None])
+                            try:
+                                step = np.linalg.solve(hess, grad)
+                            except np.linalg.LinAlgError:
+                                estimable = False
+                                break
+                            beta = beta + step
+                            if float(np.max(np.abs(step))) < 1e-10:
+                                break
+                        if estimable and bool(np.all(np.isfinite(beta))):
+                            slope = float(beta[1])
+                            intercept = float(beta[0])
+                            if abs(slope) > 10.0:
+                                # (Quasi-)separated design: the joint MLE diverges,
+                                # so the slope is not estimable; Brier + the decile
+                                # reliability table remain the supported checks.
+                                slope = None
+                                intercept = None
+                                slope_note = (
+                                    " Cox calibration slope not estimable: quasi-complete separation of "
+                                    "the (PD, outcome) pairs."
+                                )
+                        else:
+                            slope_note = " Cox calibration slope not estimable: singular recalibration fit."
+                    else:
+                        slope_note = (
+                            " Cox calibration slope not estimable: a single distinct PD value (only the "
+                            "intercept would be identifiable)."
+                        )
+                    if slope is not None:
+                        flagged = abs(slope - 1.0) > 0.5
+                        direction = (
+                            "overconfident - predictions too extreme (slope < 1)"
+                            if slope < 1.0
+                            else "underconfident - predictions compressed toward the base rate (slope > 1)"
+                        )
+                        slope_note = (
+                            f" Cox calibration slope={slope:.3f}, intercept={intercept:.3f} "
+                            f"(slope 1 / intercept 0 = calibrated; {n_events} events / {n_nonevents} "
+                            "non-events)"
+                            + (
+                                f" -> SLOPE FLAGGED: {direction}, deviation > 0.5 from the ideal 1.0 "
+                                "(Van Calster 2019 tolerance) - re-calibrate on a chronological holdout "
+                                "before IFRS 9 staging."
+                                if flagged
+                                else ""
+                            )
+                        )
+                else:
+                    slope_note = (
+                        f" Cox calibration slope/intercept suppressed: {n_events} events / {n_nonevents} "
+                        "non-events is below the >=100/100 assessment floor (Report 14: at least 100 "
+                        "events and 100 non-events to assess the calibration intercept and slope); the "
+                        "Brier + decile reliability above are the supported checks at this support size."
+                    )
                 calibration_note = (
                     f" PD calibration check vs '{target_col}': Brier={brier:.3f} (base-rate Brier={base_brier:.3f}), "
                     f"mean PD={mean_pred:.2%} vs observed={obs_rate:.2%}; decile reliability "
@@ -2716,6 +2830,7 @@ class BankingHarness(BaseIndustryHarness):
                         if miscalibrated
                         else " -> calibration within tolerance; re-test out-of-time each monitoring cycle."
                     )
+                    + slope_note
                 )
 
         # B4b: echo the silent EL parameter assumptions instead of hiding them
@@ -3195,17 +3310,94 @@ class BankingHarness(BaseIndustryHarness):
             None,
         )
         if orig_date_col is not None and window_col is not None:
+            # Wave 2 structured upgrade: keep the Round-7 token detection, add the
+            # recommended maturation window (14-day fraud chargeback / 90+ DPD
+            # credit; provisional - confirm profile), the measured-magnitude
+            # citation (Report 11 F8: naive AUC-PR 0.158 vs 0.930 matured), and -
+            # when the profile carries split metadata - a matured-share
+            # cross-check of recent vintages. Warning severity, never a block.
+            if target_col is None:
+                label_style = "unresolved"
+            elif _matches_any_token(target_col, _FRAUD_STYLE_TARGET_TOKENS):
+                label_style = "fraud"
+            else:
+                label_style = "credit"
+            maturation_days = _MATURATION_DAYS_BY_LABEL_STYLE.get(label_style)
+            maturity_metric: dict[str, Any] = {
+                "origination_date_column": orig_date_col,
+                "observation_window_column": window_col,
+                "target": target_col,
+                "label_style": label_style,
+                "maturation_recommended_days": maturation_days,
+                "maturation_profile": _MATURATION_PROFILE,
+                "maturation_source": _MATURATION_SOURCE_BY_STYLE.get(label_style, ""),
+                "evidence": (
+                    "Report 11 F8: fraud labels mature at median 7-day chargeback delay and 15% never "
+                    "mature; training on all rows with labels-known-today measured AUC-PR 0.158 vs "
+                    "0.930 with 14-day-matured labels (synthetic fixed-seed), costing 11.8 points of "
+                    "fraud-cost savings - the strongest measured label-maturity case in the corpus"
+                ),
+            }
+            maturity_citation = ""
+            if maturation_days is not None:
+                maturity_citation = (
+                    f" Recommended maturation window: {maturation_days} days for {label_style}-style "
+                    "labels (provisional - confirm profile). Measured magnitude (Report 11 F8, "
+                    "synthetic fixed-seed): training on all rows with labels-known-today gave AUC-PR "
+                    "0.158 vs 0.930 with 14-day-matured labels - labels must mature >= N days before "
+                    "threshold selection."
+                )
+            # Split-metadata cross-check: when the profile declares an as-of time
+            # (split cutoff / snapshot date), measure how much of the sample sits
+            # in vintages that cannot have completed the maturation window.
+            maturity_cross = ""
+            if maturation_days is not None:
+                meta = getattr(profile, "metadata", None) or {}
+                as_of_key = next((k for k in _MATURITY_AS_OF_METADATA_KEYS if k in meta), None)
+                if as_of_key is not None:
+                    as_of_tick, as_of_calendar = _parse_temporal_value(meta.get(as_of_key))
+                    if as_of_tick is not None and as_of_calendar:
+                        matured_rows = 0
+                        evaluated_rows = 0
+                        for r in rows:
+                            orig_tick, orig_calendar = _parse_temporal_value(r.get(orig_date_col))
+                            if orig_tick is None or not orig_calendar:
+                                continue
+                            evaluated_rows += 1
+                            if orig_tick + maturation_days * 86400.0 <= as_of_tick:
+                                matured_rows += 1
+                        if evaluated_rows:
+                            immature_share = 1.0 - (matured_rows / evaluated_rows)
+                            exceeded = immature_share > _IMMATURE_VINTAGE_SHARE_MAX
+                            maturity_metric.update(
+                                {
+                                    "as_of_metadata_key": as_of_key,
+                                    "matured_rows": matured_rows,
+                                    "evaluated_rows": evaluated_rows,
+                                    "immature_vintage_share": round(immature_share, 4),
+                                    "immature_share_threshold": _IMMATURE_VINTAGE_SHARE_MAX,
+                                    "immature_share_exceeded": exceeded,
+                                }
+                            )
+                            maturity_cross = (
+                                f" Split-metadata cross-check (as-of '{as_of_key}'): {matured_rows}/"
+                                f"{evaluated_rows} sampled rows sit in matured vintages - immature "
+                                f"recent-vintage share {immature_share:.0%} "
+                                + (
+                                    f"EXCEEDS the {_IMMATURE_VINTAGE_SHARE_MAX:.0%} tolerance (the split "
+                                    "audit's quarter-of-rows convention): recent-vintage event rates are "
+                                    "not comparable and must not feed threshold selection."
+                                    if exceeded
+                                    else f"is within the {_IMMATURE_VINTAGE_SHARE_MAX:.0%} tolerance."
+                                )
+                            )
             findings.append(
                 _create_domain_finding(
                     finding_id="BNK-FIND-15",
                     title="Label Maturity / Performance-Window Audit",
                     severity="warning",
                     metric_name="label_maturity",
-                    metric_value={
-                        "origination_date_column": orig_date_col,
-                        "observation_window_column": window_col,
-                        "target": target_col,
-                    },
+                    metric_value=maturity_metric,
                     interpretation=(
                         f"Origination/disbursement date column '{orig_date_col}' coexists with "
                         f"observation-window column '{window_col}': label maturity: defaults may not have "
@@ -3214,11 +3406,19 @@ class BankingHarness(BaseIndustryHarness):
                         "fully completed (right-censoring): recent-vintage rows show artificially low event "
                         "rates, and fraud-style labels additionally arrive with chargeback/investigation delay "
                         "so recent months look artificially clean."
+                        + maturity_citation
+                        + maturity_cross
                     ),
                     recommended_action=(
                         "Restrict training to vintages whose performance window has fully matured (or "
                         "weight by months-on-book), report cumulative event-rate curves per origination "
                         "vintage, and never compare raw event rates across incomplete vintages."
+                        + (
+                            f" Declare the label maturation window ({maturation_days}-day {label_style} "
+                            "default is provisional - confirm profile) before threshold selection."
+                            if maturation_days is not None
+                            else ""
+                        )
                     ),
                     affected_columns=[orig_date_col, window_col],
                 )
