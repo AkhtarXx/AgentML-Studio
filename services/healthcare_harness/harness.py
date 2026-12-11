@@ -123,6 +123,26 @@ _AUC_BOOTSTRAP_N_RESAMPLES: int = 200
 _AUC_BOOTSTRAP_SEED: int = 20260101
 _N_POS_RELIABLE_MIN: int = 20
 _EPV_MIN: float = 10.0
+
+# Wave 2 (R1 item 4): Van Calster 2019 / TRIPOD+AI calibration minimums -
+# slope/intercept are validated estimates only at >=100 events AND >=100
+# non-events, and flexible calibration curves need >=200/200 (the external-
+# validation rules of thumb: Collins et al. 2016; Van Calster et al., BMC Med
+# 2019;17:230). Below a floor the estimate still drives the small-n
+# miscalibration screen (no loosening) but is reported descriptive-only with
+# a named event-floor reason.
+_CAL_SLOPE_EVENT_FLOOR: int = 100
+_CAL_CURVE_EVENT_FLOOR: int = 200
+
+# Wave 2 (R1 item 5): validation-side pmsampsize-style precision targets.
+# Riley et al., Stat Med 2021;40(19):4230-4251 ("Minimum sample size for
+# external validation of a clinical prediction model with a binary outcome")
+# target a 95% CI width of <= 0.2 for the calibration slope and <= 0.1 for
+# the c-statistic; their worked example required 9,835 participants
+# (177 events), driven by the slope criterion.
+_SLOPE_CI_WIDTH_TARGET: float = 0.20
+_CSTAT_CI_WIDTH_TARGET: float = 0.10
+_Z95: float = 1.959963984540054
 _ID_NAME_TOKENS: frozenset[str] = frozenset({"id", "uid", "uuid", "guid", "key", "nbr", "no", "number", "count"})
 
 
@@ -1346,28 +1366,45 @@ class HealthcareHarness(BaseIndustryHarness):
                 severity="warning",
                 check_description=(
                     "When a risk-score/probability column meets a binary outcome (>= 3 events on each "
-                    "side, n >= 8), computes the Brier score, 10-bin Expected Calibration Error, and "
-                    "the calibration slope/intercept via a Newton-Raphson logistic fit of the outcome "
-                    "on logit(p) (separation-guarded; ECE auto-fail applies at n >= 40) and mandates "
-                    "full calibration reporting. Round 7 (P1.7) adds the power audit: a pure-python "
-                    "bootstrap AUROC with a 95% CI (200 resamples), an n_pos<20 reliability flag (no "
-                    "CI method is safe with few positives, especially near AUC=1), and the "
-                    "events-per-variable (EPV) overfitting screen n_events / n_predictors < 10 "
-                    "(Wynants 2020 living review / PROBAST: low EPV was a leading risk-of-bias driver)."
+                    "side, n >= 8), computes the Brier score, 10-bin Expected Calibration Error, the "
+                    "calibration slope/intercept (with its observed-information SE) via a Newton-Raphson "
+                    "logistic fit of the outcome on logit(p) (separation-guarded; ECE auto-fail applies "
+                    "at n >= 40), the explicit O/E (observed/expected) ratio with a 95% CI, and a "
+                    "decile-anchored flexible calibration curve with pointwise Wilson CIs, and mandates "
+                    "full calibration reporting. Van Calster 2019 / TRIPOD+AI event floors are enforced: "
+                    "slope/intercept are validated estimates only at >= 100 events AND >= 100 "
+                    "non-events (below the floor they are reported descriptive-only with a named "
+                    "event-floor reason), and the flexible curve is suppressed below >= 200/200. Round "
+                    "7 (P1.7) adds the power audit: a pure-python bootstrap AUROC with a 95% CI (200 "
+                    "resamples), an n_pos<20 reliability flag (no CI method is safe with few positives, "
+                    "especially near AUC=1), and the events-per-variable (EPV) overfitting screen "
+                    "n_events / n_predictors < 10 (Wynants 2020 living review / PROBAST: low EPV was a "
+                    "leading risk-of-bias driver). Wave 2 (R1 item 5) adds the validation-side "
+                    "pmsampsize-style CI-width audit: the expected 95% CI width of the calibration "
+                    "slope and c-statistic at the observed n and event count, flagged per named "
+                    "criterion (slope precision, c-statistic precision) as unusable below the Riley "
+                    "Stat Med 2021 targets (width <= 0.2 slope, <= 0.1 c-statistic; worked example: "
+                    "9,835 participants / 177 events)."
                 ),
                 validation_logic=(
                     "Brier score <= 1.5x the prevalence-only baseline, ECE <= 0.10 (n >= 40), calibration "
-                    "slope within 0.5 of the ideal 1.0, and (when a probability column meets a binary "
-                    "outcome) events per variable >= 10"
+                    "slope within 0.5 of the ideal 1.0, O/E ratio 95% CI covering 1, and (when a "
+                    "probability column meets a binary outcome) events per variable >= 10; expected "
+                    "validation CI widths within the Riley 2021 targets for the calibration slope and "
+                    "c-statistic"
                 ),
                 remediation=(
-                    "Report calibration-in-the-large intercept (target 0), calibration slope (target 1), "
-                    "flexible calibration curves, and Brier score; recalibrate with isotonic/Platt scaling. "
-                    "Do NOT use the Hosmer-Lemeshow test (uninformative, low power; Van Calster 2019) and "
-                    "never judge clinical usefulness from AUROC alone (Epic Sepsis Model: AUROC 0.63, 67% "
-                    "of sepsis missed, alerts on 18% of hospitalizations - Wong, JAMA IM 2021). For "
-                    "underpowered models (EPV < 10 or n_pos < 20), shrink predictors (penalization), reduce "
-                    "the predictor count, or collect more events before trusting point estimates."
+                    "Report calibration-in-the-large intercept (target 0), calibration slope (target 1) "
+                    "with its SE, the O/E ratio with a 95% CI, a flexible calibration curve, and Brier "
+                    "score; recalibrate with isotonic/Platt scaling. Respect the event floors "
+                    "(slope/intercept validated only at >= 100 events AND >= 100 non-events; flexible "
+                    "curves at >= 200/200). Do NOT use the Hosmer-Lemeshow test (uninformative, low "
+                    "power; Van Calster 2019) and never judge clinical usefulness from AUROC alone "
+                    "(Epic Sepsis Model: AUROC 0.63, 67% of sepsis missed, alerts on 18% of "
+                    "hospitalizations - Wong, JAMA IM 2021). For underpowered models (EPV < 10, n_pos < "
+                    "20, or a flagged unusable-precision criterion), shrink predictors (penalization), "
+                    "reduce the predictor count, enlarge the validation cohort, or present the estimate "
+                    "as preliminary with its CI - never a bare point estimate."
                 ),
             ),
             QualityGate(
@@ -1990,16 +2027,139 @@ class HealthcareHarness(BaseIndustryHarness):
         return prob_cols
 
     @staticmethod
-    def _calibration_metrics(probs: list[float], outcomes: list[float]) -> dict[str, Any]:
+    def _logit_calibration_fit(
+        x: "np.ndarray", y: "np.ndarray"
+    ) -> tuple[float, float, float] | None:
+        """Newton-Raphson logistic fit of the outcome on the logit of the predictions.
+
+        Returns ``(intercept, slope, slope_se)`` where ``slope_se`` is the
+        observed-Fisher-information SE of the slope (the square root of the
+        [1,1] element of the inverse Hessian at the MLE) - the standard error
+        that Riley et al. (Stat Med 2021;40:4230-4251) target with a 95% CI
+        width of <= 0.2 in validation sample-size calculations, and the same
+        quantity Collins et al. demand be reported next to every slope point
+        estimate.
+
+        Returns None on degenerate designs: zero logit variance, one-class
+        outcomes, a singular Hessian, or quasi-separation (|slope| > 10, the
+        pre-existing guard - the joint MLE diverges there).
+        """
+        if float(x.std()) <= 1e-9 or not (0.0 < float(np.mean(y)) < 1.0):
+            return None
+        X = np.column_stack([np.ones_like(x), x])
+        beta = np.zeros(2)
+        hess = np.zeros((2, 2))
+        for _ in range(60):
+            eta = np.clip(X @ beta, -30.0, 30.0)
+            mu = 1.0 / (1.0 + np.exp(-eta))
+            w = np.clip(mu * (1.0 - mu), 1e-6, None)
+            grad = X.T @ (y - mu)
+            hess = X.T @ (X * w[:, None])
+            try:
+                step = np.linalg.solve(hess, grad)
+            except np.linalg.LinAlgError:
+                return None
+            beta = beta + step
+            if float(np.max(np.abs(step))) < 1e-10:
+                break
+        slope = float(beta[1])
+        intercept = float(beta[0])
+        if abs(slope) > 10.0:
+            # (Quasi-)separated design: the joint MLE diverges, so the slope is
+            # not estimable (perfectly discriminating model on a small sample).
+            return None
+        slope_se: float | None = None
+        try:
+            cov = np.linalg.inv(hess)
+            se = float(np.sqrt(cov[1, 1]))
+            if np.isfinite(se) and se > 0.0:
+                slope_se = se
+        except np.linalg.LinAlgError:
+            slope_se = None
+        return intercept, slope, slope_se
+
+    @staticmethod
+    def _flexible_calibration_curve(
+        p: "np.ndarray", y: "np.ndarray", n_bins: int = 10
+    ) -> list[dict[str, Any]]:
+        """Decile-anchored flexible calibration curve with pointwise Wilson CIs.
+
+        TRIPOD+AI / Van Calster 2019 ask for a flexible (non-parametric)
+        calibration curve; the deterministic pure-NumPy realisation here is the
+        standard reliability-diagram form: rank-partitioned equal-count bins on
+        the predicted risk, each carrying the mean prediction, the observed
+        event rate, and a pointwise Wilson score interval (Wilson 1927) for
+        that rate - so every point of the curve exposes its own sampling
+        uncertainty. The event floor (>=200/200, enforced by the caller)
+        guarantees each bin a usable event count.
+        """
+        order = np.argsort(p, kind="stable")
+        points: list[dict[str, Any]] = []
+        chunks = np.array_split(order, n_bins)
+        for bin_index, idx in enumerate(chunks):
+            n_b = int(idx.size)
+            if n_b == 0:
+                continue
+            mean_pred = float(p[idx].mean())
+            obs = float(y[idx].mean())
+            z = _Z95
+            denom = 1.0 + z * z / n_b
+            centre = (obs + z * z / (2.0 * n_b)) / denom
+            half = (
+                z
+                * float(np.sqrt(obs * (1.0 - obs) / n_b + z * z / (4.0 * n_b * n_b)))
+                / denom
+            )
+            points.append(
+                {
+                    "bin": bin_index,
+                    "n": n_b,
+                    "mean_predicted": round(mean_pred, 4),
+                    "observed_rate": round(obs, 4),
+                    "ci_low": round(max(0.0, centre - half), 4),
+                    "ci_high": round(min(1.0, centre + half), 4),
+                }
+            )
+        return points
+
+    @classmethod
+    def _calibration_metrics(cls, probs: list[float], outcomes: list[float]) -> dict[str, Any]:
         """Pure-NumPy calibration audit per Van Calster 2019 / TRIPOD+AI.
 
-        Returns Brier score, 10-bin ECE, and the calibration slope/intercept from a
-        Newton-Raphson logistic fit of the outcome on logit(p). The Hosmer-Lemeshow
-        test is deliberately NOT computed (uninformative p-value, low power).
+        Returns Brier score, 10-bin ECE, the calibration slope/intercept from a
+        Newton-Raphson logistic fit of the outcome on logit(p) (with the
+        observed-information SE of the slope), the explicit observed/expected
+        (O/E) ratio with a 95% CI, and a decile-anchored flexible calibration
+        curve with pointwise Wilson CIs. The Hosmer-Lemeshow test is
+        deliberately NOT computed (uninformative p-value, low power).
+
+        O/E CI provenance: the SMR-style Poisson log-normal interval
+        O/E * exp(+- z / sqrt(O)) used by external-validation reviews (e.g.
+        Collins et al., BMC Med 2016;17:230); with O = 0 events the exact
+        two-sided 95% Poisson upper limit 3.689 / E is reported instead.
+
+        Event floors (Van Calster 2019 / TRIPOD+AI minimums, Wave 2 / R1 item
+        4): slope/intercept are validated estimates only at >= 100 events AND
+        >= 100 non-events; flexible calibration curves need >= 200/200. Below a
+        floor the slope/intercept are still returned as DESCRIPTIVE values -
+        they keep driving the pre-existing small-n (n>=8, >=3/3 classes)
+        miscalibration screen, because suppressing that screen would LOOSEN an
+        existing gate - but they are flagged ``descriptive_only`` with a named
+        event-floor reason, and the flexible curve is suppressed outright
+        (bin-level rates are pure noise below the floor).
+
+        Note on temperature scaling: it is the single-parameter Platt
+        recalibration for neural-network logits (Guo et al., ICML 2017). This
+        platform has no neural model families (naive / linear / logistic +
+        optional LightGBM); for those families Platt/isotonic scaling and the
+        slope/intercept recalibration audited here are the applicable
+        recalibration family, so temperature scaling is deliberately absent.
         """
         p = np.clip(np.asarray(probs, dtype=float), 1e-6, 1.0 - 1e-6)
         y = np.asarray(outcomes, dtype=float)
         n = float(p.size)
+        n_pos = int(round(float(y.sum())))
+        n_neg = int(n) - n_pos
         brier = float(np.mean((p - y) ** 2))
         prevalence = float(np.mean(y))
         baseline_brier = prevalence * (1.0 - prevalence)
@@ -2015,33 +2175,57 @@ class HealthcareHarness(BaseIndustryHarness):
             if n_b:
                 ece += (n_b / n) * abs(float(y[mask].mean()) - float(p[mask].mean()))
 
+        x = np.log(p / (1.0 - p))
         slope: float | None = None
         intercept: float | None = None
-        x = np.log(p / (1.0 - p))
-        if float(x.std()) > 1e-9 and 0.0 < prevalence < 1.0:
-            X = np.column_stack([np.ones_like(x), x])
-            beta = np.zeros(2)
-            for _ in range(60):
-                eta = np.clip(X @ beta, -30.0, 30.0)
-                mu = 1.0 / (1.0 + np.exp(-eta))
-                w = np.clip(mu * (1.0 - mu), 1e-6, None)
-                grad = X.T @ (y - mu)
-                hess = X.T @ (X * w[:, None])
-                try:
-                    step = np.linalg.solve(hess, grad)
-                except np.linalg.LinAlgError:
-                    break
-                beta = beta + step
-                if float(np.max(np.abs(step))) < 1e-10:
-                    break
-            slope = float(beta[1])
-            intercept = float(beta[0])
-            if abs(slope) > 10.0:
-                # (Quasi-)separated design: the joint MLE diverges, so the slope is
-                # not estimable (perfectly discriminating model on a small sample).
-                # Brier/ECE still cover the miscalibration check.
-                slope = None
-                intercept = None
+        slope_se: float | None = None
+        fit = cls._logit_calibration_fit(x, y)
+        if fit is not None:
+            intercept, slope, slope_se = fit
+
+        # Explicit O/E (calibration-in-the-large) with the SMR-style CI.
+        observed_events = float(y.sum())
+        expected_events = float(p.sum())
+        oe: float | None = None
+        oe_lo: float | None = None
+        oe_hi: float | None = None
+        if expected_events > 0.0:
+            oe = observed_events / expected_events
+            if observed_events >= 1.0:
+                half = _Z95 / float(np.sqrt(observed_events))
+                oe_lo = oe * float(np.exp(-half))
+                oe_hi = oe * float(np.exp(half))
+            else:
+                # Exact two-sided 95% Poisson upper limit for 0 observed events.
+                oe_lo = 0.0
+                oe_hi = 3.689 / expected_events
+
+        # Flexible calibration curve behind its 200/200 event floor.
+        curve_floor_met = n_pos >= _CAL_CURVE_EVENT_FLOOR and n_neg >= _CAL_CURVE_EVENT_FLOOR
+        curve: list[dict[str, Any]] | None = None
+        curve_floor_reason: str | None = (
+            None
+            if curve_floor_met
+            else (
+                f"flexible calibration curve suppressed: {n_pos} events / {n_neg} non-events "
+                f"is below the >= {_CAL_CURVE_EVENT_FLOOR}/{_CAL_CURVE_EVENT_FLOOR} event floor where "
+                "flexible curves are estimable (Van Calster 2019 / TRIPOD+AI minimums)"
+            )
+        )
+        if curve_floor_met:
+            curve = cls._flexible_calibration_curve(p, y)
+
+        slope_floor_met = n_pos >= _CAL_SLOPE_EVENT_FLOOR and n_neg >= _CAL_SLOPE_EVENT_FLOOR
+        slope_floor_reason: str | None = (
+            None
+            if slope_floor_met
+            else (
+                f"calibration slope/intercept reported as descriptive only: {n_pos} events / "
+                f"{n_neg} non-events is below the >= {_CAL_SLOPE_EVENT_FLOOR}/{_CAL_SLOPE_EVENT_FLOOR} "
+                "event floor where slope/intercept estimates are meaningful (Van Calster 2019 / "
+                "TRIPOD+AI minimums)"
+            )
+        )
 
         reasons: list[str] = []
         # 10-bin ECE is statistically unstable below ~40 rows (per-bin outcome rates
@@ -2050,16 +2234,42 @@ class HealthcareHarness(BaseIndustryHarness):
             reasons.append(f"ECE {ece:.3f} exceeds the 0.10 tolerance")
         if slope is not None and abs(slope - 1.0) > 0.5:
             reasons.append(f"calibration slope {slope:.2f} deviates more than 0.5 from the ideal 1.0")
+        if oe is not None and oe_lo is not None and oe_hi is not None and (oe_hi < 1.0 or oe_lo > 1.0):
+            direction = "over-prediction (model claims more events than occur)" if oe_hi < 1.0 else "under-prediction (model misses events)"
+            reasons.append(
+                f"O/E ratio {oe:.2f} (95% CI [{oe_lo:.2f}, {oe_hi:.2f}]) excludes 1 - systematic {direction}"
+            )
         if baseline_brier > 0.0 and brier > 1.5 * baseline_brier:
             reasons.append(
                 f"Brier {brier:.3f} exceeds 1.5x the prevalence-only baseline {baseline_brier:.3f}"
             )
         return {
             "n": int(n),
+            "n_positive": n_pos,
+            "n_negative": n_neg,
             "brier_score": round(brier, 4),
             "expected_calibration_error": round(ece, 4),
             "calibration_slope": round(slope, 4) if slope is not None else None,
             "calibration_intercept": round(intercept, 4) if intercept is not None else None,
+            "calibration_slope_se": round(slope_se, 4) if slope_se is not None else None,
+            "calibration_slope_event_floor_met": slope_floor_met,
+            "calibration_slope_event_floor": _CAL_SLOPE_EVENT_FLOOR,
+            "calibration_slope_reporting": (
+                "validated_estimate" if slope_floor_met else "descriptive_only_below_event_floor"
+            ),
+            "calibration_slope_event_floor_reason": slope_floor_reason,
+            "observed_events": int(observed_events),
+            "expected_events": round(expected_events, 2),
+            "observed_expected_ratio": round(oe, 4) if oe is not None else None,
+            "observed_expected_ci_low": round(oe_lo, 4) if oe_lo is not None else None,
+            "observed_expected_ci_high": round(oe_hi, 4) if oe_hi is not None else None,
+            "calibration_curve": curve,
+            "calibration_curve_event_floor_met": curve_floor_met,
+            "calibration_curve_event_floor": _CAL_CURVE_EVENT_FLOOR,
+            "calibration_curve_reporting": (
+                "reported_with_pointwise_cis" if curve_floor_met else "suppressed_below_event_floor"
+            ),
+            "calibration_curve_event_floor_reason": curve_floor_reason,
             "outcome_prevalence": round(prevalence, 4),
             "prevalence_only_brier_baseline": round(baseline_brier, 4),
             "miscalibration_reasons": reasons,
@@ -2507,6 +2717,112 @@ class HealthcareHarness(BaseIndustryHarness):
         return stats
 
     @classmethod
+    def _expected_validation_precision(
+        cls,
+        probs: list[float],
+        outcomes: list[float],
+    ) -> dict[str, Any] | None:
+        """Expected 95% CI widths of the calibration slope and c-statistic (Wave 2).
+
+        Validation-side pmsampsize-style audit (R1 item 5): given the observed
+        n and event count of a SCORED validation cohort (a probability column
+        meeting a binary outcome), compute the CI width each headline
+        performance estimate can support, so "your slope / c-statistic CI will
+        be unusable" is said BEFORE the point estimates get reported bare.
+        Collins et al. found ~30% of published external-validation
+        c-statistics carried no CI at all (BMC Med Res Methodol 2016); Riley
+        et al. (Stat Med 2021;40(19):4230-4251) is the worked-example basis:
+        9,835 participants / 177 events were required to land the two
+        published precision targets, with the calibration-slope criterion
+        driving the sample size. Effective n = min(events, non-events) is the
+        binding quantity (Riley et al.).
+
+        Formula provenance:
+        - c-statistic: the Hanley-McNeil large-sample SE (Hanley & McNeil,
+          Radiology 1982;143:29-36, Q1=A/(2-A), Q2=2A^2/(1+A); the same
+          relationship Riley et al. and Newcombe apply for validation sizing)
+          evaluated at the observed c and the observed class counts; expected
+          width = 2 * z95 * SE. Usable at <= _CSTAT_CI_WIDTH_TARGET (0.1).
+        - calibration slope: the observed-Fisher-information SE of the slope
+          from the Newton-Raphson recalibration fit on the actual scores
+          (inverse-Hessian element; see _logit_calibration_fit); expected
+          width = 2 * z95 * SE. Usable at <= _SLOPE_CI_WIDTH_TARGET (0.2).
+
+        Both widths are closed-form and deterministic - no bootstrap variance
+        enters the expected values (the seeded 200-resample bootstrap AUROC CI
+        already runs alongside in the power audit and reports the OBSERVED
+        interval; this audit states the precision the cohort can support).
+        """
+        n = len(probs)
+        n_pos = sum(1.0 for v in outcomes if v == 1.0)
+        n_neg = n - n_pos
+        if n == 0 or n_pos < 1 or n_neg < 1:
+            return None
+        criteria: list[dict[str, Any]] = []
+
+        p_arr = np.asarray(probs, dtype=float)
+        y_arr = np.asarray(outcomes, dtype=float)
+        p_clip = np.clip(p_arr, 1e-6, 1.0 - 1e-6)
+        x = np.log(p_clip / (1.0 - p_clip))
+        fit = cls._logit_calibration_fit(x, y_arr)
+        slope_se = fit[2] if fit is not None else None
+        if slope_se is not None:
+            slope_width = 2.0 * _Z95 * slope_se
+            criteria.append(
+                {
+                    "criterion": "calibration_slope_precision",
+                    "metric": "calibration_slope",
+                    "point_estimate": round(fit[1], 4),
+                    "standard_error": round(slope_se, 4),
+                    "expected_ci_width": round(slope_width, 4),
+                    "target_max_ci_width": _SLOPE_CI_WIDTH_TARGET,
+                    "precision_usable": bool(slope_width <= _SLOPE_CI_WIDTH_TARGET),
+                }
+            )
+
+        auc = cls._auc_mann_whitney(probs, outcomes)
+        if auc is not None:
+            a = float(auc)
+            q1 = a / (2.0 - a)
+            q2 = 2.0 * a * a / (1.0 + a)
+            var_c = (
+                a * (1.0 - a)
+                + (n_pos - 1.0) * (q1 - a * a)
+                + (n_neg - 1.0) * (q2 - a * a)
+            ) / (n_pos * n_neg)
+            se_c = float(np.sqrt(max(var_c, 0.0)))
+            c_width = 2.0 * _Z95 * se_c
+            criteria.append(
+                {
+                    "criterion": "c_statistic_precision",
+                    "metric": "c_statistic",
+                    "point_estimate": round(a, 4),
+                    "standard_error": round(se_c, 4),
+                    "expected_ci_width": round(c_width, 4),
+                    "target_max_ci_width": _CSTAT_CI_WIDTH_TARGET,
+                    "precision_usable": bool(c_width <= _CSTAT_CI_WIDTH_TARGET),
+                }
+            )
+
+        if not criteria:
+            return None
+        return {
+            "n_rows": n,
+            "n_events": int(n_pos),
+            "n_non_events": int(n_neg),
+            "effective_n": int(min(n_pos, n_neg)),
+            "criteria": criteria,
+            "any_criterion_unusable": any(not c["precision_usable"] for c in criteria),
+            "precision_targets_provenance": (
+                "Riley et al., Stat Med 2021;40(19):4230-4251: 95% CI width <= 0.2 for the "
+                "calibration slope, <= 0.1 for the c-statistic (worked example: 9,835 "
+                "participants / 177 events); c-statistic SE per Hanley & McNeil, Radiology "
+                "1982;143:29-36; slope SE = observed Fisher information of the logistic "
+                "recalibration fit on the scored cohort"
+            ),
+        }
+
+    @classmethod
     def _candidate_predictor_columns(cls, profile: DatasetProfile, exclude: set[str]) -> list[str]:
         """Candidate model-predictor columns: non-ID, non-free-text, excluding outcome/score columns."""
         predictors: list[str] = []
@@ -2546,6 +2862,10 @@ class HealthcareHarness(BaseIndustryHarness):
             "epv_lt_10": bool(epv is not None and epv < _EPV_MIN),
             "epv_threshold": _EPV_MIN,
             "auc_bootstrap_by_column": {},
+            # Wave 2 (R1 item 5): expected CI widths of the calibration slope /
+            # c-statistic at the observed n and event count (validation-side
+            # pmsampsize-style audit, closed-form and deterministic).
+            "validation_ci_width_audit": {},
         }
         for pc in prob_cols:
             p_vals: list[float] = []
@@ -2559,6 +2879,9 @@ class HealthcareHarness(BaseIndustryHarness):
             if not complete:
                 continue
             audit["auc_bootstrap_by_column"][pc] = cls._auc_bootstrap_ci(p_vals, y_vals)
+            precision = cls._expected_validation_precision(p_vals, y_vals)
+            if precision is not None:
+                audit["validation_ci_width_audit"][pc] = precision
         return audit
 
     @staticmethod
@@ -2592,6 +2915,21 @@ class HealthcareHarness(BaseIndustryHarness):
             bits.append(
                 f"events per variable = {audit['n_positive']}/{audit['n_predictors']} = {epv} (>= 10 convention met)"
             )
+        # Wave 2 (R1 item 5): validation-side CI-width audit - "given your n and
+        # event count, here is the CI width your slope / c-statistic can support."
+        for pc, precision in (audit.get("validation_ci_width_audit") or {}).items():
+            for criterion in precision.get("criteria", []):
+                verdict = (
+                    "usable precision"
+                    if criterion["precision_usable"]
+                    else "UNUSABLE precision - the point estimate cannot carry a defensible interval"
+                )
+                bits.append(
+                    f"expected 95% CI width of the {criterion['metric']} for {pc} = "
+                    f"{criterion['expected_ci_width']} (target <= {criterion['target_max_ci_width']}: "
+                    f"{verdict}; Riley et al., Stat Med 2021 - their worked example needed 9,835 "
+                    f"participants / 177 events, effective n = {precision['effective_n']})"
+                )
         return "; ".join(bits)
 
     def evaluate_quality_gates(
@@ -3172,20 +3510,45 @@ class HealthcareHarness(BaseIndustryHarness):
                     if cal["miscalibration_reasons"]:
                         calibration_failures.append(entry)
                     else:
+                        oe_txt = (
+                            f", O/E={cal['observed_expected_ratio']}"
+                            if cal["observed_expected_ratio"] is not None
+                            else ""
+                        )
                         calibration_notes.append(
                             f"{pc} vs {outcome_col}: Brier={cal['brier_score']}, "
                             f"ECE={cal['expected_calibration_error']}, slope={cal['calibration_slope']}"
+                            f"{oe_txt}"
                         )
         epv_breach = bool(power_audit and power_audit.get("epv_lt_10"))
         if calibration_failures or epv_breach:
             first = calibration_failures[0] if calibration_failures else None
             if first is not None:
+                slope_txt = (
+                    f"calibration slope={first['calibration_slope']} (target 1.0)"
+                    if first["calibration_slope"] is not None
+                    else "calibration slope not estimable (separated design)"
+                )
+                if first["calibration_slope"] is not None and not first.get(
+                    "calibration_slope_event_floor_met", True
+                ):
+                    slope_txt += (
+                        " - reported as descriptive only, below the >=100/100 event floor where "
+                        "slope estimates are meaningful (Van Calster 2019 / TRIPOD+AI)"
+                    )
+                oe = first.get("observed_expected_ratio")
+                oe_txt = (
+                    f", O/E={oe} (95% CI [{first.get('observed_expected_ci_low')}, "
+                    f"{first.get('observed_expected_ci_high')}])"
+                    if oe is not None
+                    else ""
+                )
                 failure_text = (
                     f"Miscalibrated risk score(s) detected: {first['probability_column']} vs "
                     f"{first['outcome_column']} - Brier={first['brier_score']}, "
                     f"ECE={first['expected_calibration_error']}, "
-                    f"calibration slope={first['calibration_slope']} "
-                    f"(target 1.0); reasons: {'; '.join(first['miscalibration_reasons'])}. "
+                    f"{slope_txt}{oe_txt}; "
+                    f"reasons: {'; '.join(first['miscalibration_reasons'])}. "
                 )
             else:
                 failure_text = "Calibration metrics are within tolerance, but the model is underpowered. "
@@ -3202,8 +3565,12 @@ class HealthcareHarness(BaseIndustryHarness):
                     details=(
                         failure_text
                         + "Remediation: report calibration-in-the-large intercept (target 0), calibration "
-                        "slope (target 1), flexible calibration curves, and Brier score; recalibrate with "
-                        "isotonic/Platt scaling. Do NOT use the Hosmer-Lemeshow test (uninformative; "
+                        "slope (target 1) with its SE, the O/E ratio with a 95% CI, a flexible "
+                        "calibration curve, and the Brier score; recalibrate with isotonic/Platt scaling. "
+                        "Respect the event floors (slope/intercept validated only at >=100 events AND "
+                        ">=100 non-events, flexible curves at >=200/200 - Van Calster 2019 / TRIPOD+AI "
+                        "minimums): below a floor the slope/intercept are descriptive only and the "
+                        "flexible curve is suppressed. Do NOT use the Hosmer-Lemeshow test (uninformative; "
                         "Van Calster 2019) and never judge usefulness from AUROC alone (Epic Sepsis Model: "
                         "AUROC 0.63, 67% of sepsis missed, alerts on 18% of hospitalizations)."
                         + power_text
@@ -3242,9 +3609,10 @@ class HealthcareHarness(BaseIndustryHarness):
                     severity="warning",
                     details=(
                         "Calibration mandate satisfied in sample: " + note + ". "
-                        "Report calibration-in-the-large intercept (target 0), calibration slope (target 1), "
-                        "flexible calibration curves, and Brier score per Van Calster 2019; avoid the "
-                        "Hosmer-Lemeshow test." + power_text
+                        "Report calibration-in-the-large intercept (target 0), calibration slope (target 1) "
+                        "with its SE, the O/E ratio with a 95% CI, a flexible calibration curve, and Brier "
+                        "score per Van Calster 2019; respect the event floors (slope >=100/100, flexible "
+                        "curves >=200/200) and avoid the Hosmer-Lemeshow test." + power_text
                     ),
                     affected_columns=[],
                     evidence={"power_audit": power_audit},
@@ -4360,6 +4728,79 @@ class HealthcareHarness(BaseIndustryHarness):
                                 "report sensitivity and PPV at the realistic alert budget, and monitor alarm-fatigue "
                                 "burden before deployment; a model that alerts on most admissions is operationally "
                                 "useless regardless of AUROC."
+                            ),
+                            affected_columns=[pc, outcome_col],
+                        )
+                    )
+
+        # ------------------------------------------------------------------
+        # 12b. Validation Sample-Size Audit: expected CI widths of the
+        # calibration slope and c-statistic (Wave 2, R1 item 5 - the
+        # pmsampsize-style validation-side slice). Runs whenever a validation
+        # cohort is SCORED (a probability column meets a binary outcome):
+        # "given YOUR n and event count, here is the CI width your slope /
+        # c-statistic can support." Collins et al. (BMC Med Res Methodol 2016)
+        # found ~30% of published external-validation c-statistics carried no
+        # CI at all; Riley et al. (Stat Med 2021;40:4230-4251) worked example:
+        # 9,835 participants / 177 events to hit the published precision
+        # targets, driven by the calibration-slope criterion.
+        # ------------------------------------------------------------------
+        if prob_cols and binary_cols and rows and len(rows) >= 8:
+            pairable = [c for c, vals in binary_cols.items() if 3 <= sum(vals) <= len(vals) - 3]
+            outcome_col = next(
+                (
+                    c
+                    for c in pairable
+                    if any(
+                        h in c.lower()
+                        for h in ("outcome", "label", "mortality", "readmit", "fraud", "sepsis", "stroke", "death", "expire", "censor", "flag", "critical", "no_show")
+                    )
+                ),
+                pairable[0] if pairable else None,
+            )
+            if outcome_col is not None:
+                y_vals = binary_cols[outcome_col]
+                for pc in prob_cols:
+                    p_vals = [self._to_float(r.get(pc)) for r in rows]
+                    if any(v is None for v in p_vals):
+                        continue
+                    precision = self._expected_validation_precision([float(v) for v in p_vals], y_vals)
+                    if precision is None:
+                        continue
+                    unusable = [c for c in precision["criteria"] if not c["precision_usable"]]
+                    criteria_txt = "; ".join(
+                        f"{c['criterion']}: expected 95% CI width {c['expected_ci_width']} "
+                        f"(target <= {c['target_max_ci_width']}) -> "
+                        f"{'usable' if c['precision_usable'] else 'UNUSABLE'} precision"
+                        for c in precision["criteria"]
+                    )
+                    findings.append(
+                        DomainFinding(
+                            finding_id="hc_finding_validation_sample_size_audit",
+                            title="Validation Sample-Size Audit: Expected CI Widths of Calibration Slope & C-Statistic (pmsampsize-style)",
+                            severity="warning" if unusable else "insight",
+                            metric_name="expected_validation_precision",
+                            metric_value={"probability_column": pc, "outcome_column": outcome_col, **precision},
+                            interpretation=(
+                                f"Scoring `{pc}` against `{outcome_col}` on {precision['n_rows']} rows with "
+                                f"{precision['n_events']} events / {precision['n_non_events']} non-events "
+                                f"(effective n = min(events, non-events) = {precision['effective_n']}): {criteria_txt}. "
+                                "Riley et al. (Stat Med 2021) needed 9,835 participants / 177 events to hit both "
+                                "targets in their worked example; Collins et al. (BMC Med Res Methodol 2016) "
+                                "found ~30% of published external-validation c-statistics reported no CI at all."
+                            ),
+                            recommended_action=(
+                                "Always report the 95% CI next to every point estimate (calibration slope, "
+                                "c-statistic, O/E) - a bare point estimate is the exact failure Collins et al. "
+                                "found in a third of external validations. "
+                                + (
+                                    "A criterion flagged unusable-precision means this cohort cannot support a "
+                                    "defensible interval for that measure: enlarge the validation cohort or "
+                                    "present the estimate as preliminary with its CI, never as evidence of "
+                                    "adequate performance."
+                                    if unusable
+                                    else "Both headline measures carry defensible intervals at this cohort size."
+                                )
                             ),
                             affected_columns=[pc, outcome_col],
                         )
