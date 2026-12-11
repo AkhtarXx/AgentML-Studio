@@ -12,6 +12,7 @@ from studio.datalake import DataLake
 lake = DataLake()                                   # root ./datalake (or DataLake(root=...))
 handle = lake.register_rows("loans", rows)          # or register_file / register_url
 handle = lake.register_file("iris", "data.csv", has_header=True, target="species")  # target pins the label
+handle = lake.register_file("ledger", "ledger.xlsx", sheet="Q2")   # .xlsx: first data sheet by default
 
 lake.get_rows("loans")                # best-effort typed rows of the latest version
 lake.get_rows("loans", version=1)      # any stored version

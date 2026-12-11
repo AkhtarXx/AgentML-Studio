@@ -38,6 +38,9 @@ Original build brief (historical): [`CONTRACTS.md`](./CONTRACTS.md)
 ```bash
 # Ingest & inspect
 python -m studio.cli ingest --name credit --file german_credit.csv
+# .xlsx workbooks ingest through the same loader (the first sheet with data;
+# `sheet=` selects another via the Python API, e.g. register_file(..., sheet="Q2"))
+python -m studio.cli ingest --name ledger --file ledger.xlsx
 python -m studio.cli ls
 python -m studio.cli dict credit
 
