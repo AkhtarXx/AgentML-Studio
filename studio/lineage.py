@@ -63,6 +63,34 @@ without an independent copy of the head hash.
 Executor integration (content hashes, ``actor="model"``) is a separate
 workstream; this module exposes the primitives: ``content_hash``,
 ``build_entry_hash``, ``attach_chain``.
+
+ROW-FATE PROVENANCE INDEX (Wave 2)
+----------------------------------
+Verified fact behind it (R2 item 10): "why was row X filtered in v3" was
+REPLAYABLE (re-run the recorded params) but not QUERYABLE — no row-fate
+index existed, so 31/41 data scientists lost work reconstructing row
+history by hand and 7 stopped trusting their own results.
+``build_row_fate_index`` turns the lineage chain + the stored versions into
+a per-dataset index (``datasets/<name>/row_fate.json``): row key ->
+ordered fate events (one per transition: added / removed / count change),
+each naming the version, the producing lineage entry (entry_id, action_id,
+params) or the honest fallback labels ``ingest`` / ``save_version``.
+
+Row identity is ZERO-CONFIG: the profiler-detected identifier column when
+one exists (``identifier_column_of`` — the same predicate
+``pk_duplicate_findings`` uses); otherwise content identity — the row's
+content hash, addressed from the CLI by its 0-based content-order
+position — and the output LABELS that mode explicitly (never force users
+to declare a PK).
+
+The index is a PURE function of lineage.jsonl + the stored version files
+(the lake's two sources of truth) — never independent state: deleting the
+sidecar and rebuilding reproduces it byte-identically (locked by test).
+Version -> entry attribution follows the platform convention of
+``DataLake.verify_data_integrity`` (the (N-1)-th allowed+hashed entry
+produces version N); when allowed+hashed entries do not cover every
+version (a direct ``save_version`` landed between applies), attribution
+degrades honestly to ``save_version`` with a note instead of guessing.
 """
 from __future__ import annotations
 
@@ -71,6 +99,7 @@ import json
 import os
 import tempfile
 import uuid
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -94,6 +123,9 @@ __all__ = [
     "write_chain_sidecar",
     "gate_diff",
     "findings_diff",
+    "row_content_hash",
+    "identifier_column_of",
+    "build_row_fate_index",
     "append_jsonl",
     "load_jsonl",
 ]
@@ -593,6 +625,156 @@ def findings_diff(before: Any, after: Any) -> list[dict[str, Any]]:
                 }
             )
     return diffs
+
+
+# ---------------------------------------------------------------------- row fate
+
+
+def row_content_hash(row: dict[str, Any]) -> str:
+    """sha256 of one row's canonical JSON — the content-mode row-fate key.
+
+    Pure content identity: keys inside the row object are sorted by the
+    canonical encoder, so the hash is insensitive to key order but sensitive
+    to every cell value. A changed cell is therefore a DIFFERENT row — the
+    index honestly reports that as a removal + addition pair, never a
+    silent "same row, new value".
+    """
+    return hashlib.sha256(canonical_json(row).encode("utf-8")).hexdigest()
+
+
+def identifier_column_of(profile: Any) -> str | None:
+    """The profiler-detected identifier/PK column used as the row-fate key.
+
+    Zero-config row identity: the profiler already tags entity columns
+    (``dtype == "identifier"`` or the ``identifier`` semantic tag — the
+    same predicate :func:`studio.data_quality.pk_duplicate_findings`
+    keys on). When several exist, the first by column name wins
+    (deterministic; composite keys are explicit future work). ``None``
+    means the index must fall back to content-mode identity.
+    """
+    candidates = sorted(
+        column.name
+        for column in profile.columns
+        if column.dtype == "identifier" or "identifier" in column.semantic_tags
+    )
+    return candidates[0] if candidates else None
+
+
+def _row_fate_key(row: dict[str, Any], key_column: str | None) -> str:
+    """One row's fate key: the identifier value, or its content hash."""
+    if key_column is None:
+        return row_content_hash(row)
+    value = row.get(key_column)
+    return "" if value is None else str(value)
+
+
+def _fate_attribution(
+    entries: list[LineageEntry], latest_version: int
+) -> tuple[dict[int, tuple[LineageEntry | None, str]], list[str]]:
+    """Map version -> (producing lineage entry | None, action label).
+
+    Same convention as ``DataLake.verify_data_integrity`` /
+    ``_annotate_receipt_with_action``: version 1 is the ingest snapshot
+    (no entry); the (N-1)-th allowed+hashed entry produces version N.
+    When allowed+hashed entries do NOT cover every version (a direct
+    ``save_version`` landed between executor applies), positional
+    attribution is ambiguous — every version >= 2 is then labeled
+    ``save_version`` and a note says why. No fabricated attribution.
+    """
+    allowed = [item for item in entries if not item.blocked and item.content_hash_out]
+    exact = len(allowed) == latest_version - 1
+    attribution: dict[int, tuple[LineageEntry | None, str]] = {1: (None, "ingest")}
+    notes: list[str] = []
+    if latest_version > 1 and not exact:
+        notes.append(
+            f"lineage entries do not cover every stored version ({len(allowed)} "
+            f"allowed+hashed entries vs {latest_version - 1} versions after v1 — a direct "
+            "save_version landed between applies): transitions in this index are "
+            "attributed to 'save_version', not to a lineage entry"
+        )
+    for version in range(2, latest_version + 1):
+        if exact:
+            producer = allowed[version - 2]
+            attribution[version] = (producer, producer.action_id)
+        else:
+            attribution[version] = (None, "save_version")
+    return attribution, notes
+
+
+def build_row_fate_index(
+    dataset: str,
+    entries: list[LineageEntry],
+    version_rows: dict[int, list[dict[str, Any]]],
+    *,
+    key_column: str | None,
+    latest_version: int,
+) -> dict[str, Any]:
+    """Build the per-dataset row-fate index (pure; Wave 2, R2 item 10).
+
+    Inputs are the lake's two sources of truth — the (already verified)
+    lineage entries and every stored version's snapshot rows — so the same
+    inputs always produce the same index: deleting the sidecar and
+    rebuilding reproduces the stored file byte-identically.
+
+    * ``versions`` — one record per version: row count + the producing
+      lineage entry (entry_id, action_id) or the honest fallback labels
+      ``ingest`` (v1) / ``save_version`` (direct saves, see
+      ``_fate_attribution``).
+    * ``fates`` — row key -> ordered fate events. One event per
+      TRANSITION (count change between consecutive versions; the v1
+      presence is the first event), carrying the version, presence,
+      count, and the entry_id/action_id/params responsible. A row whose
+      count never changes after v1 has exactly one event.
+
+    Row keys come from ``_row_fate_key``: the identifier column's stored
+    value (duplicates share a key and their count tracks multiplicity —
+    honest for duplicated PKs, which ``pk_duplicate_findings`` flags
+    separately), or the row's content hash when no identifier column is
+    detected. No timestamps anywhere: the JSON dump is deterministic.
+    """
+    attribution, notes = _fate_attribution(entries, latest_version)
+    chain = verify_chain(entries)
+    versions: list[dict[str, Any]] = []
+    fates: dict[str, list[dict[str, Any]]] = {}
+    previous: dict[str, int] = {}
+    for version in sorted(version_rows):
+        entry, action = attribution.get(version, (None, "save_version"))
+        rows = version_rows[version]
+        versions.append(
+            {
+                "version": version,
+                "rows": len(rows),
+                "entry_id": entry.entry_id if entry is not None else None,
+                "action_id": action,
+            }
+        )
+        counts: Counter[str] = Counter(_row_fate_key(row, key_column) for row in rows)
+        for key in sorted(set(previous) | set(counts)):
+            before = previous.get(key, 0)
+            after = counts.get(key, 0)
+            if before == after:
+                continue
+            fates.setdefault(key, []).append(
+                {
+                    "version": version,
+                    "present": after > 0,
+                    "count": after,
+                    "entry_id": entry.entry_id if entry is not None else None,
+                    "action_id": action,
+                    "params": dict(entry.params) if entry is not None else None,
+                }
+            )
+        previous = dict(counts)
+    return {
+        "dataset": dataset,
+        "key_mode": "content" if key_column is None else "identifier",
+        "key_column": key_column,
+        "latest_version": latest_version,
+        "lineage_head": chain["head_hash"],
+        "notes": notes,
+        "versions": versions,
+        "fates": fates,
+    }
 
 
 def append_jsonl(path: str | Path, record: Any) -> str:

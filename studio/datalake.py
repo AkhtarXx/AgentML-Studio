@@ -12,6 +12,7 @@ Storage layout (studio/CONTRACTS.md):
     <root>/datasets/<name>/version_diff_v*.json    Wave 1: gate/findings/rows diff of vN vs vN-1
     <root>/datasets/<name>/save_receipt_v*.json    Wave 1: auto-drift + PK + eval-claim save receipt
     <root>/datasets/<name>/eval_claims.json         Wave 1: persistent vetted claims (studio/eval_sets.py)
+    <root>/datasets/<name>/row_fate.json            Wave 2: row-fate index (studio why --row <id>)
     <root>/code/<entry_id>.py                     emitted reviewable code (written by the executor)
     <root>/downloads/                             register_url() download cache
 
@@ -1975,6 +1976,16 @@ class DataLake:
         name = self._validate_name(entry.dataset)
         self._require_dataset(name)
         lineage.append_chained(self._dataset_dir(name) / "lineage.jsonl", entry)
+        # Wave 2 (row-fate index): rebuilt on EVERY append (allowed or blocked
+        # — the chain head moves either way). The index is a pure function of
+        # lineage.jsonl + the stored versions, so this incremental write is
+        # byte-identical to a from-scratch rebuild (tested). Byproduct
+        # discipline: an index rebuild never fails the append; `why` rebuilds
+        # lazily when the sidecar is missing or stale.
+        try:
+            self._write_row_fate_index(name)
+        except Exception:
+            pass
         # Run-card refresh (Wave 0): the guarded executor appends this entry
         # AFTER save_version stored the version (and _store_version wrote its
         # card), so an ALLOWED entry with a content hash — the audit-trail
@@ -2058,6 +2069,178 @@ class DataLake:
             "checked_versions": checked,
             "data_valid": not problems,
             "problems": problems,
+        }
+
+    # ------------------------------------------------------------- row-fate index (Wave 2)
+
+    def row_fate_index_path(self, name: str) -> Path:
+        """Sidecar path of the row-fate index (``datasets/<name>/row_fate.json``)."""
+        return self._dataset_dir(name) / "row_fate.json"
+
+    def _build_row_fate_index(self, name: str) -> dict[str, Any]:
+        """Rebuild the full row-fate index from lineage.jsonl + the stored versions.
+
+        Pure read, no writes: the lineage chain is VERIFIED first (raises
+        :class:`lineage.LineageChainError` on tampering — a broken audit
+        trail must never back a provenance index), then every stored
+        version's snapshot rows are keyed (profiler-detected identifier
+        column when present, content hashes otherwise) and diffed
+        version-over-version into per-key fate events
+        (``lineage.build_row_fate_index``). Because the index is a pure
+        function of the lake's two sources of truth, deleting the sidecar
+        and rebuilding reproduces the stored file byte-identically.
+        """
+        name = self._validate_name(name)
+        self._require_dataset(name)
+        entries = self.get_lineage(name)
+        latest = self.latest_version(name)
+        version_rows = {
+            version: self.get_snapshot_rows(name, version)
+            for version in range(1, latest + 1)
+        }
+        key_column = lineage.identifier_column_of(self.get_profile(name))
+        return lineage.build_row_fate_index(
+            name, entries, version_rows, key_column=key_column, latest_version=latest,
+        )
+
+    def _write_row_fate_index(self, name: str) -> dict[str, Any]:
+        """(Re)build and atomically write the row-fate index sidecar.
+
+        Sorted keys, NO timestamps (the run-card/receipt determinism
+        discipline): the file is a pure byproduct, never hand-edited state.
+        """
+        index = self._build_row_fate_index(name)
+        path = self.row_fate_index_path(name)
+        payload = json.dumps(
+            index, indent=2, sort_keys=True, ensure_ascii=False, default=str
+        ) + "\n"
+        fd, tmp_name = tempfile.mkstemp(suffix=".json", dir=str(path.parent))
+        tmp_path = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(payload)
+            os.replace(tmp_path, path)
+        finally:
+            tmp_path.unlink(missing_ok=True)
+        return index
+
+    def _load_row_fate_index(self, name: str) -> dict[str, Any]:
+        """The stored row-fate index; rebuilt (and persisted) when missing or stale.
+
+        The index is maintained at ``append_lineage`` time; direct
+        ``save_version`` calls append no lineage entry and therefore leave
+        the sidecar absent or one version behind — a ``latest_version``
+        mismatch triggers the rebuild, so ``row_fate`` never answers from
+        a stale index. A corrupt sidecar is rebuilt silently: unlike the
+        chain witness it is a DERIVED cache, not tamper evidence.
+        """
+        name = self._validate_name(name)
+        self._require_dataset(name)
+        latest = self.latest_version(name)
+        path = self.row_fate_index_path(name)
+        if path.exists():
+            try:
+                index = json.loads(path.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+                index = None
+            if (
+                isinstance(index, dict)
+                and index.get("dataset") == name
+                and index.get("latest_version") == latest
+            ):
+                return index
+        return self._write_row_fate_index(name)
+
+    def row_fate(self, name: str, row_id: Any, version: int | None = None) -> dict[str, Any]:
+        """The fate chain of ONE row across the dataset's stored versions.
+
+        Row identity is zero-config (never a declared PK): the
+        profiler-detected identifier column when one exists — ``row_id``
+        is that column's stored value — otherwise content identity and
+        the returned ``identity`` label says so: ``row_id`` is then the
+        0-based content-order position within ``version`` (default: the
+        latest) or a content-hash key directly.
+
+        Returns ``{"dataset", "key", "key_mode", "key_column", "identity",
+        "version", "resolved_from", "events", "state_at_version"}``:
+        ``events`` is the ordered fate chain (one record per transition,
+        naming the version and the lineage entry responsible — entry_id,
+        action_id, params — or the honest ``ingest`` / ``save_version``
+        labels), and ``state_at_version`` is the presence/count at
+        ``version``. Raises ValueError for unknown datasets, versions and
+        row keys.
+        """
+        name = self._validate_name(name)
+        self._require_dataset(name)
+        index = self._load_row_fate_index(name)
+        latest = self.latest_version(name)
+        version = latest if version is None else self._require_stored_version(name, version)
+        key_mode = str(index.get("key_mode") or "content")
+        key_column = index.get("key_column")
+        resolved_from: dict[str, Any] | None = None
+
+        if key_mode == "identifier":
+            key = "" if row_id is None else str(row_id)
+        else:
+            text = "" if row_id is None else str(row_id)
+            if re.fullmatch(r"-?\d+", text):
+                position = int(text)
+                if position < 0:
+                    raise ValueError(f"row position must be >= 0, got {position}")
+                rows = self.get_snapshot_rows(name, version)
+                if position >= len(rows):
+                    raise ValueError(
+                        f"dataset {name!r} v{version} has {len(rows)} rows (0-based "
+                        f"positions 0..{len(rows) - 1}); --row {position} is out of range"
+                    )
+                resolved_from = {"position": position, "version": version}
+                key = lineage.row_content_hash(rows[position])
+            else:
+                key = text
+
+        events = (index.get("fates") or {}).get(key)
+        if not isinstance(events, list):
+            if key_mode == "identifier":
+                hint = (
+                    f"row identity is the identifier column {key_column!r}; --row is that "
+                    "column's stored value"
+                )
+            else:
+                hint = (
+                    "no identifier column is detected: --row is a 0-based content-order "
+                    "position within the queried version, or a content-hash key"
+                )
+            raise ValueError(
+                f"dataset {name!r} has no recorded fate for row {str(row_id)!r} ({hint})"
+            )
+
+        state = {"version": version, "present": False, "count": 0}
+        for event in events:
+            if int(event["version"]) <= version:
+                state = {
+                    "version": version,
+                    "present": bool(event["present"]),
+                    "count": int(event["count"]),
+                }
+            else:
+                break
+
+        if key_mode == "identifier":
+            identity = f"identifier column {key_column!r} (profiler-detected)"
+        else:
+            identity = (
+                "content-order position + row content hash (no identifier column detected)"
+            )
+        return {
+            "dataset": name,
+            "key": key,
+            "key_mode": key_mode,
+            "key_column": key_column,
+            "identity": identity,
+            "version": version,
+            "resolved_from": resolved_from,
+            "events": events,
+            "state_at_version": state,
         }
 
     # ------------------------------------------------------------------ executor helper

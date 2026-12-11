@@ -4582,3 +4582,31 @@ class AccountingHarness(BaseIndustryHarness):
                 except ValueError:
                     continue
         return None
+
+
+def scan_duplicate_payments(
+    rows: list[dict[str, Any]],
+    vendor_col: str,
+    amount_col: str,
+    invoice_col: str | None = None,
+    invoice_date_col: str | None = None,
+) -> dict[str, Any]:
+    """Standalone layered duplicate-payment scan on raw rows (R5 item 9, Wave 2).
+
+    The exact engine behind the ``duplicate_invoice_or_payment`` gate —
+    credit-memo reversal pairing (layer 0), exact (vendor, abs(amount))
+    grouping (layer 1) and fuzzy OCR-variant matching (layer 2:
+    normalized-invoice Levenshtein <= 1, +/-3% amount tolerance, 30-day
+    invoice-date window) — exposed for pre-integration screening of a raw AP
+    file WITHOUT lake/harness routing. This is a thin public wrapper over
+    :meth:`AccountingHarness._layered_duplicate_scan`; the engine is not
+    duplicated or modified. Column detection is the CALLER's job (see
+    ``studio/dupes.py`` for the harness's find_cols conventions).
+
+    Returns the raw scan dict: ``{"reversal_pairs", "clusters",
+    "fuzzy_pair_count", "pair_evidence"}`` (clusters sorted by descending
+    exposure — deterministic).
+    """
+    return AccountingHarness()._layered_duplicate_scan(
+        rows, vendor_col, amount_col, invoice_col, invoice_date_col
+    )
