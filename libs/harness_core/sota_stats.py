@@ -68,7 +68,10 @@ _ENTITY_COMPOUND_WORDS: tuple[str, ...] = (
 # P1.3 (Round 7): the AUROC>0.95 critical screen is a heuristic (tool/blog
 # conventions 0.90-0.95, no peer-reviewed basis — L15 F36); 0.85-0.95 is a
 # REVIEW tier (info severity) that must be confirmed with a drop-the-feature
-# ablation before it is stated as a finding (multiplicity / Gelman forking paths).
+# ablation before it is stated as a finding (multiplicity / Gelman forking
+# paths). The review tier reports EVERY band feature — a second borderline
+# leak must not ride behind the first — and fires independently of the
+# critical screen, so a 0.92 feature is still reported next to a 0.97 one.
 _AUROC_REVIEW_DEVIATION = 0.35  # |AUROC-0.5| in [0.35, 0.45] -> review tier
 
 
@@ -301,6 +304,19 @@ def detect_entity_panel_columns(
         )
     records.sort(key=lambda rec: (-rec["rows_per_entity"], rec["column"]))
     return records
+
+
+def _numeric_column_looks_continuous(values: list[float]) -> bool:
+    """Continuous-looking stats for the numeric sentinel-value screen.
+
+    A defaulted measurement hides among fractional magnitudes (999.99) or a
+    genuine spread of distinct values; a short run of small integers is a
+    categorical code wearing a numeric dtype, not a measurement, and the
+    identifier/status role tests have already excluded those columns by name.
+    """
+    if any(abs(value - round(value)) > 1e-12 for value in values):
+        return True
+    return len(set(values)) > 5
 
 
 def compute_sota_statistical_findings(
@@ -585,7 +601,9 @@ def compute_sota_statistical_findings(
     #     labelled a HEURISTIC screen (convention, no peer-reviewed basis) that
     #     must be confirmed with a drop-the-feature ablation.
     #   * REVIEW    |AUROC-0.5| in [0.35, 0.45] (AUROC 0.85-0.95 / 0.05-0.15)
-    #     -> info finding, ablation confirmation required.
+    #     -> info finding listing EVERY band offender (each with its AUROC),
+    #     ablation confirmation required; fires independently of the critical
+    #     tier.
     # Both carry the multiplicity ledger: the number of features screened k
     # (Gelman & Loken forking paths — a single-feature hit among k screened
     # comparisons is expected by chance at meaningful k).
@@ -608,10 +626,9 @@ def compute_sota_statistical_findings(
                 or n_neg < _AUROC_MIN_CLASS_ROWS
             ):
                 continue
-            best_dev = 0.0
-            best: dict[str, Any] | None = None
             screened = 0  # multiplicity ledger: features actually AUROC-tested
             leaking: list[dict[str, Any]] = []
+            reviewing: list[dict[str, Any]] = []
             for f_col, f_map in series_map.items():
                 if f_col in target_col_names:
                     continue
@@ -648,8 +665,10 @@ def compute_sota_statistical_findings(
                     continue
                 if dev > _AUROC_MAX_DEVIATION:
                     leaking.append(record)
-                if dev > best_dev:
-                    best_dev, best = dev, record
+                elif dev >= _AUROC_REVIEW_DEVIATION:
+                    # Review tier: EVERY band offender is collected (not only the
+                    # best one), so no borderline leak rides behind another.
+                    reviewing.append(record)
             # Grouped screen: the label rate per value-bin (numeric) or per level (categorical),
             # scored by AUROC. Catches non-monotone and categorical leaks that rank-AUROC misses.
             flagged = {record["feature"] for record in leaking}
@@ -684,10 +703,10 @@ def compute_sota_statistical_findings(
             for record in leaking:
                 record["features_screened"] = screened
             auroc_offenders.extend(leaking)
-            if not leaking and best is not None and best_dev >= _AUROC_REVIEW_DEVIATION:
-                best["features_screened"] = screened
-                best["tier"] = "review"
-                review_offenders.append(best)
+            for record in reviewing:
+                record["features_screened"] = screened
+                record["tier"] = "review"
+            review_offenders.extend(reviewing)
 
         if auroc_offenders:
             worst = max(auroc_offenders, key=lambda rec: abs(rec["auroc"] - 0.5))
@@ -734,7 +753,13 @@ def compute_sota_statistical_findings(
             )
 
         if review_offenders:
-            worst_review = max(review_offenders, key=lambda rec: abs(rec["auroc"] - 0.5))
+            # Worst offender leads the message; EVERY band offender is listed
+            # (each with its AUROC) — the review tier must not collapse to a
+            # single-best report while a second borderline leak rides along.
+            review_offenders = sorted(
+                review_offenders, key=lambda rec: -abs(rec["auroc"] - 0.5)
+            )
+            worst_review = review_offenders[0]
             findings.append(
                 DomainFinding(
                     finding_id="core_stat_target_leakage_auroc_review",
@@ -743,7 +768,8 @@ def compute_sota_statistical_findings(
                     metric_name="leakage_auroc_review",
                     metric_value={
                         "top_offender": worst_review,
-                        "all_offenders": review_offenders[:5],
+                        "all_offenders": review_offenders,
+                        "offender_count": len(review_offenders),
                         "review_band": (
                             "0.85 <= AUROC <= 0.95 or 0.05 <= AUROC <= 0.15 "
                             f"(deviation in [{_AUROC_REVIEW_DEVIATION}, {_AUROC_MAX_DEVIATION}])"
@@ -752,24 +778,28 @@ def compute_sota_statistical_findings(
                         "screen_basis": "heuristic review tier (convention, no peer-reviewed basis)",
                     },
                     interpretation=(
-                        f"Feature '{worst_review['feature']}' alone separates the binary target "
-                        f"'{worst_review['target']}' at rank-AUROC {worst_review['auroc']:.4f} — "
-                        f"review tier (0.85-0.95, convention): too discriminative to ignore, below "
-                        f"the critical screen. Multiplicity ledger: "
+                        f"{len(review_offenders)} feature(s) alone separate the binary target "
+                        f"'{worst_review['target']}' in the 0.85-0.95 review band; worst is "
+                        f"'{worst_review['feature']}' at rank-AUROC {worst_review['auroc']:.4f} — "
+                        f"review tier (convention): too discriminative to ignore, below the "
+                        f"critical screen. Multiplicity ledger: "
                         f"{worst_review['features_screened']} feature(s) were screened (Gelman "
                         f"forking paths) — a borderline single-feature hit among k screened "
-                        f"comparisons is expected by chance at meaningful k. This is a heuristic "
-                        f"screen (convention, no peer-reviewed basis) — confirm with a "
+                        f"comparisons is expected by chance at meaningful k. This is a "
+                        f"heuristic screen (convention, no peer-reviewed basis) — confirm with a "
                         f"drop-the-feature ablation."
                     ),
                     recommended_action=(
-                        f"Run a drop-the-feature ablation on '{worst_review['feature']}' (refit "
-                        f"without it, compare headline metrics with an interval estimate) and audit "
-                        f"its prediction-time availability before modeling; if the ablation "
-                        f"collapses performance, treat it as leakage per the critical screen "
-                        f"(core_stat_target_leakage_auroc)."
+                        f"Run drop-the-feature ablations on {sorted({rec['feature'] for rec in review_offenders})} "
+                        f"(refit without each, compare headline metrics with an interval estimate) "
+                        f"and audit their prediction-time availability before modeling; if an "
+                        f"ablation collapses performance, treat that feature as leakage per the "
+                        f"critical screen (core_stat_target_leakage_auroc)."
                     ),
-                    affected_columns=[worst_review["feature"], worst_review["target"]],
+                    affected_columns=list(dict.fromkeys(
+                        [rec["feature"] for rec in review_offenders]
+                        + [rec["target"] for rec in review_offenders]
+                    )),
                 )
             )
 
@@ -810,8 +840,14 @@ def compute_sota_statistical_findings(
                         f"misleading without imbalance-aware training and metrics."
                     ),
                     recommended_action=(
-                        "Use stratified CV, class weights / focal loss / SMOTE inside CV folds, and "
-                        "report PR-AUC, recall@precision and Brier score instead of raw accuracy."
+                        "Tune the decision threshold on the operating cost first (a 0.50 cut-off "
+                        "is rarely right below 5% prevalence); resampling is NOT recommended — it "
+                        "shows no AUROC gain and damages calibration (intercept <= -4.5 at 1% "
+                        "prevalence; Elor 2022; van den Goorbergh 2022; Blagus & Lusa 2013). If "
+                        "resampling is used anyway, validate calibration (Brier/slope/intercept) "
+                        "before AND after and treat resampled CV scores as optimistic. Use "
+                        "stratified CV and class weights, and report PR-AUC, recall@precision and "
+                        "Brier score instead of raw accuracy."
                     ),
                     affected_columns=[t["target"] for t in imbalanced_targets][:5],
                 )
@@ -1045,6 +1081,78 @@ def compute_sota_statistical_findings(
                         "gate input (see coerce_numeric_values and the fail-loud gate policy)."
                     ),
                     affected_columns=[f["column"] for f in flagged_sentinels][:5],
+                )
+            )
+
+    # 9b. CORE: sentinel-value screen for numeric columns (the 999.99 / $1.2T
+    # class). The string screen above catches '?'/NA/none tokens; numeric
+    # columns hide missingness behind a DEFAULTED NUMBER instead — HPSA scores
+    # of 999.99, rate columns capped at 999, market caps defaulted to 1.2
+    # trillion. Such a value sails through null_ratio (it is a "value") and
+    # corrupts every mean/std/bin built on the column. Fires when a single
+    # non-null value exceeds 20% of a numeric column that is monetary-tagged
+    # or has continuous-looking stats; identifier/categorical/status roles
+    # are excluded (a numeric status code is a category, not a measurement),
+    # and exact zeros stay with the zero-inflation screen (6) above.
+    if rows and max(len(rows), profile.row_count) >= _SENTINEL_MIN_ROWS:
+        flagged_numeric: list[dict[str, Any]] = []
+        for col in profile.columns:
+            if col.dtype != "numeric" or col.name in target_col_names:
+                continue
+            if "identifier" in col.semantic_tags or "status" in col.semantic_tags:
+                continue
+            numbers = [value for row in rows
+                       if (value := parse_dirty_numeric(row.get(col.name))) is not None]
+            if len(numbers) < _SENTINEL_MIN_ROWS:
+                continue
+            counts = Counter(numbers)
+            # Deterministic dominant value: highest count, ties broken by repr.
+            value, count = max(counts.items(), key=lambda item: (item[1], repr(item[0])))
+            share = count / len(numbers)
+            if share <= _SENTINEL_RATIO or value == 0.0:
+                continue
+            monetary = "monetary" in col.semantic_tags
+            if not (monetary or _numeric_column_looks_continuous(numbers)):
+                continue
+            flagged_numeric.append(
+                {
+                    "column": col.name,
+                    "value": value,
+                    "share": round(share, 4),
+                    "rows": len(numbers),
+                    "evidence": "monetary-tagged" if monetary else "continuous-looking stats",
+                }
+            )
+        if flagged_numeric:
+            flagged_numeric.sort(key=lambda entry: (-entry["share"], entry["column"]))
+            worst_numeric = flagged_numeric[0]
+            findings.append(
+                DomainFinding(
+                    finding_id="core_stat_sentinel_numeric_columns",
+                    title="CORE Sentinel-Value Screen (Numeric Columns)",
+                    severity="warning",
+                    metric_name="sentinel_numeric_share",
+                    metric_value={
+                        "columns": flagged_numeric[:8],
+                        "threshold": _SENTINEL_RATIO,
+                        "worst_sentinel_ratio": worst_numeric["share"],
+                    },
+                    interpretation=(
+                        f"{len(flagged_numeric)} numeric column(s) carry one dominant value above "
+                        f"{_SENTINEL_RATIO:.0%}: '{worst_numeric['column']}' is "
+                        f"{worst_numeric['value']:g} on {worst_numeric['share']:.1%} of its "
+                        f"non-null rows — possible defaulted/sentinel value (the numeric analogue "
+                        f"of '?-coded missingness); it corrupts means, standard deviations and "
+                        f"bins built on the column."
+                    ),
+                    recommended_action=(
+                        "Confirm with the data owner whether the dominant value encodes 'unknown' "
+                        "(HPSA-999.99-style defaults, capped rates, placeholder magnitudes); if so, "
+                        "recode it to an explicit null plus a missingness indicator, and never let "
+                        "a sentinel coerce a numeric gate input (see coerce_numeric_values and the "
+                        "fail-loud gate policy)."
+                    ),
+                    affected_columns=[entry["column"] for entry in flagged_numeric][:5],
                 )
             )
 
