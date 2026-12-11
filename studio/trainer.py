@@ -12,7 +12,8 @@ from typing import Literal
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
-from libs.harness_core.profiler import parse_dirty_numeric
+from libs.harness_core.profiler import parse_dirty_numeric, profile_tabular_data
+from libs.harness_core.sota_stats import _column_name_is_entity_like, detect_in_loop_target_encodings
 from libs.harness_core.training_split import SplitManifest, build_split_manifest, split_warnings, verify_split_manifest
 from services.orchestrator_service.orchestrator import HarnessOrchestrator, OrchestrationRequest
 from studio.holdout_ledger import (
@@ -50,6 +51,57 @@ class TrainingConfig(BaseModel):
     group_report: str | None = None
     intended_use: str = ""
     prediction_time: str = ""
+    # Wave 1, Item 3: pre/post calibration evidence required when lineage records
+    # a class-resampling action — Brier + calibration slope/intercept for the
+    # resampled pipeline vs the un-resampled baseline (the replayable trainer can
+    # produce both arms; scores() reports all three numbers per arm).
+    resampling_calibration_ab: "ResamplingCalibrationAB | None" = None
+
+
+class CalibrationArm(BaseModel):
+    """One arm of the resampling calibration A/B (Brier + Cox slope/intercept)."""
+    model_config = ConfigDict(extra="forbid")
+    brier: float
+    calibration_slope: float
+    calibration_intercept: float
+
+
+class ResamplingCalibrationAB(BaseModel):
+    """Pre/post calibration comparison attached by the operator after resampling.
+
+    JAMIA 2022 evidence (Elor et al.): resampling damages the calibration
+    intercept (<= -4.5 at 1% prevalence) with no AUROC gain, so thresholds fit
+    on a resampled pipeline are not trustworthy until this comparison exists.
+    """
+    model_config = ConfigDict(extra="forbid")
+    resampled: CalibrationArm
+    unresampled: CalibrationArm
+
+
+# --- Wave 1 gates: adversarial validation + resampling provenance ---------------
+# Item 1: interpretation split for the train-vs-test adversarial AUC, resolved
+# empirically over the 48 ablation CLEAN controls (6 seeds x 8 types, the same
+# seeded splits train_baseline builds): measured AUCs run 0.32-0.60, median
+# 0.47 — 48/48 silent, i.e. 0% above either bar (re-measured and enforced by
+# tests/test_wave1_trainer_gates.py). The note bar keeps shift.compare's own
+# >=0.7 "SHIFTED" convention (its notes fire there too; measured margin 0.10);
+# the entity bar follows the IEEE-CIS 1st-place reading: adversarial AUC ~ 1
+# is entity/population shift (client turnover), not concept drift (measured
+# margin 0.35). The panel's ~0.8 suggestion sits inside the drift band and
+# would only thin the informational notes, so the lower convention wins.
+_ADVERSARIAL_NOTE_AUC = 0.7
+_ADVERSARIAL_ENTITY_SHIFT_AUC = 0.95
+_ADVERSARIAL_MAX_ROWS = 10_000  # deterministic stride sample; bounds the screen's model cost
+
+# Item 3: lineage action tokens that record class resampling. Provenance-based
+# by design (SMOTE interpolates, so duplicate/row screens cannot see it), and
+# class-WEIGHT training never matches: it is not resampling (JAMIA 2022).
+# Deliberately explicit class-rebalancing vocabulary: plain subsampling
+# (``sample_rows``) takes a subset rather than rebalancing classes, and a bare
+# ``resampl`` token is NOT matched because time-grid resampling is a legitimate
+# non-rebalancing step in series pipelines.
+_RESAMPLING_ACTION_TOKENS = ("smote", "adasyn", "oversampl", "undersampl", "upsampl",
+                             "downsampl", "rebalanc", "class_balanc", "augment_minor")
 
 
 #: Direct dependencies whose versions shape numeric behavior; recorded in every
@@ -270,6 +322,43 @@ def scores(values, predictions, task):
         pr_auc = float(np.sum(np.diff(np.append(0.0, recalls)) * precisions))
         result.update(auc=auc, gini=2 * auc - 1, ks=float(np.max(np.abs(cdf_pos - cdf_neg))),
                       pr_auc=pr_auc, pr_auc_unstable=n_pos < 20)
+    # Cox calibration slope/intercept: logistic recalibration of the outcome on
+    # the logit of the prediction (slope 1, intercept 0 = calibrated). Resampling
+    # damages the intercept with no AUROC gain (<= -4.5 at 1% prevalence; Elor
+    # 2022, JAMIA; van den Goorbergh 2022), so the resampling provenance gate
+    # below requires exactly these numbers per arm before thresholds are
+    # trusted. A few Newton steps, pure numpy, deterministic; degenerate fits
+    # (perfect separation) report None instead of a diverged number.
+    logits = np.log(probabilities / (1 - probabilities))
+    if len(np.unique(logits)) == 1:
+        # Constant prediction (the naive baseline): only the intercept is
+        # identifiable — the mean-calibration correction — and the slope stays
+        # at the neutral 1 by construction.
+        observed = float(np.mean(values)) if len(values) else 0.0
+        if 0.0 < observed < 1.0:
+            slope, intercept = 1.0, math.log(observed / (1 - observed)) - float(logits[0])
+        else:
+            slope = intercept = None
+    else:
+        slope, intercept = 1.0, 0.0
+        for _ in range(25):
+            eta = np.clip(intercept + slope * logits, -35, 35)
+            p = 1 / (1 + np.exp(-eta))
+            weight = np.clip(p * (1 - p), 1e-6, None)
+            gradient = np.array([np.sum(values - p), np.sum((values - p) * logits)])
+            hessian = np.array([[np.sum(weight), np.sum(weight * logits)],
+                                [np.sum(weight * logits), np.sum(weight * logits * logits)]])
+            try:
+                step = np.linalg.solve(hessian, gradient)
+            except np.linalg.LinAlgError:
+                break
+            intercept, slope = intercept + step[0], slope + step[1]
+            if not (np.isfinite(intercept) and np.isfinite(slope)) or float(np.max(np.abs(step))) < 1e-10:
+                break
+        if not (np.isfinite(slope) and np.isfinite(intercept)):
+            slope = intercept = None
+    result["calibration_slope"] = None if slope is None else float(slope)
+    result["calibration_intercept"] = None if intercept is None else float(intercept)
     return result
 
 
@@ -314,6 +403,18 @@ def leakage_exclusions(payload, *, allow_protected: bool = False, confirmed=()) 
                 if record["feature"] not in confirmed:
                     reasons.setdefault(record["feature"],
                                        f"alone predicts the label (AUROC {record['auroc']}); review-tier leak suspect")
+        elif finding.finding_id == "core_stat_target_leakage_te_fingerprint":
+            # Wave 1, Item 2: the in-loop target-encoding value signature —
+            # exclude-unless-confirmed exactly like the AUROC tiers. The screen
+            # fires on the value fingerprint (values equal per-category label
+            # means), so a `_te` suffix is neither required nor sufficient.
+            for record in finding.metric_value["all_offenders"]:
+                if record["feature"] not in confirmed:
+                    reasons.setdefault(
+                        record["feature"],
+                        f"equals the per-category label means of '{record['encoded_from']}' "
+                        f"({record['match_share']:.0%} of rows): in-loop target encoding",
+                    )
     return reasons
 
 
@@ -322,6 +423,131 @@ def _domain_exclusions(rows, config, manifest):
     prohibited = set(config.unavailable) | set(
         leakage_exclusions(payload, allow_protected=config.allow_protected, confirmed=config.confirmed_features))
     return payload.industry.value, prohibited
+
+
+def _train_partition_te_exclusions(train, manifest, config):
+    """Columns whose values fingerprint as in-loop target encodings of the train partition.
+
+    Wave 1, Item 2: the harness payload screens the inner-fit rows, but the
+    canonical in-loop error bakes the labels of the WHOLE training partition
+    (fit + inner validation — exactly the rows whose labels a global encoding
+    folds into the inner CV) into the encoding. The shared
+    detect_in_loop_target_encodings rule runs here on that partition; the
+    sealed test partition is never consulted. Confirmed features (known to
+    exist at prediction time) keep the existing escape hatch.
+    """
+    profile = profile_tabular_data(manifest.dataset, train, metadata={"target_column": manifest.target})
+    records = detect_in_loop_target_encodings(profile, train)
+    return {record["feature"] for record in records if record["feature"] not in config.confirmed_features}
+
+
+def _stride_sample(rows, cap):
+    if len(rows) <= cap:
+        return rows
+    return rows[:: -(-len(rows) // cap)]
+
+
+def _adversarial_validation(train, test, manifest):
+    """Informational adversarial-validation finding for the trainer report (Wave 1, Item 1).
+
+    Runs shift.compare() (call-only; the engine lives there) on the trainer's
+    train/test partitions and reads its adversarial block. Two named
+    interpretations, never a block:
+
+    (a) moderate AUC on a temporal split = expected temporal/covariate drift
+        (Numerai 0.87; Uber MaLTA treats it as a production signal, +3.9% AUC
+        from drift-feature pruning) — informational;
+    (b) near-1.0 AUC = entity/population shift per IEEE-CIS 1st place (client
+        turnover, not concept drift) — the top separating features are named so
+        they surface as leak suspects (Jost's fraud case: the top separating
+        feature WAS the leak, TransactionDT).
+
+    Deterministic (manifest seed); degrades to ``unavailable`` (silent, no note)
+    when the optional pandas/scipy/sklearn stack is absent.
+    """
+    block = {"status": "unavailable", "auc": None, "top_features": [], "note": None,
+             "thresholds": {"note_auc": _ADVERSARIAL_NOTE_AUC,
+                            "entity_shift_auc": _ADVERSARIAL_ENTITY_SHIFT_AUC}}
+    try:
+        from studio.shift import compare
+
+        # On a temporal split the split-axis column separates the partitions BY
+        # CONSTRUCTION (every train date < cutoff <= every test date), so it is
+        # excluded from the screen: a near-1.0 AUC on the remaining features is
+        # then a real population signal, not the cutoff restated.
+        ignore = [manifest.time_column] if manifest.time_column else []
+        report = compare(_stride_sample(train, _ADVERSARIAL_MAX_ROWS),
+                         _stride_sample(test, _ADVERSARIAL_MAX_ROWS),
+                         target=manifest.target, group=manifest.group_column,
+                         ignore=ignore, seed=manifest.seed)
+    except (ImportError, ValueError):
+        # The optional notebook stack (pandas for compare, scipy for the drift
+        # tests, sklearn for the multivariate AUC) is absent: screen unavailable.
+        return block
+    adversarial = report.adversarial or {}
+    block["auc"] = adversarial.get("auc")
+    block["top_features"] = list(adversarial.get("top_features") or [])
+    auc = adversarial.get("auc")
+    if auc is None:
+        return block  # no multivariate AUC without scikit-learn; per-feature only
+    if auc < _ADVERSARIAL_NOTE_AUC:
+        block["status"] = "silent"
+        return block
+    top = [entry["column"] for entry in block["top_features"][:3]]
+    if auc >= _ADVERSARIAL_ENTITY_SHIFT_AUC:
+        block["status"] = "entity_shift"
+        entity_like = any(_column_name_is_entity_like(column) for column in top)
+        kind = ("entity/population shift per IEEE-CIS (adversarial AUC=1 = client turnover, "
+                "not concept drift)" if entity_like else
+                "near-perfect train/test separation (population shift)")
+        block["note"] = (
+            f"adversarial validation AUC {auc:.2f} on the train/test partitions: {kind}; "
+            f"top separating features {', '.join(top)} — treat them as leak suspects "
+            f"(Jost's fraud case: the top separating feature WAS the leak, TransactionDT)"
+        )
+        return block
+    block["status"] = "temporal_drift" if manifest.time_column else "covariate_drift"
+    drift_kind = "expected temporal drift" if manifest.time_column else "covariate drift"
+    block["note"] = (
+        f"adversarial validation AUC {auc:.2f} on the "
+        f"{'temporal' if manifest.time_column else 'random'} split: {drift_kind} — informational, "
+        f"never a block (Numerai 0.87; MaLTA +3.9% AUC from drift-feature pruning); most "
+        f"separating: {', '.join(top)}"
+    )
+    return block
+
+
+def _resampling_lineage_actions(lineage) -> list[str]:
+    """Lineage entries that record class-resampling steps, by provenance only.
+
+    Accepts LineageEntry models, raw record dicts or bare action-id strings and
+    returns the matched action ids (deterministic order). Row heuristics are
+    deliberately NOT used: SMOTE interpolates, so duplicate-row and
+    row-overlap screens cannot see resampling — only the recorded action can.
+    Class-WEIGHT actions never match the tokens: weighting the loss is not
+    resampling (JAMIA 2022 shows resampling damages calibration; class weights
+    do not resample rows).
+    """
+    actions: list[str] = []
+    for entry in lineage or ():
+        if isinstance(entry, str):
+            text = entry
+        else:
+            action_id = getattr(entry, "action_id", None)
+            if action_id is None and isinstance(entry, dict):
+                action_id = entry.get("action_id")
+            if action_id is None:
+                continue
+            params = getattr(entry, "params", None)
+            if params is None and isinstance(entry, dict):
+                params = entry.get("params")
+            text = f"{action_id} {params or ''}"
+        lowered = str(text).lower()
+        if any(token in lowered for token in _RESAMPLING_ACTION_TOKENS):
+            action = str(getattr(entry, "action_id", None) or (entry.get("action_id") if isinstance(entry, dict) else entry))
+            if action not in actions:
+                actions.append(action)
+    return actions
 
 
 def _validate_features(manifest, config, prohibited):
@@ -400,8 +626,15 @@ def _partition_predictions(rows, history, manifest, config, derived, model, stat
 
 
 def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingConfig,
-                   *, holdout_ledger: str | Path | None = None) -> dict:
-    """Fit CPU baselines with a sealed outer test partition."""
+                   *, holdout_ledger: str | Path | None = None,
+                   lineage: list | None = None) -> dict:
+    """Fit CPU baselines with a sealed outer test partition.
+
+    ``lineage`` (optional): the dataset's lineage entries (LineageEntry models,
+    record dicts, or bare action-id strings) so the Wave 1 resampling
+    provenance gate can require pre/post calibration evidence when a
+    class-resampling action appears in the dataset's history.
+    """
     verify_split_manifest(manifest, rows)
     started = time.monotonic()
     deadline = started + config.budget_seconds
@@ -409,7 +642,21 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     test = [rows[index] for index in manifest.test_indices]
     inner, fit, validation = _inner_split(train, manifest)
     industry, prohibited = _domain_exclusions(fit, config, manifest)
+    # Wave 1, Item 2: the in-loop target-encoding fingerprint on the training
+    # partition (fit + inner validation), merged into the same exclusion set.
+    prohibited |= _train_partition_te_exclusions(train, manifest, config)
     _validate_features(manifest, config, prohibited)
+    # Wave 1, Item 1: informational adversarial validation of the partitions.
+    adversarial = _adversarial_validation(train, test, manifest)
+    # Wave 1, Item 3: provenance-based resampling calibration gate.
+    resampling_actions = _resampling_lineage_actions(lineage)
+    resampling = {"actions": resampling_actions, "calibration_comparison": None, "status": "not_resampled"}
+    if resampling_actions:
+        if config.resampling_calibration_ab is None:
+            resampling["status"] = "comparison_required"
+        else:
+            resampling["status"] = "evidence_attached"
+            resampling["calibration_comparison"] = config.resampling_calibration_ab.model_dump(mode="json")
     y_fit, labels = _target(fit, manifest.target, config.task)
     y_valid, _ = _target(validation, manifest.target, config.task, labels)
     metric = "brier" if config.task == "classification" else "mae"
@@ -494,6 +741,25 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     reasons = consultation_reasons(manifest.manifest_hash, path=holdout_ledger)
     split_warn = split_warnings(manifest)
     report_warnings = [*split_warn, *([fallback_warning] if fallback_warning else [])]
+    if resampling["status"] == "comparison_required":
+        # Wave 1, Item 3: resampling in provenance without the pre/post
+        # calibration comparison. A warning finding, never a block: the
+        # requirement is the comparison, and the replayable trainer can
+        # produce both arms (scores() reports Brier + calibration
+        # slope/intercept per arm).
+        report_warnings.append(
+            f"lineage records class-resampling action(s) {resampling['actions']}: resampling shows no "
+            f"AUROC gain and damages calibration (intercept <= -4.5 at 1% prevalence; Elor 2022, "
+            f"JAMIA; van den Goorbergh 2022; Blagus & Lusa 2013) — attach the pre/post comparison "
+            f"(config.resampling_calibration_ab: Brier + calibration slope/intercept for the resampled "
+            f"pipeline vs the un-resampled baseline) before trusting thresholds"
+        )
+    if adversarial["status"] == "entity_shift":
+        # Near-1.0 separation is the one adversarial outcome worth surfacing in
+        # the warnings channel: the top separating features are leak suspects
+        # (IEEE-CIS client turnover; Jost's TransactionDT). The drift tiers
+        # stay informational-only inside the adversarial_validation block.
+        report_warnings.append(adversarial["note"])
     repeat_count = reasons.get(TRAIN_FINAL_SCORING, 0)
     if repeat_count > 1:
         # Selection-after-score: earlier final scorings of this manifest were
@@ -531,6 +797,8 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         "test_consultations": consultations,
         "test_consultation_reasons": reasons,
         "split_warnings": split_warn,
+        "adversarial_validation": adversarial,
+        "resampling_provenance": resampling,
         "warnings": report_warnings,
         "seconds": time.monotonic()-started,
     }

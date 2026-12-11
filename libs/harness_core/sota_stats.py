@@ -74,6 +74,25 @@ _ENTITY_COMPOUND_WORDS: tuple[str, ...] = (
 # critical screen, so a 0.92 feature is still reported next to a 0.97 one.
 _AUROC_REVIEW_DEVIATION = 0.35  # |AUROC-0.5| in [0.35, 0.45] -> review tier
 
+# Wave 1 (Item 2): the in-loop target-encoding FINGERPRINT. A user-supplied
+# column whose values equal the per-category label means of the screened
+# partition (global target encoding) inflates naive CV — the classic Kaggle
+# lore: target statistics computed outside the CV loop inflate CV (naive CV
+# 0.846 recorded vs 0.733 true; TE is the worst leakage mechanism at +2.42 AUC
+# in the 6-expert panel's evidence). The detection keys on the VALUE
+# SIGNATURE, never on column names (a `_te` suffix alone proves nothing either
+# way): feature X is constant within each level of some source column C and
+# equal to that level's label mean within tolerance. Studio's own Encoder
+# (entity-grouped out-of-fold, smoothed) does not carry the signature by
+# construction and must stay silent (regression-tested).
+_TE_FINGERPRINT_MIN_ROWS = 30      # aligned rows carrying target + feature + source
+_TE_FINGERPRINT_MIN_CLASS_ROWS = 5  # same class guard as the AUROC screens
+_TE_FINGERPRINT_MIN_LEVELS = 3     # 2-level encodings are the grouped screen's regime
+_TE_FINGERPRINT_MAX_LEVELS = 500    # source categories cap; beyond this a column is surrogate-key territory
+_TE_FINGERPRINT_TOLERANCE = 1e-4    # exact means match far tighter; covers 4-decimal rounding
+_TE_FINGERPRINT_MATCH_SHARE = 0.95  # >=95% of aligned rows carry the level mean exactly
+_TE_FINGERPRINT_MAX_COLUMNS = 128   # width guard per candidate role, profile order (deterministic)
+
 
 def _select_target_columns(profile: DatasetProfile) -> list[str]:
     """Target columns for the core screens, disambiguated (Round 5, P0-4).
@@ -303,6 +322,144 @@ def detect_entity_panel_columns(
             }
         )
     records.sort(key=lambda rec: (-rec["rows_per_entity"], rec["column"]))
+    return records
+
+
+def detect_in_loop_target_encodings(
+    profile: DatasetProfile,
+    sample_rows: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Detect columns whose values fingerprint as in-loop target encodings (Wave 1).
+
+    The fingerprint is a VALUE signature, never a name: feature ``X`` fires when
+    it is constant within each level of some source column ``C`` and equal to that
+    level's label mean within ``_TE_FINGERPRINT_TOLERANCE`` on the screened
+    partition — i.e. the column was target-encoded on the very rows being scored
+    (a global groupby-target mean computed outside the CV loop). Out-of-fold
+    encodings (the platform Encoder's construction) do not match: each row's value
+    excludes its own fold, so the equality fails on rare categories by orders of
+    magnitude more than the tolerance.
+
+    ONE shared rule for two consumers (the ``core_stat_target_leakage_te_fingerprint``
+    finding in this module and the trainer's train-partition exclusion screen), so
+    a harness finding and a training exclusion can never disagree about what
+    counts as an in-loop encoding. Each consumer computes the level means on the
+    partition IT screens: the harness on the rows it was handed, the trainer on
+    the manifest train partition (fit + inner validation — exactly the rows whose
+    labels a global encoding bakes into the inner CV).
+
+    Returns per-target offender records
+    (target, feature, encoded_from, source_levels, aligned_rows, matched_rows,
+    match_share, screen), sorted by match share desc then names — deterministic.
+    """
+    rows = [r for r in (sample_rows or []) if isinstance(r, dict) and r]
+    if len(rows) < _TE_FINGERPRINT_MIN_ROWS:
+        return []
+    target_names = set(_select_target_columns(profile))
+    if not target_names:
+        return []
+    records: list[dict[str, Any]] = []
+    for t_col in sorted(target_names):
+        t_map = dict(_extract_numeric_series(t_col, rows, allow_binary_encoding=True))
+        if not t_map or len(set(t_map.values())) > 2:
+            continue  # the fingerprint is a binary-label screen
+        n_pos = sum(1 for v in t_map.values() if v > 0.5)
+        n_neg = len(t_map) - n_pos
+        if (
+            len(t_map) < _TE_FINGERPRINT_MIN_ROWS
+            or n_pos < _TE_FINGERPRINT_MIN_CLASS_ROWS
+            or n_neg < _TE_FINGERPRINT_MIN_CLASS_ROWS
+        ):
+            continue
+        # Feature candidates: numeric-ish series with >=2 distinct values.
+        x_candidates: list[tuple[str, dict[int, float], int]] = []
+        for col in profile.columns:
+            if col.name in target_names or _column_is_phi(col.name):
+                continue
+            f_map = dict(_extract_numeric_series(col.name, rows))
+            if len(f_map) < _TE_FINGERPRINT_MIN_ROWS:
+                continue
+            distinct = len(set(f_map.values()))
+            if distinct < 2:
+                continue  # a constant column cannot carry per-level means that differ
+            x_candidates.append((col.name, f_map, distinct))
+            if len(x_candidates) >= _TE_FINGERPRINT_MAX_COLUMNS:
+                break
+        if not x_candidates:
+            continue
+        # Source candidates: any column with 3..500 non-null levels over the
+        # target-aligned rows, short of one-level-per-row (surrogate keys).
+        sources_examined = 0
+        for col in profile.columns:
+            if col.name in target_names or _column_is_phi(col.name):
+                continue
+            sources_examined += 1
+            if sources_examined > _TE_FINGERPRINT_MAX_COLUMNS:
+                break  # width guard: bound the source candidates per target
+            if col.unique_count and col.unique_count > _TE_FINGERPRINT_MAX_LEVELS:
+                continue  # cheap width guard before the per-column value pass
+            values: dict[int, str] = {}
+            for i in t_map:
+                if i >= len(rows):
+                    continue
+                raw = rows[i].get(col.name)
+                if raw is None or (isinstance(raw, float) and math.isnan(raw)):
+                    continue
+                text = str(raw).strip()
+                if text:
+                    values[i] = text
+            n_levels = len(set(values.values()))
+            if (
+                n_levels < _TE_FINGERPRINT_MIN_LEVELS
+                or n_levels > _TE_FINGERPRINT_MAX_LEVELS
+                or n_levels >= len(values)
+            ):
+                continue
+            level_stats: dict[str, list[float]] = {}
+            for i, level in values.items():
+                bucket = level_stats.setdefault(level, [0.0, 0.0])
+                bucket[0] += 1
+                bucket[1] += 1.0 if t_map[i] > 0.5 else 0.0
+            means = {level: pos / n for level, (n, pos) in level_stats.items()}
+            for name, f_map, distinct in x_candidates:
+                if name == col.name:
+                    continue
+                # Necessary condition: X constant within C means X can have at
+                # most one value per level plus the tolerated mismatch values.
+                max_miss = max(2, math.ceil((1 - _TE_FINGERPRINT_MATCH_SHARE) * len(f_map)))
+                if distinct > n_levels + max_miss:
+                    continue
+                aligned = matched = misses = 0
+                matched_levels: set[str] = set()
+                for i, x in f_map.items():
+                    if i not in values:
+                        continue
+                    aligned += 1
+                    if abs(x - means[values[i]]) <= _TE_FINGERPRINT_TOLERANCE:
+                        matched += 1
+                        matched_levels.add(values[i])
+                    else:
+                        misses += 1
+                        if misses > max_miss:
+                            break  # hopeless pair; a passing pair never exceeds this budget
+                if (
+                    aligned >= _TE_FINGERPRINT_MIN_ROWS
+                    and matched >= _TE_FINGERPRINT_MATCH_SHARE * aligned
+                    and len(matched_levels) >= _TE_FINGERPRINT_MIN_LEVELS
+                ):
+                    records.append(
+                        {
+                            "target": t_col,
+                            "feature": name,
+                            "encoded_from": col.name,
+                            "source_levels": n_levels,
+                            "aligned_rows": aligned,
+                            "matched_rows": matched,
+                            "match_share": round(matched / aligned, 4),
+                            "screen": "te_fingerprint",
+                        }
+                    )
+    records.sort(key=lambda rec: (-rec["match_share"], rec["feature"], rec["encoded_from"]))
     return records
 
 
@@ -802,6 +959,64 @@ def compute_sota_statistical_findings(
                     )),
                 )
             )
+
+    # 4c. CORE: in-loop target-encoding fingerprint screen (Wave 1, Item 2).
+    # A user-supplied column whose values equal the per-category label means of
+    # the screened partition (a global groupby-target mean computed outside the
+    # CV loop) inflates naive CV — Kaggle lore: target statistics computed
+    # outside the CV loop inflate CV (naive CV 0.846 vs 0.733 true; the panel
+    # rates TE the worst leakage mechanism at +2.42 AUC). The detection keys on
+    # the VALUE SIGNATURE (constant within each source level + equal to that
+    # level's label mean within tolerance), never on column names: a `_te`
+    # suffix proves nothing either way, and an innocently-named column carrying
+    # the signature is still an in-loop encoding. Out-of-fold encodings (the
+    # platform Encoder's own construction) do not match by construction and
+    # must stay silent — regression-tested.
+    te_records = detect_in_loop_target_encodings(profile, rows)
+    if te_records:
+        worst_te = te_records[0]
+        findings.append(
+            DomainFinding(
+                finding_id="core_stat_target_leakage_te_fingerprint",
+                title="CORE In-Loop Target-Encoding Fingerprint (Global Target Means)",
+                severity="critical",
+                metric_name="te_fingerprint_match_share",
+                metric_value={
+                    "top_offender": worst_te,
+                    "all_offenders": te_records,
+                    "offender_count": len(te_records),
+                    "tolerance": _TE_FINGERPRINT_TOLERANCE,
+                    "match_share_threshold": _TE_FINGERPRINT_MATCH_SHARE,
+                    "screen_basis": (
+                        "value signature (not column names): feature constant within each source "
+                        "level and equal to that level's label mean on the screened partition"
+                    ),
+                },
+                interpretation=(
+                    f"{len(te_records)} feature(s) carry the in-loop target-encoding fingerprint: "
+                    f"'{worst_te['feature']}' equals the per-level label mean of "
+                    f"'{worst_te['encoded_from']}' on this partition for "
+                    f"{worst_te['matched_rows']} of {worst_te['aligned_rows']} aligned rows "
+                    f"({worst_te['match_share']:.1%} match at tolerance {_TE_FINGERPRINT_TOLERANCE:g}) — "
+                    f"a target statistic computed outside the CV loop (global target encoding). "
+                    f"Such columns inflate naive CV (0.846 recorded vs 0.733 true in the panel's "
+                    f"evidence; TE is the worst leakage mechanism at +2.42 AUC). Out-of-fold "
+                    f"encodings do not carry this signature."
+                ),
+                recommended_action=(
+                    f"Exclude {sorted({rec['feature'] for rec in te_records})} (or confirm them via "
+                    f"confirmed_features if they truly exist at prediction time) and recompute the "
+                    f"encoding out-of-fold — e.g. the platform Encoder's entity-grouped OOF target "
+                    f"encoding, where each row's value excludes its own fold — then re-validate; the "
+                    f"inflated inner-CV score will drop to the honest one."
+                ),
+                affected_columns=list(dict.fromkeys(
+                    [rec["feature"] for rec in te_records]
+                    + [rec["encoded_from"] for rec in te_records]
+                    + [rec["target"] for rec in te_records]
+                )),
+            )
+        )
 
     # 5. CORE: minority-class imbalance screen on binary-looking targets.
     if rows and target_col_names and series_map:
