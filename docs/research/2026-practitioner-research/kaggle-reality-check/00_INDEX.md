@@ -1,0 +1,33 @@
+# KAGGLE REALITY CHECK — Master Index
+**Date:** 2026-12-12 · **Phase:** Real-competition validation of AgentML Studio
+**Question:** Run our tool's full workflow (ingest → gates → EDA → prep → train → predict) on REAL ended-competition data, compare against the REAL winner, and measure honestly "how deep in the water we are."
+
+## Design
+
+Three parallel agents, each owning one real Kaggle competition in a dedicated worktree (`kc-house`, `kc-gmsc`, `kc-santander` — data + datalake live in the worktree, never in main). Every agent must:
+1. Research the winner from sources (report 16 leads + webfetch; year + URL + verbatim ≤25 words)
+2. Acquire the real dataset from public mirrors (row/column counts verified)
+3. Run the tool end-to-end with REAL outputs captured (finding ids, exit codes, scores)
+4. Score with the competition's exact metric
+5. Compare: our score vs winner vs naive baseline — with defined math ("deep waters" measure)
+6. Itemize: what our gates caught / what the winner did that we don't / the honest gap
+7. NO fabrication — [UNVERIFIED]/[SPECULATION] discipline enforced
+
+## The Competitions (and why each one)
+
+| # | Competition | Metric | Why it was picked |
+|---|---|---|---|
+| KC1 | **House Prices (Ames, 2016-)** | log-RMSE | Fully public data; the classic full-cycle regression; tests the metric-fidelity trap (log-target convention our tool doesn't know); famous "50 perfect scores from public Ames" leakage angle (report 16 F13) |
+| KC2 | **Give Me Some Credit (2012)** | AUC | The banking harness was BUILT knowing this dataset — the GMSC 96/98 sentinel family is a named screen (BNK-FIND-07). The harness meets its home dataset; 6.7% imbalance → calibration story applies |
+| KC3 | **Santander Customer Satisfaction (2016)** | AUC | The SPICY one: the winner exploited the value-uniqueness/fake-rows artifact — exactly the screen our expert panel REJECTED (R1 #14). Tests both the trainer AND our screening philosophy against the thing that actually won |
+
+## Status
+
+| # | Agent | Status |
+|---|---|---|
+| KC1 | House Prices | ✅ **DONE** — best tool run 0.14391 log-RMSE = 9.4% depth (90.6% of naive→winner distance covered with boosting+log); DEFAULT config 46.6% depth; false accounting-domain blocker; linear candidate can't fit log targets; 2 cheap fixes identified (LassoCV pool + target-skew gate) |
+| KC2 | Give Me Some Credit | ✅ **DONE** — 0.86748 AUC vs winner 0.86955 = **0.56% depth** (gap within 1 SE of our estimate; winner inside our bootstrap CI); BNK-FIND-07 caught the 96/98 family BY NAME; the entire gap = winner's ~60 features + 5-model ensemble |
+| KC3 | Santander | 🔄 RUNNING |
+
+## Round-2 Note
+M5 Forecasting (the repo's flagship TS story — `benchmark/kaggle/m5_replay.py` with winner-validation asserts + two-tier evaluation already shipped) requires the Kaggle archive download, which needs Kaggle credentials/rules-acceptance. If the user provides `kaggle.json`, a fourth agent runs the full M5 replay against the real winner numbers.
