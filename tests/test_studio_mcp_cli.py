@@ -51,6 +51,9 @@ MCP_TOOL_NAMES = {
     "train_model",
     "explore_dataset",
     "compare_versions",
+    # Wave 1: receipts batch
+    "ml_test_score",
+    "audit_bundle",
 }
 
 
@@ -247,8 +250,12 @@ def test_mcp_stdio_full_session(tmp_path: Path) -> None:
         listed = mcp.call_tool("list_datasets")
         assert [item["name"] for item in listed] == ["flawed"]
 
-        # -- suggest_actions (harness-driven)
+        # -- suggest_actions (harness-driven); Wave 1: list tools arrive
+        #    wrapped as {"receipt": ..., "items": [...]} — one envelope per
+        #    response, never per row
         suggestions = mcp.call_tool("suggest_actions", {"name": "flawed"})
+        assert suggestions["receipt"]["dataset"] == "flawed"
+        suggestions = suggestions["items"]
         assert suggestions, "expected harness-driven suggestions for the flawed dataset"
         sentinel = next(s for s in suggestions if s["action_id"] == "sentinel_to_null")
         assert sentinel["params"] == {"sentinals": ["?"], "columns": ["credit_score"]}
@@ -292,8 +299,10 @@ def test_mcp_stdio_full_session(tmp_path: Path) -> None:
             "change": "removed",
         } in result["findings_diff"]
 
-        # -- get_lineage sees the applied step
+        # -- get_lineage sees the applied step (Wave 1: wrapped with the receipt)
         lineage = mcp.call_tool("get_lineage", {"name": "flawed"})
+        assert lineage["receipt"]["dataset"] == "flawed"
+        lineage = lineage["items"]
         assert len(lineage) == 1
         assert lineage[0]["action_id"] == "sentinel_to_null"
         assert lineage[0]["blocked"] is False
