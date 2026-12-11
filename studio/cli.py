@@ -24,7 +24,8 @@ Subcommands::
     prep verify-training NAME --manifest FILE [--state FILE]
     lineage NAME
     chart NAME KIND [--columns a,b] [--version N] [--html OUT] [--ascii COLUMN]
-    verify NAME --claims '<json>'
+    verify NAME --claims '<json>' [--version N]
+    runcard NAME [--version N]   (print the run card of a stored version)
     mcp                      (launch the stdio MCP server)
 
 ``--json`` and ``--root PATH`` are accepted by every subcommand (and by the
@@ -1109,7 +1110,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     claims = _parse_json_argument(args.claims, "--claims")
     if claims is None:
         raise CliUsageError("--claims is required (a JSON list of claims)")
-    response = tools.verify_report(args.name, claims)
+    response = tools.verify_report(args.name, claims, version=args.version)
     if args.json:
         _dump_json(response)
         return 0
@@ -1123,6 +1124,24 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         f"summary: {summary.get('verified', 0)} verified, "
         f"{summary.get('rejected', 0)} rejected, {summary.get('unverifiable', 0)} unverifiable"
     )
+    return 0
+
+
+def _cmd_runcard(args: argparse.Namespace) -> int:
+    """Print the run card of a stored dataset version (studio/run_card.py).
+
+    The markdown is regenerated from the same stored state that produced the
+    ``runcard_v<N>.md`` sidecar, so stdout matches the sidecar byte for byte.
+    ``--json`` prints the card dict instead (sorted keys, no timestamps).
+    """
+    from studio import run_card
+
+    tools = _tools_for(args)
+    card = run_card.build_run_card(tools.lake, args.name, args.version)
+    if args.json:
+        _dump_json(card)
+        return 0
+    print(run_card.render_markdown(card), end="")
     return 0
 
 
@@ -1657,7 +1676,25 @@ def _build_parser() -> _Parser:
         metavar="JSON",
         help="JSON list of claims, e.g. '[{\"name\": \"row_count\", \"value\": 42}]'",
     )
+    verify.add_argument(
+        "--version",
+        type=int,
+        metavar="N",
+        default=None,
+        help="verify claims against this stored version (default: latest)",
+    )
     verify.set_defaults(func=_cmd_verify)
+
+    runcard = leaf("runcard", "print the run card (markdown) of a stored dataset version")
+    runcard.add_argument("name", metavar="NAME")
+    runcard.add_argument(
+        "--version",
+        type=int,
+        metavar="N",
+        default=None,
+        help="dataset version (default: latest)",
+    )
+    runcard.set_defaults(func=_cmd_runcard)
 
     gate = leaf("check", "leakage / fairness / split gate for a CSV or lake dataset; exit 2 when it must not be modelled")
     where = gate.add_mutually_exclusive_group(required=True)

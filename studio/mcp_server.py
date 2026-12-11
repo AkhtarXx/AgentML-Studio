@@ -422,7 +422,7 @@ class StudioTools:
         return make_chart(self.lake, name, kind, columns=columns, version=version)
 
     # ---- verification ------------------------------------------------------------------
-    def verify_report(self, name: str, claims: Any) -> dict[str, Any]:
+    def verify_report(self, name: str, claims: Any, version: int | None = None) -> dict[str, Any]:
         """Mirror the orchestrator POST /verify semantics on a stored dataset.
 
         Re-runs the deterministic harness on the dataset's stored rows (the same
@@ -430,12 +430,19 @@ class StudioTools:
         then cross-checks every claim via ``HarnessOrchestrator.verify_agent_report``
         — the exact internal function the FastAPI endpoint calls. Claims the
         harness cannot recompute come back ``unverifiable``, never ``verified``.
+
+        ``version`` (optional) pins WHICH stored version the claims are checked
+        against — a claim about an intermediate state ("after dedup there were
+        8,412 rows") is recomputed on that version's stored rows, using the
+        runs-cached harness run for that version (the sqlite ``runs`` row the
+        save seeded, engine-fingerprint-verified on load). Default None =
+        latest, the previous behavior unchanged.
         """
         from services.orchestrator_service.orchestrator import HarnessOrchestrator
         from services.orchestrator_service.verification import VerifyAgentReportRequest
 
-        industry = self.lake.run_harness(name).get("industry")
-        rows = self.lake.get_rows(name)
+        industry = self.lake.run_harness(name, version=version).get("industry")
+        rows = self.lake.get_rows(name, version)
         report = agent_report_from_claims(claims)
         request = VerifyAgentReportRequest(
             industry=str(industry or "general"),
@@ -777,11 +784,19 @@ def _tool_specs() -> list[dict[str, Any]]:
             "description": (
                 "Re-run the deterministic harness on the dataset's rows and cross-check the agent's "
                 "claims (verified / rejected / unverifiable, each with evidence) — the orchestrator "
-                "POST /verify semantics (services/orchestrator_service/app.py)."
+                "POST /verify semantics (services/orchestrator_service/app.py). Pass 'version' to "
+                "check claims against a STORED intermediate version instead of the latest."
             ),
             "inputSchema": _schema(
                 {
                     "name": name_prop,
+                    "version": {
+                        "type": "integer",
+                        "description": (
+                            "optional stored version the claims are recomputed against "
+                            "(default: the latest version)"
+                        ),
+                    },
                     "claims": {
                         "type": "array",
                         "items": {},
@@ -1144,7 +1159,14 @@ class StudioMCP:
             raise ToolArgumentError(
                 "argument 'claims' is required (a list of claim dicts; see the tool schema)"
             )
-        return self.tools.verify_report(_require_str(args, "name"), args["claims"])
+        version = _optional_int(args, "version")
+        try:
+            return self.tools.verify_report(
+                _require_str(args, "name"), args["claims"], version=version
+            )
+        except ValueError as exc:
+            # unknown dataset/version etc. is an argument problem, not an internal error
+            raise ToolArgumentError(str(exc)) from None
 
 
 def main(argv: list[str] | None = None) -> int:
