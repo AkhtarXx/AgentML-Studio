@@ -27,7 +27,7 @@ Three parallel agents, each owning one real Kaggle competition in a dedicated wo
 |---|---|---|
 | KC1 | House Prices | ✅ **DONE** — best tool run 0.14391 log-RMSE = 9.4% depth (90.6% of naive→winner distance covered with boosting+log); DEFAULT config 46.6% depth; false accounting-domain blocker; linear candidate can't fit log targets; 2 cheap fixes identified (LassoCV pool + target-skew gate) |
 | KC2 | Give Me Some Credit | ✅ **DONE** — 0.86748 AUC vs winner 0.86955 = **0.56% depth** (gap within 1 SE of our estimate; winner inside our bootstrap CI); BNK-FIND-07 caught the 96/98 family BY NAME; the entire gap = winner's ~60 features + 5-model ensemble |
-| KC3 | Santander | 🔄 RUNNING |
+| KC3 | Santander | ✅ **DONE** — 0.8164 AUC (clean) vs winner 0.829072 private = 96.2% discriminability (raw gap 1.27pp < split-to-split spread); uniqueness artifact ABSENT from 2016 data (measured); 3 new home-grown bugs found for fix wave 2 (155-FP num-token identifier storm, duplicate screen blinded by ID, budget starvation) |
 
 ## Round-2 Note
 M5 Forecasting (the repo's flagship TS story — `benchmark/kaggle/m5_replay.py` with winner-validation asserts + two-tier evaluation already shipped) requires the Kaggle archive download, which needs Kaggle credentials/rules-acceptance. If the user provides `kaggle.json`, a fourth agent runs the full M5 replay against the real winner numbers.
