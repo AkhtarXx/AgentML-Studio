@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 from collections import Counter
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from libs.harness_core.models import AgentHarnessPayload, GateCheckResult, IndustryType, QualityGate
+from libs.harness_core.models import (
+    AgentHarnessPayload,
+    DatasetProfile,
+    GateCheckResult,
+    IndustryType,
+    QualityGate,
+)
 from libs.harness_core.profiler import parse_dirty_numeric, profile_tabular_data
 from studio.datalake import DataLake
 from studio.exporters import export_odcs, export_openlineage_assertions
@@ -43,6 +49,51 @@ def _cdf_at(numbers, anchors):
     if not numbers:
         return []
     return [sum(value <= point for value in numbers) / len(numbers) for point in anchors]
+
+
+def pk_duplicate_findings(
+    profile: DatasetProfile, rows: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """PK continuity (Wave 1): duplicated values in identifier/entity-role columns.
+
+    The profiler tags entity columns (``dtype == "identifier"`` or the
+    ``identifier`` semantic tag); a primary-key value appearing more than once
+    in ONE version breaks the row identity that joins, splits and
+    later-version reconciliation rely on. Before this check no uniqueness gate
+    existed anywhere in the platform (expert review R5: "no PK-continuity check
+    exists anywhere"; only prose advice in ecommerce/orchestrator checklists).
+
+    Returns one record per affected column, sorted by column name:
+    ``{"kind": "pk_uniqueness", "column": ..., "severity": "warning",
+    "duplicate_values": <distinct duplicated values>, "affected_rows": <rows
+    sharing a duplicated value>}`` — a finding names the column and the
+    duplicate count. ``warning`` severity, never a blocker: a repeating entity
+    key is legitimate in panel data (rows per entity > 1 is exactly what
+    ``detect_entity_panel_columns`` looks for), so the finding is recorded as
+    a fact for the reviewer, not an enforced constraint.
+    """
+    findings: list[dict[str, Any]] = []
+    for column in sorted(profile.columns, key=lambda item: item.name):
+        if column.dtype != "identifier" and "identifier" not in column.semantic_tags:
+            continue
+        counts: Counter[Any] = Counter()
+        for row in rows:
+            value = row.get(column.name)
+            if value is None or value == "":
+                continue
+            counts[value] += 1
+        duplicated = {value: count for value, count in counts.items() if count > 1}
+        if duplicated:
+            findings.append(
+                {
+                    "kind": "pk_uniqueness",
+                    "column": column.name,
+                    "severity": "warning",
+                    "duplicate_values": len(duplicated),
+                    "affected_rows": sum(duplicated.values()),
+                }
+            )
+    return findings
 
 
 def compare_versions(
@@ -134,6 +185,22 @@ def compare_versions(
                 })
     for name in sorted(candidate_columns.keys() - matched):
         check(name, "new_column", False, "info", {})
+
+    # PK continuity (Wave 1): identifier-tagged (entity-role) columns of the
+    # CANDIDATE version must stay unique per value; duplicated keys are
+    # recorded at warning severity (panel data legitimately repeats entity
+    # keys — see pk_duplicate_findings).
+    for finding in pk_duplicate_findings(candidate_profile, candidate):
+        check(
+            finding["column"],
+            "pk_uniqueness",
+            False,
+            "warning",
+            {
+                "duplicate_values": finding["duplicate_values"],
+                "affected_rows": finding["affected_rows"],
+            },
+        )
 
     payload = AgentHarnessPayload(
         industry=IndustryType.GENERAL, sub_domain="reference_drift", dataset_profile=candidate_profile,

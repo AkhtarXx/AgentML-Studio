@@ -9,6 +9,9 @@ Storage layout (studio/CONTRACTS.md):
     <root>/datasets/<name>/lineage.jsonl           one LineageEntry per applied action
     <root>/datasets/<name>/lineage_chain.json      hash-chain witness sidecar (head hash + counts)
     <root>/datasets/<name>/runcard_v*.json/.md     run cards, one per stored version (studio/run_card.py)
+    <root>/datasets/<name>/version_diff_v*.json    Wave 1: gate/findings/rows diff of vN vs vN-1
+    <root>/datasets/<name>/save_receipt_v*.json    Wave 1: auto-drift + PK + eval-claim save receipt
+    <root>/datasets/<name>/eval_claims.json         Wave 1: persistent vetted claims (studio/eval_sets.py)
     <root>/code/<entry_id>.py                     emitted reviewable code (written by the executor)
     <root>/downloads/                             register_url() download cache
 
@@ -19,6 +22,22 @@ the per-(dataset, version) ``runs`` cache in sqlite, so a plain
 ``run_harness(name)`` immediately afterwards is a fast cache hit; it only
 re-runs when the version, the ``sample_rows`` param, or ``refresh=True``
 demands it.
+
+WAVE 1 LAKE WIRING (auto-drift receipts — studio/data_quality.py,
+studio/eval_sets.py, studio/explain.py): every stored version also gets a
+``save_receipt_v<N>.json`` sidecar assembled where the evidence is produced
+(the same byproduct discipline as the run cards): the drift/contract engine
+(``compare_versions`` of the new version against the previous one, default
+policy, zero operator flags) plus PK continuity, the gate/findings/rows
+``version_diff_v<N>.json`` sidecar against the previous version's cached
+harness run, and the re-verification of persistent eval claims. Severity
+policy (alert-fatigue discipline): findings on the auto path are capped at
+WARNING; BLOCKER severity only on raw refreshes (saves carrying materialization
+provenance — warehouse-sync); action-produced versions get their schema changes
+downgraded to info once the producing lineage entry lands
+(``DataLake.append_lineage`` annotates the receipt — the executor's changes
+are lineage-recorded, not unexpected). Descriptive only: nothing here ever
+refuses a save.
 
 HONEST CSV LIMITATION (roundtrip contract)
 ------------------------------------------
@@ -93,6 +112,15 @@ _BOOL_LITERALS = {"true": True, "false": False, "yes": True, "no": False}
 _SEVERITY_RANK = {"critical": 0, "warning": 1, "insight": 2, "info": 3}
 _MAX_FINDING_NOTES = 5
 _BOM = "\ufeff"
+
+# Wave 1: drift check kinds that describe SCHEMA/contract changes (blocker-tier
+# in compare_versions). An action-produced version records exactly these in its
+# lineage entry (columns_after + the executor's gate/findings diffs), so the
+# auto-drift receipt downgrades them to info once the producing entry lands —
+# never blockers (the executor legitimately changes schema; that is the product).
+_CONTRACT_CHECK_KINDS = frozenset(
+    {"missing_column", "ambiguous_alias", "type", "role", "unit", "new_column"}
+)
 
 # --------------------------------------------------------------------------- security constants (round 7 P0.3/P0.6)
 
@@ -1111,6 +1139,13 @@ class DataLake:
             scan = self._scan_ingest_rows(name, version, self._iter_csv(tmp_csv))
             sample = self._csv_sample(tmp_csv, row_count)
             meta = dict(profile_meta)
+            # Wave 1 severity mode: a save carrying materialization provenance
+            # (warehouse-sync refresh) is a RAW REFRESH — its drift findings
+            # keep their natural (blocker) severity. Everything else is the
+            # AUTO path: findings are capped at warning (alert-fatigue
+            # discipline); action-produced versions are later downgraded to
+            # info by append_lineage once their lineage entry lands.
+            severity_mode = "raw_refresh" if meta.get("lake_materialization") else "auto"
             if len(sample) < row_count:
                 meta.update(lake_full_row_count=row_count, lake_analysis_rows=len(sample),
                             lake_analysis_sampling="strided")
@@ -1168,6 +1203,16 @@ class DataLake:
         except Exception:
             pass
 
+        # Wave 1 lake wiring: the save receipt + version-diff sidecars — the
+        # drift/contract engine auto-run against the previous version, PK
+        # continuity, and the re-verification of persistent eval claims.
+        # Same byproduct discipline as the run card: built AFTER the commit,
+        # a failure never fails the save (the missing sidecar is the symptom).
+        try:
+            self._write_save_receipt(name, version, result, severity_mode)
+        except Exception:
+            pass
+
         return DatasetHandle(
             name=name,
             row_count=row_count,
@@ -1195,6 +1240,278 @@ class DataLake:
             encoding="utf-8",
         )
         md_path.write_text(run_card.render_markdown(card), encoding="utf-8")
+
+    # ------------------------------------------------------------ Wave 1 save receipts
+
+    def _receipt_file(self, name: str, version: int) -> Path:
+        return self._dataset_dir(name) / f"save_receipt_v{version}.json"
+
+    def _require_stored_version(self, name: str, version: Any) -> int:
+        """Validate (name, version) the same way run_harness does; returns int."""
+        try:
+            version = int(version)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"version must be an int or None, got {version!r}") from exc
+        if version < 1 or not self._version_exists(name, version):
+            raise ValueError(
+                f"dataset {name!r} has no version {version} "
+                f"(available: {self._available_versions(name)})"
+            )
+        return version
+
+    def save_receipt(self, name: str, version: int | None = None) -> dict[str, Any]:
+        """Read the stored Wave 1 save receipt of a dataset version.
+
+        The receipt is the save-time byproduct of ``_store_version`` (auto
+        drift findings, the version-diff summary, eval-claim re-verification
+        results). It is WRITTEN ONCE at save time — this reads the stored
+        sidecar, it does not recompute (a receipt records what the save saw;
+        for the current diff state use ``version_diff`` / ``studio drift`` /
+        ``studio explain``). Missing sidecar = stored by older code, or the
+        byproduct failed at save time (the documented symptom).
+        """
+        name = self._validate_name(name)
+        self._require_dataset(name)
+        version = self.latest_version(name) if version is None else version
+        version = self._require_stored_version(name, version)
+        path = self._receipt_file(name, version)
+        if not path.exists():
+            raise ValueError(
+                f"dataset {name!r} v{version} has no save receipt sidecar ({path}); "
+                "the version predates Wave 1 receipts, or the receipt byproduct "
+                "failed at save time — re-saving the version regenerates it"
+            )
+        receipt = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(receipt, dict) or receipt.get("dataset") != name:
+            raise ValueError(f"corrupt save receipt for dataset {name!r} v{version} ({path})")
+        return receipt
+
+    def version_diff(self, name: str, version: int | None = None) -> dict[str, Any] | None:
+        """Read the stored Wave 1 version-diff sidecar of a version (None for v1)."""
+        name = self._validate_name(name)
+        self._require_dataset(name)
+        version = self.latest_version(name) if version is None else version
+        version = self._require_stored_version(name, version)
+        path = self._dataset_dir(name) / f"version_diff_v{version}.json"
+        if version < 2:
+            return None
+        if not path.exists():
+            raise ValueError(
+                f"dataset {name!r} v{version} has no version-diff sidecar ({path}); "
+                "the version predates Wave 1, or the byproduct failed at save time"
+            )
+        diff = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(diff, dict) or diff.get("dataset") != name:
+            raise ValueError(f"corrupt version diff for dataset {name!r} v{version} ({path})")
+        return diff
+
+    def _build_version_diff(
+        self, name: str, version: int, current_run: dict[str, Any], row_count: int
+    ) -> dict[str, Any] | None:
+        """Diff this version's harness run against the previous version's cached run.
+
+        DESCRIPTIVE ONLY — never a gate on save (Item 2): the diff records
+        which gates flipped, which findings were added/removed and how the row
+        count moved between the two stored versions. The previous run comes
+        from the sqlite ``runs`` cache; when it is missing or stale (engine
+        fingerprint changed) the diff says so in ``notes`` instead of
+        fabricating a comparison.
+        """
+        if version < 2:
+            return None
+        notes: list[str] = []
+        gate_flips: list[dict[str, Any]] = []
+        findings_changes: list[dict[str, Any]] = []
+        previous_run = self._load_run(name, version - 1, "all")
+        if previous_run is None:
+            notes.append(
+                f"no cached harness run for version {version - 1} (never stored, or the "
+                "engine fingerprint changed since) — gate/findings diff skipped"
+            )
+        else:
+            gate_flips = lineage.gate_diff(previous_run, current_run)
+            findings_changes = lineage.findings_diff(previous_run, current_run)
+        before_rows, _ = self._version_row_counts(name, version - 1)
+        return {
+            "dataset": name,
+            "version": version,
+            "reference_version": version - 1,
+            "rows": {"before": before_rows, "after": row_count, "delta": row_count - before_rows},
+            "gates_flipped": len(gate_flips),
+            "findings_added": sum(1 for item in findings_changes if item.get("change") == "added"),
+            "findings_removed": sum(1 for item in findings_changes if item.get("change") == "removed"),
+            "gate_diff": gate_flips,
+            "findings_diff": findings_changes,
+            "notes": notes,
+        }
+
+    def _build_auto_drift(self, name: str, version: int, severity_mode: str) -> dict[str, Any]:
+        """Auto-run the drift/contract engine for one stored version (Item 1).
+
+        Version 1 has no previous version: only PK continuity is checked. For
+        later versions ``compare_versions`` runs with the DEFAULT policy
+        (zero operator flags) of the new version against the previous one —
+        the same engine ``studio drift`` runs — and every failing check
+        becomes a receipt finding. Severity policy: the auto path caps
+        findings at ``warning`` (alert-fatigue discipline); raw refreshes
+        (warehouse-sync provenance) keep the natural ``blocker`` severity.
+        An empty snapshot on either side skips the comparison with a note
+        (zero-row saves are legal; the engine refuses them).
+        """
+        from studio import data_quality
+
+        drift: dict[str, Any] = {
+            "mode": severity_mode,
+            "policy": data_quality.DriftPolicy().model_dump(mode="json"),
+            "checks_total": 0,
+            "findings": [],
+            "notes": [],
+        }
+
+        def record(findings: list[dict[str, Any]], total: int) -> None:
+            drift["checks_total"] = total
+            for item in findings:
+                severity = str(item.get("severity") or "warning")
+                if severity_mode == "auto" and severity == "blocker":
+                    severity = "warning"
+                drift["findings"].append(
+                    {
+                        "kind": str(item.get("kind") or item.get("details") or ""),
+                        "columns": [str(column) for column in (item.get("columns") or [])],
+                        "severity": severity,
+                        "evidence": dict(item.get("evidence") or {}),
+                    }
+                )
+
+        if version < 2:
+            drift["notes"].append("version 1 has no previous version to compare")
+            pk = data_quality.pk_duplicate_findings(
+                self.get_profile(name), self.get_snapshot_rows(name, version)
+            )
+            record(
+                [
+                    {
+                        "kind": item["kind"],
+                        "columns": [item["column"]],
+                        "severity": item["severity"],
+                        "evidence": {
+                            "duplicate_values": item["duplicate_values"],
+                            "affected_rows": item["affected_rows"],
+                        },
+                    }
+                    for item in pk
+                ],
+                len(pk),
+            )
+            return drift
+
+        try:
+            report = data_quality.compare_versions(
+                self, name, reference_version=version - 1, candidate_version=version,
+                policy=data_quality.DriftPolicy(),
+            )
+        except ValueError as exc:
+            drift["notes"].append(f"auto-drift skipped: {exc}")
+            return drift
+        failed = [check for check in report.get("checks") or [] if not check.get("passed")]
+        record(
+            [
+                {
+                    "kind": check.get("details"),
+                    "columns": list(check.get("affected_columns") or []),
+                    "severity": check.get("severity"),
+                    "evidence": dict(check.get("evidence") or {}),
+                }
+                for check in failed
+            ],
+            len(report.get("checks") or []),
+        )
+        return drift
+
+    def _write_save_receipt(
+        self, name: str, version: int, result: dict[str, Any], severity_mode: str
+    ) -> None:
+        """Write the ``save_receipt_v<N>.json`` + ``version_diff_v<N>.json`` sidecars.
+
+        Deterministic byproduct documentation, run in the save path AFTER the
+        version is committed: sorted keys, NO timestamps — replaying the same
+        save sequence in a fresh lake reproduces byte-identical sidecars. The
+        eval-claim re-verification (studio/eval_sets.py) persists its status
+        flips into ``eval_claims.json`` here as well.
+        """
+        from studio import eval_sets
+
+        row_count, column_count = self._version_row_counts(name, version)
+        diff = self._build_version_diff(name, version, result, row_count)
+        receipt: dict[str, Any] = {
+            "dataset": name,
+            "version": version,
+            "row_count": row_count,
+            "column_count": column_count,
+            "drift": self._build_auto_drift(name, version, severity_mode),
+            "version_diff": None,
+            "eval_claims": eval_sets.reverify_saved_claims(self, name, version),
+        }
+        if diff is not None:
+            diff_path = self._dataset_dir(name) / f"version_diff_v{version}.json"
+            diff_path.write_text(
+                json.dumps(diff, indent=2, sort_keys=True, ensure_ascii=False, default=str) + "\n",
+                encoding="utf-8",
+            )
+            receipt["version_diff"] = {
+                "reference_version": diff["reference_version"],
+                "rows": diff["rows"],
+                "gates_flipped": diff["gates_flipped"],
+                "findings_added": diff["findings_added"],
+                "findings_removed": diff["findings_removed"],
+            }
+        self._receipt_file(name, version).write_text(
+            json.dumps(receipt, indent=2, sort_keys=True, ensure_ascii=False, default=str) + "\n",
+            encoding="utf-8",
+        )
+
+    def _annotate_receipt_with_action(self, name: str, entry: LineageEntry) -> None:
+        """Downgrade the latest version's schema-change drift findings to info.
+
+        The guarded executor saves a version FIRST and appends its lineage
+        entry AFTER (executor.py: save_version -> append_lineage), so the
+        receipt written at save time could not yet know the schema change was
+        action-produced. When the just-appended allowed+hashed entry is the
+        one that produced the latest version (the same ``verify_data_integrity``
+        mapping: the (N-1)-th allowed+hashed entry produces version N), the
+        contract-tier drift findings (missing_column/type/...) become ``info``
+        annotated with the producing entry — the executor's schema changes
+        are lineage-recorded, never blocker-escalated. Data-level findings
+        (missingness/distribution/PK) keep their warning severity: an action
+        that shifts distributions is exactly what the drift engine should
+        still report.
+        """
+        version = self.latest_version(name)
+        entries = self.get_lineage(name)
+        allowed_hashed = [item for item in entries if not item.blocked and item.content_hash_out]
+        if len(allowed_hashed) != version - 1 or not allowed_hashed:
+            return  # this entry did not produce the latest version (direct save in between?)
+        if allowed_hashed[-1].entry_id != entry.entry_id:
+            return
+        path = self._receipt_file(name, version)
+        if not path.exists():
+            return  # stored by older code, or the byproduct failed at save time
+        receipt = json.loads(path.read_text(encoding="utf-8"))
+        drift = receipt.get("drift")
+        if not isinstance(drift, dict):
+            return
+        for finding in drift.get("findings") or []:
+            if finding.get("kind") in _CONTRACT_CHECK_KINDS:
+                finding["severity"] = "info"
+                finding["lineage_record"] = {
+                    "entry_id": entry.entry_id,
+                    "action_id": entry.action_id,
+                }
+        drift["produced_by_action"] = {"entry_id": entry.entry_id, "action_id": entry.action_id}
+        path.write_text(
+            json.dumps(receipt, indent=2, sort_keys=True, ensure_ascii=False, default=str) + "\n",
+            encoding="utf-8",
+        )
 
     @staticmethod
     def _validate_rows(name: str, rows: Any, *, allow_empty: bool) -> list[dict[str, Any]]:
@@ -1511,6 +1828,14 @@ class DataLake:
         profile + harness snapshot sidecars so ``get_profile``/``dictionary``
         always describe the latest version. Zero-row saves are allowed (the
         guarded executor blocks them, but a forced save must not crash).
+
+        Wave 1: every save also produces the ``save_receipt_v{N}.json`` +
+        ``version_diff_v{N}.json`` sidecars (auto drift/contract findings vs
+        the previous version, PK continuity, eval-claim re-verification —
+        descriptive only, never a gate on save; see ``save_receipt()``). A
+        save carrying ``provenance`` (a warehouse-sync raw refresh) records
+        drift findings at their natural blocker severity; plain saves cap
+        them at warning.
         """
         name = self._validate_name(name)
         registry = self._require_dataset(name)
@@ -1636,6 +1961,12 @@ class DataLake:
         witness sidecar is refreshed on every append. Entries recorded by
         pre-Round-7 code (no hashes) are kept as legacy: the hashed chain
         starts at the first new entry.
+
+        Wave 1: an ALLOWED entry with a content hash also annotates the save
+        receipt of the version it produced — the schema-change drift findings
+        recorded at save time become ``info`` findings annotated with the
+        producing entry (the executor's legitimate schema changes are
+        lineage-recorded, never blocker-escalated).
         """
         if not isinstance(entry, LineageEntry):
             raise ValueError(
@@ -1655,6 +1986,12 @@ class DataLake:
                 self._write_run_card(name, self.latest_version(name))
             except Exception:
                 pass  # a card refresh never fails the append; the sidecar shows the gap
+            # Wave 1: the same entry also annotates the save receipt it produced
+            # (schema-change drift findings -> info, lineage-recorded).
+            try:
+                self._annotate_receipt_with_action(name, entry)
+            except Exception:
+                pass  # same discipline: an annotation never fails the append
 
     def get_lineage(self, name: str) -> list[LineageEntry]:
         """Full lineage history for a dataset, oldest first ([] when none yet).

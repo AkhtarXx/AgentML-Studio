@@ -26,6 +26,8 @@ Subcommands::
     chart NAME KIND [--columns a,b] [--version N] [--html OUT] [--ascii COLUMN]
     verify NAME --claims '<json>' [--version N]
     runcard NAME [--version N]   (print the run card of a stored version)
+    explain NAME --from vN --to vM   (what changed between two versions; facts only)
+    eval-claims NAME (--add '<json>' | --list)   (persistent claims re-verified on every save)
     mcp                      (launch the stdio MCP server)
 
 ``--json`` and ``--root PATH`` are accepted by every subcommand (and by the
@@ -1145,6 +1147,77 @@ def _cmd_runcard(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_explain(args: argparse.Namespace) -> int:
+    """Print what changed between two stored versions (studio/explain.py).
+
+    Deterministic facts only — never causal language: row/column deltas,
+    schema deltas, per-column drift distances, flipped gates and added/
+    removed findings. ``--json`` prints the report dict instead.
+    """
+    from studio import explain
+
+    tools = _tools_for(args)
+    report = explain.explain(
+        tools.lake, args.name, args.from_version, args.to_version
+    )
+    if args.json:
+        _dump_json(report)
+        return 0
+    print(explain.render_markdown(report), end="")
+    return 0
+
+
+def _cmd_eval_claims(args: argparse.Namespace) -> int:
+    """Manage the persistent vetted claims of a dataset (studio/eval_sets.py).
+
+    ``--add`` vets and stores one human-submitted claim (JSON object with
+    ``metric`` + ``expected_value``); ``--list`` prints the stored claims and
+    their verification status. Claims are re-verified on every save_version
+    and flips surface in the save receipt.
+    """
+    from studio import eval_sets
+
+    tools = _tools_for(args)
+    if args.add is not None:
+        spec = _parse_json_argument(args.add, "--add")
+        if not isinstance(spec, dict) or not isinstance(spec.get("metric"), str):
+            raise CliUsageError(
+                '--add must be a JSON object like \'{"metric": "mean:x", "expected_value": 4}\''
+            )
+        claim = eval_sets.add_claim(
+            tools.lake, args.name,
+            metric=spec["metric"], expected_value=spec.get("expected_value"),
+            note=spec.get("note"),
+        )
+        if args.json:
+            _dump_json(claim)
+            return 0
+        print(
+            f"[{claim['status'].upper()}] {claim['metric']} = {claim['expected_value']!r} "
+            f"(claim {claim['claim_id']}, vetted on v{claim['vetted_on_version']})"
+        )
+        return 0
+    claims = eval_sets.list_claims(tools.lake, args.name)
+    if args.json:
+        _dump_json(claims)
+        return 0
+    if not claims:
+        print(f"no stored claims for {args.name} (add one with --add)")
+        return 0
+    _print_table(
+        ["claim_id", "metric", "expected", "status", "vetted_v", "checked_v"],
+        [
+            [
+                claim.get("claim_id"), claim.get("metric"), claim.get("expected_value"),
+                claim.get("status"), claim.get("vetted_on_version"),
+                claim.get("last_checked_version"),
+            ]
+            for claim in claims
+        ],
+    )
+    return 0
+
+
 def _cmd_llm_status(args: argparse.Namespace) -> int:
     from studio.llm import providers
 
@@ -1695,6 +1768,47 @@ def _build_parser() -> _Parser:
         help="dataset version (default: latest)",
     )
     runcard.set_defaults(func=_cmd_runcard)
+
+    explain_cmd = leaf(
+        "explain",
+        "explain what changed between two stored versions (deterministic facts only)",
+    )
+    explain_cmd.add_argument("name", metavar="NAME")
+    explain_cmd.add_argument(
+        "--from",
+        dest="from_version",
+        type=int,
+        required=True,
+        metavar="vN",
+        help="the earlier (reference) version",
+    )
+    explain_cmd.add_argument(
+        "--to",
+        dest="to_version",
+        type=int,
+        required=True,
+        metavar="vM",
+        help="the later (candidate) version",
+    )
+    explain_cmd.set_defaults(func=_cmd_explain)
+
+    eval_claims = leaf(
+        "eval-claims",
+        "manage persistent vetted claims re-verified on every save (dbt-eval pattern)",
+    )
+    eval_claims.add_argument("name", metavar="NAME")
+    eval_claims_mode = eval_claims.add_mutually_exclusive_group(required=True)
+    eval_claims_mode.add_argument(
+        "--add",
+        metavar="JSON",
+        help='claim spec object, e.g. \'{"metric": "mean:x", "expected_value": 4}\'',
+    )
+    eval_claims_mode.add_argument(
+        "--list",
+        action="store_true",
+        help="print the stored claims and their verification status",
+    )
+    eval_claims.set_defaults(func=_cmd_eval_claims)
 
     gate = leaf("check", "leakage / fairness / split gate for a CSV or lake dataset; exit 2 when it must not be modelled")
     where = gate.add_mutually_exclusive_group(required=True)
