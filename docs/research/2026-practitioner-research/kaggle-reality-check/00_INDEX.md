@@ -31,3 +31,9 @@ Three parallel agents, each owning one real Kaggle competition in a dedicated wo
 
 ## Round-2 Note
 M5 Forecasting (the repo's flagship TS story — `benchmark/kaggle/m5_replay.py` with winner-validation asserts + two-tier evaluation already shipped) requires the Kaggle archive download, which needs Kaggle credentials/rules-acceptance. If the user provides `kaggle.json`, a fourth agent runs the full M5 replay against the real winner numbers.
+
+## THE CAMPAIGN (Phase 2) — 175-competition registry built ✅
+
+The full ranked queue lives in **`COMPETITION_REGISTRY.md`**: 12 zero-cred verified comps (T1-A), 24 one-pull classics (T1-B), 19 full-size scale probes (T3 — probe ladder 541k → 185M rows → 22GB), 11 time-series comps (T2), 22 documented-but-blocked (T4), + ~61 Playground episodes ≈ **175 ended competitions**, every entry with [V]/[U] evidence tags, winner anchors with sources, and a 5-wave execution plan.
+
+**Campaign loop (institutionalized):** registry queue → wave (full-size, no cutting down) → per-comp deep-waters math → findings → FIX WAVE (3 agents live now: trainer+screens / routing / intake UX) → reviewer → merge → PUSH → next wave.
