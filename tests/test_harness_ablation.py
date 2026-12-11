@@ -13,7 +13,7 @@ WHAT THIS SUITE DOES
 1. Builds a seeded, fully deterministic corpus of small tabular datasets
    (108-192 rows) from three clean industry bases (banking credit, clinical
    encounters, HR attrition) and plants one controlled flaw per failure type.
-   The 8 failure types are taken from the literature, not invented:
+   The 9 failure types are taken from the literature, not invented:
 
      (a) target leakage, post-outcome column ......... Reddit 2018 "settlement
          amount" (L01 F7); LendingClub-style zero-inflated ``recoveries``;
@@ -37,6 +37,12 @@ WHAT THIS SUITE DOES
      (h) target misidentification setup .............. Bank-Marketing ``default``
          feature hijacking the label slot (L07/P0-4): a feature named like a
          target plus the real target elsewhere.
+     (i) out-of-loop target statistics ............... Kaggle target-encoding
+         lore (L16): global groupby-target means computed outside the CV loop
+         inflate naive CV (0.846 recorded vs 0.733 true); the 6-expert panel
+         rates TE the worst leakage mechanism at +2.42 AUC (Wave 1's 9th
+         type; detected by the value-signature fingerprint screen plus the
+         rank-AUROC screens).
 
    Per type: 6 seeded flawed variants + 6 seeded clean controls (clean = the
    same base with the flaw's benign mirror, e.g. '?'-sentinels replaced by true
@@ -51,9 +57,9 @@ WHAT THIS SUITE DOES
           industry payloads.
      OFF  ("generic stats layer") — what a generic EDA pre-analysis layer sees:
           profile_tabular_data + compute_sota_statistical_findings called
-          directly, domain harnesses skipped, and the harness's four
+          directly, domain harnesses skipped, and the harness's five
           methodology-aware screens DISABLED (core_stat_target_leakage_auroc,
-          ..._auroc_review, core_stat_entity_panel_split_risk,
+          ..._auroc_review, ..._te_fingerprint, core_stat_entity_panel_split_risk,
           core_stat_sentinel_string_columns). What remains is exactly what any
           competent generic EDA pass computes: null ratios, duplicate-row
           counts, zero shares, class balance, a correlation scan, distribution
@@ -64,7 +70,7 @@ WHAT THIS SUITE DOES
           arm is definitional (recorded as 0), not an empirical measurement.
 
    Sensitivity arm (recorded, not headline): "OFF + core screens" — the same
-   profile + the FULL compute_sota_statistical_findings output with the four
+   profile + the FULL compute_sota_statistical_findings output with the five
    methodology screens ENABLED but all domain gates/findings still disabled.
    It decomposes the ablation delta into "core methodology screens" vs
    "domain gates/findings".
@@ -147,6 +153,7 @@ FLAW_TYPES: tuple[str, ...] = (
     "f_numeric_sentinel_codes",
     "g_post_outcome_temporal",
     "h_target_misidentification",
+    "i_out_of_loop_target_statistics",
 )
 
 FLAW_TYPE_LABELS: dict[str, str] = {
@@ -158,6 +165,7 @@ FLAW_TYPE_LABELS: dict[str, str] = {
     "f_numeric_sentinel_codes": "Undocumented numeric sentinel codes (96/98)",
     "g_post_outcome_temporal": "Post-outcome temporal column (discharge-style)",
     "h_target_misidentification": "Target misidentification setup (target-named feature)",
+    "i_out_of_loop_target_statistics": "Out-of-loop target statistics (global target-mean feature)",
 }
 
 
@@ -671,6 +679,90 @@ def _plant_target_misidentification(seed: int, n: int) -> tuple[list[dict[str, A
     return base, flawed_variant, clean_variant
 
 
+def _plant_out_of_loop_target_statistics(seed: int, n: int) -> tuple[list[dict[str, Any]], Variant, Variant]:
+    """(i) Global groupby-target means computed outside the CV loop (the panel's 9th type).
+
+    Flawed: merchant_te = the per-merchant mean of is_default over the WHOLE
+    table — target statistics computed outside the CV loop, the classic Kaggle
+    target-encoding leak ("the lore is consistent and quantified: target
+    statistics computed outside the CV loop inflate CV", naive CV 0.846 vs
+    0.733 true; the 6-expert panel rates TE the worst leakage mechanism at
+    +2.42 AUC). Rare merchant categories (~4 rows each) keep every level far
+    below the grouped screen's 30-row group minimum and above its 20-level
+    cap, so the detection comes from the value-signature fingerprint
+    (core_stat_target_leakage_te_fingerprint, Wave 1) plus the rank-AUROC
+    screens (measured on this corpus: the fingerprint recalls 6/6; the
+    review tier additionally catches 3/6 — seeds 20263, 20265, 20266).
+
+    Clean control: merchant_oof = per-merchant OUT-OF-FOLD mean (5 folds,
+    stdlib-seeded, per-fold prior fallback — the platform Encoder's own
+    construction: each row's value excludes its own fold). Same information,
+    honest encoding; the fingerprint must stay silent on it.
+    """
+    base = _banking_credit_base(seed, n)
+    rng = random.Random(f"i_flaw_{seed}")
+    n_merchants = max(6, n // 4)
+    for r in base:
+        r["merchant"] = f"M{rng.randrange(n_merchants):02d}"
+    sums: dict[str, list[int]] = {}
+    for r in base:
+        bucket = sums.setdefault(r["merchant"], [0, 0])
+        bucket[0] += r["is_default"]
+        bucket[1] += 1
+    means = {merchant: total / count for merchant, (total, count) in sums.items()}
+    flawed = [dict(r, merchant_te=means[r["merchant"]]) for r in base]
+    event_rate = sum(r["is_default"] for r in flawed) / len(flawed)
+    flawed_variant = Variant(
+        variant_id=f"i_flawed_seed{seed}",
+        flaw_type="i_out_of_loop_target_statistics",
+        is_flawed=True,
+        seed=seed,
+        rows=flawed,
+        planted_columns=["merchant_te"],
+        planted_params={
+            "planted_column": "merchant_te",
+            "encoded_from": "merchant",
+            "source_levels": len(means),
+            "rows_per_level": round(n / len(means), 2),
+            "construction": "global per-merchant mean of is_default over the whole table (computed outside the CV loop)",
+            "family": "Kaggle target-encoding lore (L16): naive CV 0.846 vs 0.733 true; worst leakage mechanism (+2.42 AUC)",
+            "event_rate": round(event_rate, 4),
+        },
+        control_columns=["merchant_te"],
+    )
+    rng_clean = random.Random(f"i_clean_{seed}")
+    folds = [rng_clean.randrange(5) for _ in range(n)]
+    clean_rows = [dict(r, merchant_oof=0.0) for r in base]
+    for fold in range(5):
+        other = [r for r, f in zip(base, folds) if f != fold]
+        held = [index for index, f in enumerate(folds) if f == fold]
+        if not other:
+            continue
+        fold_sums: dict[str, list[int]] = {}
+        for r in other:
+            bucket = fold_sums.setdefault(r["merchant"], [0, 0])
+            bucket[0] += r["is_default"]
+            bucket[1] += 1
+        fold_means = {merchant: total / count for merchant, (total, count) in fold_sums.items()}
+        prior = sum(r["is_default"] for r in other) / len(other)
+        for index in held:
+            clean_rows[index]["merchant_oof"] = fold_means.get(base[index]["merchant"], prior)
+    clean_variant = Variant(
+        variant_id=f"i_clean_seed{seed}",
+        flaw_type="i_out_of_loop_target_statistics",
+        is_flawed=False,
+        seed=seed,
+        rows=clean_rows,
+        planted_columns=[],
+        planted_params={
+            "control_column": "merchant_oof",
+            "construction": "per-merchant out-of-fold mean (5 folds, per-fold prior fallback) — the platform Encoder's construction",
+        },
+        control_columns=["merchant_oof"],
+    )
+    return base, flawed_variant, clean_variant
+
+
 _PLANTERS: dict[str, Callable[[int, int], tuple[list[dict[str, Any]], Variant, Variant]]] = {
     "a_target_leakage_post_outcome": _plant_target_leakage,
     "b_entity_overlap_random_split": _plant_entity_overlap,
@@ -680,11 +772,12 @@ _PLANTERS: dict[str, Callable[[int, int], tuple[list[dict[str, Any]], Variant, V
     "f_numeric_sentinel_codes": _plant_numeric_sentinels,
     "g_post_outcome_temporal": _plant_post_outcome_temporal,
     "h_target_misidentification": _plant_target_misidentification,
+    "i_out_of_loop_target_statistics": _plant_out_of_loop_target_statistics,
 }
 
 
 def build_ablation_corpus(seeds: tuple[int, ...] = SEEDS) -> list[Variant]:
-    """Build the full flawed+clean corpus across all 8 types and all seeds."""
+    """Build the full flawed+clean corpus across all 9 types and all seeds."""
     variants: list[Variant] = []
     for flaw_type in FLAW_TYPES:
         for seed in seeds:
@@ -701,12 +794,14 @@ def build_ablation_corpus(seeds: tuple[int, ...] = SEEDS) -> list[Variant]:
 
 # The harness's methodology-aware core screens. These encode the detection
 # literature (rank-AUROC leakage convention, EEG entity-overlap, Diabetes-130
-# '?'-sentinels) and are the "domain findings" that the generic EDA layer does
-# NOT compute; they are disabled in the OFF arm.
+# '?'-sentinels, the Wave 1 in-loop target-encoding fingerprint) and are the
+# "domain findings" that the generic EDA layer does NOT compute; they are
+# disabled in the OFF arm.
 METHODOLOGY_SCREEN_FINDING_IDS: frozenset[str] = frozenset(
     {
         "core_stat_target_leakage_auroc",
         "core_stat_target_leakage_auroc_review",
+        "core_stat_target_leakage_te_fingerprint",
         "core_stat_entity_panel_split_risk",
         "core_stat_sentinel_string_columns",
     }
@@ -867,7 +962,7 @@ def run_condition(variant: Variant, condition: str) -> ConditionResult:
 
 
 def run_off_full_core_sensitivity(variant: Variant) -> ConditionResult:
-    """Sensitivity arm: OFF-condition with the four methodology screens ENABLED.
+    """Sensitivity arm: OFF-condition with the five methodology screens ENABLED.
 
     Domain harnesses still skipped; this decomposes the ablation delta into
     "core methodology screens" vs "domain gates/findings".
@@ -1080,6 +1175,17 @@ CATCH_RULES: dict[str, list[tuple[str, Callable[[Variant, list[FindingRecord], l
             "any-target-ambiguity-or-refusal-finding", ("ambigu", "target_ambiguity")
         ),
     ],
+    # (i) Global groupby-target means computed outside the CV loop: the Wave 1
+    # value-signature fingerprint is the primary catcher; the rank-AUROC
+    # screens catch the seeds whose planted TE lands in the critical/review
+    # bands (measured: the review tier additionally catches 3/6 — seeds
+    # 20263, 20265, 20266; the other three seeds' planted AUROC sits below
+    # the 0.85 band and only the fingerprint recalls them).
+    "i_out_of_loop_target_statistics": [
+        _make_finding_catcher("core_stat_target_leakage_te_fingerprint", "core_stat_target_leakage_te_fingerprint"),
+        _make_finding_catcher("core_stat_target_leakage_auroc", "core_stat_target_leakage_auroc"),
+        _make_finding_catcher("core_stat_target_leakage_auroc_review", "core_stat_target_leakage_auroc_review"),
+    ],
 }
 
 
@@ -1247,7 +1353,7 @@ def run_ablation(seeds: tuple[int, ...] = SEEDS, include_sensitivity: bool = Tru
                 ),
                 "generic_stats_off": (
                     "profile_tabular_data + compute_sota_statistical_findings called directly with domain "
-                    "harnesses skipped and the four methodology screens disabled ("
+                    "harnesses skipped and the five methodology screens disabled ("
                     + ", ".join(sorted(METHODOLOGY_SCREEN_FINDING_IDS))
                     + "). Retained generic findings: "
                     + ", ".join(sorted(GENERIC_LAYER_FINDING_IDS))
@@ -1258,7 +1364,7 @@ def run_ablation(seeds: tuple[int, ...] = SEEDS, include_sensitivity: bool = Tru
                     "findings to flag anything. Not an empirical run."
                 ),
                 "off_full_core_sensitivity": (
-                    "OFF-condition with the four methodology screens ENABLED (domain "
+                    "OFF-condition with the five methodology screens ENABLED (domain "
                     "harnesses still skipped) - decomposes the delta into core screens vs domain gates."
                 ),
             },
@@ -1309,6 +1415,7 @@ EXPECTED_OFF_RECALL_BOUNDS: dict[str, tuple[float, float]] = {
     "f_numeric_sentinel_codes": (0.0, 0.0),
     "g_post_outcome_temporal": (0.0, 0.0),
     "h_target_misidentification": (0.0, 0.0),
+    "i_out_of_loop_target_statistics": (0.0, 0.0),
 }
 MAX_OFF_FPR: dict[str, float] = {flaw_type: 0.0 for flaw_type in FLAW_TYPES}
 MIN_OVERALL_DELTA_PP: float = 50.0
@@ -1521,7 +1628,7 @@ def write_benchmark_artifacts(result: dict[str, Any]) -> None:
     )
     lines.append("")
     lines.append(
-        "\\* Sensitivity arm: OFF-condition with the four core methodology screens re-enabled "
+        "\\* Sensitivity arm: OFF-condition with the five core methodology screens re-enabled "
         "(domain harnesses still skipped) — how much of the delta comes from the core screens alone."
     )
     lines.append("")
@@ -1534,7 +1641,7 @@ def write_benchmark_artifacts(result: dict[str, Any]) -> None:
         lines.append(
             f"- **Sensitivity arm**: {result['meta']['conditions']['off_full_core_sensitivity']} "
             f"Overall: {_pct(sens['recall'])} recall ({sens['caught']}/{on['total_flawed']}), FPR {_pct(sens['fpr'])}. "
-            "Decomposition of the ON-layer's catches: the four core methodology screens alone catch "
+            "Decomposition of the ON-layer's catches: the core methodology screens alone catch "
             f"{sens['caught']} of the {on['caught']} flaws the full harness catches; the remaining "
             f"{on['caught'] - sens['caught']} (recovery-shaped post-outcome columns, 96/98 sentinel codes, "
             "post-outcome temporal columns, target-name traps) are caught ONLY by the industry domain gates "
@@ -1552,6 +1659,10 @@ def write_benchmark_artifacts(result: dict[str, Any]) -> None:
         "it. **Recovery shape (a, other half)**: zero-inflated post-outcome recoveries (r~0.7, AUROC~0.55) "
         "are invisible to correlation and rank screens alike; only the banking domain leakage gate "
         "(BNK-GATE-01) catches them. The per-type OFF recall is the average over both wild shapes.\n"
+        "- **Out-of-loop target statistics (i)**: the global target-mean feature sits at r~0.39-0.53 with the "
+        "target (below the generic 0.92 correlation-suspect threshold) and its rare categories stay under "
+        "the grouped screen's group minimum, so only the value-signature fingerprint and the rank-AUROC "
+        "screens see it.\n"
         "- Everything else — entity overlap, '?'-sentinels, leaked-score separation, 96/98 codes, "
         "post-outcome temporal columns, target-name traps — is detected ONLY by the harness's screens or "
         "domain gates in this corpus."
@@ -1604,6 +1715,10 @@ def write_benchmark_artifacts(result: dict[str, Any]) -> None:
         "L09 discharge/post-outcome gates; P1.6 |"
         "\n| (h) target misidentification | application_status (outcome-named feature, 60% zeros, ~20 codes) "
         "vs the real binary target is_default | Bank-Marketing `default` hijack (P0-4); Kapoor taxonomy |"
+        "\n| (i) out-of-loop target statistics | merchant_te (global per-merchant mean of is_default over the "
+        "whole table; rare ~4-row categories; clean control: per-merchant out-of-fold mean) | Kaggle "
+        "target-encoding lore (L16): naive CV 0.846 vs 0.733 true; panel: TE = worst leakage mechanism "
+        "(+2.42 AUC) |"
     )
     lines.append("")
     lines.append("## Limitations (publication-grade honesty)")
@@ -1619,7 +1734,7 @@ def write_benchmark_artifacts(result: dict[str, Any]) -> None:
         "3. **The no-tool arm is definitional (0), not measured** — a bare agent emits no machine findings "
         "to grade; it cannot be run offline.\n"
         "4. **The OFF arm is a construction.** 'Generic EDA' is operationalised as profiler + the generic "
-        "statistical screens with the harness's four methodology screens and all domain gates/findings "
+        "statistical screens with the harness's five methodology screens and all domain gates/findings "
         "disabled. The sensitivity arm re-enables the core screens so the reader can see how much of the "
         "delta survives under a narrower definition of 'generic'.\n"
         "5. **Column-anchored grading.** A catch requires the planted column to be cited (or the duplicate "
@@ -1634,8 +1749,9 @@ def write_benchmark_artifacts(result: dict[str, Any]) -> None:
         "7. **Fully-separated monotone leaks are correlation-visible.** The (e) planting uses the realistic "
         "overlapped leaked-score shape (d'=3.6) because a d'>7 feature would also be caught by any generic "
         "correlation matrix; the rank-AUROC screen's unique contribution is exactly the overlapped regime.\n"
-        "8. **Three industries exercised.** The corpus routes to banking (a, e, f, h), healthcare (b, d, g) "
-        "and HR (c); the other four industry harnesses are not exercised by planted flaws here.\n"
+        "8. **Three industries exercised.** The corpus routes to banking (a, e, f, h, and i — the "
+        "out-of-loop target statistics), healthcare (b, d, g) and HR (c); the other four industry "
+        "harnesses are not exercised by planted flaws here.\n"
         "9. **Every threshold in every detector is a convention** (AUROC>0.95, IV>0.5, 2% duplicates, 20% "
         "sentinels...) — see the master report's threshold table; this suite measures detection given those "
         "conventions, not the validity of the conventions."
@@ -1649,16 +1765,16 @@ def write_benchmark_artifacts(result: dict[str, Any]) -> None:
     )
     lines.append("")
     lines.append(
-        "- **Harness-ON recall: >= 100% required for every type** (all 8 types achieve 6/6; the corpus is "
+        "- **Harness-ON recall: >= 100% required for every type** (all 9 types achieve 6/6; the corpus is "
         "seeded and deterministic, so the measured value IS the expectation — one missed planted flaw fails "
         "the suite).\n"
-        "- **Harness-ON FPR: <= 0% for every type** (0/48 clean controls flagged; a single false positive on "
+        "- **Harness-ON FPR: <= 0% for every type** (0/54 clean controls flagged; a single false positive on "
         "a clean control fails the suite).\n"
-        "- **Generic-OFF recall bounds per type** pin the decomposition this report publishes: 0% for the six "
-        "harness-specific types, 30-70% for (a) (the generic layer catches only the 3 monotone "
+        "- **Generic-OFF recall bounds per type** pin the decomposition this report publishes: 0% for the "
+        "seven harness-specific types, 30-70% for (a) (the generic layer catches only the 3 monotone "
         "settlement-shaped seeds of 6), 80-100% for (c) (duplicates are generic-visible). If a future "
         "generic-stats change moves these, the report must be regenerated, not the bounds silently widened.\n"
-        "- **Overall ablation delta floor: +50pp** (achieved +81.25pp).\n"
+        "- **Overall ablation delta floor: +50pp** (achieved +83.33pp).\n"
         "- **Artifact parity:** the committed `benchmark/results/ablation.json` must match a fresh run's "
         "overall and per-type numbers; if the harness changes them, the suite fails until the artifacts are "
         "regenerated with `python tests/test_harness_ablation.py`."
