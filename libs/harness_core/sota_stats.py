@@ -1383,22 +1383,81 @@ def compute_sota_statistical_findings(
 
     # 8. CORE: exact duplicate row screen.
     n_local_rows = len(rows)
+    # Fix wave 2 (KC3 §3.5b; R10 §4 bug 2 / §6 item 1): the row key must
+    # ignore identifier-role columns (profiler dtype or tag) and the target.
+    # The full-row key was blinded by unique row keys: KC3 measured 4,940
+    # duplicated rows (6.5%) on Santander that stayed invisible because their
+    # 'ID' values differed, plus 133 groups (2,544 rows) identical in every
+    # feature but carrying conflicting labels — pairs a target-in-key hash
+    # can never collide. Both classes now surface: rows differing only in
+    # identifier columns count as duplicates, keyed groups with >1 distinct
+    # label are counted as the most dangerous (label-noise) class, and the
+    # R10 prototype measured 60/184 fixture duplicates (0 today) plus both
+    # designed conflicting-label groups. The ratio threshold and severity
+    # are unchanged; the degenerate exemption now keys on variance among
+    # the KEYED columns (a table that varies only in identifiers or the
+    # target has no analytical duplicate signal, so it stays silent).
+    excluded_key_names = {
+        c.name
+        for c in profile.columns
+        if c.dtype == "identifier" or "identifier" in c.semantic_tags
+    } | set(target_col_names)
+    keyed_columns = [c for c in profile.columns if c.name not in excluded_key_names]
     if (
         n_local_rows >= _DUPLICATE_MIN_ROWS
-        and profile.columns
-        and any(c.unique_count > 1 for c in profile.columns)
+        and keyed_columns
+        and any(c.unique_count > 1 for c in keyed_columns)
     ):
         seen_rows: set[str] = set()
+        label_groups: dict[str, set[str]] = {}
         duplicate_count = 0
         for row in rows:
-            # Canonical, unhashable-safe row key: sort by repr of key, then repr the pairs.
-            key = repr(sorted(row.items(), key=lambda kv: repr(kv[0])))
+            # Canonical, unhashable-safe row key: sort by repr of key, then
+            # repr the pairs — computed over the non-identifier, non-target
+            # columns only.
+            key = repr(sorted(
+                ((name, value) for name, value in row.items() if name not in excluded_key_names),
+                key=lambda kv: repr(kv[0]),
+            ))
             if key in seen_rows:
                 duplicate_count += 1
             else:
                 seen_rows.add(key)
+            if target_col_names:
+                label = repr(sorted(
+                    ((name, row[name]) for name in target_col_names if name in row),
+                    key=lambda kv: repr(kv[0]),
+                ))
+                label_groups.setdefault(key, set()).add(label)
+        conflicting_label_groups = sum(1 for labels in label_groups.values() if len(labels) > 1)
         duplicate_ratio = duplicate_count / n_local_rows
         if duplicate_ratio > _DUPLICATE_RATIO:
+            key_scope = (
+                "exact duplicates across all columns"
+                if not excluded_key_names
+                else "duplicates across the non-identifier, non-target columns "
+                     f"(row key ignores {sorted(excluded_key_names)})"
+            )
+            interpretation = (
+                f"{duplicate_count} of {n_local_rows} rows ({duplicate_ratio:.1%}) are {key_scope}; "
+                f"duplicated records inflate effective sample size and leak rows "
+                f"across train/validation splits — duplicates inflate metrics (up to +1.5pp AUC, "
+                f"arXiv 2611.18598 preprint)."
+            )
+            recommended_action = (
+                "Deduplicate on the full row (or on the natural entity key) before splitting; "
+                "use GroupKFold on the entity to keep duplicates inside a single fold."
+            )
+            if conflicting_label_groups:
+                interpretation += (
+                    f" {conflicting_label_groups} duplicate group(s) carry conflicting labels — "
+                    "identical features with different targets are label noise, the most "
+                    "dangerous duplicate class (KC3 measured 133 such groups on Santander)."
+                )
+                recommended_action += (
+                    " Resolve the conflicting labels first — a plain deduplicate would keep one "
+                    "row's label by row order alone."
+                )
             findings.append(
                 DomainFinding(
                     finding_id="core_stat_duplicate_rows",
@@ -1410,17 +1469,11 @@ def compute_sota_statistical_findings(
                         "total_rows": n_local_rows,
                         "ratio": round(duplicate_ratio, 4),
                         "threshold": _DUPLICATE_RATIO,
+                        "key_excluded_columns": sorted(excluded_key_names),
+                        "conflicting_label_groups": conflicting_label_groups,
                     },
-                    interpretation=(
-                        f"{duplicate_count} of {n_local_rows} rows ({duplicate_ratio:.1%}) are exact duplicates "
-                        f"across all columns; duplicated records inflate effective sample size and leak rows "
-                        f"across train/validation splits — duplicates inflate metrics (up to +1.5pp AUC, "
-                        f"arXiv 2611.18598 preprint)."
-                    ),
-                    recommended_action=(
-                        "Deduplicate on the full row (or on the natural entity key) before splitting; "
-                        "use GroupKFold on the entity to keep duplicates inside a single fold."
-                    ),
+                    interpretation=interpretation,
+                    recommended_action=recommended_action,
                     affected_columns=[c.name for c in profile.columns[:5]],
                 )
             )

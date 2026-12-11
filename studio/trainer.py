@@ -1119,7 +1119,34 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     consultations = record_consultation(manifest.manifest_hash, TRAIN_FINAL_SCORING, path=holdout_ledger)
     reasons = consultation_reasons(manifest.manifest_hash, path=holdout_ledger)
     split_warn = split_warnings(manifest)
-    report_warnings = [*split_warn, *([fallback_warning] if fallback_warning else [])]
+    # Fix wave 2 (KC3 §3.4; R10 §4 bug 3 / §6 item 2): budget starvation
+    # must be loud. A candidate that hits the budget already reports
+    # "timed_out" per-candidate, but before this the headline selection
+    # degraded silently — KC3 measured the default budget_seconds=10
+    # starving 'linear' on wide data so the naive constant won at AUC 0.500
+    # with ZERO warnings in the report headline (R10's 2,000x220 replica:
+    # 'linear' timed_out, naive selected, wall clock 3.6x the budget).
+    # The warning names the starved candidate(s) and the budget; it never
+    # blocks and never auto-raises the budget — raising it is the operator's
+    # choice. The naive fallback can never starve (it is a constant), and
+    # the final-refit timeout keeps its own dedicated fallback_warning.
+    timed_out_candidates = [
+        entry["candidate"]
+        for entry in results
+        if entry.get("candidate") != "naive" and entry.get("status") == "timed_out"
+    ]
+    starvation_warning = None
+    if timed_out_candidates:
+        starvation_warning = (
+            f"candidate(s) timed out at budget_seconds={config.budget_seconds:g} "
+            f"({', '.join(timed_out_candidates)}) — the selected model may be a budget "
+            "artifact; raise budget_seconds or reduce features"
+        )
+    report_warnings = [
+        *split_warn,
+        *([fallback_warning] if fallback_warning else []),
+        *([starvation_warning] if starvation_warning else []),
+    ]
     if identifier_excluded:
         # Competition fix wave 1 (KC1 A4): the trainer previously used the
         # profiler's identifier keys as features with no flag and exit 0;
