@@ -6,6 +6,7 @@ import math
 import time
 from collections import Counter, defaultdict
 from itertools import groupby
+from pathlib import Path
 from typing import Literal
 
 import numpy as np
@@ -14,6 +15,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from libs.harness_core.profiler import parse_dirty_numeric
 from libs.harness_core.training_split import SplitManifest, build_split_manifest, split_warnings, verify_split_manifest
 from services.orchestrator_service.orchestrator import HarnessOrchestrator, OrchestrationRequest
+from studio.holdout_ledger import (
+    TRAIN_FINAL_SCORING,
+    VERIFY_REPLAY,
+    consultation_reasons,
+    record_consultation,
+)
 from studio.lineage import content_hash
 from studio.missingness import _timestamp, cell_status
 
@@ -43,6 +50,30 @@ class TrainingConfig(BaseModel):
     group_report: str | None = None
     intended_use: str = ""
     prediction_time: str = ""
+
+
+#: Direct dependencies whose versions shape numeric behavior; recorded in every
+#: training report so a replay under a different environment can warn.
+_DEPENDENCIES = ("duckdb", "lightgbm", "numpy", "pandas", "scikit-learn")
+
+
+def _dependency_versions() -> dict[str, str]:
+    """Installed direct-dependency versions (present ones only, sorted keys).
+
+    ``importlib.metadata`` reads the installed distributions directly — no
+    subprocess calls into pip, deterministic within one environment. Optional
+    extras (pandas/duckdb/scikit-learn/lightgbm) appear only when installed,
+    so the stamp stays valid for the minimal stdlib+numpy environment.
+    """
+    from importlib.metadata import PackageNotFoundError, version
+
+    stamp: dict[str, str] = {}
+    for name in _DEPENDENCIES:
+        try:
+            stamp[name] = version(name)
+        except PackageNotFoundError:
+            continue
+    return dict(sorted(stamp.items()))
 
 
 def _derive(rows, manifest, specs):
@@ -222,7 +253,23 @@ def scores(values, predictions, task):
         auc = float((average_rank[inverse][positives].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
         cdf_pos = np.cumsum(np.bincount(inverse[positives], minlength=len(unique))) / n_pos
         cdf_neg = np.cumsum(np.bincount(inverse[~positives], minlength=len(unique))) / n_neg
-        result.update(auc=auc, gini=2 * auc - 1, ks=float(np.max(np.abs(cdf_pos - cdf_neg))))
+        # PR-AUC (average precision): stepwise precision sums over the distinct
+        # score thresholds, descending — Saito & Rehmsmeier (2015). AUROC is
+        # invariant to a prevalence change with identical class-conditional
+        # score distributions, PR-AUC is not (its random baseline IS the
+        # prevalence, co-reported above), so both are reported. With fewer
+        # than 20 positives the estimate is unstable and is flagged as such.
+        order = np.argsort(-probabilities, kind="stable")
+        ordered_scores = probabilities[order]
+        ordered_labels = values[order]
+        threshold_end = np.append(ordered_scores[1:] != ordered_scores[:-1], True)
+        tp_cumulative = np.cumsum(ordered_labels)
+        positions = np.arange(1, len(values) + 1)
+        precisions = tp_cumulative[threshold_end] / positions[threshold_end]
+        recalls = tp_cumulative[threshold_end] / n_pos
+        pr_auc = float(np.sum(np.diff(np.append(0.0, recalls)) * precisions))
+        result.update(auc=auc, gini=2 * auc - 1, ks=float(np.max(np.abs(cdf_pos - cdf_neg))),
+                      pr_auc=pr_auc, pr_auc_unstable=n_pos < 20)
     return result
 
 
@@ -257,6 +304,16 @@ def leakage_exclusions(payload, *, allow_protected: bool = False, confirmed=()) 
                 if record["feature"] not in confirmed:
                     reasons.setdefault(record["feature"],
                                        f"alone predicts the label (AUROC {record['auroc']}); likely leakage")
+        elif finding.finding_id == "core_stat_target_leakage_auroc_review":
+            # Review tier (AUROC 0.85-0.95, info severity): exclude-unless-confirmed.
+            # The band's offenders are reported one by one, so each is excluded one
+            # by one — a borderline leak must not ride into the matrix behind a
+            # confirmed neighbour; genuinely strong features stay reachable via
+            # confirmed_features.
+            for record in finding.metric_value["all_offenders"]:
+                if record["feature"] not in confirmed:
+                    reasons.setdefault(record["feature"],
+                                       f"alone predicts the label (AUROC {record['auroc']}); review-tier leak suspect")
     return reasons
 
 
@@ -342,7 +399,8 @@ def _partition_predictions(rows, history, manifest, config, derived, model, stat
     return _predict(_matrix(transformed, state, config.sentinels), model)
 
 
-def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingConfig) -> dict:
+def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingConfig,
+                   *, holdout_ledger: str | Path | None = None) -> dict:
     """Fit CPU baselines with a sealed outer test partition."""
     verify_split_manifest(manifest, rows)
     started = time.monotonic()
@@ -430,6 +488,22 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         generator = np.random.default_rng(manifest.seed % 2**64)
         review_reference = generator.choice(eligible, len(label_review), replace=False).tolist()
     actual, _ = _target(test, manifest.target, config.task, labels)
+    # Holdout metering: scoring the sealed test partition is a consultation of
+    # untouched evidence; each completed training run records exactly one.
+    consultations = record_consultation(manifest.manifest_hash, TRAIN_FINAL_SCORING, path=holdout_ledger)
+    reasons = consultation_reasons(manifest.manifest_hash, path=holdout_ledger)
+    split_warn = split_warnings(manifest)
+    report_warnings = [*split_warn, *([fallback_warning] if fallback_warning else [])]
+    repeat_count = reasons.get(TRAIN_FINAL_SCORING, 0)
+    if repeat_count > 1:
+        # Selection-after-score: earlier final scorings of this manifest were
+        # visible before this fit. Verification/monitor consults never draw this.
+        report_warnings.append(
+            f"the sealed test partition has now been scored {consultations} times for this "
+            f"manifest (train_final_scoring={repeat_count}): models were fitted again after "
+            f"earlier test scores were visible — treat the first run's test estimate as the "
+            f"unbiased one"
+        )
     subgroup = []
     if config.group_report:
         if config.group_report not in manifest.columns:
@@ -445,6 +519,7 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         suppressed = 0
     return {
         "dataset": manifest.dataset, "version": manifest.version, "industry": industry, "numpy": np.__version__,
+        "dependencies": _dependency_versions(),
         "manifest_hash": manifest.manifest_hash, "train_hash": manifest.train_hash, "test_hash": manifest.test_hash,
         "validation_manifest": inner.model_dump(mode="json"), "config": config.model_dump(mode="json"),
         "selected": selected, "selection_metric": metric, "validation": results, "artifact": report_state,
@@ -453,8 +528,10 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         "test": {"support": len(test), "scores": scores(actual, predicted, config.task), "subgroups": subgroup,
                  "suppressed_groups": suppressed, "predictions": predicted.tolist(),
                  "prediction_hash": content_hash([{"prediction": float(value)} for value in predicted], ["prediction"])},
-        "split_warnings": split_warnings(manifest),
-        "warnings": [*split_warnings(manifest), *([fallback_warning] if fallback_warning else [])],
+        "test_consultations": consultations,
+        "test_consultation_reasons": reasons,
+        "split_warnings": split_warn,
+        "warnings": report_warnings,
         "seconds": time.monotonic()-started,
     }
 
@@ -482,8 +559,18 @@ def predict_with_report(report: dict, rows: list[dict], history: list[dict] = ()
     return [float(value) for value in predicted]
 
 
-def verify_training_run(rows, manifest: SplitManifest, report: dict) -> None:
-    """Recalculate model predictions and aggregate metrics from the recorded artifacts."""
+def verify_training_run(rows, manifest: SplitManifest, report: dict,
+                        *, holdout_ledger: str | Path | None = None,
+                        meter_replay: bool = True) -> list[str]:
+    """Recalculate model predictions and aggregate metrics from the recorded artifacts.
+
+    Returns environment warnings (never failures): a replay under different
+    direct-dependency versions than the recorded stamp is reported so the
+    reader knows the numbers may drift, while the deterministic re-derivation
+    itself still decides verification. ``meter_replay=False`` lets the monitor
+    entry point log its own single consult for the whole comparison instead of
+    double-counting its internal replay.
+    """
     verify_split_manifest(manifest, rows)
     if (report.get("manifest_hash"), report.get("train_hash"), report.get("test_hash")) != (
         manifest.manifest_hash, manifest.train_hash, manifest.test_hash,
@@ -494,6 +581,10 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict) -> None:
     test = [rows[index] for index in manifest.test_indices]
     inner = SplitManifest.model_validate(report["validation_manifest"])
     verify_split_manifest(inner, training, dataset=manifest.dataset, version=manifest.version)
+    # Holdout metering: identities all agree, so the replay below will re-score
+    # the sealed test partition — that is the consult being recorded.
+    if meter_replay:
+        record_consultation(manifest.manifest_hash, VERIFY_REPLAY, path=holdout_ledger)
     _, labels = _target(training, manifest.target, config.task, report["classes"])
     actual, _ = _target(test, manifest.target, config.task, labels)
     artifact = report["artifact"]
@@ -512,7 +603,27 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict) -> None:
             raise ValueError("fitted model or encoder disagrees with training partition")
         predicted = _partition_predictions(test, training, manifest, config, derived, expected, fitted)
     prediction_hash = content_hash([{"prediction": float(value)} for value in predicted], ["prediction"])
+    current_scores = scores(actual, predicted, config.task)
+    recorded_scores = report["test"]["scores"]
+    # Reports written before additive score keys (pr_auc, ...) carry fewer
+    # metrics; every RECORDED metric must still match exactly. The recorded
+    # scores are a derived consistency check on top of the prediction hash and
+    # the array equality, so accepting the older, shorter dictionaries does
+    # not weaken tamper detection.
     if (prediction_hash != report["test"]["prediction_hash"] or
             not np.array_equal(predicted, report["test"]["predictions"]) or
-            scores(actual, predicted, config.task) != report["test"]["scores"]):
+            any(current_scores.get(key) != value for key, value in recorded_scores.items())):
         raise ValueError("predictions or scores do not match the training artifact")
+    environment_warnings: list[str] = []
+    recorded_dependencies = report.get("dependencies") or {}
+    if recorded_dependencies:
+        current_dependencies = _dependency_versions()
+        for name in sorted(set(recorded_dependencies) | set(current_dependencies)):
+            if recorded_dependencies.get(name) != current_dependencies.get(name):
+                environment_warnings.append(
+                    f"dependency drift: {name} was "
+                    f"{recorded_dependencies.get(name) or 'absent'} at training time, is "
+                    f"{current_dependencies.get(name) or 'absent'} now — replayed predictions or "
+                    f"scores may differ from the recorded run"
+                )
+    return environment_warnings
