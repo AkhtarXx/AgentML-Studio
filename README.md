@@ -6,7 +6,7 @@
 
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-9%20Microservices-009688?logo=fastapi&logoColor=white)](./services/README.md)
-[![MCP Server](https://img.shields.io/badge/MCP-2025--06--18%20%2819%20Tools%29-6E56CF)](./studio/README.md)
+[![MCP Server](https://img.shields.io/badge/MCP-2025--06--18%20%2821%20Tools%29-6E56CF)](./studio/README.md)
 [![Data Contracts](https://img.shields.io/badge/Contracts-ODCS%20v3.x%20%7C%20OpenLineage-FF6F00)](./studio/docs/06_exporters.md)
 [![Tests](https://img.shields.io/badge/Tests-1%2C380%20collected%20%280%20failing%29-2EA44F)](./tests)
 [![Benchmark](https://img.shields.io/badge/Benchmark-213%20Synthetic%20%2B%2028%20Real%20Datasets-0969DA)](./benchmark/README.md)
@@ -231,7 +231,7 @@ Add **AgentML Studio** to your MCP client configuration (`mcp_config.json` or `c
 }
 ```
 
-Exposes **17 guardrailed MCP tools**: `ping`, `list_datasets`, `ingest_file`, `ingest_url`, `get_dictionary`, `explore_dataset`, `compare_versions`, `run_harness`, `query_dataset` (sandboxed DuckDB SQL), `list_actions`, `suggest_actions`, `apply_action`, `get_lineage`, `make_chart`, `split_dataset`, `train_model` and `verify_report` (plus `sync_warehouse` when a warehouse config is set).
+Exposes **21 guardrailed MCP tools**: `ping`, `list_datasets`, `ingest_file`, `ingest_url`, `get_dictionary`, `explore_dataset`, `compare_versions`, `run_harness`, `query_dataset` (sandboxed DuckDB SQL), `list_actions`, `suggest_actions`, `apply_action`, `get_lineage`, `make_chart`, `split_dataset`, `train_model`, `verify_report` (also grades dbt-eval `sql_eval` claims), `ml_test_score`, `audit_bundle`, `certify_answer` and `answer_delta` (plus `sync_warehouse` when a warehouse config is set).
 
 ### 6. Lake Python API
 

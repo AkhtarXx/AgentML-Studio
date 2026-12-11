@@ -47,6 +47,26 @@ stored artifacts (run cards, audit bundles) are timestamp-free. Receipts are
 checkable: pass the envelope to ``verify_report``'s ``receipts`` argument and
 a fabricated/mismatched receipt is rejected against stored state.
 
+Wave 2 evals batch (R5 #2/#11, R2 #13, R4 #8):
+
+* ``certify_answer`` / ``answer_delta`` — run-pinned metric receipts
+  (``studio/metric_receipts.py``): certifying an answer pins
+  ``{metric_id, definition_hash, as_of (the data version), data_hash}`` for
+  every metric it used — NO metric registry, the pin is a byproduct. The
+  era-mixing detector flags a YoY-style window whose receipts carry two
+  definition hashes. Re-running a certified answer on a new as-of emits the
+  new receipts, the delta vs the old ones, and Wave 1's ``explain()``
+  composition as the data-version diff — deterministic facts only, never
+  causal language.
+* ``verify_report`` claims also accept the dbt-eval shape
+  ``{"claim_type": "sql_eval", "sql": ..., "claim_id": ...}``: the agent SQL
+  is graded against the STORED sql assertion
+  (``studio/eval_sets.add_sql_claim``) by recomputing the assertion's
+  ground truth on the pinned version through the SAME read-only sandbox as
+  ``query_dataset`` and comparing row-sets order-insensitively with float
+  tolerance — so grading on a HELD-OUT later version defeats literal-paste
+  gaming while correct SQL keeps passing.
+
 Usage::
 
     python -m studio.mcp_server [--root LAKE_ROOT]
@@ -203,6 +223,36 @@ def _checklist_claim(claim: dict[str, Any], index: int) -> dict[str, Any]:
     if not isinstance(satisfied, bool):
         raise ToolArgumentError(f"claims[{index}] needs a boolean 'satisfied' for a checklist claim")
     return {"item_id": item_id.strip(), "satisfied": satisfied}
+
+
+def _sql_eval_claim_types() -> frozenset[str]:
+    """The claim_type spellings that mark a dbt-eval SQL assertion grade."""
+    return frozenset({"sql_eval", "sql_assertion"})
+
+
+def _split_sql_eval_claims(claims: Any) -> tuple[Any, list[tuple[int, dict[str, Any]]]]:
+    """Split dbt-eval sql_eval claims out of the verify_report claims argument.
+
+    A sql_eval claim is NOT an agent_report claim (verification.py's registry
+    is fixed-name-only — R4 #8): it is extracted here (with its ORIGINAL
+    index, for actionable errors) and graded against a stored assertion
+    instead. Everything else passes to ``agent_report_from_claims`` untouched;
+    a non-list claims argument passes through whole.
+    """
+    if not isinstance(claims, list):
+        return claims, []
+    report_claims: list[Any] = []
+    sql_evals: list[tuple[int, dict[str, Any]]] = []
+    for index, item in enumerate(claims):
+        if (
+            isinstance(item, dict)
+            and str(item.get("claim_type") or item.get("type") or "").strip().lower()
+            in _sql_eval_claim_types()
+        ):
+            sql_evals.append((index, item))
+        else:
+            report_claims.append(item)
+    return report_claims, sql_evals
 
 
 def agent_report_from_claims(claims: Any) -> Any:
@@ -462,13 +512,26 @@ class StudioTools:
         ``receipt_checks`` as verified/rejected. This is the enforcement
         backstop for receipt-cited answers: a fabricated or mismatched
         receipt is rejected, never silently accepted.
+
+        dbt-eval SQL assertions (Wave 2, R4 #8): a claim item of the shape
+        ``{"claim_type": "sql_eval", "sql": "<agent SQL>", "claim_id" |
+        "assertion_id": "<stored sql assertion>"}`` is NOT an agent_report
+        claim — it is graded against the STORED assertion (studio/eval_sets)
+        on the SAME pinned version: the assertion's ground-truth SQL and the
+        agent's SQL both run through the query_dataset sandbox, and the
+        agent's row-set is compared to the recomputed truth order-
+        insensitively with float tolerance. Graded results are appended to
+        the response claims (``claim_type: "sql_eval:<id>"``) and counted in
+        the summary — the dbt-evals pattern: assertions on agent SQL, graded
+        on the held-out version.
         """
         from services.orchestrator_service.orchestrator import HarnessOrchestrator
         from services.orchestrator_service.verification import VerifyAgentReportRequest
 
+        report_claims, sql_evals = _split_sql_eval_claims(claims)
         industry = self.lake.run_harness(name, version=version).get("industry")
         rows = self.lake.get_rows(name, version)
-        report = agent_report_from_claims(claims)
+        report = agent_report_from_claims(report_claims)
         request = VerifyAgentReportRequest(
             industry=str(industry or "general"),
             dataset_name=name,
@@ -476,6 +539,34 @@ class StudioTools:
             agent_report=report,
         )
         response = HarnessOrchestrator().verify_agent_report(request).model_dump(mode="json")
+        for index, item in sql_evals:
+            sql = item.get("sql")
+            if not isinstance(sql, str) or not sql.strip():
+                raise ToolArgumentError(
+                    f"claims[{index}].sql must be a non-empty string for a sql_eval claim"
+                )
+            claim_id = item.get("claim_id") if item.get("claim_id") is not None else item.get("assertion_id")
+            if not isinstance(claim_id, str) or not claim_id.strip():
+                raise ToolArgumentError(
+                    f"claims[{index}] must reference the stored sql assertion via "
+                    "'claim_id' (or 'assertion_id')"
+                )
+            from studio import eval_sets
+
+            graded = eval_sets.grade_agent_sql(
+                self.lake, name, sql=sql, claim_id=claim_id, version=version
+            )
+            response["claims"].append(
+                {
+                    "claim_type": f"sql_eval:{claim_id}",
+                    "claim_summary": graded["message"],
+                    "status": graded["status"],
+                    "evidence": graded.get("evidence") or {},
+                }
+            )
+            response["summary"][graded["status"]] = (
+                response["summary"].get(graded["status"], 0) + 1
+            )
         if receipts is not None:
             from studio import receipts as receipt_module
 
@@ -518,6 +609,58 @@ class StudioTools:
         from studio.receipts import export_audit_bundle
 
         return export_audit_bundle(self.lake, name, version)
+
+    # ---- certified answers: run-pinned metric receipts (Wave 2, Item 1) -------------
+    def certify_answer(
+        self,
+        name: str,
+        answer_id: str,
+        metrics: list[dict[str, Any]],
+        version: int | None = None,
+        note: str | None = None,
+    ) -> dict[str, Any]:
+        """Certify an answer: pin {metric_id, definition_hash, as_of, data_hash} per metric.
+
+        The zero-registry metric pin (R5 #2, the "net sales ×6" case): the
+        pin is a BYPRODUCT of certifying — no YAML registry, no upfront
+        config. Each metric's definition is a single read-only SELECT over
+        ``data``; its value is recomputed through the query_dataset sandbox
+        (a declared value that does not reproduce refuses the
+        certification). The certificate persists timestamp-free in the
+        dataset's ``answer_certificates.json``; era mixing (the YoY answer
+        that spans two definition hashes) is flagged on it. See
+        studio/metric_receipts.py.
+        """
+        from studio.metric_receipts import certify_answer
+
+        return certify_answer(
+            self.lake, name, answer_id, metrics, version=version, note=note
+        )
+
+    # ---- explained metric movement (Wave 2, Item 2) ----------------------------------
+    def answer_delta(
+        self,
+        name: str,
+        answer_id: str,
+        to_version: int | None = None,
+        metrics: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Re-run a certified answer on a new as-of: receipt delta + explain() diff.
+
+        "Answer once, replay forever" (Report 03 F20): the certified
+        definitions re-run on the new version, each metric emits its new
+        receipt plus the value/data-version delta vs the old receipt, the
+        era-mix check flags any definition mismatch, and Wave 1's explain()
+        composition supplies the deterministic data-version diff (rows,
+        schema, drift, flipped gates, findings). Deterministic facts only —
+        never causal language; byte-identical on repeat. See
+        studio/metric_receipts.py.
+        """
+        from studio.metric_receipts import answer_delta
+
+        return answer_delta(
+            self.lake, name, answer_id, to_version=to_version, metric_definitions=metrics
+        )
 
 
     # ---- modelling -------------------------------------------------------------------
@@ -878,9 +1021,13 @@ def _tool_specs() -> list[dict[str, Any]]:
                             "(row_count, column_count, mean:<col>, null_ratio:<col>, "
                             "positive_class_count:<col>, class_distribution:<col>); a gate-id string "
                             "(gates acknowledged); {\"item_id\", \"satisfied\"} checklist claim; "
-                            "{\"claim_type\": \"leakage_columns_avoided\", \"columns\": [...]}; or "
-                            "{\"claim_type\": \"assumption\", ...}. A single POST /verify agent_report "
-                            "object is accepted too."
+                            "{\"claim_type\": \"leakage_columns_avoided\", \"columns\": [...]}; "
+                            "{\"claim_type\": \"assumption\", ...}; or (dbt-eval, Wave 2) "
+                            "{\"claim_type\": \"sql_eval\", \"sql\": \"<one read-only SELECT over "
+                            "table data>\", \"claim_id\": \"<a stored sql assertion>\"} — graded "
+                            "against the assertion's recomputed ground truth on the SAME version, "
+                            "order-insensitively with float tolerance. A single POST /verify "
+                            "agent_report object is accepted too."
                         ),
                     },
                     "receipts": {
@@ -939,6 +1086,77 @@ def _tool_specs() -> list[dict[str, Any]]:
                 ["name"],
             ),
         },
+        {
+            "name": "certify_answer",
+            "description": (
+                "Certify an answer and pin every metric it used — {metric_id, definition_hash, "
+                "as_of (the data version), data_hash} — as a byproduct: NO metric registry, no "
+                "upfront config (the 'net sales defined six different ways' fix). Each metric: "
+                "{metric_id, definition (one read-only SELECT over table data), version? (pin a "
+                "YoY leg to another stored version), value? (the answer's declared number — "
+                "re-checked against the sandbox recomputation; a mismatch refuses the "
+                "certification)}. The certificate is stored timestamp-free next to the data; "
+                "metrics of one window carrying different definition hashes are flagged as "
+                "'two definition eras in one window' with both hashes and versions."
+            ),
+            "inputSchema": _schema(
+                {
+                    "name": name_prop,
+                    "answer_id": {
+                        "type": "string",
+                        "description": "stable identity of the certified answer",
+                    },
+                    "metrics": {
+                        "type": "array",
+                        "items": {},
+                        "description": (
+                            "[{\"metric_id\", \"definition\", \"version\"?, \"value\"?}] — the "
+                            "metrics the answer used, in the query_dataset SQL grammar"
+                        ),
+                    },
+                    "version": {
+                        "type": "integer",
+                        "description": "as-of data version certified (default: the latest)",
+                    },
+                    "note": {"type": "string"},
+                },
+                ["name", "answer_id", "metrics"],
+            ),
+        },
+        {
+            "name": "answer_delta",
+            "description": (
+                "Re-run a certified answer on a new as-of (the 'why did the number change' "
+                "killer): emits the NEW run-pinned receipts, the per-metric delta vs the old "
+                "receipts (value change + data-version movement), the era-mix check (two "
+                "definition hashes in one window), and the deterministic explain() diff of the "
+                "two versions (rows, schema, drift, flipped gates, findings). Deterministic "
+                "facts only — never causal language; byte-identical on repeat. Pass metrics to "
+                "override definitions for the re-run (the renamed-definition case)."
+            ),
+            "inputSchema": _schema(
+                {
+                    "name": name_prop,
+                    "answer_id": {
+                        "type": "string",
+                        "description": "the answer whose stored certificate is re-run",
+                    },
+                    "to_version": {
+                        "type": "integer",
+                        "description": "the new as-of (default: the latest version)",
+                    },
+                    "metrics": {
+                        "type": "array",
+                        "items": {},
+                        "description": (
+                            "optional per-metric definition overrides for the re-run: "
+                            "[{\"metric_id\", \"definition\"}]"
+                        ),
+                    },
+                },
+                ["name", "answer_id"],
+            ),
+        },
     ]
 
     # MCP tool annotations (Round 7 P0.1): every tool declares its safety
@@ -963,6 +1181,8 @@ def _tool_specs() -> list[dict[str, Any]]:
         "verify_report": {"readOnlyHint": True},
         "ml_test_score": {"readOnlyHint": True},
         "audit_bundle": {"readOnlyHint": False, "destructiveHint": False},
+        "certify_answer": {"readOnlyHint": False, "destructiveHint": False},
+        "answer_delta": {"readOnlyHint": True},
         "ingest_file": {"readOnlyHint": False, "destructiveHint": False},
         "ingest_url": {"readOnlyHint": False, "destructiveHint": False},
         "apply_action": {"readOnlyHint": False, "destructiveHint": True},
@@ -1315,6 +1535,45 @@ class StudioMCP:
         try:
             return self.tools.audit_bundle(
                 _require_str(args, "name"), version=_optional_int(args, "version")
+            )
+        except ValueError as exc:
+            raise ToolArgumentError(str(exc)) from None
+
+    def _tool_certify_answer(self, args: dict[str, Any]) -> Any:
+        metrics = args.get("metrics")
+        if not isinstance(metrics, list) or not metrics:
+            raise ToolArgumentError(
+                "argument 'metrics' must be a non-empty list of "
+                "{metric_id, definition} objects"
+            )
+        note = args.get("note")
+        if note is not None and not isinstance(note, str):
+            raise ToolArgumentError("argument 'note' must be a string")
+        try:
+            return self.tools.certify_answer(
+                _require_str(args, "name"),
+                _require_str(args, "answer_id"),
+                metrics,
+                version=_optional_int(args, "version"),
+                note=note,
+            )
+        except ToolArgumentError:
+            raise
+        except ValueError as exc:
+            raise ToolArgumentError(str(exc)) from None
+
+    def _tool_answer_delta(self, args: dict[str, Any]) -> Any:
+        metrics = args.get("metrics")
+        if metrics is not None and not isinstance(metrics, list):
+            raise ToolArgumentError(
+                "argument 'metrics' must be a list of {metric_id, definition} overrides"
+            )
+        try:
+            return self.tools.answer_delta(
+                _require_str(args, "name"),
+                _require_str(args, "answer_id"),
+                to_version=_optional_int(args, "to_version"),
+                metrics=metrics,
             )
         except ValueError as exc:
             raise ToolArgumentError(str(exc)) from None

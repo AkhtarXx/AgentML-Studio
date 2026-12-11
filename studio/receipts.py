@@ -99,6 +99,9 @@ RECEIPT_TOOLS = frozenset(
         "sync_warehouse",
         "ml_test_score",
         "audit_bundle",
+        # Wave 2 evals batch: certification pins + certified-answer replay
+        "certify_answer",
+        "answer_delta",
     }
 )
 
