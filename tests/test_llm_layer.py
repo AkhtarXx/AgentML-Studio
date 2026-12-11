@@ -98,8 +98,15 @@ def test_openai_compatible_loop_runs_tools_then_answers(mcp, monkeypatch) -> Non
     fake = NS(chat=NS(completions=NS(create=create)))
     monkeypatch.setattr(openai_agent, "client_for", lambda provider: fake)
     result = agent_mod.run_agent("how big is loans?", mcp=mcp, provider="cloudflare", model="m")
-    assert result.answer == "loans has 30 rows" and result.turns == 3
+    # Wave 1 receipt audit: "30" is grounded in the list_datasets result but
+    # no receipt-backed tool produced it, so the loop appends the audit and
+    # marks the number unverified (the citation doctrine: numbers come from
+    # receipted tools).
+    assert result.answer.startswith("loans has 30 rows") and result.turns == 3
+    assert "UNVERIFIED" in result.answer and "30" in result.unverified_claims
+    assert result.receipts == []
     assert [c["tool"] for c in result.tool_calls] == ["list_datasets"]
+    assert "receipt" in result.tool_calls[0] and result.tool_calls[0]["receipt"] is None
     tool_messages = [m for m in sent[-1] if m["role"] == "tool"]
     assert "loans" in tool_messages[0]["content"] and "invalid tool arguments" in tool_messages[1]["content"]
     assert all(m["content"] is not None for m in sent[-1])

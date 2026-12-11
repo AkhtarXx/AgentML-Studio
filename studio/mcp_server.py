@@ -24,13 +24,28 @@ stdin EOF exits cleanly (exit code 0).
 
 Tools
 -----
-The 12 tools are implemented exactly once in :class:`StudioTools` — the JSON-RPC
+The tools are implemented exactly once in :class:`StudioTools` — the JSON-RPC
 layer here and the argparse front-end in ``studio/cli.py`` share the same
 instances (one implementation, two transports). ``verify_report`` does NOT
 reimplement claim checking: it builds the request and calls
 ``HarnessOrchestrator.verify_agent_report`` — the exact internal function the
 FastAPI ``POST /verify`` endpoint (services/orchestrator_service/app.py) calls —
 on the dataset's stored rows and its routed industry.
+
+Answer receipts (Wave 1, panel #1 consensus): every DATASET-SCOPED tool
+response carries one provenance envelope (``studio/receipts.py``)::
+
+    {"receipt": {tool, dataset, version, content_hash, engine_fingerprint,
+                 gate_summary, ran_at}, ...result}
+
+ONE envelope per response (first key, so truncation can never cut it); list
+results (``get_lineage``, ``suggest_actions``) arrive wrapped as
+``{"receipt": ..., "items": [...]}``. The lake-wide inventory/liveness tools
+(``ping``, ``list_datasets``, ``list_actions``) carry no envelope — one
+envelope describes ONE dataset. ``ran_at`` exists ONLY in this live envelope;
+stored artifacts (run cards, audit bundles) are timestamp-free. Receipts are
+checkable: pass the envelope to ``verify_report``'s ``receipts`` argument and
+a fabricated/mismatched receipt is rejected against stored state.
 
 Usage::
 
@@ -53,6 +68,7 @@ from pydantic import ValidationError
 from studio.actions import list_actions as _registry_list_actions
 from studio.charts import CHART_KINDS, make_chart
 from studio.datalake import DataLake
+from studio.receipts import RECEIPT_TOOLS, attach_receipt
 
 INGEST_ROOT_ENV = "STUDIO_INGEST_ROOT"
 from studio.prep_session import PrepSession
@@ -422,7 +438,8 @@ class StudioTools:
         return make_chart(self.lake, name, kind, columns=columns, version=version)
 
     # ---- verification ------------------------------------------------------------------
-    def verify_report(self, name: str, claims: Any, version: int | None = None) -> dict[str, Any]:
+    def verify_report(self, name: str, claims: Any, version: int | None = None,
+                      receipts: Any = None) -> dict[str, Any]:
         """Mirror the orchestrator POST /verify semantics on a stored dataset.
 
         Re-runs the deterministic harness on the dataset's stored rows (the same
@@ -437,6 +454,14 @@ class StudioTools:
         runs-cached harness run for that version (the sqlite ``runs`` row the
         save seeded, engine-fingerprint-verified on load). Default None =
         latest, the previous behavior unchanged.
+
+        ``receipts`` (optional, Wave 1) authenticates answer receipts — the
+        provenance envelopes attached to MCP tool responses — against stored
+        state: each is recomputed (dataset, version, content hash prefix,
+        engine fingerprint, gate summary) and reported under
+        ``receipt_checks`` as verified/rejected. This is the enforcement
+        backstop for receipt-cited answers: a fabricated or mismatched
+        receipt is rejected, never silently accepted.
         """
         from services.orchestrator_service.orchestrator import HarnessOrchestrator
         from services.orchestrator_service.verification import VerifyAgentReportRequest
@@ -450,7 +475,49 @@ class StudioTools:
             sample_rows=rows,
             agent_report=report,
         )
-        return HarnessOrchestrator().verify_agent_report(request).model_dump(mode="json")
+        response = HarnessOrchestrator().verify_agent_report(request).model_dump(mode="json")
+        if receipts is not None:
+            from studio import receipts as receipt_module
+
+            if not isinstance(receipts, list):
+                raise ToolArgumentError("receipts must be a list of receipt objects")
+            checks = [receipt_module.verify_receipt(self.lake, receipt) for receipt in receipts]
+            response["receipt_checks"] = {
+                "summary": {
+                    "verified": sum(1 for check in checks if check["status"] == "verified"),
+                    "rejected": sum(1 for check in checks if check["status"] == "rejected"),
+                },
+                "checks": checks,
+            }
+        return response
+
+    # ---- ML-readiness score (Wave 1, Item 3) -----------------------------------------
+    def ml_test_score(self, name: str, version: int | None = None) -> dict[str, Any]:
+        """ML-readiness score (Breck-aligned, covering N of 28 tests) — honest by design.
+
+        Joins the sqlite-cached gate run (Data/Model slots through the frozen
+        gate->Breck mapping), the ``verify_training_run`` replay of stored
+        training reports (Infra: training is reproducible) and stored
+        ``monitor_model`` results (Monitoring). Deterministic from stored
+        state; never claims full Breck coverage. See studio/ml_test_score.py.
+        """
+        from studio.ml_test_score import compute_ml_test_score
+
+        return compute_ml_test_score(self.lake, name, version)
+
+    # ---- finance auditor bundle export (Wave 1, Item 4) ------------------------------
+    def audit_bundle(self, name: str, version: int | None = None) -> dict[str, Any]:
+        """One replayable evidence artifact for auditors (markdown + json sidecars).
+
+        Receipts for every included number, gate failures as the flagged
+        exceptions, deterministic /verify recomputation of the headline
+        numbers, and the lineage chain reference — byte-identical on
+        regeneration. An evidence artifact for auditors, NEVER an "audited"
+        opinion. See studio/receipts.py.
+        """
+        from studio.receipts import export_audit_bundle
+
+        return export_audit_bundle(self.lake, name, version)
 
 
     # ---- modelling -------------------------------------------------------------------
@@ -505,6 +572,9 @@ class StudioTools:
         return {
             "industry": report["industry"], "selected": report["selected"],
             "selection_metric": report["selection_metric"],
+            # version pin (Wave 1): the receipt envelope on this response must
+            # describe the version the model trained on, not the lake's latest
+            "version": manifest.version,
             "candidates": [{"candidate": c.get("candidate"), "status": c.get("status"),
                             "scores": c.get("scores")} for c in report["validation"]],
             "test": {"support": test["support"], "scores": test["scores"],
@@ -785,7 +855,9 @@ def _tool_specs() -> list[dict[str, Any]]:
                 "Re-run the deterministic harness on the dataset's rows and cross-check the agent's "
                 "claims (verified / rejected / unverifiable, each with evidence) — the orchestrator "
                 "POST /verify semantics (services/orchestrator_service/app.py). Pass 'version' to "
-                "check claims against a STORED intermediate version instead of the latest."
+                "check claims against a STORED intermediate version instead of the latest. Pass "
+                "'receipts' to authenticate answer receipts (the provenance envelopes attached to "
+                "tool responses) against stored state — fabricated or mismatched receipts are rejected."
             ),
             "inputSchema": _schema(
                 {
@@ -810,8 +882,60 @@ def _tool_specs() -> list[dict[str, Any]]:
                             "object is accepted too."
                         ),
                     },
+                    "receipts": {
+                        "type": "array",
+                        "items": {"type": "object"},
+                        "description": (
+                            "optional answer receipts to authenticate: the {tool, dataset, version, "
+                            "content_hash, engine_fingerprint, gate_summary} envelopes attached to "
+                            "tool responses. Each is recomputed against stored state and reported "
+                            "under receipt_checks (verified / rejected with problems)."
+                        ),
+                    },
                 },
                 ["name", "claims"],
+            ),
+        },
+        {
+            "name": "ml_test_score",
+            "description": (
+                "ML-readiness score (Breck-aligned, covering up to 7 of 28 tests) for a dataset "
+                "version — honestly labeled, never claiming full Breck coverage. Joins the cached "
+                "gate run (Data/Model slots via a frozen gate->Breck mapping), the deterministic "
+                "verify_training_run replay of stored training reports (Infrastructure: training is "
+                "reproducible) and stored monitor_model results (Monitoring). Deterministic from "
+                "stored state; failing gates are named in the output."
+            ),
+            "inputSchema": _schema(
+                {
+                    "name": name_prop,
+                    "version": {
+                        "type": "integer",
+                        "description": "dataset version to score (default: the latest)",
+                    },
+                },
+                ["name"],
+            ),
+        },
+        {
+            "name": "audit_bundle",
+            "description": (
+                "Export the finance auditor evidence bundle for a dataset version: one replayable "
+                "artifact (markdown + json sidecars next to the data) with a receipt for every "
+                "included number, gate failures as the flagged exceptions, deterministic /verify "
+                "recomputation of the headline numbers, and the lineage chain reference. "
+                "Byte-identical on regeneration. An evidence artifact FOR auditors — not an "
+                "audit opinion, and the dataset is never 'audited'."
+            ),
+            "inputSchema": _schema(
+                {
+                    "name": name_prop,
+                    "version": {
+                        "type": "integer",
+                        "description": "dataset version to bundle (default: the latest)",
+                    },
+                },
+                ["name"],
             ),
         },
     ]
@@ -836,6 +960,8 @@ def _tool_specs() -> list[dict[str, Any]]:
         "get_lineage": {"readOnlyHint": True},
         "make_chart": {"readOnlyHint": True},
         "verify_report": {"readOnlyHint": True},
+        "ml_test_score": {"readOnlyHint": True},
+        "audit_bundle": {"readOnlyHint": False, "destructiveHint": False},
         "ingest_file": {"readOnlyHint": False, "destructiveHint": False},
         "ingest_url": {"readOnlyHint": False, "destructiveHint": False},
         "apply_action": {"readOnlyHint": False, "destructiveHint": True},
@@ -988,6 +1114,11 @@ class StudioMCP:
         if not isinstance(arguments, dict):
             raise ToolArgumentError("tools/call params.arguments must be a JSON object")
         result = handler(arguments)
+        # Wave 1 receipt envelope (single choke point): every dataset-scoped
+        # tool response carries ONE provenance envelope. Inventory/liveness
+        # tools and non-dataset results pass through untouched; a receipt
+        # computation failure degrades to a note, never a tool failure.
+        result = attach_receipt(self.tools.lake, name, arguments, result)
         return {
             "content": [{"type": "text", "text": json.dumps(result, ensure_ascii=True, default=str)}]
         }
@@ -1160,12 +1291,31 @@ class StudioMCP:
                 "argument 'claims' is required (a list of claim dicts; see the tool schema)"
             )
         version = _optional_int(args, "version")
+        receipts = args.get("receipts")
+        if receipts is not None and not isinstance(receipts, list):
+            raise ToolArgumentError("argument 'receipts' must be a list of receipt objects")
         try:
             return self.tools.verify_report(
-                _require_str(args, "name"), args["claims"], version=version
+                _require_str(args, "name"), args["claims"], version=version, receipts=receipts
             )
         except ValueError as exc:
             # unknown dataset/version etc. is an argument problem, not an internal error
+            raise ToolArgumentError(str(exc)) from None
+
+    def _tool_ml_test_score(self, args: dict[str, Any]) -> Any:
+        try:
+            return self.tools.ml_test_score(
+                _require_str(args, "name"), version=_optional_int(args, "version")
+            )
+        except ValueError as exc:
+            raise ToolArgumentError(str(exc)) from None
+
+    def _tool_audit_bundle(self, args: dict[str, Any]) -> Any:
+        try:
+            return self.tools.audit_bundle(
+                _require_str(args, "name"), version=_optional_int(args, "version")
+            )
+        except ValueError as exc:
             raise ToolArgumentError(str(exc)) from None
 
 
