@@ -48,6 +48,28 @@ _SENTINEL_STRINGS = frozenset({"?", "na", "n/a", "none", "null", "-"})
 _SENTINEL_MIN_ROWS = 25     # sentinel screen needs >=25 rows (guard as usual)
 _SENTINEL_RATIO = 0.20      # per-column sentinel share > 20% -> warning
 
+# Competition fix wave 1 (KC1): the extreme-point screen. KC1's verdict on the
+# Ames run was that the famous GrLivArea outliers (Ids 524, 1299, verified in
+# the data) were "flagged by NOTHING" while every winning workflow removes
+# them (Ikram-Saidane: "Outlier removal (5 identified data points)"). The
+# screen uses Tukey's FAR-OUT fence (Q1-3*IQR / Q3+3*IQR), not the 1.5x
+# review fence: on Ames GrLivArea the far-out fence isolates exactly 4 points
+# (Ids 524/692/1183/1299, both famous ones included) where 1.5*IQR sweeps in
+# 31 — an extreme-POINT screen must not drown the operator. FP discipline,
+# measured on the mirrors: bounded ordinal/count integer scales are excluded
+# (the shared _bounded_integer_scale rule: OverallQual/MoSold/dependents-style
+# scales stay silent), binary columns and degenerate IQR=0 columns are skipped
+# (the zero-inflation screen owns those; the GMSC delinquency counts would
+# otherwise flag every nonzero count), and identifier/status roles stay out
+# like every other numeric screen. GMSC sanity: DebtRatio (max 329,664) and
+# RUOL (max 50,708) surface as extreme points, as KC2's BNK-FIND-07 already
+# established they should.
+_OUTLIER_MIN_ROWS = 25          # guard tier as usual: swarm fixtures (4-20 rows) stay silent
+_OUTLIER_FENCE_IQR = 3.0        # Tukey far-out fence: beyond Q3 + 3*IQR / below Q1 - 3*IQR
+_OUTLIER_MAX_LISTED_ROWS = 10   # row positions named per column, most extreme first
+_OUTLIER_MAX_COLUMNS = 8        # columns reported, worst beyond-fence share first
+_OUTLIER_SYSTEMATIC_SHARE = 0.01  # >=1% beyond the fence: systematic tail (warning), else isolated points (insight)
+
 # P1.1 (Round 7): entity-panel split risk. Entity-like identifier columns
 # (patient_/customer_/user_/device_/unit_ style) with rows-per-entity > 1 mean a
 # row-level train/test split puts the SAME entity on both sides: EEG
@@ -596,6 +618,37 @@ def _numeric_column_looks_continuous(values: list[float]) -> bool:
     return len(set(values)) > 5
 
 
+# Competition fix wave 1 (KC1 Ames reality check): bounded ordinal/count
+# integer scales. A dominant small-integer value on such a column is an
+# ordinal MODE, not a defaulted sentinel — KC1 measured the false positives
+# the unbounded rule produced on the Ames quality/room scales ("OverallCond=5
+# (56%), BedroomAbvGr=3 (55%) are ordinal modes, not sentinels"), while every
+# true sentinel family the screens exist for sits far outside any bounded
+# scale: HPSA-style 999.99 defaults are non-integers, the GMSC 96/98
+# delinquency markers span 0-98 (range >> any ordinal scale, KC2 verified the
+# family fires by name), and capped magnitudes (999, 1.2T) sit orders above
+# the real support. Observed ordinal/count spans stay well under the bar:
+# Ames quality scales 1-10, room counts 0-14, GMSC dependents 0-20.
+_ORDINAL_MAX_RANGE = 25
+
+
+def _bounded_integer_scale(values: list[float]) -> bool:
+    """Every value is an integer and the full range is ordinal-scale small.
+
+    One shared rule for the numeric sentinel screen's ordinal-mode exclusion
+    and the extreme-point screen's ordinal skip, so the two screens can never
+    disagree about what counts as a bounded scale (KC1: the sentinel FPs on
+    OverallCond=5 / BedroomAbvGr=3 are exactly the modes such screens must
+    not flag, while 999.99 and 96/98-style markers must keep firing — those
+    fail the all-integer or range test by construction).
+    """
+    if not values:
+        return False
+    if any(abs(value - round(value)) > 1e-9 for value in values):
+        return False
+    return max(values) - min(values) <= _ORDINAL_MAX_RANGE
+
+
 def compute_sota_statistical_findings(
     profile: DatasetProfile,
     sample_rows: list[dict[str, Any]] | None = None,
@@ -742,6 +795,22 @@ def compute_sota_statistical_findings(
     if series_map:
         col_stats: dict[str, dict[str, float]] = {}
         transform_candidates: list[str] = []
+        # Competition fix wave 1 (KC1): the pinned regression/monetary target
+        # joins the transform audit as a first-class recommendation, not just
+        # another row in the moments table. KC1 measured the gap: the audit
+        # "recommends log1p/Box-Cox for features - LotArea (skew 12.20),
+        # LotFrontage 2.16, MasVnrArea 2.67... SalePrice never listed", while
+        # the log target is "the one transform that defines this competition"
+        # (SalePrice skew 1.8829 -> 0.1213 after log; winners log1p the target
+        # because "by training models to predict log y under squared error we
+        # optimize the square of the competition metric directly", d2l.ai).
+        # The recommendation points at the registered log_transform action and
+        # carries KC1's pairing caution: applying it is only safe with a
+        # regression pool that can fit the transformed target — measured both
+        # directions, log target + the old gradient-descent-only pool = 0.4242
+        # (naive-fallback catastrophe), log target + the regularized linear_cv
+        # candidate landing in this same release = the winning move.
+        target_transform_entries: list[dict[str, Any]] = []
         for col_name, idx_map in series_map.items():
             if col_name in target_col_names and len(set(idx_map.values())) <= 2:
                 continue
@@ -789,9 +858,38 @@ def compute_sota_statistical_findings(
             }
             if abs(skew) > 1.2 or kurt > 2.5 or (mean_v > 0 and std_v > 1.5 * abs(mean_v)):
                 transform_rec = "log1p / Box-Cox" if min(vals) >= 0 else "Yeo-Johnson"
-                transform_candidates.append(f"{col_name} ({transform_rec}, skew={skew:.2f})")
+                entry = f"{col_name} ({transform_rec}, skew={skew:.2f})"
+                transform_candidates.append(entry)
+                if col_name in target_col_names:
+                    target_transform_entries.append(
+                        {"target": col_name, "transform": transform_rec, "skewness": round(skew, 4)}
+                    )
 
+        # Target transform entries lead every displayed list: the target is
+        # the one transform that changes the loss surface itself (KC1), so it
+        # must never be truncated out of the [:5] display windows again.
+        target_entry_set = {entry["target"] for entry in target_transform_entries}
+        ordered_candidates = [c for c in transform_candidates if c.split(" (", 1)[0] in target_entry_set] + [
+            c for c in transform_candidates if c.split(" (", 1)[0] not in target_entry_set
+        ]
+        target_recommendation = None
+        if target_transform_entries:
+            target_recommendation = {
+                "targets": target_transform_entries,
+                "registered_action": "log_transform",
+                "note": (
+                    "apply the registered log_transform prep action to the target (KC1 Ames: SalePrice skew "
+                    "1.88 -> 0.12 after log) BEFORE splitting; safe with this release's regression pool - "
+                    "the regularized linear_cv candidate fits the transformed target (measured 0.4242 "
+                    "naive-fallback before the candidate existed vs ~0.15-0.18 with it)"
+                ),
+            }
         if col_stats:
+            affected_columns = list(col_stats.keys())
+            for entry in target_transform_entries:  # target first, deduped
+                if entry["target"] in affected_columns:
+                    affected_columns.remove(entry["target"])
+                affected_columns.insert(0, entry["target"])
             findings.append(
                 DomainFinding(
                     finding_id="sota_stat_distribution_skew_and_transforms",
@@ -800,19 +898,37 @@ def compute_sota_statistical_findings(
                     metric_name="feature_distribution_moments",
                     metric_value={
                         "columns_profiled": len(col_stats),
-                        "transform_recommended_columns": transform_candidates[:5],
+                        "transform_recommended_columns": ordered_candidates[:5],
+                        "target_transform_recommendation": target_recommendation,
                         "summary_moments": dict(list(col_stats.items())[:5]),
                     },
                     interpretation=(
                         f"Computed parametric (mean/std/skewness/kurtosis) and non-parametric (median/IQR) moments across "
-                        f"{len(col_stats)} quantitative columns; {len(transform_candidates)} column(s) exhibit right-skew or heavy tail dispersion."
+                        f"{len(col_stats)} quantitative columns; {len(transform_candidates)} column(s) exhibit right-skew or heavy tail dispersion"
+                        + (
+                            f", including {len(target_transform_entries)} regression/monetary target(s) "
+                            f"({', '.join(sorted(target_entry_set))}) - the target transform is the one that "
+                            f"defines the loss surface (KC1: SalePrice skew 1.88 -> 0.12 after log)."
+                            if target_transform_entries
+                            else "."
+                        )
                     ),
                     recommended_action=(
-                        f"Apply variance-stabilizing transforms ({'; '.join(transform_candidates[:4])}) inside CV folds before linear/neural modeling."
-                        if transform_candidates
-                        else "Quantitative distributions are bounded; standard z-score or robust median/IQR scaling inside CV folds is sufficient."
+                        (
+                            f"Apply the registered log_transform action to the skewed target(s) {sorted(target_entry_set)} "
+                            f"before splitting (KC1's measured pairing caution: only with a regression pool that can fit "
+                            f"the transformed target - the regularized linear candidate in this release; log target + a "
+                            f"weak linear pool measured 0.4242, at naive level). "
+                            if target_transform_entries
+                            else ""
+                        )
+                        + (
+                            f"Apply variance-stabilizing transforms ({'; '.join(ordered_candidates[:4])}) inside CV folds before linear/neural modeling."
+                            if transform_candidates
+                            else "Quantitative distributions are bounded; standard z-score or robust median/IQR scaling inside CV folds is sufficient."
+                        )
                     ),
-                    affected_columns=list(col_stats.keys())[:5],
+                    affected_columns=affected_columns[:5],
                 )
             )
 
@@ -1145,6 +1261,13 @@ def compute_sota_statistical_findings(
             t_map = series_map.get(t_col)
             if not t_map or len(t_map) < _IMBALANCE_MIN_ROWS:
                 continue
+            if len(set(t_map.values())) > 2:
+                # Task-aware guard (KC1): a continuous regression target has no
+                # classes. The binary screen misfired on the Ames run verbatim -
+                # "SalePrice, minority_share 0.0, positives 1460, negatives 0" -
+                # because every price exceeded the 0.5 class threshold. Same
+                # guard convention as the AUROC screens above.
+                continue
             n_pos = sum(1 for v in t_map.values() if v > 0.5)
             n_neg = len(t_map) - n_pos
             minority_share = min(n_pos, n_neg) / len(t_map)
@@ -1446,6 +1569,15 @@ def compute_sota_statistical_findings(
             share = count / len(numbers)
             if share <= _SENTINEL_RATIO or value == 0.0:
                 continue
+            if _bounded_integer_scale(numbers):
+                # Ordinal-mode exclusion (competition fix wave 1, KC1): a
+                # dominant integer on a bounded integer scale is the scale's
+                # MODE, not a defaulted sentinel — the Ames run flagged
+                # OverallCond=5 (56%) and BedroomAbvGr=3 (55%) as sentinels.
+                # The true sentinel families stay in scope by construction:
+                # 999.99 is fractional, and the GMSC 96/98 markers span 0-98,
+                # far beyond any ordinal range.
+                continue
             monetary = "monetary" in col.semantic_tags
             if not (monetary or _numeric_column_looks_continuous(numbers)):
                 continue
@@ -1541,6 +1673,103 @@ def compute_sota_statistical_findings(
                         "and repeated categorical codes do NOT match this signature (tested non-targets)."
                     ),
                     affected_columns=[rec["column"] for rec in hash_records][:5],
+                )
+            )
+
+    # 9d. CORE: extreme-point review screen (competition fix wave 1, KC1).
+    # Deterministic robust-fence pass over every numeric column: points beyond
+    # Tukey's far-out fence (Q1-3*IQR / Q3+3*IQR) are named for REVIEW with
+    # 1-based row positions — never blocking, never a drop command: a
+    # far-out point may be a data error (the Ames GrLivArea mansions that
+    # sold cheap are the classic removal case) or a legitimate extreme (the
+    # $755K house IS real), and only the operator can tell them apart. The
+    # measured Ames target: GrLivArea flags exactly the famous outliers Ids
+    # 524/1299 (with 692/1183, the two consistent mansions). Guards keep the
+    # screen quiet where it has nothing to say: bounded ordinal/count integer
+    # scales (the shared _bounded_integer_scale rule), binary columns,
+    # degenerate IQR=0 near-constant columns (zero-inflation owns those) and
+    # identifier/status roles. GMSC discipline: DebtRatio max 329,664 and
+    # RUOL max 50,708 surface as extreme points (KC2's home-turf verdict),
+    # while ordinal columns do not.
+    if rows and series_map and max(len(rows), profile.row_count) >= _OUTLIER_MIN_ROWS:
+        profile_columns = {c.name: c for c in profile.columns}
+        extreme_columns: list[dict[str, Any]] = []
+        for col_name, idx_map in series_map.items():
+            col = profile_columns.get(col_name)
+            if col is not None and (
+                col.dtype == "identifier"
+                or "identifier" in col.semantic_tags
+                or "status" in col.semantic_tags
+            ):
+                continue
+            values = sorted(idx_map.values())
+            n = len(values)
+            if n < _OUTLIER_MIN_ROWS or len(set(values)) <= 2:
+                continue
+            if _bounded_integer_scale(values):
+                continue  # ordinal/count scale: a far-out "point" is just the scale's top step
+            q25 = values[max(0, int(0.25 * (n - 1)))]
+            q75 = values[min(n - 1, int(0.75 * (n - 1)))]
+            iqr = q75 - q25
+            if iqr <= 0:
+                continue  # near-constant column: the zero-inflation screen owns it
+            hi_fence = q75 + _OUTLIER_FENCE_IQR * iqr
+            lo_fence = q25 - _OUTLIER_FENCE_IQR * iqr
+            hits = [
+                (index, value, value - hi_fence if value > hi_fence else lo_fence - value)
+                for index, value in idx_map.items()
+                if value > hi_fence or value < lo_fence
+            ]
+            if not hits:
+                continue
+            # Most extreme first (distance beyond the violated fence), row
+            # position breaking ties: deterministic total order.
+            hits.sort(key=lambda hit: (-hit[2], hit[0]))
+            extreme_columns.append(
+                {
+                    "column": col_name,
+                    "count": len(hits),
+                    "share": round(len(hits) / n, 4),
+                    "fence_low": round(lo_fence, 4),
+                    "fence_high": round(hi_fence, 4),
+                    "row_positions_1_based": [hit[0] + 1 for hit in hits[:_OUTLIER_MAX_LISTED_ROWS]],
+                    "worst_value": round(hits[0][1], 4),
+                }
+            )
+        if extreme_columns:
+            extreme_columns.sort(key=lambda entry: (-entry["share"], entry["column"]))
+            worst = extreme_columns[0]
+            findings.append(
+                DomainFinding(
+                    finding_id="core_stat_extreme_points",
+                    title="CORE Extreme-Point Review Screen (Tukey Far-Out Fence)",
+                    severity="warning" if worst["share"] >= _OUTLIER_SYSTEMATIC_SHARE else "insight",
+                    metric_name="extreme_point_count",
+                    metric_value={
+                        "columns": extreme_columns[:_OUTLIER_MAX_COLUMNS],
+                        "fence": f"Q1 - {int(_OUTLIER_FENCE_IQR)}*IQR / Q3 + {int(_OUTLIER_FENCE_IQR)}*IQR (Tukey far-out)",
+                        "systematic_share_threshold": _OUTLIER_SYSTEMATIC_SHARE,
+                        "min_rows": _OUTLIER_MIN_ROWS,
+                        "screen_basis": "review-only: never blocking, never an automatic drop",
+                    },
+                    interpretation=(
+                        f"{len(extreme_columns)} numeric column(s) carry points beyond the Tukey far-out fence: "
+                        f"'{worst['column']}' has {worst['count']} of {worst['share']:.1%} beyond "
+                        f"[{worst['fence_low']:g}, {worst['fence_high']:g}] (worst value {worst['worst_value']:g} at "
+                        f"row position {worst['row_positions_1_based'][0]}). The Ames reality check (KC1) measured "
+                        f"these surfacing nowhere: the famous GrLivArea outliers (Ids 524, 1299) were 'flagged by "
+                        f"NOTHING' while winning workflows remove them. This finding names review candidates only - "
+                        f"a legitimate extreme (the $755K mansion) and a data error look identical to a fence."
+                    ),
+                    recommended_action=(
+                        "Review the named rows before fitting: confirm whether each far-out point is a data error, a "
+                        "sentinel-style contamination, or a legitimate extreme (the KC1 winners removed 5 identified "
+                        "points). Never drop blindly - if removal is justified, record it as a versioned prep action "
+                        "and refit, reporting both with and without the flagged rows so the effect is measured; "
+                        "prefer robust metrics and the tool's regularized candidates, which tolerate heavy tails "
+                        "better than dropping rows by reflex."
+                    ),
+                    affected_columns=[entry["column"] for entry in extreme_columns[:5]],
                 )
             )
 

@@ -25,3 +25,7 @@ benchmark/real_data/**/*.rar
 benchmark/real_data/**/*.arff
 benchmark/real_data/**/*.data
 benchmark/real_data/**/*.txt
+
+# KC reality-check mirrors (Ames / GMSC) downloaded into data/ by the
+# competition fix verification protocol — multi-MB raw Kaggle mirrors
+data/

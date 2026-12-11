@@ -100,7 +100,12 @@ def test_baseline_is_independent_of_holdout_and_recomputes_reports(task):
     manifest = build_split_manifest("fixture", 1, rows, target="outcome", time_column="event_day")
     config = TrainingConfig(task=task, features=["measurement", "segment"], group_report="segment")
     report = train_baseline(rows, manifest, config)
-    assert report["selected"] == "linear"
+    # Competition fix wave 1 (KC1): the default regression pool now carries the
+    # regularized linear_cv candidate alongside the gradient-descent linear;
+    # on this near-linear fixture it wins the inner MAE selection (the
+    # classification pool is unchanged). Pinned deliberately to keep the
+    # assertion strict about exactly which default-pool member ships.
+    assert report["selected"] == ("linear" if task == "classification" else "linear_cv")
     verify_training_run(rows, manifest, report)
     tampered = deepcopy(report)
     tampered["test"]["predictions"][0] += 1
