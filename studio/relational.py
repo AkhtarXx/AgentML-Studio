@@ -162,3 +162,72 @@ def verify_relational_features(lake: DataLake, artifact: dict) -> list[dict]:
     if canonical_json(expected) != canonical_json(artifact):
         raise ValueError("relational artifact differs from the replayed plan or source snapshots")
     return expected["rows"]
+
+
+def declared_key_uniqueness(lake: DataLake, plan: RelationalPlan) -> list[dict]:
+    """Join-cardinality findings for the plan's declared key sets (Wave 2, R5 item 7).
+
+    Additive to the point-in-time join (it never changes
+    ``build_relational_features`` output or the artifact hash): for the
+    anchor's key set and every source's key set, scan EVERY stored version
+    of that dataset — a key set UNIQUE in one version but DUPLICATED in
+    another is violated observed uniqueness. The join the plan describes is
+    1:1 at the unique versions and would fan out at the duplicated ones (a
+    matched key with N rows multiplies the anchor row), which is the
+    r/SQL perennial behind ~5% engine-level row inflation.
+
+    Severity ``warning`` (never a blocker — the finding records a fact for
+    the reviewer), with per-version group-count-vs-row-count evidence.
+    Keys duplicated in EVERY version are ordinary 1:N (stays advisory —
+    the executor's reshape row-count notes own that); keys unique in every
+    version yield nothing. Deterministic: key sets deduplicated and sorted,
+    versions scanned in order, no timestamps.
+    """
+    declared: set[tuple[str, tuple[str, ...]]] = {(plan.anchor.dataset, tuple(plan.keys))}
+    for source in plan.sources:
+        declared.add((source.dataset, tuple(source.keys)))
+    findings: list[dict] = []
+    for dataset, keys in sorted(declared):
+        per_version: list[dict] = []
+        for version in range(1, lake.latest_version(dataset) + 1):
+            rows = lake.get_snapshot_rows(dataset, version)
+            complete = [
+                tuple(str(row.get(key)) for key in keys)
+                for row in rows
+                if all(
+                    row.get(key) is not None and str(row.get(key)).strip()
+                    for key in keys
+                )
+            ]
+            counts = Counter(complete)
+            duplicated = {key: count for key, count in counts.items() if count > 1}
+            per_version.append(
+                {
+                    "version": version,
+                    "rows": len(rows),
+                    "keyed_rows": len(complete),
+                    "distinct_groups": len(counts),
+                    "duplicated_groups": len(duplicated),
+                    "affected_rows": sum(duplicated.values()),
+                }
+            )
+        unique_versions = [
+            item["version"] for item in per_version
+            if item["keyed_rows"] > 0 and item["duplicated_groups"] == 0
+        ]
+        duplicated_versions = [
+            item["version"] for item in per_version if item["duplicated_groups"] > 0
+        ]
+        if unique_versions and duplicated_versions:
+            findings.append(
+                {
+                    "kind": "join_cardinality",
+                    "dataset": dataset,
+                    "keys": list(keys),
+                    "severity": "warning",
+                    "unique_versions": unique_versions,
+                    "duplicated_versions": duplicated_versions,
+                    "evidence": per_version,
+                }
+            )
+    return findings

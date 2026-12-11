@@ -183,6 +183,36 @@ def compare_versions(
                     "reference_count": total_before, "candidate_count": total_after,
                     "new_category_count": len(after.keys() - before.keys()),
                 })
+        # Join cardinality (Wave 2, R5 item 7): a column UNIQUE in the reference
+        # version but DUPLICATED in the candidate is VIOLATED observed uniqueness
+        # — the join/groupby key fans out and re-joining the candidate multiplies
+        # rows (the r/SQL perennial; ~5% engine-level row inflation). A key that
+        # was ALREADY duplicated in the reference is ordinary 1:N fan-out: it
+        # stays advisory (the executor's reshape row-count notes own that), and
+        # declared-contract uniqueness is deliberately NOT a policy field — the
+        # evidence rejected that form; only violated OBSERVED uniqueness fires.
+        reference_keys = Counter(
+            value
+            for row in reference
+            if (value := row.get(base.name)) is not None and value != ""
+        )
+        candidate_keys = Counter(
+            value
+            for row in candidate
+            if (value := row.get(name)) is not None and value != ""
+        )
+        duplicated = {value: count for value, count in candidate_keys.items() if count > 1}
+        if reference_keys and max(reference_keys.values()) == 1 and duplicated:
+            check(name, "join_cardinality", False, "warning", {
+                "reference_rows": len(reference),
+                "reference_distinct": len(reference_keys),
+                "candidate_rows": len(candidate),
+                "candidate_distinct": len(candidate_keys),
+                "duplicated_groups": len(duplicated),
+                "affected_rows": sum(duplicated.values()),
+                "max_group_size": max(duplicated.values()),
+                "fan_out_ratio": round(len(candidate) / len(candidate_keys), 4),
+            })
     for name in sorted(candidate_columns.keys() - matched):
         check(name, "new_column", False, "info", {})
 

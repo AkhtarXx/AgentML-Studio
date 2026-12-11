@@ -28,6 +28,8 @@ Subcommands::
     runcard NAME [--version N]   (print the run card of a stored version)
     explain NAME --from vN --to vM   (what changed between two versions; facts only)
     eval-claims NAME (--add '<json>' | --list)   (persistent claims re-verified on every save)
+    why NAME --row ID [--version N]  (row-fate chain: which entry/action/params moved a row)
+    check --dupes CSV [--columns '<json>']  (standalone layered duplicate-payment screen; exit 2 on clusters)
     mcp                      (launch the stdio MCP server)
 
 ``--json`` and ``--root PATH`` are accepted by every subcommand (and by the
@@ -1218,6 +1220,48 @@ def _cmd_eval_claims(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_why(args: argparse.Namespace) -> int:
+    """Print the row-fate chain of one row (Wave 2 row-fate index).
+
+    ``why NAME --row ID [--version N]`` answers "which entry/action/params
+    moved this row" from the per-dataset row-fate index: the ordered fate
+    events with their lineage attribution, plus the row's state at
+    ``--version``. Deterministic facts only — no timestamps, no causal
+    language beyond the recorded lineage attribution.
+    """
+    tools = _tools_for(args)
+    fate = tools.lake.row_fate(args.name, args.row, version=args.version)
+    if args.json:
+        _dump_json(fate)
+        return 0
+
+    resolved = fate.get("resolved_from")
+    if resolved:
+        print(
+            f"row {args.row!r} = position {resolved['position']} (0-based) of "
+            f"v{resolved['version']}, content hash {fate['key'][:16]}"
+        )
+    key = fate["key"] if fate["key_mode"] == "identifier" else f"{fate['key'][:16]}…"
+    print(f"row fate - {fate['dataset']!r} row {key!r}")
+    print(f"identity: {fate['identity']}")
+    for event in fate["events"]:
+        attribution = f"by {event['action_id']}"
+        if event["entry_id"]:
+            attribution += f" (entry {event['entry_id'][:8]})"
+        if event["params"] is not None:
+            attribution += f" params {_truncate(json.dumps(event['params'], sort_keys=True), 96)}"
+        print(
+            f"v{event['version']}  {'present' if event['present'] else 'absent'}  "
+            f"count {event['count']}  {attribution}"
+        )
+    state = fate["state_at_version"]
+    print(
+        f"state at v{state['version']}: {'present' if state['present'] else 'absent'}"
+        f" (count {state['count']})"
+    )
+    return 0
+
+
 def _cmd_llm_status(args: argparse.Namespace) -> int:
     from studio.llm import providers
 
@@ -1306,9 +1350,37 @@ def _cmd_ask(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_check_dupes(args: argparse.Namespace) -> int:
+    """``studio check --dupes <file>``: standalone layered duplicate-payment scan.
+
+    Raw AP CSV in, clusters/exposure out — no lake registration, no harness
+    routing (the engine is the accounting harness's own layered scan via
+    studio/dupes.py). Exit 2 follows the check convention: suspected
+    duplicate clusters ARE a data problem.
+    """
+    from studio import dupes
+
+    mapping = _parse_json_argument(args.columns, "--columns")
+    if mapping is not None and not isinstance(mapping, dict):
+        raise CliUsageError(
+            '--columns must be a JSON object like \'{"vendor": "payee", "amount": "amt"}\''
+        )
+    header, rows = dupes.read_ap_csv(args.dupes)
+    report = {"file": str(Path(args.dupes)), **dupes.run_duplicate_scan(header, rows, mapping)}
+    if args.json:
+        _dump_json(report, compact=True)
+    else:
+        print(dupes.render_duplicate_report(report), end="")
+    return 2 if report["duplicate_cluster_count"] else 0
+
+
 def _cmd_check(args: argparse.Namespace) -> int:
     from studio.notebook import check
 
+    if getattr(args, "dupes", None):
+        return _cmd_check_dupes(args)
+    if not args.target:
+        raise CliUsageError("--target is required for --file/--name checks (only --dupes omits it)")
     if args.name:
         lake = _tools_for(args).lake
         source: Any = lake.get_rows(args.name)
@@ -1810,13 +1882,47 @@ def _build_parser() -> _Parser:
     )
     eval_claims.set_defaults(func=_cmd_eval_claims)
 
+    why = leaf(
+        "why",
+        "print the row-fate chain of one row: which lineage entry/action/params moved it",
+    )
+    why.add_argument("name", metavar="NAME")
+    why.add_argument(
+        "--row",
+        required=True,
+        metavar="ID",
+        help=(
+            "the identifier column's stored value; with no identifier column: a 0-based "
+            "content-order position in --version (default: latest) or a content-hash key"
+        ),
+    )
+    why.add_argument(
+        "--version",
+        type=int,
+        metavar="N",
+        default=None,
+        help="version for position lookup and the reported state (default: latest)",
+    )
+    why.set_defaults(func=_cmd_why)
+
     gate = leaf("check", "leakage / fairness / split gate for a CSV or lake dataset; exit 2 when it must not be modelled")
     where = gate.add_mutually_exclusive_group(required=True)
     where.add_argument("--file", help="CSV/TSV/ZIP file to check")
     where.add_argument("--name", help="lake dataset to check")
-    gate.add_argument("--target", required=True, metavar="COLUMN")
+    where.add_argument(
+        "--dupes",
+        metavar="CSV",
+        help="raw AP file to screen for duplicate payments (layered exact + fuzzy scan, no lake registration)",
+    )
+    gate.add_argument("--target", default=None, help="label column (required for --file/--name; unused with --dupes)")
     gate.add_argument("--group-column", default=None)
     gate.add_argument("--time-column", default=None)
+    gate.add_argument(
+        "--columns",
+        metavar="JSON",
+        default=None,
+        help="[--dupes] explicit column mapping object with vendor/amount/invoice/date roles",
+    )
     gate.add_argument("--fail-on", choices=("blocker", "warning"), default="blocker",
                       help="blocker: fail on leaks/protected attributes/blocker gates (default); warning: also on warnings")
     gate.set_defaults(func=_cmd_check)
