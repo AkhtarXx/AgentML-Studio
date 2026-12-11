@@ -67,7 +67,7 @@ SUB_DOMAIN_PLAYBOOKS: dict[str, dict[str, Any]] = {
             "In-Hospital & 30-Day Post-Admission Mortality Rate (%)",
             "Geometric Mean Length of Stay (GMLOS) vs Expected LOS",
             "LACE Index >= 10 High-Risk Cohort Concentration (%)",
-            "AUROC, PR-AUC, Calibration-in-the-Large Intercept (target 0) & Calibration Slope (target 1) + Brier Score across Demographic Subgroups (report per Van Calster 2019 / TRIPOD+AI; do NOT use the Hosmer-Lemeshow test)",
+            "AUROC, PR-AUC, Calibration-in-the-Large Intercept (target 0) & Calibration Slope (target 1) + Brier Score and O/E (observed/expected) ratio with a 95% CI across Demographic Subgroups (report per Van Calster 2019 / TRIPOD+AI with the event floors: slope/intercept validated only at >=100 events AND >=100 non-events, flexible calibration curves at >=200/200; do NOT use the Hosmer-Lemeshow test)",
         ],
         "workflow_steps": [
             "Run HIPAA Safe Harbor PHI screening to quarantine unmasked SSNs, patient names, exact DOBs, and raw MRNs.",

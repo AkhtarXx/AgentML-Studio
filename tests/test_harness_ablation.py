@@ -57,10 +57,11 @@ WHAT THIS SUITE DOES
           industry payloads.
      OFF  ("generic stats layer") — what a generic EDA pre-analysis layer sees:
           profile_tabular_data + compute_sota_statistical_findings called
-          directly, domain harnesses skipped, and the harness's five
+          directly, domain harnesses skipped, and the harness's six
           methodology-aware screens DISABLED (core_stat_target_leakage_auroc,
           ..._auroc_review, ..._te_fingerprint, core_stat_entity_panel_split_risk,
-          core_stat_sentinel_string_columns). What remains is exactly what any
+          core_stat_sentinel_string_columns, core_stat_hash_shaped_identifier_columns).
+          What remains is exactly what any
           competent generic EDA pass computes: null ratios, duplicate-row
           counts, zero shares, class balance, a correlation scan, distribution
           moments, cardinality/entropy. This is the DS-STAR-analyzer-analogue
@@ -70,7 +71,7 @@ WHAT THIS SUITE DOES
           arm is definitional (recorded as 0), not an empirical measurement.
 
    Sensitivity arm (recorded, not headline): "OFF + core screens" — the same
-   profile + the FULL compute_sota_statistical_findings output with the five
+   profile + the FULL compute_sota_statistical_findings output with the six
    methodology screens ENABLED but all domain gates/findings still disabled.
    It decomposes the ablation delta into "core methodology screens" vs
    "domain gates/findings".
@@ -794,9 +795,10 @@ def build_ablation_corpus(seeds: tuple[int, ...] = SEEDS) -> list[Variant]:
 
 # The harness's methodology-aware core screens. These encode the detection
 # literature (rank-AUROC leakage convention, EEG entity-overlap, Diabetes-130
-# '?'-sentinels, the Wave 1 in-loop target-encoding fingerprint) and are the
-# "domain findings" that the generic EDA layer does NOT compute; they are
-# disabled in the OFF arm.
+# '?'-sentinels, the Wave 1 in-loop target-encoding fingerprint, the Wave 2
+# PetFinder hash-shaped answer-smuggling signature) and are the "domain
+# findings" that the generic EDA layer does NOT compute; they are disabled in
+# the OFF arm.
 METHODOLOGY_SCREEN_FINDING_IDS: frozenset[str] = frozenset(
     {
         "core_stat_target_leakage_auroc",
@@ -804,6 +806,7 @@ METHODOLOGY_SCREEN_FINDING_IDS: frozenset[str] = frozenset(
         "core_stat_target_leakage_te_fingerprint",
         "core_stat_entity_panel_split_risk",
         "core_stat_sentinel_string_columns",
+        "core_stat_hash_shaped_identifier_columns",
     }
 )
 
@@ -962,7 +965,7 @@ def run_condition(variant: Variant, condition: str) -> ConditionResult:
 
 
 def run_off_full_core_sensitivity(variant: Variant) -> ConditionResult:
-    """Sensitivity arm: OFF-condition with the five methodology screens ENABLED.
+    """Sensitivity arm: OFF-condition with the six methodology screens ENABLED.
 
     Domain harnesses still skipped; this decomposes the ablation delta into
     "core methodology screens" vs "domain gates/findings".
@@ -1353,7 +1356,7 @@ def run_ablation(seeds: tuple[int, ...] = SEEDS, include_sensitivity: bool = Tru
                 ),
                 "generic_stats_off": (
                     "profile_tabular_data + compute_sota_statistical_findings called directly with domain "
-                    "harnesses skipped and the five methodology screens disabled ("
+                    "harnesses skipped and the six methodology screens disabled ("
                     + ", ".join(sorted(METHODOLOGY_SCREEN_FINDING_IDS))
                     + "). Retained generic findings: "
                     + ", ".join(sorted(GENERIC_LAYER_FINDING_IDS))
@@ -1364,7 +1367,7 @@ def run_ablation(seeds: tuple[int, ...] = SEEDS, include_sensitivity: bool = Tru
                     "findings to flag anything. Not an empirical run."
                 ),
                 "off_full_core_sensitivity": (
-                    "OFF-condition with the five methodology screens ENABLED (domain "
+                    "OFF-condition with the six methodology screens ENABLED (domain "
                     "harnesses still skipped) - decomposes the delta into core screens vs domain gates."
                 ),
             },
@@ -1734,7 +1737,7 @@ def write_benchmark_artifacts(result: dict[str, Any]) -> None:
         "3. **The no-tool arm is definitional (0), not measured** — a bare agent emits no machine findings "
         "to grade; it cannot be run offline.\n"
         "4. **The OFF arm is a construction.** 'Generic EDA' is operationalised as profiler + the generic "
-        "statistical screens with the harness's five methodology screens and all domain gates/findings "
+        "statistical screens with the harness's six methodology screens and all domain gates/findings "
         "disabled. The sensitivity arm re-enables the core screens so the reader can see how much of the "
         "delta survives under a narrower definition of 'generic'.\n"
         "5. **Column-anchored grading.** A catch requires the planted column to be cited (or the duplicate "

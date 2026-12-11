@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter
 from typing import Any
 
@@ -92,6 +93,27 @@ _TE_FINGERPRINT_MAX_LEVELS = 500    # source categories cap; beyond this a colum
 _TE_FINGERPRINT_TOLERANCE = 1e-4    # exact means match far tighter; covers 4-decimal rounding
 _TE_FINGERPRINT_MATCH_SHARE = 0.95  # >=95% of aligned rows carry the level mean exactly
 _TE_FINGERPRINT_MAX_COLUMNS = 128   # width guard per candidate role, profile order (deterministic)
+
+# Wave 2 (Item 3): the PetFinder answer-smuggling signature (R4 security
+# review, item 4; Report 16 F7). Kaggle PetFinder competition: the winning
+# team hashed scraped TARGET labels into an innocuous external dataset's ID
+# column (hex digests) and decoded them in obfuscated code — a one-way
+# encoding of the answer that sails through every identifier screen as an
+# ordinary key. The screen keys on the VALUE signature of an identifier-role
+# column: ~100% unique, fixed-length, pure hex (or base64 charset) WITHOUT
+# separators — the standard digest serialisations (md5/sha1/sha256/sha512 as
+# 32/40/64/128 hex chars, or their padded base64 forms of 24/28/44/88 chars).
+# Explicit non-targets (regression-tested): dashed UUIDs (36 chars with '-'
+# separators — the legitimate serialisation), pure-decimal ids (Snowflake
+# style: no hex letters, lengths outside the digest sets), and repeated
+# categorical codes (not ~100% unique). WARNING severity, never blocking.
+_HASH_ID_MIN_ROWS = 25            # same guard tier as the entity/duplicate screens
+_HASH_ID_UNIQUE_SHARE = 0.98      # ~100% unique: digest ids are unique by construction
+_HASH_HEX_LENGTHS = frozenset({32, 40, 64, 128})  # md5 / sha1 / sha256 / sha512 hex digests
+_HASH_B64_LENGTHS = frozenset({24, 28, 44, 88})    # padded base64 of the same digests
+_HASH_HEX_LETTER_SHARE = 0.95      # >=95% of values carry a hex letter; pure-decimal ids stay out
+_HASH_RE = re.compile(r"^[0-9a-fA-F]+$")
+_HASH_B64_RE = re.compile(r"^[A-Za-z0-9+/]+={1,2}$")
 
 
 def _select_target_columns(profile: DatasetProfile) -> list[str]:
@@ -460,6 +482,104 @@ def detect_in_loop_target_encodings(
                         }
                     )
     records.sort(key=lambda rec: (-rec["match_share"], rec["feature"], rec["encoded_from"]))
+    return records
+
+
+def detect_hash_shaped_identifier_columns(
+    profile: DatasetProfile,
+    sample_rows: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Detect identifier columns whose values fingerprint as hash digests (Wave 2).
+
+    The PetFinder answer-smuggling case (R4 security review item 4; Report 16
+    F7): a winning team hashed scraped target labels into an innocuous external
+    dataset's ID column and decoded them in obfuscated code. Nothing content-
+    fingerprinted that shape — a hex-digest ID column sails through ingest as
+    an ordinary ``identifier`` (or, for digests longer than the profiler's
+    45-char narrative-text cutoff, as ``text`` — that blind spot is exactly
+    why the role test below admits text-typed columns whose FULL value
+    signature matches). The screen fires ONLY on the VALUE signature: ~100%
+    unique, fixed-length, pure hex (or base64 charset) WITHOUT separators —
+    the standard digest serialisations:
+
+      * hex digests: 32 (md5, uuid4().hex), 40 (sha1 / git), 64 (sha256),
+        128 (sha512) hex characters;
+      * base64 digests: the same digests base64-encoded with '=' padding,
+        24/28/44/88 characters (how ``base64.b64encode(hashlib...digest())``
+        serialises them).
+
+    Explicit NON-targets (regression-tested): UUIDs with dashes (36 chars with
+    '-' separators — the legitimate serialisation), Snowflake-style decimal
+    ids (pure digits carry no hex letters), categorical codes (not ~100%
+    unique), and everything with a separator ('PAT-1001'-style ids). Never
+    blocking: the finding is a WARNING advising provenance checking of the
+    external file, not an ingest failure.
+
+    Returns per-column records (column, dtype, rows, distinct, unique_share,
+    digest_length, encoding), sorted by column name — deterministic.
+    """
+    rows = [r for r in (sample_rows or []) if isinstance(r, dict) and r]
+    if len(rows) < _HASH_ID_MIN_ROWS:
+        return []
+    target_names = set(_select_target_columns(profile))
+    records: list[dict[str, Any]] = []
+    for col in profile.columns:
+        if col.name in target_names:
+            continue
+        # Identifier ROLE, not just identifier dtype: dtype-identifier columns
+        # are the classic case; text-typed columns are admitted because the
+        # profiler's avg_len>45 narrative-text heuristic re-types long digests
+        # (sha256 = 64 chars) as text, which is precisely the sails-through
+        # gap this screen closes. Numeric/boolean/datetime roles never match
+        # the charset tests below anyway.
+        is_identifier = col.dtype == "identifier" or "identifier" in col.semantic_tags
+        if not (is_identifier or col.dtype == "text"):
+            continue
+        values: list[str] = []
+        for r in rows:
+            raw = r.get(col.name)
+            if raw is None or (isinstance(raw, float) and math.isnan(raw)):
+                continue
+            text = str(raw).strip()
+            if text:
+                values.append(text)
+        n = len(values)
+        if n < _HASH_ID_MIN_ROWS:
+            continue
+        n_distinct = len(set(values))
+        if n_distinct < 2 or n_distinct / n < _HASH_ID_UNIQUE_SHARE:
+            continue  # repeated values: an entity key or a categorical code, not a digest
+        lengths = {len(v) for v in values}
+        if len(lengths) != 1:
+            continue  # digests are fixed-length by construction
+        length = lengths.pop()
+        encoding: str | None = None
+        if length in _HASH_HEX_LENGTHS and all(_HASH_RE.match(v) for v in values):
+            with_letter = sum(1 for v in values if any(c in "abcdefABCDEF" for c in v))
+            if with_letter / n >= _HASH_HEX_LETTER_SHARE:
+                encoding = "hex"
+        elif (
+            length in _HASH_B64_LENGTHS
+            and all(v.endswith("=") and _HASH_B64_RE.match(v) for v in values)
+        ):
+            # '=' padding on every value is how base64.b64encode serialises a
+            # digest; unpadded base64 is indistinguishable from mixed-case
+            # alphanumeric ids and is deliberately not flagged.
+            encoding = "base64"
+        if encoding is None:
+            continue
+        records.append(
+            {
+                "column": col.name,
+                "dtype": col.dtype,
+                "rows": n,
+                "distinct": n_distinct,
+                "unique_share": round(n_distinct / n, 4),
+                "digest_length": length,
+                "encoding": encoding,
+            }
+        )
+    records.sort(key=lambda rec: rec["column"])
     return records
 
 
@@ -1368,6 +1488,59 @@ def compute_sota_statistical_findings(
                         "fail-loud gate policy)."
                     ),
                     affected_columns=[entry["column"] for entry in flagged_numeric][:5],
+                )
+            )
+
+    # 9c. CORE: hash-shaped identifier screen (Wave 2, Item 3 — the PetFinder
+    # answer-smuggling signature). An identifier-role column that is ~100%
+    # unique, fixed-length and pure hex (or padded base64) with no separators
+    # is a digest, not a key: the Kaggle PetFinder winners hashed scraped
+    # target labels into an external dataset's ID column and decoded them in
+    # obfuscated code. WARNING only (never blocking): the remediation is a
+    # provenance check of the external file, not an ingest failure. Legit
+    # dashed UUIDs / decimal ids / categorical codes are tested non-targets.
+    if rows and max(len(rows), profile.row_count) >= _HASH_ID_MIN_ROWS:
+        hash_records = detect_hash_shaped_identifier_columns(profile, rows)
+        if hash_records:
+            worst_hash = hash_records[0]
+            findings.append(
+                DomainFinding(
+                    finding_id="core_stat_hash_shaped_identifier_columns",
+                    title="CORE Hash-Shaped Identifier Screen (PetFinder answer-smuggling signature)",
+                    severity="warning",
+                    metric_name="hash_shaped_identifier_columns",
+                    metric_value={
+                        "columns": hash_records[:8],
+                        "hex_digest_lengths_chars": sorted(_HASH_HEX_LENGTHS),
+                        "base64_digest_lengths_chars": sorted(_HASH_B64_LENGTHS),
+                        "unique_share_threshold": _HASH_ID_UNIQUE_SHARE,
+                        "min_rows": _HASH_ID_MIN_ROWS,
+                        "screen_basis": (
+                            "value signature: identifier role + ~100% unique + fixed length + pure "
+                            "hex/padded-base64 charset, no separators"
+                        ),
+                    },
+                    interpretation=(
+                        f"{len(hash_records)} identifier-role column(s) carry the hash-digest value "
+                        f"signature: '{worst_hash['column']}' is {worst_hash['digest_length']}-character "
+                        f"{worst_hash['encoding']}, unique on {worst_hash['unique_share']:.0%} of its "
+                        f"{worst_hash['rows']} non-null rows. This is the PetFinder case (R4 security "
+                        "review item 4): the winning team hashed scraped target labels into an innocuous "
+                        "external dataset's ID column and decoded them in obfuscated code — an ID column "
+                        "that is actually a one-way encoding of the answer sails through every identifier "
+                        "screen as an ordinary key."
+                    ),
+                    recommended_action=(
+                        "Do not join on or retain this column without provenance: ask where the external "
+                        "file came from and what its ID column encodes. Note the honest dual use — this "
+                        "shape is also how HIPAA Safe Harbor de-identification hashes an MRN, which is "
+                        "exactly why the finding is a WARNING (never blocking): for EITHER case the "
+                        "remediation is documented provenance (what was hashed, by whom, with what salt), "
+                        "and a benchmark submission joining un-provenanced external digests should be "
+                        "treated as disqualified. Legitimate dashed UUIDs, Snowflake-style decimal ids "
+                        "and repeated categorical codes do NOT match this signature (tested non-targets)."
+                    ),
+                    affected_columns=[rec["column"] for rec in hash_records][:5],
                 )
             )
 

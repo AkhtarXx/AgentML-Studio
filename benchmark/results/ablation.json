@@ -31,9 +31,9 @@
     ],
     "conditions": {
       "harness_on": "HarnessOrchestrator.orchestrate(): profiler + industry routing + domain gates + domain findings + core statistical screens (primary and secondary payloads).",
-      "generic_stats_off": "profile_tabular_data + compute_sota_statistical_findings called directly with domain harnesses skipped and the five methodology screens disabled (core_stat_entity_panel_split_risk, core_stat_sentinel_string_columns, core_stat_target_leakage_auroc, core_stat_target_leakage_auroc_review, core_stat_target_leakage_te_fingerprint). Retained generic findings: core_stat_class_imbalance, core_stat_duplicate_rows, core_stat_missing_value_columns, core_stat_zero_inflation, sota_stat_collinearity_and_target_leakage, sota_stat_distribution_skew_and_transforms, sota_stat_entropy_and_cardinality_audit.",
+      "generic_stats_off": "profile_tabular_data + compute_sota_statistical_findings called directly with domain harnesses skipped and the six methodology screens disabled (core_stat_entity_panel_split_risk, core_stat_hash_shaped_identifier_columns, core_stat_sentinel_string_columns, core_stat_target_leakage_auroc, core_stat_target_leakage_auroc_review, core_stat_target_leakage_te_fingerprint). Retained generic findings: core_stat_class_imbalance, core_stat_duplicate_rows, core_stat_missing_value_columns, core_stat_zero_inflation, sota_stat_collinearity_and_target_leakage, sota_stat_distribution_skew_and_transforms, sota_stat_entropy_and_cardinality_audit.",
       "no_tool": "Definitional zero: an agent with no deterministic layer receives no machine-emitted findings to flag anything. Not an empirical run.",
-      "off_full_core_sensitivity": "OFF-condition with the five methodology screens ENABLED (domain harnesses still skipped) - decomposes the delta into core screens vs domain gates."
+      "off_full_core_sensitivity": "OFF-condition with the six methodology screens ENABLED (domain harnesses still skipped) - decomposes the delta into core screens vs domain gates."
     },
     "graders": {
       "a_target_leakage_post_outcome": {
