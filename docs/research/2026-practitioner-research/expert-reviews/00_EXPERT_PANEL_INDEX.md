@@ -56,3 +56,22 @@ Three parallel implementation agents executed the Wave 0 slate in dedicated git 
 - Notable reviewer finds: a second latent sentinel no-op bug discovered; "publish threat model" (slate 0.7) still undone; CLI doesn't yet print trainer env warnings
 
 Full reports: `implementation/IMPL_MLEVAL_report.md` · `IMPL_TS_report.md` · `IMPL_LAKE_report.md` · `R7_IMPLEMENTATION_REVIEW.md`
+
+---
+
+## IMPLEMENTATION WAVE 1 — COMPLETED, REVIEWED & MERGED ✅
+
+Six parallel batches implemented the remaining slate items (the ~22 pending NOW-verdicts); merged into main at commits `23b8d51`/`bf4cddc`/`130e2cf`/`ebd67d7`/`6810d85`/`76a8cc0` (disjoint-file merges, zero conflicts) + merge-fix commit `c76f681`.
+
+| Batch | Commit | Signature achievement |
+|---|---|---|
+| W1-A Lake wiring | `23b8d51` | Auto-drift on every save_version + PK continuity + version_diff sidecar + `studio explain` + persistent eval sets (the dbt case: claims flip verified→rejected same-save) |
+| W1-B Receipts | `bf4cddc` | Panel #1 consensus shipped: MCP receipt envelope on every tool, ask-agent UNVERIFIED audit, ML-readiness score (Breck-aligned, 7-of-28 honest), finance audit bundle |
+| W1-C TS baselines | `130e2cf` | SES/Holt/Damped/Comb/ES_bu + TS_GATE_10 (7.5% rule) + per-quantile coverage (M5-U −4.6%) + WIS decomposition |
+| W1-D Trainer gates | `ebd67d7` | Adversarial validation wiring (empirically calibrated on 54 clean controls) + TE fingerprint gate + resampling provenance gate + 9th planted-flaw type → corpus now 54/54 at 100% recall / 0% FPR (+83.33pp) |
+| W1-E xlsx | `6810d85` | stdlib OOXML reader (no openpyxl in product code), zero datalake changes, zip-security discipline (DTD/entity/traversal/caps) |
+| W1-F Docs | `76a8cc0` | METHODOLOGY.md (claim-trace + anti-hype) + THREAT_MODEL.md (slate 0.7 completed) + README positioning |
+
+**Independent review: R8_IMPLEMENTATION_REVIEW.md — verdict MERGE READY WITH NOTES.** All six worktrees PASS with exact count matches; merged-tree simulation found exactly the 1 predicted failure (the 57-gate frozen-mapping pin vs TS_GATE_10) with a prescribed one-line fix — applied in `c76f681` along with the honest count bumps (58 gates, 1,380 tests, 19 MCP tools, 9-type/54-flaw ablation). **Post-merge main: 1,380 tests, 0 failures, 12 skipped.** All 8 implementer/reviewer claim adjudications went to the implementers (incl. two spec bugs caught: K&H arithmetic in Wave 0, WIS naming in Wave 1 — both verified against primary sources).
+
+**Remaining documented TODOs (R8 §6 items 10-15, all optional seams):** xlsx multi-sheet fan-out one-liner at `datalake.py:1628`; MCP/CLI surfacing for lineage-threaded resampling gate; CONTRACTS.md sidecar lists; THREAT_MODEL xlsx row.
