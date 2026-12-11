@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections import Counter, defaultdict
 from datetime import timedelta
-from statistics import mean
+from statistics import mean, pstdev
 from typing import Annotated
 
 import numpy as np
@@ -21,6 +21,13 @@ from studio.relational import Snapshot, read_snapshot
 Name = Annotated[str, Field(min_length=1)]
 METHODS = ("last_value", "seasonal_naive")
 SEASONAL_MEAN = "seasonal_mean"
+DLINEAR = "dlinear"
+
+# DLinear lookback is pinned at >= 2x the season length (Zeng et al., AAAI 2023 use a
+# fixed lookback window; two full seasons is the shortest window over which a
+# moving-average trend split can still separate trend from seasonality). The lookback
+# actually used is reported in the benchmark output (`dlinear_lookback_steps`).
+_DLINEAR_MIN_LOOKBACK_SEASONS = 2
 
 
 def baseline_predictions(season, horizons):
@@ -42,6 +49,57 @@ def seasonal_mean_predictions(history, season_steps, horizons):
     else:
         seasonal = cycles.mean(axis=0)
     return [seasonal[step % season_steps] for step in range(horizons)]
+
+
+def _centered_moving_average(values, kernel):
+    """Edge-padded centered moving average — DLinear's trend extractor."""
+    series = np.asarray(values, dtype=np.float64)
+    if kernel <= 1 or series.size <= 1:
+        return series.copy()
+    half = kernel // 2
+    padded = np.concatenate(([series[0]] * half, series, [series[-1]] * half))
+    weights = np.ones(2 * half + 1) / (2 * half + 1)
+    return np.convolve(padded, weights, mode="valid")
+
+
+def dlinear_predictions(history, season_steps, horizons):
+    """DLinear baseline (Zeng et al., AAAI 2023): trend split + two least-squares maps.
+
+    Decomposes the history into a centered-moving-average trend and a seasonal
+    residual, then fits one least-squares linear map per component from the lookback
+    window to the horizon (the paper's ``Linear_trend`` + ``Linear_seasonal``, solved
+    in closed form via a joint stacked design instead of gradient descent). The
+    lookback is pinned at ``2 * season_steps`` whenever the history supports it; the
+    caller reports the lookback actually used. DLinear beat LTSF Transformers by
+    20-50% on standard long-horizon benchmarks, while naive Repeat (this module's
+    ``last_value``) beat them all on Exchange-Rate — both belong in a benchmark table.
+    """
+    values = np.asarray(history, dtype=np.float64)
+    lookback = min(len(values), _DLINEAR_MIN_LOOKBACK_SEASONS * season_steps)
+    trend = _centered_moving_average(values, season_steps)
+    seasonal = values - trend
+    trend_inputs: list[np.ndarray] = []
+    seasonal_inputs: list[np.ndarray] = []
+    targets: list[np.ndarray] = []
+    for start in range(lookback, len(values) - horizons + 1):
+        trend_inputs.append(trend[start - lookback:start])
+        seasonal_inputs.append(seasonal[start - lookback:start])
+        targets.append(values[start:start + horizons])
+    if targets:
+        design = np.concatenate([np.asarray(trend_inputs), np.asarray(seasonal_inputs)], axis=1)
+        weights = np.linalg.lstsq(design, np.asarray(targets), rcond=None)[0]
+        last_window = np.concatenate([trend[-lookback:], seasonal[-lookback:]])
+        predictions = last_window @ weights
+        if np.isfinite(predictions).all():
+            return [float(value) for value in predictions]
+    # Degenerate window (lookback + horizons >= history length): no supervised pair
+    # can be formed inside the history. Extend the final trend flat and repeat the
+    # last seasonal pattern instead of fabricating training data.
+    seasonal_tail = seasonal[-season_steps:] if len(seasonal) else np.asarray([0.0])
+    return [
+        float(trend[-1] + seasonal_tail[step % len(seasonal_tail)])
+        for step in range(horizons)
+    ]
 
 
 class ForecastPlan(BaseModel):
@@ -101,6 +159,11 @@ def _errors(windows, plan, methods):
             metrics[method].append({
                 "horizon": position + 1, "count": len(errors),
                 "mae": mean(errors) if errors else None,
+                # Per-horizon error spread across the rolling origins: the M5 Accuracy
+                # winner selected the final model on "mean(cvs, public score) and
+                # std(cvs, public score) (especially, focusing on std)" — the std is a
+                # decision metric, not decoration.
+                "mae_std": pstdev(errors) if errors else None,
                 "rmse": math.sqrt(mean((value / scale) ** 2 for value in errors)) * scale if errors else None,
             })
     return metrics
@@ -143,7 +206,11 @@ def benchmark_forecast(lake: DataLake, plan: ForecastPlan) -> dict:
     stats = Counter()
     origins_seen = 0
     history_steps = plan.season_steps * (plan.seasonal_mean_cycles or 1)
-    methods = (*METHODS, SEASONAL_MEAN) if plan.seasonal_mean_cycles else METHODS
+    # DLinear runs last so the classic methods keep selection tie-break priority.
+    methods = (
+        (*METHODS, SEASONAL_MEAN, DLINEAR) if plan.seasonal_mean_cycles else (*METHODS, DLINEAR)
+    )
+    dlinear_lookback = min(history_steps, _DLINEAR_MIN_LOOKBACK_SEASONS * plan.season_steps)
     for entity, series in sorted(_series(rows, plan).items()):
         start, grid = _grid(series, cadence)
         origins = range(history_steps - 1, max(grid) - plan.horizons + 1, plan.stride_steps)
@@ -163,6 +230,7 @@ def benchmark_forecast(lake: DataLake, plan: ForecastPlan) -> dict:
                 predictions = baseline_predictions(history[-plan.season_steps:], plan.horizons)
                 if plan.seasonal_mean_cycles:
                     predictions[SEASONAL_MEAN] = seasonal_mean_predictions(history, plan.season_steps, plan.horizons)
+                predictions[DLINEAR] = dlinear_predictions(history, plan.season_steps, plan.horizons)
                 windows.append({
                     "entity": entity or None, "origin": origin_time,
                     "history_start": (start + cadence * history_indices.start).isoformat(),
@@ -181,7 +249,9 @@ def benchmark_forecast(lake: DataLake, plan: ForecastPlan) -> dict:
         "status": "scored" if windows else "insufficient_support",
         "candidate_window_count": origins_seen, "scored_window_count": len(windows),
         "skipped_windows": dict(stats), "skipped_origins": skipped,
-        "metrics": _errors(windows, plan, methods), "windows": windows,
+        "metrics": _errors(windows, plan, methods),
+        "dlinear_lookback_steps": dlinear_lookback,
+        "windows": windows,
     }
     if cutoff is not None:
         report["selection"] = _select(windows, plan, methods, cutoff)

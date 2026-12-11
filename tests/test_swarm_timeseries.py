@@ -23,11 +23,21 @@ TS_06 / CV-plan finding, adversarial-validation (train-vs-test AUC) line in the 
 agent-report random-split veto on timestamped panels, ts_finding_fm_pretraining_overlap
 (TSFM pretraining-overlap + LLM-backtest caveat), MinT benchmark-not-assume wording, and the
 cross-series split-by-time note on shared-date panels (arXiv 2510.13654).
+
+Wave 0 (TS batch): fold-std as a decision metric (per-horizon mae_std in the forecast
+benchmark, M5-winner fold-std mandate in the CV-plan finding, declared cv_fold_scores
+metadata -> ts_finding_cv_fold_stability + ts_finding_cv_submission_drift), DLinear baseline
+row in benchmark_forecast, TS_GATE_09_LLM_FORECASTER_BURDEN_OF_PROOF (Tan et al., NeurIPS
+2024: 26/26, ~12,000x fewer parameters; passes only with declared baseline_skill evidence —
+gate count moves 8 -> 9), K&H refined intermittency rule reported alongside the primary SBC
+label (never reclassifying), MAAPE (Kim & Kim 2016) in the zero-inflation vocabulary, and the
+Gneiting (2011) objective-vs-metric misalignment warning (MSE-trained + pinball-evaluated).
 """
 
 from __future__ import annotations
 
 import math
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -566,8 +576,10 @@ def test_swarm_timeseries_base_routing_and_contract(ds: dict[str, Any]) -> None:
     assert len(payload.what_is_critical) >= 1
     assert len(payload.what_to_ignore) >= 1
     assert len(payload.analysis_angles) >= 6
-    assert len(payload.quality_gates) == 8
-    assert len(payload.gate_results) == 8
+    # Wave 0 (TS batch): 9 typed gates — Round 3's 8 plus
+    # TS_GATE_09_LLM_FORECASTER_BURDEN_OF_PROOF (Tan et al., NeurIPS 2024).
+    assert len(payload.quality_gates) == 9
+    assert len(payload.gate_results) == 9
     assert len(payload.real_data_findings) >= 2
     assert len(payload.step_by_step_workflow) >= 4
     assert "AI Agent Data Analysis Harness Directive: TIMESERIES" in payload.system_prompt_directive
@@ -2006,3 +2018,343 @@ def test_round7_cross_series_split_note_when_panel_detected() -> None:
         "TS_FINDING_07_CV_PLAN",
     )
     assert "split by time, not by series alone" in gefcom_cv.recommended_action
+
+
+# ---------------------------------------------------------------------------
+# Wave 0 (TS batch): fold-std decision metric, DLinear baseline row (forecast
+# module lives in tests/test_wave0_ts_upgrades.py), LLM burden-of-proof gate 09,
+# K&H refined intermittency alongside SBC, and the objective-metric check.
+# ---------------------------------------------------------------------------
+
+_WAVE0_PANEL_ROWS: list[dict[str, Any]] = [
+    {"series_id": "W0_A", "timestamp": f"2026-01-{d:02d}", "demand_qty": v}
+    for d, v in zip(range(1, 11), [0.0, 5.0, 0.0, 0.0, 5.0, 0.0, 5.0, 0.0, 0.0, 5.0])
+]
+
+
+def test_wave0_cv_plan_finding_carries_fold_std_mandate() -> None:
+    """Item 1b: the CV-plan finding gains the M5 winner's fold-std selection rule."""
+    payload = _orchestrate(_ds_by_name("gefcom2014_load_forecast")).primary_harness
+    cv_plan = _finding(payload, "TS_FINDING_07_CV_PLAN")
+    assert cv_plan is not None
+    assert "fold_std_selection_rule" in cv_plan.metric_value
+    assert "std" in cv_plan.metric_value["fold_std_selection_rule"]
+    for token in ("mean(cvs, public score)", "std(cvs, public score)", "focusing", "std"):
+        assert token in cv_plan.recommended_action, token
+    assert "the more features, the bigger std of my cvs" in cv_plan.recommended_action
+
+
+def test_wave0_high_spread_chosen_model_gets_stability_warning() -> None:
+    """Item 1c: declared cv_fold_scores with a high-spread chosen model ->
+    ts_finding_cv_fold_stability (selection-stability framing, <5 folds, warn-not-block)."""
+    payload = _orchestrate(
+        {
+            "name": "wave0_cv_panel",
+            "rows": _WAVE0_PANEL_ROWS,
+            "metadata": {
+                "forecast_horizon": 4,
+                "cv_fold_scores": {
+                    "lgbm_tweedie": [0.91, 0.92, 0.90, 1.51],
+                    "ets": [1.02, 1.03, 1.01, 1.02],
+                },
+                "selected_model": "lgbm_tweedie",
+            },
+        }
+    ).primary_harness
+    stability = _finding(payload, "ts_finding_cv_fold_stability")
+    assert stability is not None
+    assert stability.severity == "warning"
+    assert stability.metric_value["model"] == "lgbm_tweedie"
+    assert stability.metric_value["fold_count"] == 4
+    assert stability.metric_value["fold_relative_std"] > 0.10  # 1 bad fold of 4 -> ~0.245
+    assert stability.metric_value["threshold"] == 0.10
+    # <5 folds: framed as selection stability, warn-not-block.
+    assert "selection stability" in stability.metric_value["framing"]
+    assert "fewer than 5" in stability.metric_value["framing"]
+    assert "never blocks" in stability.recommended_action
+    # Declared scores are self-reported metadata — the finding text must say so.
+    assert "declared fold scores" in stability.interpretation.lower()
+    assert "mean(cvs, public score)" in stability.recommended_action
+
+    # A low-spread chosen model emits no stability finding.
+    stable_payload = _orchestrate(
+        {
+            "name": "wave0_cv_panel",
+            "rows": _WAVE0_PANEL_ROWS,
+            "metadata": {
+                "forecast_horizon": 4,
+                "cv_fold_scores": {"lgbm_tweedie": [0.91, 0.92, 0.90, 0.91], "ets": [1.02, 1.03, 1.01, 1.02]},
+                "selected_model": "lgbm_tweedie",
+            },
+        }
+    ).primary_harness
+    assert _finding(stable_payload, "ts_finding_cv_fold_stability") is None
+
+
+def test_wave0_chosen_model_not_cv_argmin_gets_drift_warning() -> None:
+    """Item 1c: chosen model != declared-CV argmin -> ts_finding_cv_submission_drift
+    naming the better-CV model."""
+    payload = _orchestrate(
+        {
+            "name": "wave0_cv_panel",
+            "rows": _WAVE0_PANEL_ROWS,
+            "metadata": {
+                "forecast_horizon": 4,
+                "cv_fold_scores": {
+                    "deep_ar": [1.40, 1.38, 1.42, 1.39],  # mean 1.3975 - chosen
+                    "seasonal_naive": [1.01, 1.02, 1.01, 1.02],  # mean 1.015 - argmin
+                },
+                "selected_model": "deep_ar",
+            },
+        }
+    ).primary_harness
+    drift = _finding(payload, "ts_finding_cv_submission_drift")
+    assert drift is not None
+    assert drift.severity == "warning"
+    assert drift.metric_value["chosen_model"] == "deep_ar"
+    assert drift.metric_value["best_cv_model"] == "seasonal_naive"
+    assert "seasonal_naive" in drift.interpretation  # the better-CV model is named
+    assert "seasonal_naive" in drift.recommended_action
+    assert "declared fold scores" in drift.interpretation.lower()
+
+    # Negative control: the chosen model IS the argmin -> no drift finding.
+    ok_payload = _orchestrate(
+        {
+            "name": "wave0_cv_panel",
+            "rows": _WAVE0_PANEL_ROWS,
+            "metadata": {
+                "forecast_horizon": 4,
+                "cv_fold_scores": {"naive2": [0.80, 0.81, 0.80, 0.81], "ets": [1.02, 1.03, 1.01, 1.02]},
+                "selected_model": "naive2",
+            },
+        }
+    ).primary_harness
+    assert _finding(ok_payload, "ts_finding_cv_submission_drift") is None
+    # Malformed payloads (chosen model without scores / non-dict) stay silent.
+    for meta in (
+        {"cv_fold_scores": {"a": [1.0, 2.0]}, "selected_model": "missing_model"},
+        {"cv_fold_scores": "not-a-dict", "selected_model": "a"},
+        {"selected_model": "a"},
+    ):
+        silent = _orchestrate(
+            {"name": "wave0_cv_panel", "rows": _WAVE0_PANEL_ROWS, "metadata": meta}
+        ).primary_harness
+        assert _finding(silent, "ts_finding_cv_fold_stability") is None, meta
+        assert _finding(silent, "ts_finding_cv_submission_drift") is None, meta
+
+
+def test_wave0_llm_forecaster_burden_of_proof_gate() -> None:
+    """Item 3: FM tokens without declared baseline-skill evidence -> TS_GATE_09 fails
+    citing Tan et al. (NeurIPS 2024); with baseline_skill -> passes; classical exempt."""
+    # (a) chronos declared, no evidence -> gate FAILS.
+    payload = _orchestrate(
+        {
+            "name": "wave0_fm_panel",
+            "rows": _WAVE0_PANEL_ROWS,
+            "metadata": {"forecast_model": "chronos"},
+        }
+    ).primary_harness
+    gates = _gate_map(payload)
+    burden = gates["TS_GATE_09_LLM_FORECASTER_BURDEN_OF_PROOF"]
+    assert burden.passed is False
+    assert burden.severity == "warning"
+    for token in ("26 of 26", "12,000x", "1,400x", "baseline_skill", "never bans the model family"):
+        assert token in burden.details, token
+    # The pretraining-overlap warning finding (a different concern) still fires.
+    overlap = _finding(payload, "ts_finding_fm_pretraining_overlap")
+    assert overlap is not None
+    assert "2510.13654" in overlap.interpretation
+
+    # (b) same payload + declared baseline_skill evidence -> gate PASSES.
+    payload_ok = _orchestrate(
+        {
+            "name": "wave0_fm_panel",
+            "rows": _WAVE0_PANEL_ROWS,
+            "metadata": {"forecast_model": "chronos", "baseline_skill": {"mase_vs_seasonal_naive": 0.9}},
+        }
+    ).primary_harness
+    burden_ok = _gate_map(payload_ok)["TS_GATE_09_LLM_FORECASTER_BURDEN_OF_PROOF"]
+    assert burden_ok.passed is True
+    assert "mase_vs_seasonal_naive=0.9" in burden_ok.details
+    assert "burden of proof is met" in burden_ok.details
+
+    # (c) classical forecasters never match the token set -> pass branch.
+    for model in ("lightgbm", "ets", "arima"):
+        classical = _gate_map(
+            _orchestrate(
+                {"name": "wave0_fm_panel", "rows": _WAVE0_PANEL_ROWS, "metadata": {"forecast_model": model}}
+            ).primary_harness
+        )["TS_GATE_09_LLM_FORECASTER_BURDEN_OF_PROOF"]
+        assert classical.passed is True, model
+        assert "classical forecasters" in classical.details.lower()
+
+    # (d) the matcher's key-type guards: non-string metadata values and unrelated
+    # tokens (e.g. 'gpg' near the 'gpt' token) must not false-positive the gate.
+    guarded = _gate_map(
+        _orchestrate(
+            {
+                "name": "wave0_fm_panel",
+                "rows": _WAVE0_PANEL_ROWS,
+                "metadata": {"encryption": "gpg", "nested": {"model": "chronos"}, "count": 7},
+            }
+        ).primary_harness
+    )["TS_GATE_09_LLM_FORECASTER_BURDEN_OF_PROOF"]
+    assert guarded.passed is True  # dict value skipped; 'gpg' is not 'gpt'
+
+    # (e) library gate ships the typed remediation for downstream consumers.
+    gate_lib = {g.gate_id: g for g in payload.quality_gates}
+    lib = gate_lib["TS_GATE_09_LLM_FORECASTER_BURDEN_OF_PROOF"]
+    assert "26 of 26" in lib.remediation
+    assert "12,000x" in lib.remediation
+    assert "baseline_skill" in lib.remediation
+
+
+def test_wave0_kh_refined_intermittency_reported_alongside_sbc() -> None:
+    """Item 4a: K&H's diagonal rule (SBA whenever CV^2 > 2 - (3/2)*ADI, ADI limit
+    4/3) is reported as a SECOND label; the SBC quadrant is never reclassified.
+
+    The genuine SBC/K&H disagreement band is 1.32 <= ADI < 4/3 with
+    CV^2 <= 2 - (3/2)*ADI: 61 weekly obs, 46 near-constant non-zero demands
+    (ADI=1.3261, CV^2=0.0001) land exactly there.
+    """
+    start = datetime(2026, 1, 5)
+    band_values: list[float] = []
+    zero_at = iter([3, 7, 11, 15, 19, 23, 27, 31, 35, 39, 43, 47, 51, 55, 59])
+    next_zero = next(zero_at, None)
+    size_idx = 0
+    for i in range(61):
+        if i == next_zero:
+            band_values.append(0.0)
+            next_zero = next(zero_at, None)
+        else:
+            band_values.append([1.0, 1.02][size_idx % 2])
+            size_idx += 1
+    band_rows = [
+        {"series_id": "W0_BAND", "timestamp": (start + timedelta(weeks=i)).isoformat(), "demand_qty": v}
+        for i, v in enumerate(band_values)
+    ]
+    payload = _orchestrate({"name": "wave0_sb_band", "rows": band_rows, "metadata": {}}).primary_harness
+    sb = _finding(payload, "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY")
+    assert sb is not None
+    mv = sb.metric_value
+    assert mv["regime"] == "Intermittent"  # SBC primary label unchanged
+    assert mv["adi"] == pytest.approx(1.3261, abs=1e-4)
+    assert mv["cv2"] == pytest.approx(0.0001, abs=1e-4)
+    assert mv["kh_sba_recommended"] is False
+    assert mv["labels_disagree"] is True
+    assert mv["kh_adi_limit"] == pytest.approx(4.0 / 3.0, abs=1e-4)
+    assert "Kostencko & Hyndman (2006)" in sb.recommended_action
+    assert "SBA is not required" in sb.recommended_action
+    assert "stays primary" in sb.recommended_action  # never silently reclassified
+    assert "both labels are reported" in sb.interpretation
+
+
+def test_wave0_kh_rule_at_adi_136_cv2_030_reports_both_labels() -> None:
+    """Item 4a acceptance point (ADI=1.36, CV^2=0.30): both labels are reported.
+
+    Honest note: the spec's acceptance expected "K&H: SBA not required" here, but
+    the primary source's rule (Kostencko & Hyndman 2006: "use SBA whenever
+    v > 2 - (3/2)p") puts (ADI=1.36, CV^2=0.30) ABOVE the diagonal
+    (0.30 > 2 - 1.5*1.36 = -0.04), i.e. inside the SBA region — and ADI=1.36 is
+    beyond the 4/3 limit (4/3 = 1.3333), where K&H prefer SBA unconditionally.
+    The harness therefore reports "SBA is recommended" at this point; the true
+    "SBA not required" disagreement band (1.32 <= ADI < 4/3, tiny CV^2) is covered
+    by the previous test.
+    """
+    start = datetime(2026, 1, 5)
+    noise = _deterministic_noise(50, 7)
+    mean_e = sum(noise) / len(noise)
+    std_e = (sum((x - mean_e) ** 2 for x in noise) / len(noise)) ** 0.5
+    sizes = [4.0 + 2.19089 * (e - mean_e) / std_e for e in noise]  # mean 4, CV^2 ~ 0.30
+    zero_positions = {i for i in range(68) if i % 4 == 2} | {67}  # 18 zeros -> 50 non-zero
+    values: list[float] = []
+    size_idx = 0
+    for i in range(68):
+        if i in zero_positions:
+            values.append(0.0)
+        else:
+            values.append(round(sizes[size_idx], 6))
+            size_idx += 1
+    rows = [
+        {"series_id": "W0_P136", "timestamp": (start + timedelta(weeks=i)).isoformat(), "demand_qty": v}
+        for i, v in enumerate(values)
+    ]
+    payload = _orchestrate({"name": "wave0_sb_136", "rows": rows, "metadata": {}}).primary_harness
+    sb = _finding(payload, "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY")
+    assert sb is not None
+    assert sb.metric_value["adi"] == pytest.approx(1.36, abs=1e-4)
+    assert sb.metric_value["cv2"] == pytest.approx(0.30, abs=1e-3)
+    assert sb.metric_value["regime"] == "Intermittent"  # SBC label
+    assert sb.metric_value["kh_sba_recommended"] is True  # 0.30 > 2 - 1.5*1.36 = -0.04
+    assert "SBA is recommended" in sb.recommended_action
+    assert "SBA is" in sb.recommended_action  # the K&H second label is always present
+
+
+def test_wave0_kh_labels_do_not_flip_existing_fixture() -> None:
+    """Item 4a regression: SPARE_VALVE_77 (ADI=4.0, CV^2=0.375) stays Intermittent;
+    the K&H verdict is additive metadata, not a reclassification."""
+    payload = _orchestrate(_ds_by_name("intermittent_spare_parts_demand")).primary_harness
+    sb = _finding(payload, "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY")
+    assert sb is not None
+    assert sb.metric_value["regime"] == "Intermittent"
+    assert sb.metric_value["adi"] == pytest.approx(4.0)
+    assert sb.metric_value["zero_ratio"] == pytest.approx(0.75)
+    assert sb.metric_value["kh_sba_recommended"] is True  # 0.375 > 2 - 1.5*4 = -4
+    assert "croston" in sb.recommended_action.lower()
+    # Clean smooth panel stays Smooth with SBA not required (ADI=1.0 < 4/3).
+    wiki = _orchestrate(_ds_by_name("wikipedia_web_traffic")).primary_harness
+    wiki_sb = _finding(wiki, "TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY")
+    assert wiki_sb.metric_value["regime"] == "Smooth"
+    assert wiki_sb.metric_value["kh_sba_recommended"] is False
+
+
+def test_wave0_objective_metric_misalignment_warning() -> None:
+    """Item 5: MSE-trained + pinball-evaluated -> Gneiting (2011) misalignment warning;
+    Tweedie-trained + RMSSE-evaluated stays silent (standard M5-winner practice)."""
+    # (a) objective=mse + metric=pinball -> warning.
+    payload = _orchestrate(
+        {
+            "name": "wave0_obj_panel",
+            "rows": _WAVE0_PANEL_ROWS,
+            "metadata": {"forecast_horizon": 4, "objective": "mse", "metric": "pinball"},
+        }
+    ).primary_harness
+    mis = _finding(payload, "ts_finding_objective_metric_misalignment")
+    assert mis is not None
+    assert mis.severity == "warning"
+    assert mis.metric_value["declared_objective"] == "mse"
+    assert mis.metric_value["declared_metric"] == "pinball"
+    assert mis.metric_value["compatible"] is False
+    assert (
+        "loss-metric misalignment: quantile evaluation requires a quantile-consistent "
+        "training objective" in mis.recommended_action
+    )
+    assert "Gneiting (2011" in mis.interpretation
+    # Gate 07 is untouched by the training-side check (quantile columns absent here).
+    assert _gate_map(payload)["TS_GATE_07_PROBABILISTIC_EVALUATION"].passed is True
+
+    # (b) objective=tweedie + metric=rmsse -> silent (M5-winner practice, never flagged).
+    for objective, metric in (
+        ("tweedie", "rmsse"),
+        ("tweedie", "wspl"),
+        ("tweedie", "mase"),
+        ("pinball", "wis"),
+        ("quantile", "pinball"),
+        ("mse", "rmse"),
+        ("lightgbm_tweedie", "rmsse"),
+    ):
+        silent = _orchestrate(
+            {
+                "name": "wave0_obj_panel",
+                "rows": _WAVE0_PANEL_ROWS,
+                "metadata": {"forecast_horizon": 4, "objective": objective, "metric": metric},
+            }
+        ).primary_harness
+        assert _finding(silent, "ts_finding_objective_metric_misalignment") is None, (objective, metric)
+
+    # (c) missing declarations stay silent.
+    for meta in ({"objective": "mse"}, {"metric": "pinball"}, {}):
+        silent = _orchestrate(
+            {"name": "wave0_obj_panel", "rows": _WAVE0_PANEL_ROWS, "metadata": meta}
+        ).primary_harness
+        assert _finding(silent, "ts_finding_objective_metric_misalignment") is None, meta

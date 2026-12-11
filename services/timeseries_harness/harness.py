@@ -517,6 +517,48 @@ _CROSS_SERIES_SPLIT_NOTE = (
 # M5 Uncertainty track quantile grid (Makridakis et al., M5 background/organization paper).
 _M5_QUANTILE_GRID_TEXT = "0.005/0.025/0.1/0.25/0.5/0.75/0.9/0.975/0.995"
 
+# Wave 0 (TS batch) Item 1: declared CV fold-score audit. `cv_fold_scores` is optional
+# self-reported metadata (model -> list of per-fold CV scores, lower = better); the
+# chosen model is read from `selected_model` (falling back to `forecast_model` when it
+# names a scored model). Fold scores are DECLARED metadata — the harness never
+# recomputes them, and every finding built on them must say "declared fold scores".
+_CV_FOLD_SCORES_META_KEY = "cv_fold_scores"
+_SELECTED_MODEL_META_KEYS = ("selected_model", "forecast_model")
+# Conservative selection-stability threshold: the chosen model's fold-score relative
+# standard deviation (std / mean) beyond which selection stability is questioned.
+# Warn, never block; with fewer than 5 folds the finding is framed as a
+# "selection stability" concern.
+_CV_FOLD_STABILITY_REL_STD_THRESHOLD = 0.10
+_MIN_STABLE_FOLD_COUNT = 5
+
+# Wave 0 Item 3: declared baseline-skill evidence keys for LLM/FM forecasters.
+_BASELINE_SKILL_META_KEYS = ("baseline_skill", "baseline_skill_evidence")
+
+# Wave 0 Item 4: Kostencko & Hyndman (2006, "A note on the categorization of demand
+# patterns") refinement of the Syntetos-Boylan cutoffs — "use SBA whenever
+# v > 2 − (3/2)p" — a diagonal rule whose intersection with the ADI axis is the 4/3
+# limit (not SBC's 1.32). Reported ALONGSIDE the primary SBC classification; the SBC
+# label is never silently reclassified.
+_KH_ADI_LIMIT = 4.0 / 3.0
+_KH_SBA_RULE_TEXT = "use SBA whenever CV^2 > 2 - (3/2) x ADI (Kostencko & Hyndman 2006)"
+
+# Wave 0 Item 5: training-objective vs evaluation-metric compatibility (Gneiting
+# 2011, JASA: the scoring function must match the forecasting task, otherwise
+# "grossly misguided inferences" follow). Only the clear incompatibility is flagged:
+# point-regression objectives evaluated with quantile-aware metrics. Tweedie-trained +
+# RMSSE/MASE/WSPL-evaluated is standard M5-winner practice and is never flagged.
+_OBJECTIVE_META_KEYS = ("objective", "train_loss", "training_objective", "loss")
+_POINT_OBJECTIVE_TOKENS = frozenset({
+    "mse", "rmse", "mae", "l1", "l2", "squared_error", "absolute_error", "huber", "smooth_l1", "smoothl1",
+})
+_QUANTILE_OBJECTIVE_TOKENS = frozenset({
+    "quantile", "pinball", "quantile_loss", "pinball_loss", "quantile_score",
+})
+_QUANTILE_EVAL_TOKENS = frozenset({
+    "pinball", "quantile", "quantile_loss", "quantile_score", "wis", "winkler",
+    "winkler_score", "interval_score",
+})
+
 
 def _parse_quantile_level(suffix: str) -> float | None:
     """Parse a quantile level from a column-name suffix ("0.005", "50", "995")."""
@@ -1384,6 +1426,8 @@ class TimeSeriesHarness(BaseIndustryHarness):
         scheme = "sliding" if sub == "macro_and_financial_timeseries" else "expanding"
         # Round 7 (L15 takeaway 8): the plan also mandates the standard cheap
         # distribution-shift detector on every train/test boundary it creates.
+        # Wave 0 (Item 1): the M5 Accuracy winner's own verified selection rule is
+        # folded into the plan — mean AND (especially) std of the CV fold scores.
         return {
             "horizon_steps": horizon,
             "n_origins": 4,
@@ -1395,6 +1439,10 @@ class TimeSeriesHarness(BaseIndustryHarness):
             "adversarial_validation_check": (
                 "train-vs-test AUC (adversarial validation) is the standard cheap shift "
                 "detector - run it"
+            ),
+            "fold_std_selection_rule": (
+                "select the final model using mean(cv fold scores) AND std(cv fold scores) - "
+                "the M5 Accuracy winner's rule: \"especially, focusing on std\""
             ),
         }
 
@@ -1460,6 +1508,122 @@ class TimeSeriesHarness(BaseIndustryHarness):
         if not matched:
             return None
         return {"matched": matched, "keys": keys}
+
+    # ------------------------------------------------------------------
+    # Wave 0 (TS batch): LLM burden-of-proof evidence, declared CV fold
+    # scores, and the objective-vs-metric compatibility check.
+    # ------------------------------------------------------------------
+
+    def _declared_baseline_skill_evidence(self, profile: DatasetProfile) -> dict[str, Any] | None:
+        """Read declared baseline-skill evidence for an LLM/FM forecaster (Item 3).
+
+        Accepts ``baseline_skill`` (or ``baseline_skill_evidence``) metadata — a dict
+        of at least one numeric skill measure, e.g.
+        ``{"mase_vs_seasonal_naive": 0.9}``. Values are echoed verbatim in the gate
+        text so a weak score stays visible; the gate demands DECLARED evidence, it
+        does not adjudicate the score.
+        """
+        meta = profile.metadata if isinstance(profile.metadata, dict) else {}
+        for key in _BASELINE_SKILL_META_KEYS:
+            raw = meta.get(key)
+            if not isinstance(raw, dict) or not raw:
+                continue
+            measures: dict[str, float] = {}
+            for name, value in sorted(raw.items(), key=lambda kv: str(kv[0])):
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    continue
+                f = float(value)
+                if math.isnan(f) or math.isinf(f):
+                    continue
+                measures[str(name)] = f
+            if measures:
+                return {"metadata_key": key, "measures": measures}
+        return None
+
+    def _declared_cv_fold_context(
+        self, profile: DatasetProfile
+    ) -> tuple[dict[str, list[float]], str] | None:
+        """Parse declared CV fold scores and the chosen model (Item 1).
+
+        Returns ``(scores_by_model, chosen_model)`` or None. ``cv_fold_scores`` must
+        be a dict of model -> list of numeric fold scores (lower = better, matching
+        error-type CV metrics); non-numeric entries and models without any valid
+        score are dropped. The chosen model comes from ``selected_model`` metadata,
+        falling back to ``forecast_model`` when it names a scored model. All values
+        are self-reported (declared fold scores) and are never recomputed.
+        """
+        meta = profile.metadata if isinstance(profile.metadata, dict) else {}
+        raw_scores = meta.get(_CV_FOLD_SCORES_META_KEY)
+        if not isinstance(raw_scores, dict) or not raw_scores:
+            return None
+        scores: dict[str, list[float]] = {}
+        for model, folds in sorted(raw_scores.items(), key=lambda kv: str(kv[0])):
+            if isinstance(folds, (str, bytes)) or not isinstance(folds, (list, tuple)):
+                continue
+            values: list[float] = []
+            for fold in folds:
+                if isinstance(fold, bool) or not isinstance(fold, (int, float)):
+                    continue
+                f = float(fold)
+                if math.isnan(f) or math.isinf(f):
+                    continue
+                values.append(f)
+            if values:
+                scores[str(model)] = values
+        if not scores:
+            return None
+        chosen: str | None = None
+        for key in _SELECTED_MODEL_META_KEYS:
+            candidate = meta.get(key)
+            if isinstance(candidate, str) and candidate.strip():
+                chosen = candidate.strip()
+                break
+        if chosen is None or chosen not in scores:
+            return None
+        return scores, chosen
+
+    def _detect_objective_metric_misalignment(
+        self, profile: DatasetProfile
+    ) -> dict[str, Any] | None:
+        """Compare the declared training objective against the declared metric (Item 5).
+
+        Gneiting (2011, JASA): the scoring function must match the forecasting task.
+        Only the clear incompatibility is flagged — a point-regression objective
+        (MSE/MAE family) evaluated with a quantile-aware metric (pinball/WIS family).
+        Quantile/pinball objectives and Tweedie-trained models (standard M5-winner
+        practice with RMSSE/MASE/WSPL) are never flagged. Returns a context dict or
+        None when objective and metric are both declared and compatible — or absent.
+        """
+        meta = profile.metadata if isinstance(profile.metadata, dict) else {}
+        objective = next(
+            (meta.get(key) for key in _OBJECTIVE_META_KEYS if isinstance(meta.get(key), str) and meta.get(key).strip()),
+            None,
+        )
+        metric = next(
+            (
+                meta.get(key)
+                for key in ("metric", "eval_metric")
+                if isinstance(meta.get(key), str) and meta.get(key).strip()
+            ),
+            None,
+        )
+        if objective is None or metric is None:
+            return None
+        obj_tokens = set(re.split(r"[^a-z0-9]+", objective.lower())) | {objective.lower()}
+        met_tokens = set(re.split(r"[^a-z0-9]+", metric.lower())) | {metric.lower()}
+        if not (obj_tokens & _POINT_OBJECTIVE_TOKENS):
+            return None
+        if obj_tokens & _QUANTILE_OBJECTIVE_TOKENS:
+            return None
+        if not (met_tokens & _QUANTILE_EVAL_TOKENS):
+            return None
+        return {
+            "declared_objective": objective,
+            "declared_metric": metric,
+            "objective_family": "point_regression",
+            "metric_family": "quantile_aware",
+            "compatible": False,
+        }
 
     # ------------------------------------------------------------------
     # Round 7 (L04 F12): multi-series panel with shared observation dates
@@ -2387,7 +2551,9 @@ class TimeSeriesHarness(BaseIndustryHarness):
                 "or requests MAPE. Standard MAPE divides by zero (`|y - y_hat| / |y| -> inf`)! "
                 "Use WAPE (zero-safe: sum(|y - y_hat|) / sum(|y|), undefined only when every actual is zero), "
                 "MASE, or RMSSE (both undefined when the in-sample naive scale is 0 on a constant window - "
-                "flag/skip those series, never feed inf/NaN into aggregates) and consider Tweedie (`p=1.1..1.5`) "
+                "flag/skip those series, never feed inf/NaN into aggregates), or MAAPE "
+                "(Kim & Kim 2016: mean of arctan(|y - y_hat| / |y|) - bounded in [0, pi/2] and "
+                "zero-division-proof), and consider Tweedie (`p=1.1..1.5`) "
                 "or Croston/Poisson objectives."
             )
             results.append(
@@ -2801,6 +2967,74 @@ class TimeSeriesHarness(BaseIndustryHarness):
                 )
             )
 
+        # Gate 9: LLM / foundation-model forecaster burden of proof (Wave 0, Item 3).
+        # Tan et al. (NeurIPS 2024, "Are Language Models Actually Useful for Time
+        # Series Forecasting?") removed the LLM component in 26 of 26 evaluated cases
+        # and accuracy IMPROVED (~12,000x fewer parameters, ~1,400x faster training):
+        # an LLM-architecture forecaster starts BELOW simple baselines until shown
+        # otherwise. The gate demands declared baseline-skill evidence; it never bans
+        # the model family, and classical forecasters (ETS/ARIMA/LightGBM) are exempt.
+        fm_forecast_ctx = self._detect_fm_forecast_context(profile)
+        fm_skill_evidence = self._declared_baseline_skill_evidence(profile)
+        if fm_forecast_ctx is not None and fm_skill_evidence is None:
+            results.append(
+                GateCheckResult(
+                    gate_id="TS_GATE_09_LLM_FORECASTER_BURDEN_OF_PROOF",
+                    passed=False,
+                    severity="warning",
+                    details=(
+                        "FAILS until declared baseline-skill evidence is provided: metadata declares an "
+                        f"LLM/foundation-model forecaster (token(s) {', '.join(fm_forecast_ctx['matched'])} in "
+                        f"metadata key(s) {', '.join(fm_forecast_ctx['keys'])}), but no baseline_skill evidence "
+                        "accompanies it. Burden of proof (Tan et al., NeurIPS 2024): removing the LLM component "
+                        "improved forecast accuracy in 26 of 26 evaluated cases with ~12,000x fewer parameters "
+                        "(~1,400x faster training) - an LLM-architecture forecaster must demonstrate skill against "
+                        "a simple baseline before it is credited. Declare metadata `baseline_skill` (e.g. "
+                        '{"mase_vs_seasonal_naive": 0.9}) measured against seasonal naive on a barrier-respecting '
+                        "walk-forward split. This gate demands evidence - it never bans the model family."
+                    ),
+                    affected_columns=[],
+                )
+            )
+        elif fm_forecast_ctx is not None:
+            evidence_text = ", ".join(
+                f"{name}={value:g}" for name, value in fm_skill_evidence["measures"].items()
+            )
+            results.append(
+                GateCheckResult(
+                    gate_id="TS_GATE_09_LLM_FORECASTER_BURDEN_OF_PROOF",
+                    passed=True,
+                    severity="warning",
+                    details=(
+                        "LLM/foundation-model forecaster declared (token(s) "
+                        f"{', '.join(fm_forecast_ctx['matched'])} in metadata key(s) "
+                        f"{', '.join(fm_forecast_ctx['keys'])}) with declared baseline-skill evidence in "
+                        f"`{fm_skill_evidence['metadata_key']}` ({evidence_text}): the burden of proof is met "
+                        "(Tan et al., NeurIPS 2024: removing the LLM component improved accuracy in 26 of 26 "
+                        "cases with ~12,000x fewer parameters - evidence, not architecture, settles it). Keep the "
+                        "pretraining-overlap caveat: only 6% of 401 benchmark datasets never appeared in TSFM "
+                        "pretraining (arXiv 2510.13654), so zero-shot 'wins' still need a temporal barrier."
+                    ),
+                    affected_columns=[],
+                )
+            )
+        else:
+            results.append(
+                GateCheckResult(
+                    gate_id="TS_GATE_09_LLM_FORECASTER_BURDEN_OF_PROOF",
+                    passed=True,
+                    severity="warning",
+                    details=(
+                        "No LLM/foundation-model forecaster tokens detected in metadata; classical forecasters "
+                        "(ETS/ARIMA/LightGBM) are exempt from the burden-of-proof gate. If a foundation-model "
+                        "forecaster is later declared, accompany it with `baseline_skill` evidence (Tan et al., "
+                        "NeurIPS 2024: removing the LLM component improved accuracy in 26 of 26 cases with "
+                        "~12,000x fewer parameters)."
+                    ),
+                    affected_columns=[],
+                )
+            )
+
         return results
 
     def _audit_temporal_grid_steps(
@@ -2982,7 +3216,8 @@ class TimeSeriesHarness(BaseIndustryHarness):
                 tweedie_p = 1.15
                 rec_action = (
                     "Series is Intermittent (ADI >= 1.32, CV^2 < 0.49). Use M5-winning LightGBM Tweedie objective "
-                    "(`tweedie_variance_power=1.15`) or Croston/TSB; NEVER evaluate with MAPE (divides by zero)."
+                    "(`tweedie_variance_power=1.15`) or Croston/TSB; NEVER evaluate with MAPE (divides by zero) - "
+                    "use MAAPE (arctan percentage error, Kim & Kim 2016) if a percentage error is required."
                 )
             else:
                 sb_regime = "Lumpy"
@@ -2992,27 +3227,54 @@ class TimeSeriesHarness(BaseIndustryHarness):
                     "Use Tweedie (`tweedie_variance_power=1.40`) or Zero-Inflated Negative Binomial with RMSSE/WAPE."
                 )
 
+            # Wave 0 (Item 4): Kostencko & Hyndman (2006) diagonal refinement, reported
+            # ALONGSIDE the primary SBC label. Their rule "use SBA whenever
+            # v > 2 - (3/2)p" crosses the ADI axis at the 4/3 limit (not SBC's 1.32),
+            # so beyond ADI = 4/3 SBA is always preferred; the genuine disagreement
+            # band with SBC's Intermittent quadrant is 1.32 <= ADI < 4/3 with
+            # CV^2 <= 2 - (3/2)*ADI. The SBC label is NEVER silently reclassified.
+            kh_sba_recommended = cv2 > (2.0 - 1.5 * adi)
+            kh_verdict = "recommended" if kh_sba_recommended else "not required"
+            kh_line = (
+                f"Second label - Kostencko & Hyndman (2006) refinement ({_KH_SBA_RULE_TEXT}; the diagonal "
+                f"crosses the ADI axis at the 4/3 limit, not SBC's 1.32): for this series K&H says SBA is "
+                f"{kh_verdict}. The SBC '{sb_regime}' quadrant stays primary and is never silently reclassified."
+            )
+            labels_disagree = sb_regime in ("Intermittent", "Lumpy") and not kh_sba_recommended
+            interp_kh = (
+                f"SBC and K&H disagree here (SBC: {sb_regime}; K&H: SBA {kh_verdict}) - both labels are reported."
+                if labels_disagree
+                else ""
+            )
+
             sev = "warning" if (zero_ratio > 0.0 or adi >= 1.32 or cv2 >= 0.49) else "insight"
+            metric_payload = {
+                "regime": sb_regime,
+                "adi": adi,
+                "cv2": cv2,
+                "zero_ratio": zero_ratio,
+                "recommended_tweedie_power": tweedie_p,
+                "sample_size": total_n,
+                "kh_rule": _KH_SBA_RULE_TEXT,
+                "kh_adi_limit": round(_KH_ADI_LIMIT, 4),
+                "kh_sba_recommended": kh_sba_recommended,
+            }
+            if labels_disagree:
+                metric_payload["labels_disagree"] = True
             findings.append(
                 _make_finding(
                     finding_id="TS_FINDING_01_SYNTETOS_BOYLAN_INTERMITTENCY",
                     title=f"Syntetos-Boylan Demand Regime: {sb_regime} (ADI={adi}, CV²={cv2})",
                     severity=sev,
                     metric_name="syntetos_boylan_adi_cv2",
-                    metric_value={
-                        "regime": sb_regime,
-                        "adi": adi,
-                        "cv2": cv2,
-                        "zero_ratio": zero_ratio,
-                        "recommended_tweedie_power": tweedie_p,
-                        "sample_size": total_n,
-                    },
+                    metric_value=metric_payload,
                     interpretation=(
                         f"Across {total_n} observations, zero-demand ratio is {zero_ratio:.1%}, Average Demand "
                         f"Interval (ADI) is {adi} (cutoff 1.32), and non-zero squared CV (CV²) is {cv2} (cutoff 0.49), "
                         f"placing the series in the Syntetos-Boylan '{sb_regime}' quadrant."
+                        + (f" {interp_kh}" if interp_kh else "")
                     ),
-                    recommended_action=rec_action,
+                    recommended_action=rec_action + " " + kh_line,
                     affected_columns=target_cols,
                 )
             )
@@ -3440,11 +3702,15 @@ class TimeSeriesHarness(BaseIndustryHarness):
                         "Evaluate multi-step errors per origin (Hyndman rolling-origin TSCV; never random K-Fold). "
                         "Purge training rows whose label window overlaps the test block and add an embargo buffer "
                         "after each test block for serially correlated labels (Lopez de Prado purged CV). "
-                        f"{plan['adversarial_validation_check']}. Benchmark every model against the seasonal naive "
-                        "to compute Forecast Value Added (FVA) with MASE/RMSSE < 1.0 - but beating seasonal-naive "
-                        "is a LOW bar (M5: only 7.5% of 2,666 teams beat the best statistical benchmark; "
-                        "ETS/ARIMA is the practical bar), so report skill scores with bootstrap CIs over multiple "
-                        "horizons (fev-bench/GIFT-Eval practice)."
+                        f"{plan['adversarial_validation_check']}. Report the fold-score standard deviation across "
+                        "the rolling origins and let it drive model selection: the M5 Accuracy winner selected the "
+                        "final model 'using mean(cvs, public score) and std(cvs, public score) (especially, focusing "
+                        "on std)' and dropped added features because 'the more features, the bigger std of my cvs. "
+                        "So, i didn't choose any of my additional feature'. Benchmark every model against the "
+                        "seasonal naive to compute Forecast Value Added (FVA) with MASE/RMSSE < 1.0 - but beating "
+                        "seasonal-naive is a LOW bar (M5: only 7.5% of 2,666 teams beat the best statistical "
+                        "benchmark; ETS/ARIMA is the practical bar), so report skill scores with bootstrap CIs over "
+                        "multiple horizons (fev-bench/GIFT-Eval practice)."
                         + panel_cv_note
                     ),
                     affected_columns=[],
@@ -3485,6 +3751,139 @@ class TimeSeriesHarness(BaseIndustryHarness):
                         "for the evaluation window (arXiv 2510.13654: model-aware hard temporal barrier t+1) and "
                         "(b) a naive/ETS benchmark on the same barrier-respecting split. Treat LLM backtests on "
                         "historical data as unverified, not skill evidence (arXiv 2608.02985)."
+                    ),
+                    affected_columns=[],
+                )
+            )
+
+        # 3d. Wave 0 (Item 1): declared CV fold-score stability + submission-drift audit.
+        #     `cv_fold_scores` metadata (model -> per-fold CV scores) is SELF-REPORTED -
+        #     every finding built on it must say "declared fold scores" and never claim
+        #     the harness recomputed them. With fewer than 5 folds the stability concern
+        #     is framed as "selection stability" (warn, never block).
+        cv_fold_ctx = self._declared_cv_fold_context(profile)
+        if cv_fold_ctx is not None:
+            fold_scores, chosen_model = cv_fold_ctx
+            chosen_scores = fold_scores[chosen_model]
+            chosen_mean = statistics.mean(chosen_scores)
+            chosen_std = statistics.pstdev(chosen_scores) if len(chosen_scores) > 1 else 0.0
+            # Relative spread = std/|mean|; a zero mean with nonzero std is unbounded.
+            fold_rel_std = (
+                chosen_std / abs(chosen_mean) if abs(chosen_mean) > 1e-12 else None
+            )
+            exceeds_threshold = chosen_std > 0.0 and (
+                fold_rel_std is None or fold_rel_std > _CV_FOLD_STABILITY_REL_STD_THRESHOLD
+            )
+            if len(chosen_scores) >= 2 and exceeds_threshold:
+                few_folds = len(chosen_scores) < _MIN_STABLE_FOLD_COUNT
+                stability_frame = (
+                    f"selection stability (only {len(chosen_scores)} fold(s), fewer than "
+                    f"{_MIN_STABLE_FOLD_COUNT} - warn, do not block)"
+                    if few_folds
+                    else f"selection stability ({len(chosen_scores)} folds)"
+                )
+                rel_std_text = (
+                    f"{fold_rel_std:.4g}" if fold_rel_std is not None else "unbounded (zero fold mean)"
+                )
+                findings.append(
+                    _make_finding(
+                        finding_id="ts_finding_cv_fold_stability",
+                        title=f"CV Fold-Score Selection Stability: chosen model '{chosen_model}' spread exceeds {_CV_FOLD_STABILITY_REL_STD_THRESHOLD:g}",
+                        severity="warning",
+                        metric_name="cv_fold_score_stability",
+                        metric_value={
+                            "model": chosen_model,
+                            "fold_scores": chosen_scores,
+                            "fold_count": len(chosen_scores),
+                            "fold_mean": round(chosen_mean, 6),
+                            "fold_std": round(chosen_std, 6),
+                            "fold_relative_std": round(fold_rel_std, 6) if fold_rel_std is not None else None,
+                            "threshold": _CV_FOLD_STABILITY_REL_STD_THRESHOLD,
+                            "exceeds_threshold": True,
+                            "framing": stability_frame,
+                            "declared_metadata": True,
+                        },
+                        interpretation=(
+                            f"Declared fold scores for the chosen model '{chosen_model}' across "
+                            f"{len(chosen_scores)} CV origin(s): mean {chosen_mean:.6g}, std {chosen_std:.6g} "
+                            f"(relative spread {rel_std_text} vs the conservative "
+                            f"{_CV_FOLD_STABILITY_REL_STD_THRESHOLD:g} threshold). The declared fold scores are "
+                            "self-reported metadata, not harness-recomputed values; with high fold-score spread the "
+                            "mean CV score is not a reliable selection statistic."
+                        ),
+                        recommended_action=(
+                            "Treat this as a " + stability_frame + ": the M5 Accuracy winner selected the final "
+                            "model 'using mean(cvs, public score) and std(cvs, public score) (especially, focusing "
+                            "on std)' - prefer the candidate with the lower fold-score spread, and prune "
+                            "complexity: 'the more features, the bigger std of my cvs. So, i didn't choose any of "
+                            "my additional feature'. Add more rolling origins to firm up the estimate; this "
+                            "warning never blocks the pipeline."
+                        ),
+                        affected_columns=[],
+                    )
+                )
+            best_model = min(fold_scores, key=lambda name: (statistics.mean(fold_scores[name]), name))
+            if best_model != chosen_model:
+                findings.append(
+                    _make_finding(
+                        finding_id="ts_finding_cv_submission_drift",
+                        title=(
+                            f"CV Submission Drift: chosen model '{chosen_model}' is not the best "
+                            f"declared-CV model ('{best_model}')"
+                        ),
+                        severity="warning",
+                        metric_name="cv_submission_drift",
+                        metric_value={
+                            "chosen_model": chosen_model,
+                            "chosen_fold_mean": round(chosen_mean, 6),
+                            "best_cv_model": best_model,
+                            "best_cv_fold_mean": round(statistics.mean(fold_scores[best_model]), 6),
+                            "fold_scores": {name: folds for name, folds in sorted(fold_scores.items())},
+                            "declared_metadata": True,
+                        },
+                        interpretation=(
+                            f"Declared fold scores show model '{best_model}' (mean CV "
+                            f"{statistics.mean(fold_scores[best_model]):.6g}) beating the chosen model "
+                            f"'{chosen_model}' (mean CV {chosen_mean:.6g}), yet '{chosen_model}' was selected for "
+                            "submission. Declared fold scores are self-reported metadata; the mismatch between the "
+                            "CV argmin and the submitted model is submission drift."
+                        ),
+                        recommended_action=(
+                            f"Justify the choice with evidence the CV plan cannot see (e.g. leaderboard/public "
+                            f"score, fold-std stability) or promote '{best_model}': the M5 Accuracy winner's rule "
+                            "selects on 'mean(cvs, public score) and std(cvs, public score) (especially, focusing "
+                            "on std)', never on a single cherry-picked fold."
+                        ),
+                        affected_columns=[],
+                    )
+                )
+
+        # 3e. Wave 0 (Item 5): training-objective vs evaluation-metric compatibility
+        #     (Gneiting 2011: the scoring function must match the forecasting task).
+        misalignment = self._detect_objective_metric_misalignment(profile)
+        if misalignment is not None:
+            findings.append(
+                _make_finding(
+                    finding_id="ts_finding_objective_metric_misalignment",
+                    title=(
+                        f"Loss-Metric Misalignment: '{misalignment['declared_objective']}'-trained model "
+                        f"evaluated with '{misalignment['declared_metric']}'"
+                    ),
+                    severity="warning",
+                    metric_name="objective_metric_alignment",
+                    metric_value=misalignment,
+                    interpretation=(
+                        f"The declared training objective '{misalignment['declared_objective']}' is a "
+                        f"point-regression loss, but the declared evaluation metric "
+                        f"'{misalignment['declared_metric']}' is quantile-aware. Gneiting (2011, JASA): the "
+                        "scoring function must match the forecasting task - scoring a point forecast with a "
+                        "quantile metric (or vice versa) invites 'grossly misguided inferences'."
+                    ),
+                    recommended_action=(
+                        "loss-metric misalignment: quantile evaluation requires a quantile-consistent training "
+                        "objective. Either train with a quantile/pinball objective over the quantile grid, or "
+                        "evaluate with an MSE-compatible metric (RMSE/MAE/MASE/RMSSE). Tweedie-trained models "
+                        "evaluated with RMSSE/MASE/WSPL are standard M5-winner practice and are never flagged."
                     ),
                     affected_columns=[],
                 )

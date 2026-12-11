@@ -21,6 +21,14 @@ Covers:
 # - Gate 07 remediation carries the foundation-model caveat: only 6% of 401 benchmark
 #   datasets never appeared in TSFM pretraining (arXiv 2510.13654 family); LLM backtests
 #   on historical data are not skill evidence (arXiv 2608.02985).
+#
+# Wave 0 (TS batch) changelog:
+# - Gate 04 remediation adds MAAPE (Kim & Kim 2016: mean arctan(|y - y_hat| / |y|),
+#   bounded [0, pi/2], zero-division-proof) to the zero-inflation metric vocabulary.
+# - New TS_GATE_09_LLM_FORECASTER_BURDEN_OF_PROOF: an LLM/foundation-model forecaster
+#   passes only with declared `baseline_skill` evidence (Tan et al., NeurIPS 2024:
+#   removing the LLM component improved accuracy in 26 of 26 cases with ~12,000x fewer
+#   parameters, ~1,400x faster training). Evidence is demanded, the family is never banned.
 # --------------------------------------------------------------------------------------
 
 from __future__ import annotations
@@ -587,7 +595,9 @@ QUALITY_GATES_LIBRARY: list[QualityGate] = [
             "Do NOT use MAPE on series containing zeros! Switch evaluation metric to WAPE (zero-safe: "
             "sum(|y - y_hat|) / sum(|y|), undefined only when every actual is zero), MASE, or RMSSE "
             "(both undefined when the in-sample naive scale is 0 on a constant training window - "
-            "flag and skip those series instead of feeding inf/NaN into aggregates), and use Tweedie "
+            "flag and skip those series instead of feeding inf/NaN into aggregates), or MAAPE "
+            "(Kim & Kim 2016: mean of arctan(|y - y_hat| / |y|) - bounded in [0, pi/2] and "
+            "zero-division-proof), and use Tweedie "
             "(`tweedie_variance_power=1.1..1.5`), Poisson, or Croston/TSB for intermittent demand."
         ),
     ),
@@ -684,6 +694,35 @@ QUALITY_GATES_LIBRARY: list[QualityGate] = [
             "pure top-down. Drop cross-series duplicated features produced by ungrouped merges/shifts, "
             "and group every lag/shift/merge by the entity key. Correlated series across splits are "
             "temporal-overlap leakage (arXiv 2510.13654): split by time, not by series alone."
+        ),
+    ),
+    QualityGate(
+        gate_id="TS_GATE_09_LLM_FORECASTER_BURDEN_OF_PROOF",
+        name="LLM / Foundation-Model Forecaster Burden-of-Proof Gate",
+        severity="warning",
+        check_description=(
+            "Detects a declared LLM / foundation-model forecaster (Chronos/TimesFM/Moirai/LLMTime/"
+            "TimeGPT/LagLlama/GPT-style name tokens in metadata) and requires declared baseline-skill "
+            "evidence before the forecaster is credited."
+        ),
+        validation_logic=(
+            "Scan metadata string values for the known TSFM/LLM forecaster name tokens (chronos, timesfm, "
+            "moirai, llmtime, timegpt, lagllama, gpt, ...) with the existing key-type guards. When a token "
+            "matches, pass only if metadata declares baseline-skill evidence (e.g. "
+            "`baseline_skill = {\"mase_vs_seasonal_naive\": 0.9}`); fail otherwise. Classical forecasters "
+            "(LightGBM/ETS/ARIMA) never match the token set and always pass - the gate demands evidence, "
+            "it does not ban the model family."
+        ),
+        remediation=(
+            "Tan et al. (NeurIPS 2024, 'Are Language Models Actually Useful for Time Series Forecasting?') "
+            "removed the LLM component in 26 of 26 evaluated cases and accuracy IMPROVED, with ~12,000x "
+            "fewer parameters and ~1,400x faster training. An LLM-architecture forecaster therefore carries "
+            "a burden of proof: declare `baseline_skill` metadata (e.g. {\"mase_vs_seasonal_naive\": 0.9}) "
+            "measured against seasonal naive on a barrier-respecting walk-forward split (pretraining-overlap "
+            "safe) before crediting the zero-shot model. The companion pretraining-overlap caveat still "
+            "applies: only 6% of 401 benchmark datasets never appeared in some TSFM's pretraining corpus "
+            "(arXiv 2510.13654 family), and LLM backtests on historical data are not skill evidence "
+            "(arXiv 2608.02985)."
         ),
     ),
 ]
