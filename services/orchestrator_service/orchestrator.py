@@ -255,6 +255,124 @@ class OrchestrationResponse(BaseModel):
     report_json_schema: dict[str, Any] | None = None
 
 
+def low_confidence_demotion_reason(confidence: float) -> str:
+    """Deterministic reason embedded into every demoted gate result (KC1 fix).
+
+    Measured motivation (docs/research/2026-practitioner-research/kaggle-reality-check/
+    KC1_house_prices.md, Phase 3 items 1-2): Ames housing data auto-routed to the
+    ACCOUNTING harness at confidence 0.2 (the accounting keyword ``dpo`` substring-
+    matching ``EnclosedPorch``), where the domain gate ``missing_gl_or_voucher_id``
+    fired at BLOCKER severity and ``studio check`` exited 2 on a perfectly good
+    dataset. Demoted gate results carry this reason verbatim in ``details`` and
+    ``evidence.demotion_reason`` so it surfaces in the ``check`` report, the
+    ``harness`` JSON, and the compiled system prompt; pinned byte-exact by
+    ``services/orchestrator_service/tests/test_routing_confidence_demotion.py``.
+    """
+    return f"low-confidence domain routing (conf={confidence:.2f}) — domain gate demoted"
+
+
+def demote_low_confidence_blockers(
+    gate_results: list[GateCheckResult],
+    confidence: float,
+    threshold: float,
+) -> list[GateCheckResult]:
+    """Demote FAILED blocker-severity gate results to warning below ``threshold`` (KC1).
+
+    Only the live RESULT is demoted, never the finding: the gate catalog definition
+    keeps its ``blocker`` severity, passed gates and non-blocker severities pass
+    through untouched, and each demoted result gains the deterministic
+    :func:`low_confidence_demotion_reason` in its details plus structured evidence
+    (``demoted_from_severity`` / ``demotion_reason`` / ``routing_confidence`` /
+    ``demotion_threshold``). The demotion removes the hard stop, not the signal:
+    a demoted gate still fails and still appears in every report surface
+    (``check`` issues, ``harness`` gate_failures, agent checklist items) — only
+    its modelling-halt power is withdrawn while the domain route itself is
+    uncertain. At or above ``threshold`` the input list is returned unchanged
+    (KC2: high-confidence routes keep every severity exactly as-is).
+    """
+    if confidence >= threshold:
+        return gate_results
+    reason = low_confidence_demotion_reason(confidence)
+    demoted: list[GateCheckResult] = []
+    for result in gate_results:
+        if result.passed or result.severity != "blocker":
+            demoted.append(result)
+            continue
+        demoted.append(
+            result.model_copy(
+                update={
+                    "severity": "warning",
+                    "details": f"{result.details} — {reason}.",
+                    "evidence": {
+                        **(result.evidence or {}),
+                        "demoted_from_severity": "blocker",
+                        "demotion_reason": reason,
+                        "routing_confidence": confidence,
+                        "demotion_threshold": threshold,
+                    },
+                }
+            )
+        )
+    return demoted
+
+
+class _LowConfidenceGateDemoter:
+    """Delegating harness proxy that demotes failing blocker gates on low-confidence routes.
+
+    Why a proxy (KC1 seam design): the compiled payload's derived artifacts — the
+    machine-verifiable agent checklist and the system prompt — are assembled INSIDE
+    ``BaseIndustryHarness.build_harness_payload`` from the raw ``evaluate_quality_gates``
+    results. Interception at the gate-evaluation seam lets the harness's own
+    deterministic compilers rebuild every artifact from the demoted results, so the
+    JSON ``agent_checklist`` and the rendered prompt checklist can never disagree
+    (the same sync invariant ``_inject_low_evidence_directive`` upholds). Every
+    public harness method delegates unchanged to the wrapped harness; only
+    ``evaluate_quality_gates`` is intercepted. High-confidence routes (KC2: GMSC
+    routed banking at confidence 1.0) never construct this proxy at all, so their
+    payloads stay byte-identical to the raw harness output.
+    """
+
+    def __init__(
+        self, inner: BaseIndustryHarness, *, confidence: float, threshold: float
+    ) -> None:
+        self._inner = inner
+        # BaseIndustryHarness.build_harness_payload reads self.industry (and
+        # _build_agent_checklist renders it into checklist item ids) — mirror
+        # the wrapped harness's industry exactly.
+        self.industry = inner.industry
+        self._confidence = float(confidence)
+        self._threshold = float(threshold)
+
+    def __getattr__(self, name: str) -> Any:
+        # Only called when normal attribute lookup fails; every harness method
+        # not defined on the proxy resolves to the wrapped harness. Guard the
+        # recursion edge (e.g. copy/pickle probing attributes before __init__ ran).
+        inner = self.__dict__.get("_inner")
+        if inner is None:
+            raise AttributeError(name)
+        return getattr(inner, name)
+
+    def evaluate_quality_gates(
+        self,
+        profile: DatasetProfile,
+        sample_rows: list[dict[str, Any]] | None = None,
+    ) -> list[GateCheckResult]:
+        results = self._inner.evaluate_quality_gates(profile, sample_rows=sample_rows)
+        return demote_low_confidence_blockers(results, self._confidence, self._threshold)
+
+    def build_harness_payload(
+        self,
+        profile: DatasetProfile,
+        sample_rows: list[dict[str, Any]] | None = None,
+    ) -> AgentHarnessPayload:
+        # Run the base compiler with self=proxy so evaluate_quality_gates resolves
+        # to the demoting override above; all other methods (affinity, guidance,
+        # angles, findings, workflow) delegate to the wrapped harness untouched.
+        return BaseIndustryHarness.build_harness_payload(
+            self, profile=profile, sample_rows=sample_rows
+        )
+
+
 class HarnessOrchestrator:
     """Coordinates dataset profiling, industry classification, and domain harness compilation."""
 
@@ -266,6 +384,26 @@ class HarnessOrchestrator:
     # item (UCI Adult with real names still scored 0.0 everywhere and fell back to
     # GENERAL silently). Honest signal, not a new industry.
     LOW_EVIDENCE_THRESHOLD = 0.20
+    # Competition fix wave 1 (KC1) — routing-confidence-aware gate severity.
+    # Measured (docs/research/2026-practitioner-research/kaggle-reality-check/
+    # KC1_house_prices.md, Phase 3 items 1-2): Ames housing data auto-routed to the
+    # ACCOUNTING harness at confidence 0.2 (the accounting keyword `dpo`
+    # substring-matching `EnclosedPorch`); the domain gate `missing_gl_or_voucher_id`
+    # fired at BLOCKER severity and `studio check` exited 2 — "the tool's own gate
+    # says this dataset must not be modelled" — on a false domain-routing positive,
+    # so a gate-obeying user stopped entirely on a perfectly good dataset. Below
+    # this threshold, a specialized domain route's FAILING blocker gates are demoted
+    # to warning severity with an explicit deterministic reason; the finding is
+    # preserved, only the hard stop is removed. Threshold justification: 0.50 is the
+    # midpoint of the [0, 1] affinity scale — below it the router's own top score
+    # is more-likely-wrong-than-right; it sits above the router's
+    # multi_perspective_threshold (0.45), so a route that only barely beat a
+    # co-scorer is still treated as uncertain, and far above min_confidence (0.20),
+    # so GENERAL-bound routes are untouched (their fallback gates are generic, not
+    # domain-presupposed). HIGH-confidence routes are COMPLETELY unchanged (KC2:
+    # GMSC routed banking at confidence 1.0 and every BNK gate keeps its exact
+    # severity — pinned by test_routing_confidence_demotion.py).
+    LOW_CONFIDENCE_DEMOTION_THRESHOLD = 0.50
 
     def __init__(self, router: DomainRouterClassifier | None = None) -> None:
         self.router = router or DomainRouterClassifier()
@@ -418,6 +556,20 @@ class HarnessOrchestrator:
             )
 
         primary_harness_impl = self._resolve_harness(routing_decision.primary_industry)
+        # KC1 fix: on a low-confidence domain route, wrap the harness so its failing
+        # BLOCKER gates demote to warnings (see LOW_CONFIDENCE_DEMOTION_THRESHOLD).
+        # GENERAL routes are never wrapped (generic fallback gates, not
+        # domain-presupposed); high-confidence routes keep the raw harness, so
+        # their payloads are byte-identical to pre-fix behavior (KC2).
+        if (
+            routing_decision.primary_industry != IndustryType.GENERAL
+            and routing_decision.confidence < self.LOW_CONFIDENCE_DEMOTION_THRESHOLD
+        ):
+            primary_harness_impl = _LowConfidenceGateDemoter(
+                primary_harness_impl,
+                confidence=routing_decision.confidence,
+                threshold=self.LOW_CONFIDENCE_DEMOTION_THRESHOLD,
+            )
         primary_payload = primary_harness_impl.build_harness_payload(
             profile=routing_decision.profile,
             sample_rows=finding_rows,
