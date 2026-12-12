@@ -36,15 +36,52 @@ class Feature(BaseModel):
 
 class TrainingConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    # Fix wave 3 (KC5 §3.2, the Otto wall): "classification" now accepts 3+
+    # observed classes — `_target` maps k>2 labels to a sorted-index encoding
+    # and the pool selects by multiclass log loss (LightGBM objective
+    # "multiclass" with num_class; the gradient-descent logistic candidate
+    # reports "unavailable_multiclass" instead of failing). Two observed
+    # classes keep the byte-identical binary path. The task kind is derived
+    # from the label count, so the split manifest needs no task hint.
     task: Literal["classification", "regression"]
     features: list[str] = Field(min_length=1)
     derived: list[Feature] = Field(default_factory=list, max_length=12)
     discover: bool = False
     boosting: bool = False
+    # Fix wave 3 (KC4 §3.4, both competitions): the inner-selection metric.
+    # "auto" keeps today's task defaults (brier / mae — byte-identical) and
+    # resolves to logloss for k>2 classification; explicit values override.
+    # KC4 WNV measured the default shipping the constant (inner brier 0.0272
+    # beat lightgbm's 0.0282 despite lightgbm's inner AUC 0.7015); KC4 HHP
+    # measured mae selection shipping the wrong candidate (lightgbm won inner
+    # MAE while losing RMSE) — "auc" and "rmse" are the escape metrics.
+    selection_metric: Literal["auto", "brier", "auc", "mae", "rmse", "logloss"] = "auto"
+    # Fix wave 3 (KC4 HHP §3.4): the regression boosted candidate's objective.
+    # "regression_l1" (default, unchanged) | "regression" (L2) | "tweedie".
+    # The fixed-L1 LightGBM predicted ~0 for everyone on the 84.5%-zero
+    # DaysInHospital target (−0.054 sealed RMSLE vs its own pool's Ridge);
+    # external anchors: LGBM L2-on-log 0.46333 vs the L1 run's 0.51939.
+    boosting_objective: Literal["regression_l1", "regression", "tweedie"] = "regression_l1"
+    # Tweedie variance power, 1 < p <= 2 (1.5 = compound Poisson-gamma, the
+    # JAMIA zero-inflated semi-continuous convention; only used by "tweedie").
+    tweedie_variance_power: float = Field(default=1.5, gt=1.0, le=2.0)
+    # Fix wave 3 (KC5 §3.7): integer-coded categorical columns the encoder
+    # routes to the categorical path are ALSO passed to LightGBM natively
+    # (categorical_feature) — measured +0.016 AUC on the real Amazon mirror —
+    # instead of one-hot top-16 dummies. False keeps the one-hot treatment
+    # for every candidate. Continuous-measured small-int features (age,
+    # GMSC's delinquency counts) never route to the categorical path, so
+    # this flag cannot move them.
+    native_categorical: bool = True
     label_review_limit: int = Field(default=10, ge=0, le=10000)
     unavailable: list[str] = Field(default_factory=list)
     allow_protected: bool = False
-    # Features the user confirms exist at prediction time; exempt from the value-based leakage ban only.
+    # Features the user confirms exist at prediction time; exempt from the
+    # value-based leakage ban AND (fix wave 3, KC5 §3.5) from the
+    # identifier-policy domain rules (the check-path what_to_ignore list) —
+    # the trainer's intake notes the override; `check`'s exit-2 list is
+    # unchanged (KC5: confirmed_features ["MGR_ID"] did not lift the refusal
+    # because the hatch was implemented for value screens only).
     confirmed_features: list[str] = Field(default_factory=list)
     sentinels: list[str] = Field(default_factory=list)
     budget_seconds: float = Field(default=10, gt=0, le=3600)
@@ -184,6 +221,58 @@ def _derive(rows, manifest, specs):
     return output
 
 
+# Competition fix wave 3 (KC5 §3.7, Amazon Employee Access): the encoder's
+# categorical path fired only when fewer than 85% of observed values parsed
+# as numbers, so all nine integer-coded ROLE_* columns took the numeric
+# scale/center/clip path — "the 16-category cap never fires" — while
+# native-categorical LightGBM was measured worth +0.016 AUC on the real
+# 32,769-row mirror. The heuristic below routes integer-coded NOMINAL
+# columns to the categorical path and is deliberately conservative so
+# measured continuous small-int features stay numeric (KC2: GMSC's
+# delinquency counts and age carry the tool logistic's pinned 0.65040 raw /
+# 0.80553 cleaned validation AUC and must not move).
+_INT_CATEGORY_MAX_DISTINCT = 1000
+_INT_CATEGORY_DISTINCT_SHARE = 0.05
+
+
+def _integer_nominal_codes(numbers, observed_count):
+    """Code map for an integer-coded nominal column, or None to stay numeric.
+
+    A column routes to the categorical path only when EVERY observed value is
+    an integer AND all three guards hold:
+
+    1. 2 <= distinct count <= ``_INT_CATEGORY_MAX_DISTINCT`` — entity-scale
+       keys (Amazon's RESOURCE at 7,518 distinct, MGR_ID at 4,243) stay
+       numeric; KC5's GROUP run measured +0.14 AUC of pure row memorization
+       on MGR_ID, so the trainer does not hand bigger keys a native split
+       vocabulary.
+    2. distinct count < 5% of observed rows — per-row-ish integer values
+       (dates as ordinals, small fixtures) stay numeric.
+    3. the distinct values are NOT packed on their integer scale: a count or
+       ordinal measurement scale (age, NumberOfTime30-59DaysPastDueNotWorse)
+       has at least half of its consecutive distinct-value gaps equal to 1
+       even when the 96/98 sentinel family pads the top, while arbitrary
+       code scales (Amazon's 117961-style 6-digit ROLE_* codes) have large
+       gaps everywhere.
+
+    Returns ``{"codes": {value_key: code}, "missing_code": n}`` with codes
+    keyed by the canonical integer string (JSON-stable, replay-safe), or
+    None when the column stays numeric.
+    """
+    distinct = sorted(set(numbers))
+    if len(distinct) < 2 or len(distinct) > _INT_CATEGORY_MAX_DISTINCT:
+        return None
+    if any(value != int(value) for value in distinct):
+        return None  # a continuous measurement scale, whatever its cardinality
+    if len(distinct) >= observed_count * _INT_CATEGORY_DISTINCT_SHARE:
+        return None
+    gaps = [later - earlier for earlier, later in zip(distinct, distinct[1:])]
+    if float(np.median(gaps)) <= 1.0:
+        return None  # packed ordinal/count scale: values carry magnitude meaning
+    return {"codes": {str(int(value)): code for code, value in enumerate(distinct)},
+            "missing_code": len(distinct)}
+
+
 def _fit_encoder(rows, columns, sentinels):
     encoded = {}
     for column in columns:
@@ -192,10 +281,20 @@ def _fit_encoder(rows, columns, sentinels):
         if not observed:
             encoded[column] = {"kind": "unresolved"}
         elif len(numbers) >= len(observed) * .85:
-            scale = max(1., max(abs(value) for value in numbers))
-            scaled = np.array(numbers) / scale
-            encoded[column] = {"kind": "numeric", "scale": scale, "fill": float(np.median(scaled)),
-                               "center": float(np.mean(scaled)), "spread": max(float(np.std(scaled)), 1e-12)}
+            codes = _integer_nominal_codes(numbers, len(observed)) if len(numbers) == len(observed) else None
+            if codes is not None:
+                # Integer-coded nominal (KC5 §3.7): keep the existing one-hot
+                # top-16 treatment for the non-boosted candidates and record
+                # the code map for the native-categorical boosted candidate.
+                counts = Counter(str(value) for value in observed)
+                categories = sorted(counts, key=lambda value: (-counts[value], value))[:16]
+                encoded[column] = {"kind": "categorical", "categories": categories,
+                                  "fill": categories[0], **codes}
+            else:
+                scale = max(1., max(abs(value) for value in numbers))
+                scaled = np.array(numbers) / scale
+                encoded[column] = {"kind": "numeric", "scale": scale, "fill": float(np.median(scaled)),
+                                   "center": float(np.mean(scaled)), "spread": max(float(np.std(scaled)), 1e-12)}
         else:
             counts = Counter(str(value) for value in observed)
             categories = sorted(counts, key=lambda value: (-counts[value], value))[:16]
@@ -203,27 +302,78 @@ def _fit_encoder(rows, columns, sentinels):
     return encoded
 
 
-def _matrix(rows, encoder, sentinels):
+def _categorical_plan(encoder, native):
+    """Per-column emission plan shared by the matrix width and column-index walks."""
+    plan = []
+    for column, info in encoder.items():
+        kind = info["kind"]
+        if kind == "numeric":
+            plan.append((column, info, False))
+        elif kind == "categorical":
+            plan.append((column, info, native and "codes" in info))
+        else:
+            plan.append((column, info, None))
+    return plan
+
+
+def _categorical_feature(encoder, native=False):
+    """Matrix column indices (0-based, past the leading intercept) of native code columns."""
+    indices, offset = [], 1
+    for _, info, code_mode in _categorical_plan(encoder, native):
+        if info["kind"] == "numeric":
+            offset += 2
+        elif info["kind"] == "categorical":
+            if code_mode:
+                indices.append(offset)
+                offset += 2
+            else:
+                offset += 1 + len(info["categories"])
+        else:
+            offset += 1
+    return indices
+
+
+def _matrix(rows, encoder, sentinels, *, native=False):
     if not rows:
         raise ValueError("a training or evaluation partition is empty")
-    width = 1 + sum(1 + (1 if info["kind"] == "numeric" else len(info.get("categories", [])))
-                    for info in encoder.values())
+    plan = _categorical_plan(encoder, native)
+    width = 1 + sum(2 if info["kind"] == "numeric" else
+                    (2 if code_mode else 1 + len(info["categories"])) if info["kind"] == "categorical"
+                    else 1
+                    for _, info, code_mode in plan)
     matrix = np.empty((len(rows), width), dtype=float)
     for index, row in enumerate(rows):
         vector = [1.]
-        for column, info in encoder.items():
+        for column, info, code_mode in plan:
             value = row.get(column)
             kind = info["kind"]
             missing = cell_status(value, numeric=False, sentinels=sentinels) != "observed"
+            flag = missing
             if kind == "numeric":
                 parsed = None if missing else parse_dirty_numeric(value)
-                missing = parsed is None
-                x = info["fill"] if missing else parsed / info["scale"]
+                if parsed is None:
+                    flag = True
+                x = info["fill"] if parsed is None else parsed / info["scale"]
                 vector.append(min(max((x - info["center"]) / info["spread"], -20.), 20.))
             elif kind == "categorical":
-                x = info["fill"] if missing else str(value)
-                vector.extend(float(x == category) for category in info["categories"])
-            vector.append(float(missing))
+                if code_mode:
+                    # Native code column (KC5 §3.7): raw non-negative code,
+                    # never scaled/centred/clipped — LightGBM's categorical
+                    # split needs the integer codes intact. Blank, sentinel,
+                    # unparseable and unseen values all fall to missing_code
+                    # (the one-hot path's all-zero dummies analogue); only
+                    # the genuinely missing/unparseable ones raise the flag.
+                    parsed = None if missing else parse_dirty_numeric(value)
+                    code = info["missing_code"]
+                    if parsed is None:
+                        flag = True
+                    elif parsed == int(parsed):
+                        code = info["codes"].get(str(int(parsed)), info["missing_code"])
+                    vector.append(float(code))
+                else:
+                    x = info["fill"] if missing else str(value)
+                    vector.extend(float(x == category) for category in info["categories"])
+            vector.append(float(flag))
         matrix[index] = vector
     return matrix
 
@@ -239,9 +389,16 @@ def _target(rows, target, task, labels=None):
         return np.array(parsed, dtype=float), []
     encoded = [str(value) for value in values]
     labels = labels if labels is not None else sorted(set(encoded))
-    if len(labels) != 2 or not set(encoded).issubset(labels):
+    if len(labels) < 2 or not set(encoded).issubset(labels):
         raise ValueError("classification requires two training classes and no unseen evaluation label")
-    return np.array([value == labels[1] for value in encoded], dtype=float), labels
+    if len(labels) == 2:
+        # The binary path is byte-identical to the pre-multiclass trainer.
+        return np.array([value == labels[1] for value in encoded], dtype=float), labels
+    # Fix wave 3 (KC5 §3.2): k>2 observed classes map to their sorted-index
+    # encoding (0..k-1 over the sorted label list) — the Otto 9-class target
+    # trains instead of dying at the old "requires two training classes" wall.
+    index = {label: position for position, label in enumerate(labels)}
+    return np.array([index[value] for value in encoded], dtype=np.int64), labels
 
 
 def _predict(matrix, model):
@@ -271,7 +428,32 @@ def _fit(matrix, values, kind, deadline):
     return model
 
 
-def _fit_boosting(matrix, values, task, seed, deadline):
+def _boosting_params(config, labels):
+    """LightGBM objective parameters for the boosted candidate (fixes 1 + 4).
+
+    Regression follows ``config.boosting_objective`` (KC4 HHP §3.4: the fixed
+    L1 predicts ~0 on an 84.5%-zero target; L2-on-log anchored 0.46333 RMSLE
+    externally). Classification keeps the binary objective unless k>2 labels
+    are observed, when the multiclass softmax objective carries num_class
+    (KC5 §3.2: LightGBM 4.6 supports it natively — the ungoverned histogram
+    path already proves it). Misconfiguration fails loudly BEFORE any fit.
+    """
+    if config.task == "regression":
+        if config.boosting_objective == "tweedie":
+            return {"objective": "tweedie", "variance_power": config.tweedie_variance_power}
+        return {"objective": config.boosting_objective}
+    if config.boosting_objective != "regression_l1":
+        raise ValueError(
+            f"boosting_objective {config.boosting_objective!r} is a regression-pool option; "
+            "classification candidates keep their own binary/multiclass objectives"
+        )
+    if labels is not None and len(labels) > 2:
+        return {"objective": "multiclass", "num_class": len(labels)}
+    return {"objective": "binary"}
+
+
+def _fit_boosting(matrix, values, task, seed, deadline, *, objective=None, num_class=None,
+                  variance_power=None, categorical_feature=()):
     import lightgbm as lgb
 
     def check_budget(_):
@@ -280,19 +462,32 @@ def _fit_boosting(matrix, values, task, seed, deadline):
 
     check_budget.before_iteration = True
     check_budget(None)
+    params = {
+        "objective": objective or ("binary" if task == "classification" else "regression_l1"),
+        "seed": seed % (2**31 - 1),
+        "deterministic": True, "force_col_wise": True, "num_threads": 1,
+        "verbosity": -1, "num_leaves": 31, "learning_rate": .05,
+    }
+    if num_class is not None:
+        params["num_class"] = num_class
+    if variance_power is not None:
+        params["variance_power"] = variance_power
+    dataset = (lgb.Dataset(matrix, label=values, categorical_feature=list(categorical_feature))
+               if categorical_feature else lgb.Dataset(matrix, label=values))
     booster = lgb.train(
-        {
-            "objective": "binary" if task == "classification" else "regression_l1",
-            "seed": seed % (2**31 - 1),
-            "deterministic": True, "force_col_wise": True, "num_threads": 1,
-            "verbosity": -1, "num_leaves": 31, "learning_rate": .05,
-        },
-        lgb.Dataset(matrix, label=values),
+        params,
+        dataset,
         num_boost_round=120,
         callbacks=[check_budget],
     )
     check_budget(None)
-    return {"kind": "lightgbm", "version": lgb.__version__, "text": booster.model_to_string()}
+    model = {"kind": "lightgbm", "version": lgb.__version__, "text": booster.model_to_string()}
+    if categorical_feature:
+        # The native-categorical stamp (KC5 §3.7): replay and monitor rebuild
+        # the code-column matrix from this marker, and verify_training_run's
+        # artifact equality binds it.
+        model["categorical"] = [int(column) for column in categorical_feature]
+    return model
 
 
 # Competition fix wave 1 (KC1 Ames reality check): the default regression pool's
@@ -343,7 +538,76 @@ def _fit_ridge_cv(matrix, values, deadline):
                         *(float(weight) for weight in fitted.coef_[1:])]}
 
 
+def _multiclass_scores(values, predictions):
+    """Deterministic multiclass scores (fix wave 3, KC5 §3.2).
+
+    ``values`` are sorted-index class codes; ``predictions`` the (n, k)
+    probability matrix. Log loss is the selection metric (the Otto metric);
+    the per-class one-vs-rest Brier summary (aligned with the sorted label
+    list in the report's ``classes``) is the calibration reporting — kept
+    simple and deterministic, no resampling, no per-class refits.
+    """
+    values = np.asarray(values).astype(np.int64)
+    predictions = np.asarray(predictions, dtype=float)
+    support = np.bincount(values, minlength=predictions.shape[1])
+    onehot = np.eye(predictions.shape[1], dtype=float)[values]
+    picked = np.clip(predictions[np.arange(len(values)), values], 1e-12, None)
+    briers = [float(np.mean((onehot[:, index] - predictions[:, index]) ** 2))
+              for index in range(predictions.shape[1])]
+    return {
+        "logloss": float(-np.mean(np.log(picked))),
+        "accuracy": float(np.mean(predictions.argmax(axis=1) == values)),
+        "brier_macro": float(np.mean(briers)),
+        "per_class_brier": briers,
+        "class_support": [int(count) for count in support],
+    }
+
+
+# Fix wave 3 (KC4 §3.4): which selection metrics improve upward. Brier, MAE,
+# RMSE and multiclass log loss are losses (lower wins — the trainer's
+# historical comparison); AUC is a discrimination gain and must select the
+# HIGHER inner-validation score (KC4 WNV: lightgbm's inner AUC 0.7015 vs
+# the constant's 0.5 — the metric-blind comparison would have kept the
+# constant, which is exactly the bug the option exists to fix).
+_SELECTION_HIGHER_IS_BETTER = frozenset({"auc"})
+
+
+def _resolve_selection_metric(config, labels):
+    """The inner-selection metric, validated loudly (fix wave 3, KC4 §3.4).
+
+    "auto" keeps the task default (brier / mae / logloss for k>2) so the
+    default path stays byte-identical; explicit choices must fit the task
+    and label count. KC4 measured the cost of the fixed defaults — WNV:
+    brier selection shipped the constant while lightgbm's inner AUC was
+    0.7015; HHP: mae selection shipped the candidate that lost RMSE.
+    """
+    if config.task == "regression":
+        default, allowed = "mae", ("mae", "rmse")
+    elif labels is not None and len(labels) > 2:
+        default, allowed = "logloss", ("logloss",)
+    else:
+        default, allowed = "brier", ("brier", "auc")
+    if config.selection_metric == "auto":
+        return default
+    if config.selection_metric not in allowed:
+        raise ValueError(
+            f"selection_metric {config.selection_metric!r} is not available for this task "
+            f"(allowed: {', '.join(allowed)}; KC4: brier selection shipped WNV's constant despite "
+            f"lightgbm's inner AUC 0.7015, and mae selection shipped HHP's wrong candidate — "
+            f"pick the metric the competition actually scores)"
+        )
+    return config.selection_metric
+
+
 def scores(values, predictions, task):
+    values = np.asarray(values)
+    predictions = np.asarray(predictions)
+    if task == "multiclass" or (task == "classification" and predictions.ndim == 2):
+        # k>2 classification (fix wave 3): the trainer passes "multiclass"
+        # explicitly; the ndim fallback keeps external callers (monitor,
+        # notebook) correct when they hand the recorded config task through.
+        return _multiclass_scores(values, predictions)
+    values = values.astype(float)
     if task == "regression":
         errors = np.abs(values - predictions)
         return {"mae": float(np.mean(errors)), "rmse": float(np.sqrt(np.mean(errors ** 2)))}
@@ -435,11 +699,37 @@ def harness_payload(dataset: str, rows: list[dict], target: str):
     return HarnessOrchestrator().orchestrate(request).primary_harness
 
 
+def confirmed_policy_overrides(payload, confirmed=()) -> dict[str, str]:
+    """Confirmed columns that override identifier-policy domain rules (fix wave 3).
+
+    KC5 §3.5 measured the broken escape hatch: ``confirmed_features:
+    ["MGR_ID"]`` did not lift the trainer's refusal because the hatch was
+    implemented for value-based screens only, while the block came from a
+    ``what_to_ignore`` domain rule ("High-cardinality surrogate identifiers
+    memorize rows"). The trainer now honours the confirmation at its own
+    intake and reports each override here — ``check``'s exit-2 policy list
+    is unchanged; overriding is the operator's explicit, recorded choice.
+    """
+    overrides: dict[str, str] = {}
+    for guidance in payload.what_to_ignore:
+        for column in guidance.matched_columns:
+            if column in confirmed and column not in overrides:
+                overrides[column] = f"domain rule: {guidance.reason[:160]}"
+    return overrides
+
+
 def leakage_exclusions(payload, *, allow_protected: bool = False, confirmed=()) -> dict[str, str]:
     """Columns a model must not use, each with the reason. Shared by training and notebook checks."""
     reasons: dict[str, str] = {}
     for guidance in payload.what_to_ignore:
         for column in guidance.matched_columns:
+            if column in confirmed:
+                # Fix wave 3 (KC5 §3.5): confirmed features override the
+                # identifier-policy domain rules at the TRAINER's intake
+                # (notebook.check never passes confirmed, so `check`'s
+                # exit-2 list is untouched); the override is reported via
+                # confirmed_policy_overrides so the run records it.
+                continue
             reasons.setdefault(column, f"domain rule: {guidance.reason[:160]}")
     for gate in payload.gate_results:
         if not gate.passed and gate.severity == "blocker" and "leak" in (gate.gate_id + gate.details).lower():
@@ -480,10 +770,16 @@ def leakage_exclusions(payload, *, allow_protected: bool = False, confirmed=()) 
     return reasons
 
 
-def _domain_exclusions(rows, config, manifest):
+def _domain_exclusions(rows, config, manifest, *, return_payload: bool = False):
     payload = harness_payload(manifest.dataset, rows, manifest.target)
     prohibited = set(config.unavailable) | set(
         leakage_exclusions(payload, allow_protected=config.allow_protected, confirmed=config.confirmed_features))
+    if return_payload:
+        # Fix wave 3 (KC5 §3.5): the trainer needs the payload itself to
+        # report which confirmed_features overrode identifier-policy rules
+        # without a second harness pass; the default keeps the shared
+        # 2-tuple contract (studio.scarcity unpacks it positionally).
+        return payload.industry.value, prohibited, payload
     return payload.industry.value, prohibited
 
 
@@ -924,9 +1220,17 @@ def _fit_model(train, manifest, config, derived, labels, deadline, candidate="li
     state = _fit_encoder(train_set, config.features + [item.name for item in derived], config.sentinels)
     y_train, _ = _target(train, manifest.target, config.task, labels)
     kind = "logistic" if config.task == "classification" else "linear"
-    matrix = _matrix(train_set, state, config.sentinels)
+    # Fix wave 3 (KC5 §3.7): the boosted candidate reads integer-coded
+    # categorical columns natively (code columns + categorical_feature) when
+    # the encoder produced code maps and the config allows it; every other
+    # candidate keeps the one-hot treatment from the same encoder state.
+    native = (candidate == "lightgbm" and config.native_categorical
+              and any(info["kind"] == "categorical" and "codes" in info for info in state.values()))
+    matrix = _matrix(train_set, state, config.sentinels, native=native)
     if candidate == "lightgbm":
-        model = _fit_boosting(matrix, y_train, config.task, manifest.seed, deadline)
+        model = _fit_boosting(matrix, y_train, config.task, manifest.seed, deadline,
+                              **_boosting_params(config, labels),
+                              categorical_feature=_categorical_feature(state, native))
     elif candidate == "linear_cv":
         model = _fit_ridge_cv(matrix, y_train, deadline)
     else:
@@ -936,13 +1240,57 @@ def _fit_model(train, manifest, config, derived, labels, deadline, candidate="li
 
 def _partition_predictions(rows, history, manifest, config, derived, model, state):
     transformed = _subset(rows, range(len(rows)), history, manifest, derived)
-    return _predict(_matrix(transformed, state, config.sentinels), model)
+    # Native-categorical lightgbm models (KC5 §3.7) carry their code-column
+    # stamp, so every caller — replay, monitor, predict — rebuilds the exact
+    # matrix the model was fitted on without extra plumbing.
+    return _predict(_matrix(transformed, state, config.sentinels,
+                            native=bool(model.get("categorical"))), model)
+
+
+def _naive_artifact(values, labels, test_count):
+    """The naive constant artifact and its sealed-test predictions.
+
+    Binary/regression: the mean, byte-identical to the pre-multiclass
+    trainer. Multiclass (fix wave 3, KC5 §3.2/§3.4): the class-prior vector
+    — the constant that scored 1.94485 sealed log loss on Otto's holdout,
+    the honest floor the governed model must beat.
+    """
+    if len(labels) <= 2:
+        value = float(np.mean(values))
+        return {"kind": "constant", "value": value}, np.full(test_count, value)
+    prior = np.bincount(np.asarray(values, dtype=np.int64), minlength=len(labels)) / len(values)
+    return ({"kind": "constant", "value": [float(share) for share in prior]},
+            np.tile(prior, (test_count, 1)))
+
+
+def _prediction_payload(predicted):
+    """Hash/JSON payload for a prediction array (1-D scores or 2-D class matrices)."""
+    predicted = np.asarray(predicted)
+    if predicted.ndim == 2:
+        return [{"prediction": [float(value) for value in row]} for row in predicted]
+    return [{"prediction": float(value)} for value in predicted]
 
 
 def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingConfig,
                    *, holdout_ledger: str | Path | None = None,
                    lineage: list | None = None) -> dict:
     """Fit CPU baselines with a sealed outer test partition.
+
+    Fix wave 3 (KC5 §3.2 / KC4 §3.4 / KC5 §3.5+§3.7 / KC7 §2): ``task=
+    "classification"`` now accepts 3+ observed classes (multiclass log-loss
+    selection, class-prior naive, LightGBM softmax objective, logistic
+    candidate reporting "unavailable_multiclass"); ``selection_metric``
+    overrides the inner-selection metric ("auc"/"rmse"/"logloss" against
+    the default brier/mae — KC4 measured both fixed defaults shipping the
+    wrong model); ``boosting_objective`` switches the regression boosted
+    candidate between L1 (default), L2 and tweedie (KC4 HHP: the fixed-L1
+    GBM is structurally broken on zero-inflated targets); ``confirmed_
+    features`` also overrides the identifier-policy domain rules at this
+    intake, with the override recorded in the warnings channel (`check`'s
+    exit-2 list is unchanged); and the embedded screen pre-work (harness
+    payload + profiler + adversarial validation) is surfaced as
+    ``prework_seconds`` with a starvation warning when it alone exceeded
+    the budget (KC7 measured 718s of unbudgeted pre-work at budget=10).
 
     ``lineage`` (optional): the dataset's lineage entries (LineageEntry models,
     record dicts, or bare action-id strings) so the Wave 1 resampling
@@ -960,6 +1308,15 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     verify_split_manifest(manifest, rows)
     started = time.monotonic()
     deadline = started + config.budget_seconds
+    if config.task != "regression" and config.boosting_objective != "regression_l1":
+        # Fix wave 3 (KC4 HHP): the objective knob is a regression-pool
+        # option; a classification config carrying it is confusion, fail
+        # loudly before any fitting (the candidate itself would refuse it
+        # too, but only after the harness/profiling pre-work has run).
+        raise ValueError(
+            f"boosting_objective {config.boosting_objective!r} is a regression-pool option; "
+            "classification candidates keep their own binary/multiclass objectives"
+        )
     train_positions = list(manifest.train_indices)
     test_positions = list(manifest.test_indices)
     train = [rows[index] for index in train_positions]
@@ -984,7 +1341,11 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             test_positions = [p for p, _ in kept_test]
             test = [r for _, r in kept_test]
     inner, fit, validation = _inner_split(train, manifest)
-    industry, prohibited = _domain_exclusions(fit, config, manifest)
+    industry, prohibited, payload = _domain_exclusions(fit, config, manifest, return_payload=True)
+    # Fix wave 3 (KC5 §3.5): which confirmed_features actually overrode an
+    # identifier-policy domain rule at this intake (reported below; `check`'s
+    # exit-2 list is untouched — this is the trainer's intake, not the gate).
+    policy_overrides = confirmed_policy_overrides(payload, config.confirmed_features)
     # Wave 1, Item 2 + competition fix wave 1: one profile pass over the
     # training partition feeds the in-loop target-encoding fingerprint AND the
     # identifier-key screen (KC1 A4: the trainer used 'Id' as a feature).
@@ -1020,11 +1381,20 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             resampling["calibration_comparison"] = config.resampling_calibration_ab.model_dump(mode="json")
     y_fit, labels = _target(fit, manifest.target, config.task)
     y_valid, _ = _target(validation, manifest.target, config.task, labels)
-    metric = "brier" if config.task == "classification" else "mae"
-    baseline = float(np.mean(y_fit))
-    baseline_score = scores(y_valid, np.full(len(y_valid), baseline), config.task)
+    # Fix wave 3 (KC5 §3.2): k>2 observed classes switch the pool to the
+    # multiclass path (log-loss selection, class-prior naive baseline); the
+    # binary branch below stays byte-identical for two classes.
+    multiclass = config.task == "classification" and len(labels) > 2
+    scoring_task = "multiclass" if multiclass else config.task
+    metric = _resolve_selection_metric(config, labels)
+    if multiclass:
+        prior = np.bincount(y_fit, minlength=len(labels)) / len(y_fit)
+        baseline_score = scores(y_valid, np.tile(prior, (len(y_valid), 1)), scoring_task)
+    else:
+        baseline = float(np.mean(y_fit))
+        baseline_score = scores(y_valid, np.full(len(y_valid), baseline), scoring_task)
     results = [{"candidate": "naive", "status": "completed", "scores": baseline_score}]
-    selected, best = "naive", baseline_score[metric]
+    selected, best = "naive", baseline_score.get(metric)
     archives = {}
     variants = {"linear": []}
     if config.task == "regression":
@@ -1049,11 +1419,23 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                 raise
             raise ValueError("boosting requires the optional AgentML Studio boosting dependency") from exc
         variants["lightgbm"] = []
+    # Fix wave 3 (KC7 §2): surface the embedded screen pre-work (harness
+    # payload + profiler + adversarial validation) that ran before the first
+    # candidate fit. The candidate deadline has covered this wall time all
+    # along (deadline = run start + budget), but the report never said so —
+    # KC7 measured 718s of unbudgeted pre-work at budget_seconds=10 with the
+    # starvation warning arriving only after the candidates had also starved.
+    prework_seconds = time.monotonic() - started
     for name, features in variants.items():
+        if multiclass and name == "linear":
+            # Fix wave 3 (KC5 §3.2): the binary logistic candidate has no
+            # k>2 analogue; report it honestly instead of failing the run.
+            results.append({"candidate": name, "status": "unavailable_multiclass"})
+            continue
         try:
             model, state = _fit_model(fit, manifest, config, features, labels, deadline, name)
             predictions = _partition_predictions(validation, fit, manifest, config, features, model, state)
-            metrics = scores(y_valid, predictions, config.task)
+            metrics = scores(y_valid, predictions, scoring_task)
         except TimeoutError:
             results.append({"candidate": name, "status": "timed_out"})
             continue
@@ -1068,15 +1450,19 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         results.append({"candidate": name, "status": "completed", "scores": metrics,
                         "features": [feature.model_dump() for feature in features]})
         archives[name] = (model, state, predictions)
-        if metrics[metric] < best:
-            selected, best = name, metrics[metric]
+        candidate_score = metrics.get(metric)
+        if candidate_score is None:
+            continue
+        improves = (candidate_score > best if metric in _SELECTION_HIGHER_IS_BETTER
+                    else candidate_score < best)
+        if best is None or improves:
+            selected, best = name, candidate_score
 
     report_state = {}
     fallback_warning = None
     if selected == "naive":
         y_train, _ = _target(train, manifest.target, config.task, labels)
-        report_state = {"kind": "constant", "value": float(np.mean(y_train))}
-        predicted = np.full(len(test), report_state["value"])
+        report_state, predicted = _naive_artifact(y_train, labels, len(test))
     else:
         derived = variants[selected]
         try:
@@ -1089,8 +1475,7 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                                 "scores are for a constant (naive) prediction; raise budget_seconds")
             selected = "naive"
             y_train, _ = _target(train, manifest.target, config.task, labels)
-            report_state = {"kind": "constant", "value": float(np.mean(y_train))}
-            predicted = np.full(len(test), report_state["value"])
+            report_state, predicted = _naive_artifact(y_train, labels, len(test))
 
     label_review = []
     review_reference = []
@@ -1147,6 +1532,20 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         *([fallback_warning] if fallback_warning else []),
         *([starvation_warning] if starvation_warning else []),
     ]
+    if prework_seconds > config.budget_seconds:
+        # Fix wave 3 (KC7 §2/§5.3): the embedded screens (harness payload,
+        # profiler pass, adversarial validation) run unbudgeted — they cannot
+        # time out, and KC7 measured 718s of them at budget_seconds=10 (the
+        # whole default-10 run bill, with the candidates starved behind it).
+        # Honesty, not intervention: name the pre-work and its wall time so
+        # the budget line item is visible BEFORE the candidates' own warning.
+        report_warnings.append(
+            f"embedded screen pre-work (harness payload + profiler + adversarial validation) ran "
+            f"{prework_seconds:.1f}s before the first candidate fit — more than "
+            f"budget_seconds={config.budget_seconds:g} (KC7: the default-10 run billed 718s of unbudgeted "
+            "pre-work); the budget gates candidate fits only, and the pre-work has already eaten it — "
+            "raise budget_seconds or reduce features"
+        )
     if identifier_excluded:
         # Competition fix wave 1 (KC1 A4): the trainer previously used the
         # profiler's identifier keys as features with no flag and exit 0;
@@ -1213,10 +1612,23 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             groups[str(row.get(config.group_report))].append(index)
         for key, indices in sorted(groups.items()):
             if len(indices) >= config.min_group:
-                subgroup.append({"group": key, "support": len(indices), "scores": scores(actual[indices], predicted[indices], config.task)})
+                subgroup.append({"group": key, "support": len(indices),
+                                 "scores": scores(actual[indices], predicted[indices], scoring_task)})
         suppressed = sum(len(indices) < config.min_group for indices in groups.values())
     else:
         suppressed = 0
+    if policy_overrides:
+        # Fix wave 3 (KC5 §3.5): the escape hatch now works for identifier-
+        # policy blocks — and the report says so, with the reason the policy
+        # would have given (KC5: "the trainer cannot use MGR_ID — and the
+        # error's own remedy doesn't work").
+        report_warnings.append(
+            f"confirmed_features overrode identifier-policy exclusion(s) {sorted(policy_overrides)} at the "
+            f"trainer's intake — the operator asserts these columns exist at prediction time "
+            f"(KC5 §3.5 measured the MGR_ID escape hint not lifting the refusal); the blocked reasons were: "
+            + "; ".join(f"{column}: {reason}" for column, reason in sorted(policy_overrides.items()))
+            + " — `check`'s exit-2 policy list is unchanged; this is the trainer's intake, not the gate"
+        )
     return {
         "dataset": manifest.dataset, "version": manifest.version, "industry": industry, "numpy": np.__version__,
         "dependencies": _dependency_versions(),
@@ -1225,9 +1637,13 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         "selected": selected, "selection_metric": metric, "validation": results, "artifact": report_state,
         "classes": labels, "label_review": label_review, "label_review_scope": "inner validation rows",
         "label_review_eligible": reviewed_scope, "random_review_reference": review_reference,
-        "test": {"support": len(test), "scores": scores(actual, predicted, config.task), "subgroups": subgroup,
+        # Fix wave 3 (KC7 §2): the embedded screen pre-work is now visible in
+        # the report; the budget has always covered it via the candidate
+        # deadline, but the wall-clock line item was previously invisible.
+        "prework_seconds": prework_seconds,
+        "test": {"support": len(test), "scores": scores(actual, predicted, scoring_task), "subgroups": subgroup,
                  "suppressed_groups": suppressed, "predictions": predicted.tolist(),
-                 "prediction_hash": content_hash([{"prediction": float(value)} for value in predicted], ["prediction"])},
+                 "prediction_hash": content_hash(_prediction_payload(predicted), ["prediction"])},
         "test_consultations": consultations,
         "test_consultation_reasons": reasons,
         "split_warnings": split_warn,
@@ -1243,12 +1659,17 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
 def predict_with_report(report: dict, rows: list[dict], history: list[dict] = ()) -> list[float]:
     """Score new rows with the model recorded in a train_baseline report (no target needed).
 
-    Classification returns positive-class probabilities, regression returns values.
+    Classification returns positive-class probabilities, regression returns values;
+    a multiclass report (fix wave 3, KC5 §3.2) returns each row's class
+    probability vector, ordered like the report's ``classes`` list.
     ``history`` (the training rows) is only needed when the model uses derived temporal features.
     """
     artifact = report["artifact"]
     if artifact.get("kind") == "constant":
-        return [float(artifact["value"])] * len(rows)
+        value = artifact["value"]
+        if isinstance(value, list):
+            return [[float(share) for share in value] for _ in rows]
+        return [float(value)] * len(rows)
     config = TrainingConfig.model_validate(report["config"])
     manifest = SplitManifest.model_validate(report["validation_manifest"])
     derived = [Feature.model_validate(feature) for feature in artifact["derived"]]
@@ -1257,8 +1678,10 @@ def predict_with_report(report: dict, rows: list[dict], history: list[dict] = ()
     missing = set(config.features) - set(rows[0] if rows else {})
     if missing:
         raise ValueError(f"rows are missing model features: {sorted(missing)}")
-    predicted = _partition_predictions(list(rows), list(history), manifest, config, derived,
-                                       artifact["model"], artifact["encoder"])
+    predicted = np.asarray(_partition_predictions(list(rows), list(history), manifest, config, derived,
+                                                   artifact["model"], artifact["encoder"]))
+    if predicted.ndim == 2:
+        return [[float(value) for value in row] for row in predicted]
     return [float(value) for value in predicted]
 
 
@@ -1298,12 +1721,15 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
         record_consultation(manifest.manifest_hash, VERIFY_REPLAY, path=holdout_ledger)
     _, labels = _target(training, manifest.target, config.task, report["classes"])
     actual, _ = _target(test, manifest.target, config.task, labels)
+    # Fix wave 3 (KC5 §3.2): the label count decides the scoring path, so a
+    # multiclass report replays through the same multiclass scores.
+    scoring_task = "multiclass" if len(labels) > 2 else config.task
     artifact = report["artifact"]
     if artifact.get("kind") == "constant":
         expected, _ = _target(training, manifest.target, config.task, labels)
-        if artifact["value"] != float(np.mean(expected)):
+        replayed_state, predicted = _naive_artifact(expected, labels, len(test))
+        if artifact != replayed_state:
             raise ValueError("baseline disagrees with training labels")
-        predicted = np.full(len(test), artifact["value"])
     else:
         derived = [Feature.model_validate(feature) for feature in artifact["derived"]]
         selected = report["selected"]
@@ -1313,8 +1739,8 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
         if artifact["encoder"] != fitted or artifact["model"] != expected:
             raise ValueError("fitted model or encoder disagrees with training partition")
         predicted = _partition_predictions(test, training, manifest, config, derived, expected, fitted)
-    prediction_hash = content_hash([{"prediction": float(value)} for value in predicted], ["prediction"])
-    current_scores = scores(actual, predicted, config.task)
+    prediction_hash = content_hash(_prediction_payload(predicted), ["prediction"])
+    current_scores = scores(actual, predicted, scoring_task)
     recorded_scores = report["test"]["scores"]
     # Reports written before additive score keys (pr_auc, ...) carry fewer
     # metrics; every RECORDED metric must still match exactly. The recorded
