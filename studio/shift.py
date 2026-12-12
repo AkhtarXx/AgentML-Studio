@@ -159,7 +159,8 @@ def compare(reference: Any, current: Any, *, target: str | None = None, ignore: 
         labels = ref.assign(_h=ref_hash.to_numpy()).groupby("_h")[target].nunique()
         duplicates["reference_conflicting_label_groups"] = int((labels > 1).sum())
 
-    adv = _adversarial(ref, cur, numeric, categorical, seed, group) if adversarial else {}
+    adv = _adversarial(ref, cur, numeric, categorical, seed, group,
+                       schema["identifier_like_skipped"]) if adversarial else {}
     notes = []
     if schema["missing_in_current"] or schema["new_in_current"] or schema["type_changed"]:
         notes.append("schema differs: " + str({k: v for k, v in schema.items() if v and k != "identifier_like_skipped"}))
@@ -171,6 +172,12 @@ def compare(reference: Any, current: Any, *, target: str | None = None, ignore: 
         notes.append(f"{overlap} row(s) appear in both sets: test scores will be optimistic")
     if duplicates.get("reference_conflicting_label_groups"):
         notes.append(f"{duplicates['reference_conflicting_label_groups']} identical feature rows carry different labels")
+    if adversarial and adv.get("note"):
+        # Fix wave 5 (KC10 Part 2): the adversarial screen must never degrade
+        # silently — AUC=None with no note is indistinguishable from "ran and
+        # found nothing", which is exactly how the >100-distinct typing bug
+        # hid (the DOI run reported `adversarial: unavailable`, no note).
+        notes.append(f"adversarial validation unavailable: {adv['note']}")
     if adv.get("auc") is not None and adv["auc"] >= 0.7:
         notes.append(f"a model separates the sets with AUC {adv['auc']:.2f}; most separating: "
                      + ", ".join(f["column"] for f in adv["top_features"][:3]))
@@ -203,28 +210,60 @@ def _psi(x: Any, y: Any, bins: int = 10) -> float | None:
 
 
 def _adversarial(ref: Any, cur: Any, numeric: list[str], categorical: list[str], seed: int,
-                 group: str | None = None) -> dict[str, Any]:
-    """How well a model tells reference from current rows (0.5 = indistinguishable)."""
+                 group: str | None = None, identifier_like: list[str] | None = None) -> dict[str, Any]:
+    """How well a model tells reference from current rows (0.5 = indistinguishable).
+
+    Fix wave 5 (KC10 Part 2 — the adversarial typing bug, the campaign's
+    widest-impact finding): the lake hands ``compare()`` STRING-typed rows for
+    anonymous continuous data (Otto/DOI-style), so every >100-distinct float
+    column is classified ``identifier_like_skipped`` by the shared
+    classification loop and the screen used to receive an empty feature set:
+    all 300 DOI columns dropped -> empty matrix -> AUC=None with NO note,
+    while the float-typed rows of the same data compute AUC 0.4736 (Otto
+    dodged it only because its count features have <= 100 distinct values —
+    itself a typing artifact). A column whose values are numeric-parseable is
+    a numeric FEATURE here, not an identifier: the identifier-skipped columns
+    are re-parsed (>= 90% of non-null values must parse, the same bar
+    ``_as_epoch`` uses) and the recovered columns join the matrix. When the
+    screen still degrades to unavailable/too-few-columns it now EMITS A NOTE
+    — never silent.
+    """
     import pandas as pd
 
     origin = np.r_[np.zeros(len(ref)), np.ones(len(cur))]
     both = pd.concat([ref, cur], ignore_index=True)
+    # Numeric feature values by column: natively-typed columns plus the
+    # numeric-parseable recoveries from the identifier-like skip list
+    # (the KC10 Part 2 typing fix — see the docstring).
+    numeric_values: dict[str, Any] = {column: both[column] for column in numeric}
+    for column in identifier_like or []:
+        values = both[column]
+        non_null = int(values.notna().sum())
+        if non_null < 2:
+            continue
+        coerced = pd.to_numeric(values, errors="coerce")
+        if float(coerced.notna().sum()) >= 0.9 * non_null:
+            numeric_values[column] = coerced
     per_feature = []
-    for column in numeric + categorical:
+    for column, values in numeric_values.items():
+        mask = values.notna().to_numpy()
+        if mask.sum() < 50:
+            continue
+        ys = origin[mask].tolist()
+        xs = values[mask].astype(float).tolist()
+        score = max(abs((_mann_whitney_auroc(xs, ys) or 0.5) - 0.5),
+                    abs((_grouped_auroc(_quantile_bins(xs), ys) or 0.5) - 0.5)) + 0.5
+        per_feature.append({"column": column, "auc": round(float(score), 4)})
+    for column in categorical:
         values = both[column]
         mask = values.notna().to_numpy()
         if mask.sum() < 50:
             continue
         ys = origin[mask].tolist()
-        if column in numeric:
-            xs = values[mask].astype(float).tolist()
-            score = max(abs((_mann_whitney_auroc(xs, ys) or 0.5) - 0.5),
-                        abs((_grouped_auroc(_quantile_bins(xs), ys) or 0.5) - 0.5)) + 0.5
-        else:
-            keys = values[mask].astype(str).tolist()
-            if len(set(keys)) > 200:
-                continue
-            score = _grouped_auroc(keys, ys) or 0.5
+        keys = values[mask].astype(str).tolist()
+        if len(set(keys)) > 200:
+            continue
+        score = _grouped_auroc(keys, ys) or 0.5
         per_feature.append({"column": column, "auc": round(float(score), 4)})
     per_feature.sort(key=lambda f: -f["auc"])
     result: dict[str, Any] = {"auc": None, "top_features": per_feature[:10]}
@@ -235,10 +274,20 @@ def _adversarial(ref: Any, cur: Any, numeric: list[str], categorical: list[str],
     except ImportError:
         result["note"] = "install scikit-learn for the multivariate adversarial AUC"
         return result
-    matrix = pd.DataFrame({c: both[c].astype(float) for c in numeric})
+    matrix = pd.DataFrame({c: values.astype(float) for c, values in numeric_values.items()})
     for column in categorical:
         matrix[column] = both[column].astype("category").cat.codes.replace(-1, np.nan).astype(float)
     if matrix.shape[1] == 0:
+        # Fix wave 5 (KC10 Part 2): never degrade silently — AUC=None with no
+        # note reads as "validated, nothing found", which is exactly how the
+        # typing bug hid. An empty matrix means the screen did not run.
+        skipped = len(identifier_like or [])
+        detail = (
+            f"{skipped} identifier-like column(s) skipped, none numeric-parseable"
+            if skipped
+            else "no shared feature columns survived classification"
+        )
+        result["note"] = f"no usable feature columns for the multivariate model ({detail})"
         return result
     model = HistGradientBoostingClassifier(max_iter=100, random_state=seed)
     if group is not None:
