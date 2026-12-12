@@ -198,10 +198,15 @@ class TestRegistry:
             for spec in registry.list_actions()
             if spec.harness_guarded
         }
+        # Fix Wave 3 additions (disclosed pin update): log_transform is now
+        # proposed from the skew screen's target_transform_recommendation
+        # (KC4 3.3, with the offset the target's support demands), and
+        # datetime_parts / haversine_distance from profiler tags/shape (KC7 3).
         assert guarded == {
             "sentinel_to_null", "dedupe_rows", "parse_dates",
             "parse_dirty_numeric", "drop_leakage_columns", "quarantine_pii",
             "split_train_test",
+            "log_transform", "datetime_parts", "haversine_distance",
         }
 
     def test_get_action_returns_triple(self):

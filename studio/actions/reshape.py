@@ -26,7 +26,7 @@ from studio.actions._util import (
 )
 from studio.actions.registry import REGISTER
 
-_AGG_OPS = ("sum", "mean", "count", "min", "max")
+_AGG_OPS = ("sum", "mean", "count", "min", "max", "nunique")
 _SAMPLE_METHODS = ("strided", "head", "random_seed")
 
 #: P1.4 (L03 F15 — ktx failure list): a group_by key is NEAR-UNIQUE when the
@@ -100,7 +100,7 @@ def row_count_before_after(rows_before: int, rows_after: int, action_id: str) ->
     "groupby_aggregate",
     "reshape",
     "Group-by aggregate",
-    "Collapse rows: one output row per distinct group_by combination with {col}_{op} aggregate columns (sum/mean/count/min/max).",
+    "Collapse rows: one output row per distinct group_by combination with {col}_{op} aggregate columns (sum/mean/count/min/max/nunique). nunique = distinct non-null count — the claims-vocabulary aggregate KC4 3.1 measured missing (providers_nunique etc. had to be built externally).",
     {
         "type": "object",
         "properties": {
@@ -109,17 +109,26 @@ def row_count_before_after(rows_before: int, rows_after: int, action_id: str) ->
             },
             "aggs": {
                 "type": "object",
-                "description": "{column: op or [ops]} with ops sum|mean|count|min|max",
+                "description": "{column: op or [ops]} with ops sum|mean|count|min|max|nunique",
             },
         },
         "required": ["group_by", "aggs"],
     },
 )
 class GroupbyAggregate:
-    """Aggregation collapse. count counts non-null values; sum/mean/min/max
-    coerce cells to numbers (unusable cells are skipped, empty results are
-    None); min/max fall back to string comparison when a column has no
-    numeric values at all. Groups appear in first-seen order.
+    """Aggregation collapse. count counts non-null values; nunique counts
+    DISTINCT non-null values (set semantics, order-free and deterministic);
+    sum/mean/min/max coerce cells to numbers (unusable cells are skipped,
+    empty results are None); min/max fall back to string comparison when a
+    column has no numeric values at all. Groups appear in first-seen order.
+
+    KC4 3.1 (the relational capability test on the real 644,706-row HHP
+    claims file): "No join, no distinct-count, no ordinal decode" — the
+    member-year frame every participant built needed distinct counts per
+    member (providers seen, etc.) and the tool's aggregation surface
+    (sum/mean/count/min/max only) sent that work to pandas. nunique closes
+    the distinct-count half: groupby member with nunique over ProviderID is
+    exactly the providers-per-member feature.
 
     P1.4 fan-out guard (ktx failure list, L03 F15): when the group_by key is
     near-unique (group count >= 90% of the input rows) the action still
@@ -179,6 +188,8 @@ class GroupbyAggregate:
                     name = f"{column}_{op}"
                     if op == "count":
                         new_row[name] = len(non_null)
+                    elif op == "nunique":
+                        new_row[name] = len({hashable(v) for v in non_null})
                     elif op == "sum":
                         new_row[name] = sum(numbers) if numbers else None
                     elif op == "mean":
