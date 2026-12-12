@@ -28,6 +28,15 @@ Round 5 hygiene & disambiguation contract (real-data validation fixes):
   ``NumberOf*`` delinquency counts) never take the tag; below 20 values (or
   for empty columns) the name-only evidence stands.  Identifier *dtype*
   inference is unchanged (see ``_identifier_shaped``).
+* **Value-driven identifier tagging (KC6 Titanic, wave 3)** — a STRING-shaped
+  column (``text``/``categorical`` dtype) with >= 90% distinct non-null values
+  over >= 20 values is tagged ``identifier`` on VALUE evidence alone, no
+  id-ish name required: KC6 measured the real 891-row Titanic mirror typing
+  Name (100% unique, no id token) with no identifier tag, so the wave-2
+  duplicate screen (tag-keyed) missed 66 duplicate groups / 193 rows and
+  ``check`` blessed Name into the safe features.  Numeric columns keep the
+  name-driven path only; Ticket (76.5% unique) and Cabin (72.5% of non-null)
+  stay untagged by measurement.
 """
 
 from __future__ import annotations
@@ -416,6 +425,25 @@ _IDENTIFIER_MIN_UNIQUE_RATIO = 0.90
 #: Below this many non-null values the data cannot testify about shape, so the
 #: name-only tag stands (small-n fixtures; an empty id-named column).
 _IDENTIFIER_SHAPE_MIN_ROWS = 20
+# Wave 3 (KC6 Titanic, docs/research/2026-practitioner-research/
+# kaggle-reality-check/KC6_higgs_titanic.md): the identifier tag is only as
+# good as the tagging. On the real 891-row mirror the profiler typed Name
+# (891/891 unique) as text/categorical with NO identifier tag, Ticket
+# (681/891 = 76.5% unique) as plain categorical and Cabin (148 unique of 204
+# non-null = 72.5%) likewise — so the wave-2 dup screen (which keys on the
+# identifier tag) stayed silent on 66 duplicate groups / 193 rows (21.7%) with
+# 16 conflicting-label groups, and `check` blessed all three famous traps into
+# "Safe features (10)". A string/text column whose DATA is near-unique
+# (>= _IDENTIFIER_MIN_UNIQUE_RATIO distinct of its >= 20 non-null values) now
+# takes the identifier tag on VALUE evidence alone, no id-ish name required —
+# the same shape bar the name-driven path already uses (KC2), extended to
+# nameless string columns. Length-distribution sanity: free-text narrative is
+# rarely >= 90% unique (real notes repeat phrases, templates and boilerplate),
+# so the uniqueness bar itself keeps long-text out; a genuinely near-unique
+# notes column IS a per-row key for every downstream consumer either way.
+# Numeric columns are deliberately untouched (numeric IDs keep the name-driven
+# dtype path; KC6 measured Ticket at 76.5% and Cabin at 72.5% non-null — both
+# below the bar and stay untagged, documented non-targets).
 
 
 def _is_null(val: Any) -> bool:
@@ -724,6 +752,23 @@ def _infer_semantic_tags(
             or lower_name.startswith("sk_id_")
             or lower_name.endswith(("_id", "_uid", "_key", "_code", "_num", "_no", "_uuid", "number"))
         )
+        and _identifier_shaped(non_null_values, unique_count)
+    ):
+        tags.append("identifier")
+
+    # Wave 3 (KC6 Titanic): value-driven identifier tagging. The name-evidenced
+    # branch above stays the only path for numeric columns; a STRING-shaped
+    # column (text/categorical dtype) whose values are near-unique takes the
+    # tag on the data alone — KC6's measured blind spot was Name, 100% unique
+    # with no id-ish token in its name. Same _identifier_shaped uniqueness bar
+    # (>= 90% distinct of non-null, >= 20 values) so the two paths can never
+    # disagree about what "identifier-shaped" means; the explicit >=20-value
+    # floor keeps small-n columns on name evidence exactly as before (the
+    # shape of 6 unique strings testifies about nothing).
+    if (
+        "identifier" not in tags
+        and inferred_dtype in ("text", "categorical")
+        and len(non_null_values) >= _IDENTIFIER_SHAPE_MIN_ROWS
         and _identifier_shaped(non_null_values, unique_count)
     ):
         tags.append("identifier")

@@ -5,11 +5,13 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
+from datetime import date, datetime
 from typing import Any
 
 from libs.harness_core.gate_spec import _column_is_phi
 from libs.harness_core.models import DatasetProfile, DomainFinding
 from libs.harness_core.profiler import (
+    _is_null,
     _tokenize_column_name,
     canonical_token,
     parse_dirty_numeric,
@@ -17,6 +19,92 @@ from libs.harness_core.profiler import (
 
 _BINARY_POSITIVE = {"1", "true", "yes", "y", "default", "fraud", "attrited", "expired", "churned"}
 _BINARY_NEGATIVE = {"0", "false", "no", "n", "active", "current", "retained", "home"}
+
+# Wave 3 (KC6 Higgs §3.2, fix 1 — the campaign's #1 systemic bug, confirmed
+# three times): the target screens were silenced by ONE character of label
+# encoding. On the real 250k-row Higgs mirror the 'Weight' label-oracle (a
+# deterministic single-feature AUROC 0.0000 classifier: max signal weight
+# 0.00572 < min background weight 0.01953) sat in "Safe features (30)"
+# because Label is 's'/'b' and _extract_numeric_series only encoded the
+# _BINARY_POSITIVE/_BINARY_NEGATIVE vocabulary — the string label never
+# entered the numeric series map, so the single-feature-AUROC,
+# collinearity-vs-target, TE-fingerprint and imbalance screen families all
+# silently skipped. The controlled counterfactual (KC6 §3.3): the identical
+# 250k rows with Label mapped to 0/1 fire CRITICAL core_stat_target_leakage_
+# auroc on the same data — "one character of label encoding is the whole
+# difference between catch and miss". Titanic (§comp 2) confirmed it on the
+# string-label side and Santander's 2016 TARGET survived only because it was
+# already numeric. ANY two-valued target column is therefore now encoded 0/1
+# deterministically (sorted level order: first level -> 0.0, second -> 1.0),
+# with the vocabulary kept as a POSITIVE-CLASS ORIENTATION HINT only — never
+# as the gate. Two-valued numeric levels outside the 0/1 convention ({-1, 1},
+# {0, 2}, {1, 2}) are normalized onto 0/1 as well: the screens' 0.5 class
+# threshold would otherwise misread {1, 2} as two positive classes and skip.
+def _binary_level_polarity(raw: Any) -> int | None:
+    """Semantic positive/negative polarity of a raw binary level, if known.
+
+    +1 = positive class (bool True, or a _BINARY_POSITIVE string), -1 =
+    negative class, 0 = no vocabulary opinion. The hint orients which level
+    becomes 1.0; it never gates whether a column gets encoded at all.
+    """
+    if isinstance(raw, bool):
+        return 1 if raw else -1
+    if isinstance(raw, str):
+        s = raw.strip().lower()
+        if s in _BINARY_POSITIVE:
+            return 1
+        if s in _BINARY_NEGATIVE:
+            return -1
+    return 0
+
+
+def _binary_target_levels(
+    col_name: str,
+    rows: list[dict[str, Any]],
+) -> dict[Any, float] | None:
+    """Deterministic 0/1 level encoding for a two-valued column, or None.
+
+    Collects the column's non-null raw values over ``rows``; when exactly two
+    distinct levels exist, maps first-sorted-level -> 0.0 and second -> 1.0.
+    The _BINARY_POSITIVE/_BINARY_NEGATIVE vocabulary OVERRIDES sorted order
+    when it can orient the pair (yes/no stays yes=1, no=0 whatever the
+    alphabet says), preserving every pre-wave-3 semantic orientation. Mixed
+    hashability is handled by repr() keys. Multi-valued, one-valued and
+    all-null columns return None: regression targets and non-binary columns
+    keep the numeric-parse path untouched.
+    """
+    distinct: dict[Any, Any] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        raw = row.get(col_name)
+        if _is_null(raw):
+            continue
+        try:
+            key = raw
+            hash(key)
+        except TypeError:
+            key = repr(raw)
+        if key not in distinct:
+            if len(distinct) == 2:
+                return None  # third distinct value: not a two-level column
+            distinct[key] = raw
+    if len(distinct) != 2:
+        return None
+    (k_a, raw_a), (k_b, raw_b) = distinct.items()
+    pol_a = _binary_level_polarity(raw_a)
+    pol_b = _binary_level_polarity(raw_b)
+    if pol_a == -pol_b and pol_a != 0:
+        # Vocabulary orientation hint: positive level -> 1.0 (pre-wave-3
+        # behavior for yes/no, true/false, fraud/active pairs).
+        positive_key = k_a if pol_a == 1 else k_b
+        return {key: (1.0 if key == positive_key else 0.0) for key in (k_a, k_b)}
+    # Sorted level order, deterministic for ANY two-valued column:
+    # first-sorted level -> 0.0, second -> 1.0 ('b'/'s' -> b=0, s=1 — the
+    # Higgs Label case, so signal stays the positive class exactly as in
+    # KC6's 0/1 counterfactual).
+    first_key = k_a if repr(k_a) < repr(k_b) else k_b
+    return {key: (0.0 if key == first_key else 1.0) for key in (k_a, k_b)}
 
 # --- CORE universal-statistical-screen guard constants ---------------------------
 # Row guards are deliberately high enough that the 4-20 row SOTA/swarm benchmark
@@ -36,8 +124,28 @@ _ZERO_INFLATION_SHARE = 0.60     # >60% exact zeros
 _MISSINGNESS_MIN_ROWS = 25   # missing-value screen needs >=25 rows in the profile
 _MISSINGNESS_RATIO = 0.20    # column null_ratio > 20%
 
+# Fix wave 3 (KC4 HHP §3.3, fix 5b): the pinned target's null share. KC4's
+# sharpest self-inflicted wound: the skew gate recommended log_transform on
+# the zero-inflated DaysInHospital target (84.52% exact zeros), the
+# registered action is log(x) — "Non-positive cells become null" — and the
+# applied v2 left the target 64,269/76,038 NULL (84.52%) while `check` stayed
+# exit 0 with no blocker; only `explain` caught the missingness delta. This
+# screen fires on the TARGET specifically at the very next check/harness run:
+# a pinned target this empty is almost never original data — a transform or
+# prep action destroyed it.
+_TARGET_NULL_SHARE_MIN_ROWS = 25   # guard tier as usual
+_TARGET_NULL_SHARE_WARNING = 0.20  # target null share > 20% -> warning
+_TARGET_NULL_SHARE_CRITICAL = 0.50 # ... and > 50% -> critical (KC4's 84.52%)
+
 _DUPLICATE_MIN_ROWS = 25     # duplicate-row screen needs >=25 rows
 _DUPLICATE_RATIO = 0.02      # duplicate_ratio > 2%
+# Fix wave 3 (KC7 §5 finding 1): the identifier-excluded identity key needs
+# at least this many non-identifier, non-target columns to carry row identity.
+# On order_products__train the exclusion left add_to_cart_order alone and the
+# screen read a 99.4% "duplicate" storm where duckDB finds zero real
+# (order_id, product_id) pairs; below this bar the screen falls back to the
+# full-row-minus-target key instead.
+_DUPLICATE_MIN_KEYED_COLUMNS = 2
 
 # P1-6: sentinel-string missingness. '?' is the blind spot — the profiler does
 # NOT treat '?' as a null (it stays a "value"), so a 96.9%-'?' column (Diabetes-130
@@ -78,6 +186,32 @@ _OUTLIER_SYSTEMATIC_SHARE = 0.01  # >=1% beyond the fence: systematic tail (warn
 # unseen client UIDs. Same 25-row guard as the duplicate screen keeps 4-20 row
 # swarm fixtures silent.
 _ENTITY_MIN_ROWS = 25
+# Fix wave 3 (KC7 §5 finding 4): entity advice needs a real panel, not a
+# 2-value flag. The entity_panel_split_risk screen advised "group by
+# vendor_id" on Instacart's taxi probe where vendor_id has TWO values —
+# degenerate advice (a group split over 2 buckets is a coin flip, not an
+# entity split). A column must carry at least this many distinct entities
+# AND at least this many rows per entity before group-split advice is
+# honest. Real panels clear both bars by orders of magnitude (the pinned
+# fixtures: 10 patients at 3.0 rows each, 5 hospitals at 6.0; HHP's
+# ProviderID at 6.41 rows/provider), so the guard only removes the
+# degenerate low-cardinality cases.
+_ENTITY_MIN_DISTINCT_ENTITIES = 5
+_ENTITY_MIN_ROWS_PER_ENTITY = 1.2
+
+# Fix wave 3 (KC7 §3 + §5 finding 2, fix 4): the regression target-identity
+# leak. On the full 1.46M-row NYC Taxi probe, dropoff_datetime sailed through
+# every screen while the target is an exact arithmetic function of it —
+# trip_duration == dropoff_datetime - pickup_datetime — and adversarial
+# validation named dropoff_datetime the top separating feature (AUC 1.00
+# entity_shift). The screen: when a REGRESSION target coexists with >=1
+# datetime-dtype column, correlate the target with each datetime column's raw
+# epoch values AND with every datetime pair's difference; |r| ~= 1.0 flags a
+# likely target-identity leak (WARNING). Deterministic and cheap: only runs
+# when a datetime column exists, and datetime columns are capped per target.
+_DATETIME_LEAK_MIN_ROWS = 30       # aligned rows needed for the correlation
+_DATETIME_LEAK_MIN_ABS_R = 0.999   # "correlates ~= 1.0": an exact arithmetic identity
+_DATETIME_LEAK_MAX_COLUMNS = 12    # width guard: profile order, deterministic
 # Entity-noun evidence beyond the '_id'/'id' token family (canonical substring).
 _ENTITY_COMPOUND_WORDS: tuple[str, ...] = (
     "subject",
@@ -174,12 +308,33 @@ def _extract_numeric_series(
     rows: list[dict[str, Any]],
     allow_binary_encoding: bool = False,
 ) -> list[tuple[int, float]]:
-    """Extract (row_index, float_value) pairs for a column from sample_rows."""
+    """Extract (row_index, float_value) pairs for a column from sample_rows.
+
+    Wave 3 (KC6 §3.2, fix 1): with ``allow_binary_encoding`` (the target-screen
+    path), ANY two-valued column is encoded onto 0/1 via
+    ``_binary_target_levels`` — sorted level order with the yes/no vocabulary
+    as an orientation hint only — so a 's'/'b' Higgs-style string label, a
+    {1, 2} integer label or a bool label all enter the numeric series map and
+    the AUROC / collinearity-vs-target / TE-fingerprint / imbalance screens all
+    run. Multi-valued (regression) targets keep the numeric-parse path exactly
+    as before.
+    """
+    levels: dict[Any, float] | None = None
+    if allow_binary_encoding:
+        levels = _binary_target_levels(col_name, rows)
     out: list[tuple[int, float]] = []
     for idx, row in enumerate(rows):
         if not isinstance(row, dict):
             continue
         raw = row.get(col_name)
+        if levels is not None:
+            try:
+                encoded = levels.get(raw)
+            except TypeError:  # unhashable cell value: not a binary level
+                encoded = None
+            if encoded is not None:
+                out.append((idx, encoded))
+                continue
         val = parse_dirty_numeric(raw)
         if val is not None:
             out.append((idx, val))
@@ -308,9 +463,13 @@ def detect_entity_panel_columns(
     """Detect entity-like identifier columns whose values repeat across rows (P1.1).
 
     An entity panel column = identifier-tagged (dtype OR semantic tag) AND
-    entity-like name AND rows-per-entity > 1 computed on the actual sample rows.
-    Unique-per-row surrogate keys (transaction_id) and constant columns are
-    excluded; the resolved target column is never treated as an entity key.
+    entity-like name AND a real panel shape: at least
+    ``_ENTITY_MIN_DISTINCT_ENTITIES`` distinct entities and at least
+    ``_ENTITY_MIN_ROWS_PER_ENTITY`` rows per entity on the actual sample rows
+    (wave 3, KC7 §5 finding 4 — vendor_id with 2 values is a stratum, not an
+    entity panel). Unique-per-row surrogate keys (transaction_id) and constant
+    columns are excluded; the resolved target column is never treated as an
+    entity key.
 
     ONE shared rule for two consumers: the ``core_stat_entity_panel_split_risk``
     finding (this module) and the /verify split-procedure claim check
@@ -354,8 +513,15 @@ def detect_entity_panel_columns(
         if n_distinct < 2:
             continue  # constant column: degenerate, not an entity key
         rows_per_entity = n / n_distinct
-        if rows_per_entity <= 1.0:
-            continue  # unique-per-row surrogate keys never span a split
+        # Fix wave 3 (KC7 §5 finding 4): low-cardinality columns don't get
+        # entity advice. vendor_id with 2 values over 30 rows repeats (15.0
+        # rows per "entity") and cleared the old >1.0 bar — but "group by
+        # vendor_id" is degenerate advice, not panel risk. One shared rule
+        # for the finding and /verify, so both flip together.
+        if n_distinct < _ENTITY_MIN_DISTINCT_ENTITIES:
+            continue  # a 2-4-value flag is a stratum, not an entity panel
+        if rows_per_entity < _ENTITY_MIN_ROWS_PER_ENTITY:
+            continue  # barely-repeated column: near-unique, never a panel
         records.append(
             {
                 "column": col.name,
@@ -647,6 +813,59 @@ def _bounded_integer_scale(values: list[float]) -> bool:
     if any(abs(value - round(value)) > 1e-9 for value in values):
         return False
     return max(values) - min(values) <= _ORDINAL_MAX_RANGE
+
+
+# Fix wave 3 (KC7 §5 finding 2, fix 4): epoch-seconds parser for the
+# target-identity datetime screen. Naive datetimes are measured against a
+# FIXED epoch reference (never the local timezone) so correlations — and the
+# pairwise differences, where any constant offset cancels — are byte-stable
+# across machines. The strptime fallbacks cover the slash-date shapes the
+# profiler's _is_datetime_value admits but fromisoformat rejects.
+_DT_EPOCH = datetime(1970, 1, 1)
+_DT_STRPTIME_FORMATS: tuple[str, ...] = (
+    "%m/%d/%Y %H:%M:%S",
+    "%m/%d/%Y",
+    "%Y/%m/%d %H:%M:%S",
+    "%Y/%m/%d",
+    "%d/%m/%Y %H:%M:%S",
+    "%d/%m/%Y",
+    "%Y-%m-%d %H:%M",
+)
+
+
+def _parse_datetime_epoch(raw: Any) -> float | None:
+    """Parse a datetime-ish raw value to epoch seconds, or None.
+
+    Accepts datetime/date objects and the ISO 8601 / slash-date strings the
+    profiler types as ``datetime``; everything else (including partial dates
+    like '1749-01' that carry no intraday signal) returns None.
+    """
+    if isinstance(raw, datetime):
+        if raw.tzinfo is not None:
+            return raw.timestamp()
+        return (raw - _DT_EPOCH).total_seconds()
+    if isinstance(raw, date):
+        return (datetime(raw.year, raw.month, raw.day) - _DT_EPOCH).total_seconds()
+    if not isinstance(raw, str):
+        return None
+    s = raw.strip()
+    if not s:
+        return None
+    parsed: datetime | None = None
+    try:
+        parsed = datetime.fromisoformat(s)
+    except ValueError:
+        for fmt in _DT_STRPTIME_FORMATS:
+            try:
+                parsed = datetime.strptime(s, fmt)
+                break
+            except ValueError:
+                continue
+    if parsed is None:
+        return None
+    if parsed.tzinfo is not None:
+        return parsed.timestamp()
+    return (parsed - _DT_EPOCH).total_seconds()
 
 
 def compute_sota_statistical_findings(
@@ -1254,6 +1473,143 @@ def compute_sota_statistical_findings(
             )
         )
 
+    # 4d. CORE: regression target-identity leak screen — datetime arithmetic
+    # (Fix wave 3, KC7 §3 + §5 finding 2). On the full 1.46M-row NYC Taxi
+    # probe the target trip_duration is an EXACT arithmetic function of two
+    # sanctioned columns — duration == dropoff_datetime - pickup_datetime —
+    # and dropoff_datetime passed every screen while being the top separating
+    # feature in adversarial validation (AUC 1.00 entity_shift). A regression
+    # target that correlates ~= 1.0 with a datetime column's raw epoch value
+    # or with a pair's difference is a target identity, not a feature: the
+    # datetime is (part of) the answer's definition. WARNING severity, never
+    # blocking; runs only when >=1 datetime-dtype column exists.
+    if rows and target_col_names and series_map:
+        datetime_cols = [
+            c.name
+            for c in profile.columns
+            if c.dtype == "datetime"
+        ][:_DATETIME_LEAK_MAX_COLUMNS]
+        if datetime_cols:
+            datetime_offenders: list[dict[str, Any]] = []
+            for t_col in target_col_names:
+                t_map = series_map.get(t_col)
+                if not t_map or len(set(t_map.values())) <= 2:
+                    continue  # regression targets only; a binary label has no datetime identity
+                dt_series: dict[str, dict[int, float]] = {}
+                for dt_col in datetime_cols:
+                    parsed: dict[int, float] = {}
+                    for i in t_map:
+                        if i >= len(rows):
+                            continue
+                        epoch = _parse_datetime_epoch(rows[i].get(dt_col))
+                        if epoch is not None:
+                            parsed[i] = epoch
+                    if len(parsed) >= _DATETIME_LEAK_MIN_ROWS:
+                        dt_series[dt_col] = parsed
+                if not dt_series:
+                    continue
+                # (a) raw-value identities: target ~= the datetime column itself
+                # (a timestamp delta against a near-constant reference date).
+                for dt_col, parsed in dt_series.items():
+                    common = [i for i in t_map if i in parsed]
+                    if len(common) < _DATETIME_LEAK_MIN_ROWS:
+                        continue
+                    r = _pearson_corr([t_map[i] for i in common], [parsed[i] for i in common])
+                    if r is not None and abs(r) >= _DATETIME_LEAK_MIN_ABS_R:
+                        datetime_offenders.append(
+                            {
+                                "target": t_col,
+                                "column": dt_col,
+                                "correlation": round(r, 6),
+                                "identity": f"{t_col} ~= {dt_col} (raw datetime value)",
+                                "rows_evaluated": len(common),
+                            }
+                        )
+                # (b) pairwise differences: target ~= datetime_a - datetime_b,
+                # the taxi shape (duration == dropoff - pickup). Positive r
+                # makes the minuend the post-outcome suspect; negative r means
+                # the identity runs the other way and the suspect is the
+                # subtrahend — either way the LATER datetime (dropoff) is
+                # named, not the earlier one.
+                dt_names = [name for name in datetime_cols if name in dt_series]
+                for a_pos in range(len(dt_names)):
+                    for b_pos in range(a_pos + 1, len(dt_names)):
+                        a_col, b_col = dt_names[a_pos], dt_names[b_pos]
+                        common = [
+                            i for i in t_map
+                            if i in dt_series[a_col] and i in dt_series[b_col]
+                        ]
+                        if len(common) < _DATETIME_LEAK_MIN_ROWS:
+                            continue
+                        differences = [dt_series[a_col][i] - dt_series[b_col][i] for i in common]
+                        r = _pearson_corr([t_map[i] for i in common], differences)
+                        if r is None or abs(r) < _DATETIME_LEAK_MIN_ABS_R:
+                            continue
+                        suspect = a_col if r > 0 else b_col
+                        identity = (
+                            f"{t_col} ~= {a_col} - {b_col}"
+                            if r > 0
+                            else f"{t_col} ~= {b_col} - {a_col}"
+                        )
+                        datetime_offenders.append(
+                            {
+                                "target": t_col,
+                                "column": suspect,
+                                "correlation": round(r, 6),
+                                "identity": identity,
+                                "pair": [a_col, b_col],
+                                "rows_evaluated": len(common),
+                            }
+                        )
+            if datetime_offenders:
+                datetime_offenders.sort(
+                    key=lambda rec: (-abs(rec["correlation"]), rec["column"], rec["identity"])
+                )
+                worst_dt_leak = datetime_offenders[0]
+                suspect_columns = list(dict.fromkeys(rec["column"] for rec in datetime_offenders))
+                findings.append(
+                    DomainFinding(
+                        finding_id="core_stat_target_identity_datetime_leak",
+                        title="CORE Target-Identity Leak Screen (Datetime Arithmetic)",
+                        severity="warning",
+                        metric_name="target_datetime_identity_correlation",
+                        metric_value={
+                            "top_offender": worst_dt_leak,
+                            "all_offenders": datetime_offenders,
+                            "offender_count": len(datetime_offenders),
+                            "abs_r_threshold": _DATETIME_LEAK_MIN_ABS_R,
+                            "min_rows": _DATETIME_LEAK_MIN_ROWS,
+                            "datetime_columns_screened": [
+                                name for name in datetime_cols
+                            ],
+                        },
+                        interpretation=(
+                            f"The regression target '{worst_dt_leak['target']}' correlates "
+                            f"{worst_dt_leak['correlation']:+.4f} with datetime arithmetic on "
+                            f"'{worst_dt_leak['column']}' ({worst_dt_leak['identity']} over "
+                            f"{worst_dt_leak['rows_evaluated']} aligned rows) — an exact "
+                            f"target-identity, not a feature. KC7 measured this on the NYC Taxi "
+                            f"probe: trip_duration == dropoff_datetime - pickup_datetime passed "
+                            f"every screen while adversarial validation named dropoff_datetime "
+                            f"the top separating feature (AUC 1.00) — the datetime column IS "
+                            f"the answer's definition, and any model using it is reading the "
+                            f"clock, not learning the trip."
+                        ),
+                        recommended_action=(
+                            f"Drop or benign-exclude {suspect_columns} from the feature matrix: "
+                            f"a column the target is computed FROM cannot be a predictor "
+                            f"(prediction-time availability is definitionally broken — the "
+                            f"dropoff timestamp does not exist until the trip ends). Legitimate "
+                            f"leak-free datetime features derived from the SAME columns "
+                            f"(hour-of-day, day-of-week from pickup_datetime) are fine. If the "
+                            f"identity is intentional (the task predicts a duration), keep the "
+                            f"datetimes out of the matrix and engineer the deltas you actually "
+                            f"want as explicit features."
+                        ),
+                        affected_columns=[worst_dt_leak["target"], *suspect_columns][:5],
+                    )
+                )
+
     # 5. CORE: minority-class imbalance screen on binary-looking targets.
     if rows and target_col_names and series_map:
         imbalanced_targets: list[dict[str, Any]] = []
@@ -1381,6 +1737,89 @@ def compute_sota_statistical_findings(
                 )
             )
 
+    # 7b. CORE: pinned-TARGET null-share screen (Fix wave 3, KC4 HHP §3.3,
+    # fix 5b). The generic high-missingness screen above treats every column
+    # alike ("missingness may be informative (MNAR)") — which is exactly how
+    # KC4's sharpest self-inflicted wound stayed quiet: the skew gate
+    # recommended log_transform on the zero-inflated DaysInHospital target
+    # (84.52% exact zeros), the registered action is log(x) ("Non-positive
+    # cells become null"), the applied v2 left 64,269/76,038 NULL — and
+    # `check` on v2 stayed exit 0 because a >20%-null TARGET reads as one
+    # more MNAR column. Only `explain` caught the missingness delta. A
+    # pinned target this empty is almost never original data: a transform or
+    # prep action destroyed it, and the very next check/harness run must say
+    # so loudly, naming the target and the likely cause. Severity: warning
+    # above 20% (the same bar as every missingness screen), CRITICAL above
+    # 50% — KC4's 84.52% case — because a majority-null target is unusable
+    # for training, not merely noisy. (DomainFinding has no 'blocker' tier;
+    # critical is the loudest severity this layer can emit.)
+    if profile.row_count >= _TARGET_NULL_SHARE_MIN_ROWS:
+        destroyed_targets: list[dict[str, Any]] = []
+        target_name_set = set(target_col_names)
+        for col in profile.columns:
+            if col.name not in target_name_set:
+                continue
+            if col.null_ratio <= _TARGET_NULL_SHARE_WARNING:
+                continue
+            destroyed_targets.append(
+                {
+                    "target": col.name,
+                    "null_ratio": round(col.null_ratio, 4),
+                    "null_rows": int(round(col.null_ratio * profile.row_count)),
+                    "total_rows": profile.row_count,
+                    "severity_tier": (
+                        "critical" if col.null_ratio > _TARGET_NULL_SHARE_CRITICAL else "warning"
+                    ),
+                }
+            )
+        if destroyed_targets:
+            destroyed_targets.sort(key=lambda entry: (-entry["null_ratio"], entry["target"]))
+            worst_null_target = destroyed_targets[0]
+            findings.append(
+                DomainFinding(
+                    finding_id="core_stat_target_null_share",
+                    title="CORE Pinned-Target Null-Share Screen (Transform-Destruction Check)",
+                    severity=(
+                        "critical"
+                        if worst_null_target["null_ratio"] > _TARGET_NULL_SHARE_CRITICAL
+                        else "warning"
+                    ),
+                    metric_name="target_null_share",
+                    metric_value={
+                        "targets": destroyed_targets[:5],
+                        "warning_threshold": _TARGET_NULL_SHARE_WARNING,
+                        "critical_threshold": _TARGET_NULL_SHARE_CRITICAL,
+                        "screen_basis": (
+                            "the PINNED target is checked apart from generic column "
+                            "missingness: a transform or prep action may have destroyed it "
+                            "(KC4 HHP 3.3: log_transform on an 84.52%-zero target made it "
+                            "84.52% null and check stayed green)"
+                        ),
+                    },
+                    interpretation=(
+                        f"The pinned target '{worst_null_target['target']}' is "
+                        f"{worst_null_target['null_ratio']:.1%} null "
+                        f"({worst_null_target['null_rows']} of {worst_null_target['total_rows']} "
+                        f"rows) — a transform or prep action may have destroyed it. KC4 HHP §3.3 "
+                        f"measured the exact shape: the skew gate recommended log_transform on a "
+                        f"zero-inflated count target, the registered action nulls non-positive "
+                        f"cells, and the target went 84.52% null while `check` stayed green — "
+                        f"only `explain` caught the delta. A target this empty is almost never "
+                        f"original data."
+                    ),
+                    recommended_action=(
+                        f"Stop and inspect '{worst_null_target['target']}' before any training: "
+                        f"compare its null share against the previous version (explain/compare "
+                        f"computes the missingness delta). If a transform caused it, prefer the "
+                        f"log1p convention (KC4's zero-inflated targets: log1p keeps the zeros; "
+                        f"log(x) nulls them) or re-register the pre-transform version, and re-run "
+                        f"check. Do not impute a destroyed target — imputation would fabricate "
+                        f"the labels the model is judged on."
+                    ),
+                    affected_columns=[entry["target"] for entry in destroyed_targets][:5],
+                )
+            )
+
     # 8. CORE: exact duplicate row screen.
     n_local_rows = len(rows)
     # Fix wave 2 (KC3 §3.5b; R10 §4 bug 2 / §6 item 1): the row key must
@@ -1397,16 +1836,43 @@ def compute_sota_statistical_findings(
     # are unchanged; the degenerate exemption now keys on variance among
     # the KEYED columns (a table that varies only in identifiers or the
     # target has no analytical duplicate signal, so it stays silent).
+    #
+    # Fix wave 3 (KC7 §5 finding 1): the ID-excluded key is only VALID when
+    # at least _DUPLICATE_MIN_KEYED_COLUMNS non-identifier, non-target columns
+    # remain to carry identity. On Instacart's order_products__train (1.38M
+    # rows: order_id, product_id, add_to_cart_order, reordered) the exclusion
+    # degenerated the key to add_to_cart_order ALONE — 99.4% false
+    # "duplicates" and 43 false conflicting-label groups on a table where
+    # duckDB finds ZERO duplicate (order_id, product_id) pairs. "Blinded by
+    # IDs on Santander, blinded by their absence here." Fewer than two key
+    # columns left -> fall back to the full-row-minus-target key: real
+    # full-row duplicates (same identifier twice, the double-logged entry)
+    # still collide, but a unique identifier in the key can never fabricate
+    # duplicates the way one small-int column does. The fallback is
+    # disclosed in the finding (key_mode) with the honest note.
     excluded_key_names = {
         c.name
         for c in profile.columns
         if c.dtype == "identifier" or "identifier" in c.semantic_tags
     } | set(target_col_names)
-    keyed_columns = [c for c in profile.columns if c.name not in excluded_key_names]
+    keyed_columns = [c.name for c in profile.columns if c.name not in excluded_key_names]
+    identity_key_mode = (
+        "identifier_excluded"
+        if len(keyed_columns) >= _DUPLICATE_MIN_KEYED_COLUMNS
+        else "full_row_fallback"
+    )
+    if identity_key_mode == "full_row_fallback":
+        # Insufficient non-ID columns for the identity key: key the full row
+        # minus the target(s) — identifiers back in, target still out so a
+        # same-key/different-label pair can still collide as label noise.
+        key_columns = [c.name for c in profile.columns if c.name not in set(target_col_names)]
+    else:
+        key_columns = keyed_columns
+    key_column_set = set(key_columns)
     if (
         n_local_rows >= _DUPLICATE_MIN_ROWS
-        and keyed_columns
-        and any(c.unique_count > 1 for c in keyed_columns)
+        and key_column_set
+        and any(c.unique_count > 1 for c in profile.columns if c.name in key_column_set)
     ):
         seen_rows: set[str] = set()
         label_groups: dict[str, set[str]] = {}
@@ -1416,7 +1882,7 @@ def compute_sota_statistical_findings(
             # repr the pairs — computed over the non-identifier, non-target
             # columns only.
             key = repr(sorted(
-                ((name, value) for name, value in row.items() if name not in excluded_key_names),
+                ((name, value) for name, value in row.items() if name in key_column_set),
                 key=lambda kv: repr(kv[0]),
             ))
             if key in seen_rows:
@@ -1432,12 +1898,23 @@ def compute_sota_statistical_findings(
         conflicting_label_groups = sum(1 for labels in label_groups.values() if len(labels) > 1)
         duplicate_ratio = duplicate_count / n_local_rows
         if duplicate_ratio > _DUPLICATE_RATIO:
-            key_scope = (
-                "exact duplicates across all columns"
-                if not excluded_key_names
-                else "duplicates across the non-identifier, non-target columns "
-                     f"(row key ignores {sorted(excluded_key_names)})"
-            )
+            if identity_key_mode == "identifier_excluded":
+                key_scope = (
+                    "exact duplicates across all columns"
+                    if not excluded_key_names
+                    else "duplicates across the non-identifier, non-target columns "
+                         f"(row key ignores {sorted(excluded_key_names)})"
+                )
+            else:
+                # The honest note (KC7 finding 1): the identity key could not
+                # be built from the surviving non-ID columns, so the screen
+                # fell back to the full row (minus the target).
+                key_scope = (
+                    "duplicates across the full row minus the target "
+                    f"(insufficient non-ID columns for the identity key: fewer than "
+                    f"{_DUPLICATE_MIN_KEYED_COLUMNS} non-identifier, non-target columns "
+                    f"remained after excluding {sorted(excluded_key_names)})"
+                )
             interpretation = (
                 f"{duplicate_count} of {n_local_rows} rows ({duplicate_ratio:.1%}) are {key_scope}; "
                 f"duplicated records inflate effective sample size and leak rows "
@@ -1470,6 +1947,9 @@ def compute_sota_statistical_findings(
                         "ratio": round(duplicate_ratio, 4),
                         "threshold": _DUPLICATE_RATIO,
                         "key_excluded_columns": sorted(excluded_key_names),
+                        "key_columns": sorted(key_columns),
+                        "key_mode": identity_key_mode,
+                        "min_keyed_columns": _DUPLICATE_MIN_KEYED_COLUMNS,
                         "conflicting_label_groups": conflicting_label_groups,
                     },
                     interpretation=interpretation,
@@ -1504,6 +1984,8 @@ def compute_sota_statistical_findings(
                     "duplicate_entity_overlap_share": worst_entity["duplicate_entity_overlap_share"],
                     "entity_columns": entity_records[:8],
                     "min_rows_guard": _ENTITY_MIN_ROWS,
+                    "min_distinct_entities_guard": _ENTITY_MIN_DISTINCT_ENTITIES,
+                    "min_rows_per_entity_guard": _ENTITY_MIN_ROWS_PER_ENTITY,
                 },
                 interpretation=(
                     f"Entity-like identifier column '{worst_entity['column']}' repeats across rows "
