@@ -331,7 +331,10 @@ class TestGroupbyNunique:
 class TestDatetimeParts:
     def test_hand_computed_parts(self):
         """2011-01-15 was a Saturday (weekday()=5); 2011-03-02 a Wednesday
-        (weekday()=2). hour-of-day, day-of-week and month all hand-checked."""
+        (weekday()=2). hour-of-day, day-of-week and month all hand-checked;
+        year joins the default parts in fix wave 5 (KC9 §gap 1 — −0.039
+        RMSLE on Bike Sharing, 41% of the winner gap), and the three
+        pre-existing parts keep their exact values."""
         rows = [
             {"d": "2011-01-15 05:30:00"},
             {"d": "2011-03-02 23:00:00"},
@@ -342,13 +345,38 @@ class TestDatetimeParts:
             "d_hour": 5,
             "d_dayofweek": 5,
             "d_month": 1,
+            "d_year": 2011,
         }
         assert out[1] == {
             "d": "2011-03-02 23:00:00",
             "d_hour": 23,
             "d_dayofweek": 2,
             "d_month": 3,
+            "d_year": 2011,
         }
+
+    def test_year_part_honored_and_byte_identical_across_calls(self):
+        """The year part derives {column}_year like every other part:
+        unparseable cells null, ragged rows unchanged, replay exact — and
+        the classic parts are byte-identical with and without year in the
+        request (KC9 §gap 1)."""
+        rows = [
+            {"d": "2011-01-15", "keep": 1},
+            {"d": "not a date", "keep": 2},
+            {"d": "2012-07-04 12:00:00", "keep": 3},
+        ]
+        out = run("datetime_parts", rows, {"column": "d", "parts": ["year"]})
+        assert out[0]["d_year"] == 2011
+        assert out[1]["d_year"] is None
+        assert out[2]["d_year"] == 2012
+        assert run("datetime_parts", rows, {"column": "d", "parts": ["year"]}) == out
+        # the classic parts carry identical values whether year rides along
+        classic = run("datetime_parts", rows, {"column": "d", "parts": ["hour", "dayofweek", "month"]})
+        full = run("datetime_parts", rows, {"column": "d"})
+        keys = ("d", "d_hour", "d_dayofweek", "d_month")
+        assert [  # byte-identical: same part values under the 4-part default
+            {key: row[key] for key in keys} for row in full
+        ] == [{key: row[key] for key in keys} for row in classic]
 
     def test_part_subset_unparseable_and_ragged_rows(self):
         rows = [
@@ -381,6 +409,7 @@ class TestDatetimeParts:
         assert "df['d_hour'] = _dt.dt.hour" in snippet
         assert "df['d_dayofweek'] = _dt.dt.dayofweek" in snippet
         assert "df['d_month'] = _dt.dt.month" in snippet
+        assert "df['d_year'] = _dt.dt.year" in snippet  # fix wave 5 (KC9 §gap 1)
 
 
 class TestHaversineDistance:

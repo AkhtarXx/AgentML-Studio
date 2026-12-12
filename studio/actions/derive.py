@@ -19,6 +19,14 @@ the trainer's derived features and these prep actions can never disagree
 about the math. ``abs_datetime_difference`` is deliberately absent from
 the trainer's auto-discovery (the KC7 target-identity leak) and available
 only as an explicit ``derived`` spec.
+
+Fix wave 5 (KC9 §gap 1): ``year`` joins the parts — the single biggest
+feature gap the campaign measured (−0.039 RMSLE on Bike Sharing, 41% of
+the winner gap; the +64.8% 2011→2012 mean shift the non-stationarity
+finding reports but the vocabulary could not express). Both sides gain it
+together: ``datetime_parts`` derives ``{column}_year`` and the trainer's
+``Feature.operation`` vocabulary plus its discover path carry it, so prep
+columns and trainer-derived parts stay one vocabulary.
 """
 from __future__ import annotations
 
@@ -40,7 +48,7 @@ from studio.actions.registry import REGISTER
 #: Fixed, not configurable: the feature must replay byte-identically.
 EARTH_RADIUS_KM = 6371.0
 
-_DATETIME_PARTS = ("hour", "dayofweek", "month")
+_DATETIME_PARTS = ("hour", "dayofweek", "month", "year")
 _DIFFERENCE_UNITS = {
     "seconds": 1.0,
     "minutes": 60.0,
@@ -76,7 +84,7 @@ def haversine_km(
     "datetime_parts",
     "transform",
     "Datetime parts",
-    "Decompose a datetime column into calendar-part columns: {column}_hour (0-23), {column}_dayofweek (Monday=0), {column}_month (1-12). Values parse via ISO-8601 plus common formats; unparseable cells become null in every part. (KC7 3: hour-of-day is half of the +0.112 RMSLE the feature vocabulary lacked on NYC Taxi.)",
+    "Decompose a datetime column into calendar-part columns: {column}_hour (0-23), {column}_dayofweek (Monday=0), {column}_month (1-12), {column}_year. Values parse via ISO-8601 plus common formats; unparseable cells become null in every part. (KC7 3: hour-of-day is half of the +0.112 RMSLE the feature vocabulary lacked on NYC Taxi. KC9 §gap 1: year is the single biggest feature gap measured in the campaign — −0.039 RMSLE on Bike Sharing, 41% of the winner gap; the +64.8% 2011→2012 mean shift the non-stationarity finding reports but the vocabulary could not express.)",
     {
         "type": "object",
         "properties": {
@@ -84,7 +92,7 @@ def haversine_km(
             "parts": {
                 "type": "array",
                 "items": {"type": "string", "enum": list(_DATETIME_PARTS)},
-                "description": "Parts to derive (default: all three, in hour/dayofweek/month order)",
+                "description": "Parts to derive (default: all four, in hour/dayofweek/month/year order)",
             },
         },
         "required": ["column"],
@@ -101,7 +109,10 @@ class DatetimeParts:
     columns never silently overwrite.
 
     dayofweek is Monday=0 .. Sunday=6 (the pandas ``.dt.dayofweek`` /
-    Python ``date.weekday()`` convention); month is 1-12."""
+    Python ``date.weekday()`` convention); month is 1-12; year is the
+    calendar year (fix wave 5, KC9 §gap 1 — the non-stationarity part:
+    −0.039 RMSLE measured on Bike Sharing, 41% of the winner gap, the
+    +64.8% 2011→2012 mean shift the vocabulary could not express)."""
 
     HARNESS_GUARDED = True
 
@@ -137,6 +148,8 @@ class DatetimeParts:
                         new_row[f"{column}_{part}"] = parsed.hour
                     elif part == "dayofweek":
                         new_row[f"{column}_{part}"] = parsed.weekday()
+                    elif part == "year":
+                        new_row[f"{column}_{part}"] = parsed.year
                     else:  # month
                         new_row[f"{column}_{part}"] = parsed.month
             out.append(new_row)
@@ -145,7 +158,7 @@ class DatetimeParts:
     def code(self, params: dict, ctx: dict) -> str:
         column = params.get("column")
         parts = params.get("parts") or list(_DATETIME_PARTS)
-        accessors = {"hour": "hour", "dayofweek": "dayofweek", "month": "month"}
+        accessors = {"hour": "hour", "dayofweek": "dayofweek", "month": "month", "year": "year"}
         body = [
             f"_dt = pd.to_datetime(df[{py(column)}])",
         ]

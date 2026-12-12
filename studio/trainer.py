@@ -41,9 +41,13 @@ class Feature(BaseModel):
     # the prep actions can never disagree about the math. haversine reads
     # four coordinate columns (lat_a, lon_a, lat_b, lon_b); the difference
     # ops read two; everything else reads one.
+    # Fix wave 5 (KC9 §gap 1): ``year`` joins the calendar parts — the single
+    # biggest feature gap the campaign measured (−0.039 RMSLE on Bike
+    # Sharing, 41% of the winner gap; the +64.8% 2011→2012 mean shift the
+    # non-stationarity finding reports but the vocabulary could not express).
     operation: Literal[
         "log_abs", "difference", "day_of_week", "lag",
-        "hour_of_day", "month", "haversine", "abs_datetime_difference",
+        "hour_of_day", "month", "year", "haversine", "abs_datetime_difference",
     ]
     columns: list[str] = Field(min_length=1, max_length=4)
 
@@ -121,6 +125,21 @@ class TrainingConfig(BaseModel):
     # fitting AND from test scoring, with a named finding in the report.
     maturation_window_days: int | None = Field(default=None, ge=1, le=3650)
     label_available_time: str | None = None
+    # Fix wave 5 (KC11 §3.5, the TREA finding): what to do with classes too
+    # rare to survive any split. KC11 measured the 6-row TREA class killing
+    # EVERY temporal split of the 878k SF-Crime mirror through the old
+    # "classification requires two training classes and no unseen evaluation
+    # label" gate — KC5's gate doing its job on data it was never meant to
+    # see. "fail" (the default) keeps that hard gate exactly as it was;
+    # "exclude" drops the rows of every class with fewer than
+    # ``rare_class_min_rows`` rows across the run's partitions from fitting
+    # AND test scoring, with a disclosed report note; "merge" first pools the
+    # rare classes into an "__OTHER__" bucket, and a bucket still under the
+    # threshold is itself excluded (a 6-row bucket is exactly the 6-row
+    # TREA problem again). Best-effort, never a guarantee: a surviving class
+    # can still be lost to split geometry — raise the threshold if so.
+    rare_class_action: Literal["fail", "exclude", "merge"] = "fail"
+    rare_class_min_rows: int = Field(default=10, ge=1)
 
 
 class CalibrationArm(BaseModel):
@@ -239,6 +258,12 @@ def _derive(rows, manifest, specs):
             elif spec.operation == "month":
                 stamp = parse_datetime(source.get(column))
                 value = stamp.month if stamp is not None else None
+            elif spec.operation == "year":
+                # Fix wave 5 (KC9 §gap 1): the year calendar part, same shared
+                # parser as the other datetime-part ops (and derive.py's
+                # datetime_parts) — one vocabulary, one math.
+                stamp = parse_datetime(source.get(column))
+                value = stamp.year if stamp is not None else None
             elif spec.operation == "abs_datetime_difference":
                 start = parse_datetime(source.get(column))
                 end = parse_datetime(source.get(spec.columns[1]))
@@ -472,6 +497,17 @@ def _boosting_params(config, labels):
     are observed, when the multiclass softmax objective carries num_class
     (KC5 §3.2: LightGBM 4.6 supports it natively — the ungoverned histogram
     path already proves it). Misconfiguration fails loudly BEFORE any fit.
+
+    Fix wave 5 (KC11 §3.5, the divergence ladder): the k>2 objective also
+    carries ``max_delta_step=0.9``. On the 878k-row 39-class SF-Crime mirror
+    the trainer's own LightGBM (31 leaves, lr .05, 120 rounds) DIVERGED —
+    train loss rose 2.73 -> 3.75 (40 rounds) -> 13.34 (120 rounds), inner
+    logloss 13.72 vs the class-prior's 2.66, so the governed pool shipped
+    the prior at sealed 2.68190. The top-ranker kernel's own one config line
+    converts the same fit to inner 2.484 / sealed 2.43354 = top-19% of the
+    captured leaderboard — "the floor is exactly one max_delta_step away
+    from knee-deep water." The binary and regression objectives keep their
+    byte-identical parameter sets.
     """
     if config.task == "regression":
         if config.boosting_objective == "tweedie":
@@ -483,12 +519,12 @@ def _boosting_params(config, labels):
             "classification candidates keep their own binary/multiclass objectives"
         )
     if labels is not None and len(labels) > 2:
-        return {"objective": "multiclass", "num_class": len(labels)}
+        return {"objective": "multiclass", "num_class": len(labels), "max_delta_step": 0.9}
     return {"objective": "binary"}
 
 
 def _fit_boosting(matrix, values, task, seed, deadline, *, objective=None, num_class=None,
-                  variance_power=None, categorical_feature=()):
+                  variance_power=None, max_delta_step=None, categorical_feature=()):
     import lightgbm as lgb
 
     def check_budget(_):
@@ -507,6 +543,10 @@ def _fit_boosting(matrix, values, task, seed, deadline, *, objective=None, num_c
         params["num_class"] = num_class
     if variance_power is not None:
         params["variance_power"] = variance_power
+    if max_delta_step is not None:
+        # Fix wave 5 (KC11 §3.5): the multiclass stability clamp — the only
+        # new parameter the k>2 objective carries.
+        params["max_delta_step"] = max_delta_step
     dataset = (lgb.Dataset(matrix, label=values, categorical_feature=list(categorical_feature))
                if categorical_feature else lgb.Dataset(matrix, label=values))
     booster = lgb.train(
@@ -975,6 +1015,134 @@ def _resampling_lineage_actions(lineage) -> list[str]:
     return actions
 
 
+# --- Wave 5, Item 5: the rare-class policy (KC11 §3.5, the TREA finding) ------
+
+#: The merge action's bucket label — KC11's own "__OTHER__" convention.
+_RARE_CLASS_MERGE_LABEL = "__OTHER__"
+
+
+def _observed_class_label(row, target):
+    """The row's class label as a string, or None when the cell is missing.
+
+    Mirrors :func:`_target`'s own missing-label contract (None or blank
+    cells raise there), so the policy never counts or drops missing-label
+    rows: they keep failing exactly as they always have.
+    """
+    value = row.get(target)
+    if value is None or str(value).strip() == "":
+        return None
+    return str(value)
+
+
+def _relabel_rare_classes(rows, target, rare):
+    """Copy-on-write relabel of the rare-class rows into the merge bucket."""
+    return [
+        {**row, target: _RARE_CLASS_MERGE_LABEL}
+        if _observed_class_label(row, target) in rare else row
+        for row in rows
+    ]
+
+
+def _rare_class_plan(train, test, config, manifest):
+    """The declared rare-class policy's verdict (fix wave 5, KC11 §3.5).
+
+    KC11 measured the 6-row TREA class killing EVERY temporal split of the
+    878k SF-Crime mirror through the old "classification requires two
+    training classes and no unseen evaluation label" gate — the rare-class
+    shape KC5's binary-era gate was never meant to judge. This function
+    plans the policy over the run's two partitions WITHOUT touching any
+    row; the callers drop or relabel rows (keeping their position
+    bookkeeping aligned):
+
+    * ``"fail"`` (default): a no-op — ``(None, frozenset())``; the hard
+      gate downstream stays exactly as it was, byte-identical.
+    * ``"exclude"``: every class with fewer than
+      ``config.rare_class_min_rows`` rows is named in ``dropped_labels``;
+      the caller drops those rows from fitting AND test scoring.
+    * ``"merge"``: the rare classes pool into the ``__OTHER__`` bucket; a
+      bucket still under the threshold is itself excluded (a 6-row bucket
+      is exactly the 6-row TREA problem again), so its classes land in
+      ``dropped_labels`` instead.
+
+    Class counts are taken over BOTH partitions: the run must score the
+    test labels anyway (the no-unseen-evaluation-label contract reads
+    them), and a class absent from the fit partition is precisely the
+    failure the policy exists to defuse. Rows with missing labels are
+    never counted — :func:`_target` keeps refusing them loudly.
+
+    Returns ``(block, dropped_labels)``: the block is the disclosed report
+    note (None for the default action); ``dropped_labels`` is the set of
+    classes whose rows must leave both partitions. A merge that keeps its
+    bucket returns an empty ``dropped_labels`` and the caller relabels the
+    block's ``rare_classes`` into the bucket instead.
+    """
+    if config.rare_class_action == "fail":
+        return None, frozenset()
+    target = manifest.target
+    min_rows = config.rare_class_min_rows
+    counts: Counter[str] = Counter()
+    for rows in (train, test):
+        for row in rows:
+            if (label := _observed_class_label(row, target)) is not None:
+                counts[label] += 1
+    rare = {label: count for label, count in sorted(counts.items()) if count < min_rows}
+    evidence = ("KC11 §3.5: the 6-row TREA class killed every temporal split of the 878k SF-Crime "
+                "mirror through the 'classification requires two training classes and no unseen "
+                "evaluation label' gate")
+    if not rare:
+        # Declared policy, nothing to do: report the clean verdict so the
+        # operator knows the threshold was enforced and found no rare classes
+        # (the label-maturity audit's clean-block precedent).
+        block = {"status": "clean", "action": config.rare_class_action, "min_rows": min_rows,
+                 "rare_classes": {}, "dropped_rows": {"train": 0, "test": 0},
+                 "evidence": evidence, "warning": None}
+        return block, frozenset()
+
+    if config.rare_class_action == "merge" and sum(rare.values()) >= min_rows:
+        # The bucket clears the threshold: keep every rare row, relabeled.
+        block = {"status": "merged", "action": "merge", "min_rows": min_rows,
+                 "rare_classes": rare,
+                 "merged_rows": {"train": sum(1 for row in train if _observed_class_label(row, target) in rare),
+                                 "test": sum(1 for row in test if _observed_class_label(row, target) in rare)},
+                 "evidence": evidence,
+                 "warning": (
+                     f"rare classes {sorted(rare)} (each < {min_rows} rows) merged into the "
+                     f"'{_RARE_CLASS_MERGE_LABEL}' bucket ({sum(rare.values())} rows) by "
+                     f"rare_class_action=merge — the bucket must still survive every split like any "
+                     f"class; if it trips the unseen-label gate, rare_class_action=exclude is the "
+                     f"guaranteed-safe action ({evidence})"
+                 )}
+        return block, frozenset()
+
+    # "exclude", or a merge whose bucket is still under the threshold: the
+    # rare rows leave fitting AND test scoring, disclosed per class.
+    dropped_labels = frozenset(rare)
+    dropped_rows = {
+        "train": sum(1 for row in train if _observed_class_label(row, target) in dropped_labels),
+        "test": sum(1 for row in test if _observed_class_label(row, target) in dropped_labels),
+    }
+    if config.rare_class_action == "merge":
+        detail = (
+            f"rare classes {sorted(rare)} pooled into the '{_RARE_CLASS_MERGE_LABEL}' bucket by "
+            f"rare_class_action=merge, but the bucket's {sum(rare.values())} rows still fall under "
+            f"rare_class_min_rows={min_rows}, so its rows were excluded instead — a "
+            f"{sum(rare.values())}-row bucket is exactly the KC11 TREA problem again"
+        )
+    else:
+        detail = (f"classes {sorted(rare)} (each < {min_rows} rows) excluded from fitting and "
+                  f"test scoring by rare_class_action=exclude")
+    block = {"status": "excluded", "action": config.rare_class_action,
+             "min_rows": min_rows, "rare_classes": rare, "dropped_rows": dropped_rows,
+             "evidence": evidence,
+             "warning": (
+                 f"{detail} ({dropped_rows['train']} train, {dropped_rows['test']} test rows) — "
+                 f"best-effort, never a guarantee: a surviving class can still be lost to split "
+                 f"geometry; raise rare_class_min_rows if so, or set rare_class_action='fail' to "
+                 f"restore the hard unseen-label gate ({evidence})"
+             )}
+    return block, dropped_labels
+
+
 # --- Wave 2, Item 1: label maturity (Report 11 F8; R1 item 8 / R2 item 11) ------
 #
 # Per-domain default maturation windows: provisional defaults, explicitly
@@ -1202,7 +1370,7 @@ _DERIVED_COLUMN_COUNTS = {"difference": 2, "abs_datetime_difference": 2, "havers
 #: allowance day_of_week has always had; every other operation reads only
 #: declared training features.
 _DATETIME_SOURCE_OPERATIONS = frozenset(
-    {"day_of_week", "hour_of_day", "month", "abs_datetime_difference"}
+    {"day_of_week", "hour_of_day", "month", "year", "abs_datetime_difference"}
 )
 
 
@@ -1255,6 +1423,24 @@ def _latlon_feature_pairs(features: list[str]) -> list[tuple[str, str]]:
     ]
 
 
+def _spanning_datetime_samples(rows, time_column):
+    """Parsed datetime stamps at five positions spread across the partition.
+
+    The discover path's first-five-distinct sample is chronologically
+    biased: on time-ordered data (Bike Sharing's 2011→2012 hours) it never
+    leaves the partition's opening weeks, so a part that only varies across
+    years is invisible to it. This companion sample reads the time column
+    at the head, three equidistant interior positions and the tail — the
+    coarsest deterministic sweep that sees the whole span. Unparseable
+    cells yield None and the caller skips them, the same way the derive
+    itself skips them.
+    """
+    if not rows:
+        return []
+    positions = sorted({0, len(rows) // 4, len(rows) // 2, 3 * len(rows) // 4, len(rows) - 1})
+    return [parse_datetime(rows[position].get(time_column)) for position in positions]
+
+
 def _propose_features(rows, manifest, config):
     ranked = []
     for column in config.features:
@@ -1292,6 +1478,25 @@ def _propose_features(rows, manifest, config):
         if seen and all(stamp is not None for stamp in stamps) and len(set(stamps)) >= 2:
             specs.append(("hour_of_day", [manifest.time_column]))
             specs.append(("month", [manifest.time_column]))
+            # Fix wave 5 (KC9 §gap 1): the year part is the single biggest
+            # feature gap the campaign measured — −0.039 RMSLE on Bike
+            # Sharing (41% of the winner gap; the +64.8% 2011→2012 mean
+            # shift the non-stationarity finding reports but the vocabulary
+            # could not express) — and it only earns a proposal when the
+            # data actually spans years. The first-five-distinct sample
+            # above cannot see that on chronological data (Bike's first
+            # five stamps are all January 2011), so the year check samples
+            # five positions SPREAD ACROSS the partition instead; a
+            # single-year snapshot proposes nothing (a constant column),
+            # and unparseable interior cells are skipped the same way the
+            # derive itself skips them.
+            spanned_years = {
+                stamp.year
+                for stamp in _spanning_datetime_samples(rows, manifest.time_column)
+                if stamp is not None
+            }
+            if len(spanned_years) >= 2:
+                specs.append(("year", [manifest.time_column]))
     pairs = _latlon_feature_pairs(config.features)
     if len(pairs) >= 2:
         (lat_a, lon_a), (lat_b, lon_b) = pairs[0], pairs[1]
@@ -1421,6 +1626,14 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             f"boosting_objective {config.boosting_objective!r} is a regression-pool option; "
             "classification candidates keep their own binary/multiclass objectives"
         )
+    if config.task == "regression" and config.rare_class_action != "fail":
+        # Fix wave 5 (KC11 §3.5): the rare-class policy is a classification
+        # option; a regression target has no classes to exclude or merge.
+        # Loud before any pre-work, the same contract as the objective knob.
+        raise ValueError(
+            f"rare_class_action {config.rare_class_action!r} is a classification-pool option; "
+            "regression targets have no classes to exclude or merge"
+        )
     train_positions = list(manifest.train_indices)
     test_positions = list(manifest.test_indices)
     train = [rows[index] for index in train_positions]
@@ -1444,6 +1657,28 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             kept_test = [(p, r) for p, r in zip(test_positions, test) if p not in immature_positions]
             test_positions = [p for p, _ in kept_test]
             test = [r for _, r in kept_test]
+    # Fix wave 5 (KC11 §3.5): the declared rare-class policy acts before the
+    # inner split so fitting, inner validation, the final refit and test
+    # scoring all see the same label vocabulary; "fail" (the default) is a
+    # no-op and the hard gate downstream stays byte-identical. The position
+    # bookkeeping drops alongside the rows, the label-maturity pattern.
+    rare_class_block = None
+    if config.rare_class_action != "fail":
+        rare_class_block, rare_dropped_labels = _rare_class_plan(train, test, config, manifest)
+        if rare_dropped_labels:
+            kept_train = [(p, r) for p, r in zip(train_positions, train)
+                          if _observed_class_label(r, manifest.target) not in rare_dropped_labels]
+            train_positions = [p for p, _ in kept_train]
+            train = [r for _, r in kept_train]
+            kept_test = [(p, r) for p, r in zip(test_positions, test)
+                         if _observed_class_label(r, manifest.target) not in rare_dropped_labels]
+            test_positions = [p for p, _ in kept_test]
+            test = [r for _, r in kept_test]
+        elif rare_class_block["status"] == "merged":
+            # A merge that cleared the threshold keeps every rare row,
+            # relabeled copy-on-write into the __OTHER__ bucket.
+            train = _relabel_rare_classes(train, manifest.target, rare_class_block["rare_classes"])
+            test = _relabel_rare_classes(test, manifest.target, rare_class_block["rare_classes"])
     inner, fit, validation = _inner_split(train, manifest)
     industry, prohibited, payload = _domain_exclusions(fit, config, manifest, return_payload=True)
     # Fix wave 3 (KC5 §3.5): which confirmed_features actually overrode an
@@ -1522,7 +1757,14 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             if exc.name != "lightgbm":
                 raise
             raise ValueError("boosting requires the optional AgentML Studio boosting dependency") from exc
-        variants["lightgbm"] = []
+        # Fix wave 5 (KC11 §3.5, "config.derived + multiclass = HARD CRASH"):
+        # on the k>2 path the boosted candidate is the only learner that can
+        # carry the operator's declared derived features (the gradient-descent
+        # logistic candidate reports unavailable_multiclass below), so the
+        # derived specs route through it — the multiclass-aware plumbing
+        # KC11's gap list priced. Binary/regression runs keep the boosted
+        # candidate on raw features, byte-identical.
+        variants["lightgbm"] = config.derived if multiclass else []
     # Fix wave 3 (KC7 §2): surface the embedded screen pre-work (harness
     # payload + profiler + adversarial validation) that ran before the first
     # candidate fit. The candidate deadline has covered this wall time all
@@ -1531,9 +1773,18 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     # starvation warning arriving only after the candidates had also starved.
     prework_seconds = time.monotonic() - started
     for name, features in variants.items():
-        if multiclass and name == "linear":
+        if multiclass and name in ("linear", "derived", "discovered"):
             # Fix wave 3 (KC5 §3.2): the binary logistic candidate has no
             # k>2 analogue; report it honestly instead of failing the run.
+            # Fix wave 5 (KC11 §3.5): the derived and discovered candidates
+            # ride the SAME gradient-descent logistic learner, so k>2 labels
+            # used to reach the multiclass scorer with 1-D sigmoid
+            # predictions and die on the (n, k) probability-matrix contract
+            # (IndexError trainer.py:1542→587 — the config.derived+
+            # multiclass hard crash). They report unavailable_multiclass
+            # exactly like linear; the k>2-capable path (the boosted
+            # candidate, which carries config.derived) is where the derived
+            # columns get built.
             results.append({"candidate": name, "status": "unavailable_multiclass"})
             continue
         try:
@@ -1631,10 +1882,55 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             f"({', '.join(timed_out_candidates)}) — the selected model may be a budget "
             "artifact; raise budget_seconds or reduce features"
         )
+    # Fix wave 5 (KC11 §3.5, "13.72-vs-2.66 shipped silently"): a multiclass
+    # candidate whose INNER logloss loses to the class-prior constant is a
+    # stability failure the pool's selection already refuses — it must not
+    # also pass silently. The warning names the candidate, the prior
+    # comparison and the max_delta_step remedy; it never blocks. A healthy
+    # multiclass run (every completed candidate beating its prior) stays
+    # silent.
+    multiclass_warnings: list[str] = []
+    if multiclass:
+        naive_inner = baseline_score.get("logloss")
+        for entry in results:
+            if entry.get("candidate") == "naive" or entry.get("status") != "completed":
+                continue
+            candidate_inner = (entry.get("scores") or {}).get("logloss")
+            if naive_inner is not None and candidate_inner is not None and candidate_inner > naive_inner:
+                multiclass_warnings.append(
+                    f"multiclass candidate {entry['candidate']!r} diverged: inner logloss "
+                    f"{candidate_inner:.5f} is worse than the class-prior constant's {naive_inner:.5f} — "
+                    "the pool's selection already refused it, but it must not pass silently (KC11: the "
+                    "SF-Crime LightGBM's train loss rose 2.73→13.34 with inner 13.72 vs the prior's "
+                    "2.66, and the prior shipped sealed at 2.68190 with ZERO warnings; no multiclass "
+                    "calibration guard) — the multiclass LightGBM carries max_delta_step=0.9 by default "
+                    "(KC11 §3.5: the top-ranker kernel's own value — inner 2.484, sealed 2.43354 = "
+                    "top-19% of the captured LB with it), so a candidate still losing to its own prior "
+                    "signals deeper instability; never a block"
+                )
+        if selected == "naive" and not any(
+            entry.get("candidate") != "naive" and entry.get("status") == "completed"
+            for entry in results
+        ):
+            # Fix wave 5 (KC10 Part 1, missed #1): default-config multiclass
+            # silently ships the class prior — boosting unset left naive the
+            # only working candidate and 1.95464 shipped with ZERO warnings
+            # after 110.6s of pre-work (the starvation-pattern trap). The
+            # k>2 labels make every linear-family candidate report
+            # unavailable_multiclass, so without the boosted candidate the
+            # pool has no learner that can fit them; say so, never block.
+            multiclass_warnings.append(
+                "multiclass pool degenerated to the class prior — set boosting: true or raise budget "
+                "(KC10: boosting unset on the 9-class Otto mirror shipped 1.95464 with zero warnings "
+                "after 110.6s of pre-work — the starvation-pattern trap); the k>2 labels leave the "
+                "linear-family candidates unavailable_multiclass, so without the boosted candidate the "
+                "pool has no learner that can fit this target"
+            )
     report_warnings = [
         *split_warn,
         *([fallback_warning] if fallback_warning else []),
         *([starvation_warning] if starvation_warning else []),
+        *multiclass_warnings,
     ]
     if prework_seconds > config.budget_seconds:
         # Fix wave 3 (KC7 §2/§5.3): the embedded screens (harness payload,
@@ -1678,6 +1974,15 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         if maturity_block["warning"]:
             report_warnings.append(maturity_block["warning"])
         label_maturity_report = {key: value for key, value in maturity_block.items() if key != "warning"}
+    rare_class_report = None
+    if rare_class_block is not None:
+        # Fix wave 5 (KC11 §3.5): the declared rare-class policy's disclosed
+        # note and structured block — same channel and shape contract as the
+        # label-maturity finding. The default "fail" action never lands here
+        # (the plan is a no-op), so default runs stay byte-identical.
+        if rare_class_block["warning"]:
+            report_warnings.append(rare_class_block["warning"])
+        rare_class_report = {key: value for key, value in rare_class_block.items() if key != "warning"}
     if resampling["status"] == "comparison_required":
         # Wave 1, Item 3: resampling in provenance without the pre/post
         # calibration comparison. A warning finding, never a block: the
@@ -1754,6 +2059,9 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         "adversarial_validation": adversarial,
         "resampling_provenance": resampling,
         "label_maturity": label_maturity_report,
+        # Fix wave 5 (KC11 §3.5): the declared rare-class policy's disclosed
+        # block (None on the default "fail" action — byte-identical reports).
+        "rare_class_policy": rare_class_report,
         "warnings": report_warnings,
         "seconds": time.monotonic()-started,
     }
@@ -1817,6 +2125,19 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
     if immature_positions:
         training = [row for index, row in zip(manifest.train_indices, training) if index not in immature_positions]
         test = [row for index, row in zip(manifest.test_indices, test) if index not in immature_positions]
+    # Fix wave 5 (KC11 §3.5): replay the declared rare-class policy the same
+    # way — the recorded config reproduces the drop/merge deterministically,
+    # so the refit and the re-scored partitions match the recorded run.
+    if config.rare_class_action != "fail":
+        rare_block, rare_dropped = _rare_class_plan(training, test, config, manifest)
+        if rare_dropped:
+            training = [row for row in training
+                        if _observed_class_label(row, manifest.target) not in rare_dropped]
+            test = [row for row in test
+                    if _observed_class_label(row, manifest.target) not in rare_dropped]
+        elif rare_block["status"] == "merged":
+            training = _relabel_rare_classes(training, manifest.target, rare_block["rare_classes"])
+            test = _relabel_rare_classes(test, manifest.target, rare_block["rare_classes"])
     inner = SplitManifest.model_validate(report["validation_manifest"])
     verify_split_manifest(inner, training, dataset=manifest.dataset, version=manifest.version)
     # Holdout metering: identities all agree, so the replay below will re-score

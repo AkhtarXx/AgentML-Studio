@@ -50,7 +50,7 @@ modules; `import studio.actions` loads all of them.
 | `one_hot_encode` | transform | `columns`, `max_categories`?=12 | col_category 0/1 dummies; caps at most-frequent categories; original dropped |
 | `bin_values` | transform | `column`, `bins`, `strategy` ∈ width/quantile | Interval labels '[lo, hi)' … '(lo, hi]'; non-numeric → null |
 | `round_values` | transform | `column`, `decimals`?=0 | Round numeric cells (0 → integers) |
-| `datetime_parts` **g** | transform | `column`, `parts`?=[hour, dayofweek, month] | Derive {column}_hour (0-23) / _dayofweek (Mon=0) / _month (1-12); unparseable → null (KC7 3) |
+| `datetime_parts` **g** | transform | `column`, `parts`?=[hour, dayofweek, month, year] | Derive {column}_hour (0-23) / _dayofweek (Mon=0) / _month (1-12) / _year; unparseable → null (KC7 3; year = KC9 §gap 1) |
 | `haversine_distance` **g** | transform | `lat_a`, `lon_a`, `lat_b`, `lon_b`, `name`?='haversine_km' | Great-circle km between two lat/lon column pairs (R fixed at 6371.0 km); missing coordinates → null (KC7 3) |
 | `datetime_difference` | transform | `column_a`, `column_b`, `unit`?=seconds, `name`? | Absolute elapsed time between two datetime columns; unparseable → null — the trip-duration/target-identity class (KC7 3) |
 | `groupby_aggregate` | reshape | `group_by` (str or list), `aggs` {col: [ops]} | One row per group with {col}_{op} columns (sum/mean/count/min/max/nunique — nunique = distinct count, KC4 3.1) |
