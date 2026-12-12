@@ -282,7 +282,11 @@ class TrainedModel:
             from studio.trainer import _matrix, _predict
 
             artifact, blocks = fast
-            matrix = _matrix(rows, artifact["encoder"], self.report["config"].get("sentinels", []))
+            # Fix wave 3 (KC5 §3.7): native-categorical lightgbm artifacts
+            # carry their code-column stamp; the importance matrix must use
+            # the same native layout the model was fitted on.
+            matrix = _matrix(rows, artifact["encoder"], self.report["config"].get("sentinels", []),
+                             native=bool(artifact["model"].get("categorical")))
             base = scores(y, _predict(matrix, artifact["model"]), task)[metric]
             for feature in self.features:
                 columns = blocks[feature]
@@ -369,9 +373,18 @@ def _feature_blocks(report: dict[str, Any]) -> tuple[dict, dict[str, list[int]]]
         return None
     if any(info.get("kind") not in ("numeric", "categorical") for info in artifact["encoder"].values()):
         return None  # unknown column layout: use the row-level path
+    # Fix wave 3 (KC5 §3.7): native-categorical lightgbm artifacts carry the
+    # code-column stamp — their categorical blocks are (code, flag) pairs,
+    # not one-hot dummy spans.
+    native = bool(artifact.get("model", {}).get("categorical"))
     blocks, offset = {}, 1
     for column, info in artifact["encoder"].items():
-        width = 1 + (1 if info["kind"] == "numeric" else len(info.get("categories", [])))
+        if info["kind"] == "numeric":
+            width = 2
+        elif native and "codes" in info:
+            width = 2
+        else:
+            width = 1 + len(info.get("categories", []))
         blocks[column] = list(range(offset, offset + width))
         offset += width
     return artifact, blocks
