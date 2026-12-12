@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, timezone
 from itertools import groupby
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
@@ -17,6 +17,8 @@ from libs.harness_core.profiler import parse_dirty_numeric, profile_tabular_data
 from libs.harness_core.sota_stats import _column_name_is_entity_like, detect_in_loop_target_encodings
 from libs.harness_core.training_split import SplitManifest, build_split_manifest, split_warnings, verify_split_manifest
 from services.orchestrator_service.orchestrator import HarnessOrchestrator, OrchestrationRequest
+from studio.actions import parse_datetime
+from studio.actions.derive import haversine_km
 from studio.holdout_ledger import (
     TRAIN_FINAL_SCORING,
     VERIFY_REPLAY,
@@ -30,8 +32,20 @@ from studio.missingness import _timestamp, cell_status
 class Feature(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1)
-    operation: Literal["log_abs", "difference", "day_of_week", "lag"]
-    columns: list[str] = Field(min_length=1, max_length=2)
+    # Fix wave 4 (R11 §4.3 / §6 item 3, KC7 3): the derived-feature vocabulary
+    # the prep actions already expose (studio/actions/derive.py) joins the
+    # trainer — hour_of_day / month (datetime_parts), haversine
+    # (haversine_distance), abs_datetime_difference (datetime_difference) —
+    # implemented in _derive as thin wrappers over the SAME pure helpers
+    # (parse_datetime, haversine_km), so the trainer's derived features and
+    # the prep actions can never disagree about the math. haversine reads
+    # four coordinate columns (lat_a, lon_a, lat_b, lon_b); the difference
+    # ops read two; everything else reads one.
+    operation: Literal[
+        "log_abs", "difference", "day_of_week", "lag",
+        "hour_of_day", "month", "haversine", "abs_datetime_difference",
+    ]
+    columns: list[str] = Field(min_length=1, max_length=4)
 
 
 class TrainingConfig(BaseModel):
@@ -215,6 +229,27 @@ def _derive(rows, manifest, specs):
             elif spec.operation == "difference":
                 second = parse_dirty_numeric(source.get(spec.columns[1]))
                 value = first - second if first is not None and second is not None else None
+            elif spec.operation == "hour_of_day":
+                # Fix wave 4 (R11 §4.3): datetime-part ops parse cells with the
+                # shared action-layer parser — the exact one datetime_parts
+                # uses — so trainer-derived parts and prep-action parts are
+                # the same numbers by construction (unparseable -> None).
+                stamp = parse_datetime(source.get(column))
+                value = stamp.hour if stamp is not None else None
+            elif spec.operation == "month":
+                stamp = parse_datetime(source.get(column))
+                value = stamp.month if stamp is not None else None
+            elif spec.operation == "abs_datetime_difference":
+                start = parse_datetime(source.get(column))
+                end = parse_datetime(source.get(spec.columns[1]))
+                value = (
+                    abs((end - start).total_seconds())
+                    if start is not None and end is not None
+                    else None
+                )
+            elif spec.operation == "haversine":
+                coordinates = [parse_dirty_numeric(source.get(name)) for name in spec.columns]
+                value = haversine_km(*coordinates) if None not in coordinates else None
             else:
                 value = math.log1p(abs(first)) if first is not None else None
             row[spec.name] = value if value is not None and math.isfinite(value) else None
@@ -1158,6 +1193,19 @@ def _label_maturity_audit(rows, manifest, config, hint):
     return block, (frozenset(immature) if declared else frozenset())
 
 
+#: Fix wave 4 (R11 §4.3): input-column arity per derived operation; every
+#: operation not listed consumes exactly one column.
+_DERIVED_COLUMN_COUNTS = {"difference": 2, "abs_datetime_difference": 2, "haversine": 4}
+
+#: Datetime-sourced operations (the calendar parts and the datetime
+#: difference) may read the manifest's protected time column — the same
+#: allowance day_of_week has always had; every other operation reads only
+#: declared training features.
+_DATETIME_SOURCE_OPERATIONS = frozenset(
+    {"day_of_week", "hour_of_day", "month", "abs_datetime_difference"}
+)
+
+
 def _validate_features(manifest, config, prohibited):
     protected = {manifest.target, manifest.group_column, manifest.time_column}
     if len(set(config.features)) != len(config.features):
@@ -1172,12 +1220,39 @@ def _validate_features(manifest, config, prohibited):
         )
     names = set(manifest.columns)
     for spec in config.derived:
-        count = 2 if spec.operation == "difference" else 1
+        count = _DERIVED_COLUMN_COUNTS.get(spec.operation, 1)
         if (spec.name in names or len(spec.columns) != count
-                or not set(spec.columns).issubset(set(config.features) | ({manifest.time_column} if spec.operation == "day_of_week" else set()))
+                or not set(spec.columns).issubset(
+                    set(config.features)
+                    | ({manifest.time_column} if spec.operation in _DATETIME_SOURCE_OPERATIONS else set())
+                )
                 or set(spec.columns).intersection(prohibited | {manifest.target, manifest.group_column})):
             raise ValueError(f"invalid or unavailable inputs for derived feature {spec.name!r}")
         names.add(spec.name)
+
+
+def _latlon_feature_pairs(features: list[str]) -> list[tuple[str, str]]:
+    """(lat, lon) column-name pairs among the config's features, from the
+    ``<prefix><lat|lon>`` naming rule (KC7 3) — the same suffix regex the
+    prep-side haversine suggestion pairs with (prep_session's
+    ``_latlon_point_pairs``), over feature names here. First column wins
+    within a prefix, sorted prefixes (deterministic; haversine is symmetric
+    so pair order is text-only)."""
+    from studio.prep_session import _LAT_LON_SUFFIX_RE
+
+    points: dict[str, dict[str, str]] = {}
+    for name in features:
+        match = _LAT_LON_SUFFIX_RE.match(name.lower())
+        if match is None:
+            continue
+        prefix = match.group("prefix").strip("_")
+        kind = "lat" if match.group("kind") in ("lat", "latitude") else "lon"
+        points.setdefault(prefix, {}).setdefault(kind, name)
+    return [
+        (point["lat"], point["lon"])
+        for prefix, point in sorted(points.items())
+        if "lat" in point and "lon" in point
+    ]
 
 
 def _propose_features(rows, manifest, config):
@@ -1192,6 +1267,35 @@ def _propose_features(rows, manifest, config):
         specs.append(("difference", numeric[:2]))
     if numeric and manifest.time_column:
         specs.append(("lag", [numeric[0]]))
+    # Fix wave 4 (R11 §4.3 / §6 item 3, KC7 3): the discover path can now
+    # emit the derived-feature vocabulary the prep layer already proposes —
+    # hour_of_day and month from the manifest's time column (hour-of-day is
+    # half of KC7's +0.112 sealed RMSLE), haversine from lat/lon feature
+    # pairs (the other half). Deliberately NOT auto-proposed:
+    # abs_datetime_difference — KC7's trip-duration target was exactly
+    # |dropoff - pickup|, so proposing it would manufacture the campaign's
+    # own headline leak (the same reason prep's suggest never proposes
+    # datetime_difference; FIX-5's target-identity screen pairs with the
+    # op when it is configured explicitly). The calendar-part proposals
+    # require every sampled distinct time-column value to parse as a
+    # datetime spanning >= 2 distinct stamps — an integer event-day or
+    # constant key column proposes nothing.
+    if manifest.time_column:
+        seen: list[Any] = []
+        for row in rows:
+            raw = row.get(manifest.time_column)
+            if raw not in seen:
+                seen.append(raw)
+            if len(seen) == 5:
+                break
+        stamps = [parse_datetime(raw) for raw in seen]
+        if seen and all(stamp is not None for stamp in stamps) and len(set(stamps)) >= 2:
+            specs.append(("hour_of_day", [manifest.time_column]))
+            specs.append(("month", [manifest.time_column]))
+    pairs = _latlon_feature_pairs(config.features)
+    if len(pairs) >= 2:
+        (lat_a, lon_a), (lat_b, lon_b) = pairs[0], pairs[1]
+        specs.append(("haversine", [lat_a, lon_a, lat_b, lon_b]))
     existing = set(manifest.columns) | {feature.name for feature in config.derived}
     return [
         Feature(name=f"discovered_{operation}_{index}", operation=operation, columns=columns)

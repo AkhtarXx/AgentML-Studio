@@ -1096,11 +1096,23 @@ def compute_sota_statistical_findings(
             target_recommendation = {
                 "targets": target_transform_entries,
                 "registered_action": "log_transform",
+                # Fix wave 4 (R11 §4.1 / §6 item 1, KC4 HHP 3.3): the note now
+                # carries the offset clause. The label above said "log1p" while
+                # the registered action was log(x) — KC4's trap verbatim: on a
+                # zero-inflated target the followed advice nulls every
+                # non-positive cell. The clause names the registered action's
+                # offset parameter so the text and the action can no longer
+                # disagree about which log is proposed.
                 "note": (
                     "apply the registered log_transform prep action to the target (KC1 Ames: SalePrice skew "
                     "1.88 -> 0.12 after log) BEFORE splitting; safe with this release's regression pool - "
                     "the regularized linear_cv candidate fits the transformed target (measured 0.4242 "
-                    "naive-fallback before the candidate existed vs ~0.15-0.18 with it)"
+                    "naive-fallback before the candidate existed vs ~0.15-0.18 with it). Match the "
+                    "action's offset parameter to the target's support (KC4 HHP 3.3): offset=1 (log1p) "
+                    "when the support contains zeros - log1p preserves them, while plain log(x) "
+                    "(offset=0) nulls every non-positive cell (KC4's 84.52%-zero DaysInHospital went "
+                    "84.52% null while check stayed green) - and offset=0 on strictly-positive "
+                    "targets (KC1's SalePrice shape)"
                 ),
             }
         if col_stats:
@@ -1135,7 +1147,12 @@ def compute_sota_statistical_findings(
                     recommended_action=(
                         (
                             f"Apply the registered log_transform action to the skewed target(s) {sorted(target_entry_set)} "
-                            f"before splitting (KC1's measured pairing caution: only with a regression pool that can fit "
+                            f"before splitting, choosing the action's offset parameter to match each target's "
+                            f"support (KC4 HHP 3.3): offset=1 (log1p) when the support contains zeros - "
+                            f"log1p preserves them, while plain log(x) (offset=0) nulls every non-positive "
+                            f"cell (KC4's 84.52%-zero DaysInHospital went 84.52% null while check stayed "
+                            f"green) - and offset=0 on strictly-positive targets (KC1's SalePrice shape). "
+                            f"(KC1's measured pairing caution: only with a regression pool that can fit "
                             f"the transformed target - the regularized linear candidate in this release; log target + a "
                             f"weak linear pool measured 0.4242, at naive level). "
                             if target_transform_entries

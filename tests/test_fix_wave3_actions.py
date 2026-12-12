@@ -518,10 +518,11 @@ class TestDatetimeDifference:
 
 class TestTrainerDerivedVocabularyUnchanged:
     """The trainer's existing derived ops (log_abs / difference / day_of_week)
-    are owned by another agent and untouched by this batch — pinned here so
-    the new actions-level vocabulary provably changed nothing about them.
-    Trainer-side TODO: wire hour_of_day / month / haversine /
-    abs_datetime_difference into trainer.Feature (see derive.py's docstring)."""
+    are pinned here so the actions-level vocabulary provably changed nothing
+    about them. Fix wave 4 (R11 §4.3) has since wired hour_of_day / month /
+    haversine / abs_datetime_difference into trainer.Feature as thin wrappers
+    over derive.py's helpers — tested in tests/test_fix_wave4.py; this pin
+    stays as the pre-existing-ops byte-identity guard."""
 
     def test_trainer_derived_ops_still_work(self):
         from studio.trainer import Feature, _derive

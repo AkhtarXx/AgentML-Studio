@@ -171,6 +171,31 @@ def check(data: Any, target: str | None = None, *, group: str | None = None, tim
     ]
     issues.sort(key=lambda issue: _SEVERITY_ORDER.get(issue["severity"], 3))
 
+    # Fix wave 4 (R11 §4.2 / §6 item 2, KC4 HHP 3.3): a CRITICAL pinned-target
+    # null-share finding is the ONE finding wired into the exit path — a
+    # >50%-null target is unusable for training, not merely noisy (KC4's
+    # log(x)-destroyed DaysInHospital ran `check` green at 64,269/76,038 NULL),
+    # so it joins `blocked` and `report.ok` goes False -> CLI exit 2. The
+    # scoping is deliberate: every OTHER finding keeps the findings-only
+    # contract (reported in `issues`, never flipping `ok`), and the warning
+    # tier (20-50% null) of this very screen stays findings-only too.
+    if target is not None:
+        destroyed = next(
+            (
+                finding for finding in payload.real_data_findings
+                if finding.finding_id == "core_stat_target_null_share"
+                and finding.severity == "critical"
+                and target in (finding.affected_columns or [])
+            ),
+            None,
+        )
+        if destroyed is not None:
+            # [:300] matches the issues field's action cap so the remedy
+            # (log1p / re-register the pre-transform version) stays readable.
+            blocked[target] = (
+                f"core_stat_target_null_share: {destroyed.recommended_action[:300]}"
+            )
+
     advice = []
     if entity:
         advice.append(f"group by {entity!r} so no entity is in both train and test")

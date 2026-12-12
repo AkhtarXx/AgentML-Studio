@@ -11,11 +11,14 @@ winner's depth with just those two)." These actions give the prep layer that
 vocabulary deterministically (pure stdlib math, fixed constants, sorted
 outputs).
 
-Trainer-side TODO (studio/trainer.py is owned by another agent): the
-``Feature.operation`` vocabulary still names only log_abs / difference /
-day_of_week / lag. Wire ``hour_of_day`` / ``month`` / ``haversine`` /
-``abs_datetime_difference`` to the helpers in this module (they are pure
-functions over rows) when the trainer re-opens.
+Trainer-side wiring (Fix wave 4, R11 §4.3): ``studio/trainer.py``'s
+``Feature.operation`` now also names ``hour_of_day`` / ``month`` /
+``haversine`` / ``abs_datetime_difference``, implemented as thin wrappers
+over this module's pure helpers (``parse_datetime``, ``haversine_km``) so
+the trainer's derived features and these prep actions can never disagree
+about the math. ``abs_datetime_difference`` is deliberately absent from
+the trainer's auto-discovery (the KC7 target-identity leak) and available
+only as an explicit ``derived`` spec.
 """
 from __future__ import annotations
 

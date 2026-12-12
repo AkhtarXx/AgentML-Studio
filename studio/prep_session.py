@@ -168,6 +168,13 @@ _LAT_LON_SUFFIX_RE = re.compile(
     r"^(?P<prefix>.*?)(?P<kind>lat|latitude|lng|lon|long|longitude)$"
 )
 
+#: Year/period-shaped CODE values ("2011", "201101", "1179Q1", "2909M02") —
+#: the shapes the profiler types datetime via the YYYYMM/period rules
+#: (KC5 3.4's exact Amazon misfire). Fix wave 4 (R11 §6 item 4): a column
+#: whose every sample is one of these carries no timeline below the year,
+#: however the values parse.
+_YEAR_LIKE_CODE_RE = re.compile(r"^\d{4}([-_]?([Qq][1-4]|[Mm]\d{1,2}|\d{2}))?$")
+
 
 def _plausible_dates(samples: list[Any]) -> list[Any]:
     """Parse string samples with the shared action-layer parser and keep the
@@ -198,6 +205,27 @@ def _temporal_samples_look_like_dates(samples: list[Any]) -> bool:
     if len(parsed) < 2 or len(set(parsed)) < 2:
         return False
     return len(parsed) * 2 >= len(window)
+
+
+def _samples_support_chronological_split(samples: list[Any]) -> bool:
+    """Fix wave 4 (R11 §6 item 4, FIX-6's disclosed residual): the
+    chronological-split proposal's own gate — the parse_dates lint applied
+    to the split key. The profiler can type YYYYMM-shaped category CODES
+    datetime (Amazon-like role_rollup1: "117961"), and keying a
+    chronological split on such a column would order rows by a code. The
+    temporal column's samples must parse as plausible dates spanning >= 2
+    distinct dates; year/period-shaped codes additionally need >= 2
+    distinct years (codes within one year carry no real timeline however
+    they parse). A column failing the gate yields no chronological
+    proposal at all — a later, genuinely date-valued datetime column can
+    still key it."""
+    if not _temporal_samples_look_like_dates(samples):
+        return False
+    window = [value for value in samples[:5] if isinstance(value, str) and value.strip()]
+    if window and all(_YEAR_LIKE_CODE_RE.fullmatch(value) for value in window):
+        parsed = _plausible_dates(window)
+        return len({stamp.year for stamp in parsed}) >= 2
+    return True
 
 
 def _observed_datetime_parts(samples: list[Any]) -> list[str]:
@@ -1058,7 +1086,17 @@ class PrepSession:
             tags = set(getattr(column, "semantic_tags", None) or [])
             if group_column is None and (dtype == "identifier" or "identifier" in tags):
                 group_column = name
-            elif time_column is None and dtype == "datetime":
+            elif time_column is None and dtype == "datetime" and _samples_support_chronological_split(
+                getattr(column, "sample_values", None) or []
+            ):
+                # Fix wave 4 (R11 §6 item 4, FIX-6's disclosed residual): a
+                # datetime DTYPE alone no longer keys the split — the
+                # profiler types 6-digit YYYYMM-shaped category codes
+                # datetime (Amazon-like role_rollup1), and a chronological
+                # split on them would order rows by a code. The samples must
+                # pass the same lint the parse_dates proposal applies; a
+                # failing candidate is skipped so a genuinely date-valued
+                # datetime column later in the profile can still key it.
                 time_column = name
         if group_column is not None:
             suggestions.append(
