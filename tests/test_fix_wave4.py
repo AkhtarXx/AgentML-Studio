@@ -205,11 +205,21 @@ def test_check_clean_target_and_destroyed_features_stay_silent(tmp_path) -> None
     assert cli.main(["check", "--file", str(source), "--target", "label"]) == 0
 
 
-def test_check_other_findings_do_not_flip_ok_after_the_wiring() -> None:
-    """The scoping pin: the wiring is the target-null-share critical tier
-    ONLY. A taxi-shaped target-identity datetime leak (a finding, warning
-    severity) still reports in `issues` without flipping `ok` or touching
-    `blocked` — the general findings-don't-flip-ok contract is intact."""
+def test_check_datetime_identity_joins_blocked_after_wave6_wiring() -> None:
+    """Wave-6 re-baseline (R12 §4): the wave-3 taxi datetime-identity finding
+    was findings-only — `check` reported it in issues while ok stayed True,
+    blocked stayed empty and the trainer trained straight through the leak
+    (R12's W3 probe measured the entire identity family unwired). Wave 6
+    extends the KC1-wave-1 AUROC precedent to the whole identity family: the
+    suspect datetimes now join `blocked` and flip `ok`, the finding still
+    leads the issues list. On THIS 40-row fixture both datetimes carry a
+    raw-value identity (53*i stays under the mod-2700 wrap for i<50, so
+    trip_duration is exactly linear in both raw epochs — the screen records
+    an offender per datetime); the n=80 mod-wrapped regime, where only the
+    KC7 pair-difference identity (dropoff - pickup) survives, is pinned in
+    the wave-6 suite. The still-findings-only contract survives for every
+    finding `leakage_exclusions` does not consume (the null-share WARNING
+    tier keeps its own exit-0 pin above)."""
     from studio.notebook import check
 
     rows = []
@@ -224,11 +234,15 @@ def test_check_other_findings_do_not_flip_ok_after_the_wiring() -> None:
             }
         )
     report = check(rows, target="trip_duration", name="taxi_identity_probe")
-    assert report.ok
-    assert not report.blocked
+    assert not report.ok
+    assert list(report.blocked) == ["dropoff_datetime", "pickup_datetime"]
+    assert report.blocked["dropoff_datetime"].startswith("datetime identity")
+    assert "KC7" in report.blocked["dropoff_datetime"]
     assert any(
         issue["id"] == "core_stat_target_identity_datetime_leak" for issue in report.issues
     )
+    assert "dropoff_datetime" not in report.safe_features
+    assert "pickup_datetime" not in report.safe_features
 
 
 # ===========================================================================

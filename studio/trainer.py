@@ -13,8 +13,12 @@ from typing import Any, Literal
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
-from libs.harness_core.profiler import parse_dirty_numeric, profile_tabular_data
-from libs.harness_core.sota_stats import _column_name_is_entity_like, detect_in_loop_target_encodings
+from libs.harness_core.profiler import _is_null, parse_dirty_numeric, profile_tabular_data
+from libs.harness_core.sota_stats import (
+    TRAIN_ONLY_TEST_COLUMNS_KEY,
+    _column_name_is_entity_like,
+    detect_in_loop_target_encodings,
+)
 from libs.harness_core.training_split import SplitManifest, build_split_manifest, split_warnings, verify_split_manifest
 from services.orchestrator_service.orchestrator import HarnessOrchestrator, OrchestrationRequest
 from studio.actions import parse_datetime
@@ -763,15 +767,44 @@ def scores(values, predictions, task):
     return result
 
 
-def harness_payload(dataset: str, rows: list[dict], target: str):
+def harness_payload(dataset: str, rows: list[dict], target: str, *,
+                    test_partition_columns: list[str] | None = None):
     """Primary harness payload with the label pinned.
 
     Without the pinned label the value-based leakage screens have no target to test
     against and harmless-named leaks pass straight through.
+
+    Fix wave 6 (R12 §4, wiring (a)): ``test_partition_columns`` feeds the
+    train-only metadata channel (KC11 §3.3) — the column names the declared
+    test/holdout partition actually carries, so the presence-based
+    ``core_stat_train_only_columns`` screen can fire in real flows at all
+    (R12's W2f probe: the channel was fed by no studio caller, so the screen
+    was silent everywhere outside direct harness calls). Absent (the default)
+    keeps every pre-wave-6 payload byte-identical.
     """
+    metadata: dict[str, Any] = {"target_column": target}
+    if test_partition_columns is not None:
+        metadata[TRAIN_ONLY_TEST_COLUMNS_KEY] = test_partition_columns
     request = OrchestrationRequest(dataset_name=dataset, rows=rows, include_secondary_perspectives=False,
-                                   metadata={"target_column": target})
+                                   metadata=metadata)
     return HarnessOrchestrator().orchestrate(request).primary_harness
+
+
+def _partition_present_columns(rows) -> list[str]:
+    """Columns the partition actually carries, by presence (Fix wave 6, R12 §4).
+
+    The SplitManifest declares ONE column list for both partitions (no
+    per-partition schema exists — FIX-8's deviation 1), so the test side's
+    schema is measured by value presence: a column whose every test value is
+    null is the in-snapshot shape of KC11's test-CSV-without-Descript. Sorted
+    for byte-identical replay.
+    """
+    present: set[str] = set()
+    for row in rows:
+        for column, value in row.items():
+            if column not in present and not _is_null(value):
+                present.add(column)
+    return sorted(present)
 
 
 def confirmed_policy_overrides(payload, confirmed=()) -> dict[str, str]:
@@ -842,11 +875,70 @@ def leakage_exclusions(payload, *, allow_protected: bool = False, confirmed=()) 
                         f"equals the per-category label means of '{record['encoded_from']}' "
                         f"({record['match_share']:.0%} of rows): in-loop target encoding",
                     )
+        elif finding.finding_id == "core_stat_target_identity_datetime_leak":
+            # Fix wave 6 (R12 §4, wiring (1)): the wave-3 datetime target-
+            # identity joins the exclude-unless-confirmed family — the suspect
+            # is the column the target is computed FROM (KC7: trip_duration ==
+            # dropoff_datetime - pickup_datetime passed every screen while the
+            # sealed score read the clock, not the trip). R12's W3 probe
+            # measured the entire identity family as findings-only at intake.
+            for record in finding.metric_value["all_offenders"]:
+                if record["column"] not in confirmed:
+                    reasons.setdefault(
+                        record["column"],
+                        f"datetime identity {record['identity']} (KC7: the taxi dropoff "
+                        f"case) — the target is computed from this column",
+                    )
+        elif finding.finding_id == "core_stat_target_identity_sum_leak":
+            # Fix wave 6 (R12 §4, wiring (1)): the wave-5 CRITICAL sum
+            # identity — every identity member is the target's definition,
+            # not a feature (KC9: count == casual + registered held on
+            # 10,886/10,886 rows and the leak probe sealed 0.02206 RMSLE
+            # while every screen stayed silent; R12's W1 probe measured the
+            # trainer still sealing 0.000044 vs honest 40.23).
+            for record in finding.metric_value["all_offenders"]:
+                for column in record["columns"]:
+                    if column not in confirmed:
+                        reasons.setdefault(
+                            column,
+                            f"the target IS the exact sum {record['identity']} "
+                            f"(KC9: the Bike count = casual + registered case)",
+                        )
+        elif finding.finding_id == "core_stat_target_leakage_multiclass_label_map":
+            # Fix wave 6 (R12 §4, wiring (1)): the wave-5 CRITICAL label map —
+            # a string feature whose every level carries exactly one k>2
+            # target class is the answer in disguise (KC11: Descript rode the
+            # SF-Crime matrix to inner logloss 0.02505 vs honest 2.20349,
+            # R12's W2 probe). Exclude-unless-confirmed exactly like the AUROC
+            # family the binary regime already had.
+            for record in finding.metric_value["all_offenders"]:
+                if record["feature"] not in confirmed:
+                    reasons.setdefault(
+                        record["feature"],
+                        f"deterministic label map of the {record['classes']}-class target "
+                        f"(KC11: the Descript case)",
+                    )
+        elif finding.finding_id == "core_stat_train_only_columns":
+            # Fix wave 6 (R12 §4, wiring (1)+(3)): the wave-5 train-only catch
+            # — a column that exists only in the fit partition has no
+            # prediction-time availability by construction (KC11: Descript +
+            # Resolution, caught by presence via the test_partition_columns
+            # channel). Warning tier, exclude-unless-confirmed like the rest
+            # of the family; the escape hatch covers the by-design cases.
+            for column in finding.metric_value["train_only_columns"]:
+                if column not in confirmed:
+                    reasons.setdefault(
+                        column,
+                        "exists only in the fit partition (train-only; KC11: the "
+                        "Descript/Resolution case)",
+                    )
     return reasons
 
 
-def _domain_exclusions(rows, config, manifest, *, return_payload: bool = False):
-    payload = harness_payload(manifest.dataset, rows, manifest.target)
+def _domain_exclusions(rows, config, manifest, *, return_payload: bool = False,
+                       test_partition_columns: list[str] | None = None):
+    payload = harness_payload(manifest.dataset, rows, manifest.target,
+                              test_partition_columns=test_partition_columns)
     prohibited = set(config.unavailable) | set(
         leakage_exclusions(payload, allow_protected=config.allow_protected, confirmed=config.confirmed_features))
     if return_payload:
@@ -1638,6 +1730,14 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     test_positions = list(manifest.test_indices)
     train = [rows[index] for index in train_positions]
     test = [rows[index] for index in test_positions]
+    # Fix wave 6 (R12 §4, wiring (3)): the split's test side, by presence —
+    # the one place a studio caller knows the declared test partition's
+    # schema. Fed through OrchestrationRequest.metadata into
+    # profile.metadata["test_partition_columns"], the channel the train-only
+    # screen reads (KC11 §3.3); computed from the RAW manifest membership so
+    # the declaration is about the data, not the maturity/rare-class policy
+    # filters below, and sorted for byte-identical replay.
+    test_partition_columns = _partition_present_columns(test)
     # Wave 2, Item 1: label-maturity audit, exclusion mode. DECLARED metadata
     # (window / arrival column) acts before the inner split so fitting and test
     # scoring are restricted to matured rows; it needs no harness payload. The
@@ -1680,7 +1780,8 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             train = _relabel_rare_classes(train, manifest.target, rare_class_block["rare_classes"])
             test = _relabel_rare_classes(test, manifest.target, rare_class_block["rare_classes"])
     inner, fit, validation = _inner_split(train, manifest)
-    industry, prohibited, payload = _domain_exclusions(fit, config, manifest, return_payload=True)
+    industry, prohibited, payload = _domain_exclusions(
+        fit, config, manifest, return_payload=True, test_partition_columns=test_partition_columns)
     # Fix wave 3 (KC5 §3.5): which confirmed_features actually overrode an
     # identifier-policy domain rule at this intake (reported below; `check`'s
     # exit-2 list is untouched — this is the trainer's intake, not the gate).
