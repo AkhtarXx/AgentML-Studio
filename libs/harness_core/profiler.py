@@ -17,6 +17,13 @@ Round 5 hygiene & disambiguation contract (real-data validation fixes):
   and ``target_resolution`` (structured evidence). Explicit caller metadata
   (``target_column`` / ``target`` / ``resolved_target``) always wins over
   inference. Domain engines should prefer ``metadata['resolved_target']``.
+* **Test-partition column declaration (Fix wave 5, KC11 3.3)** — caller
+  metadata may carry ``test_partition_columns`` (list[str]): the column names
+  of the declared test/holdout partition. The train-only column screen
+  (sota_stats) consumes it: fit-partition columns absent from that list are
+  post-outcome/label-oracle candidates (KC11's Descript/Resolution, caught by
+  presence, not by value). Explicit caller metadata travels unchanged on
+  ``DatasetProfile.metadata`` — the same channel as ``target_column``.
 * **Composite temporal axis (P1-8)** — when ``year`` + ``month`` + ``day``
   (optionally ``hour``/``minute``) columns coexist, they are recorded in
   ``metadata['composite_temporal_axis']`` so time-series engines can assemble

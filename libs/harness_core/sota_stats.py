@@ -6,6 +6,7 @@ import math
 import re
 from collections import Counter
 from datetime import date, datetime
+from itertools import combinations, product
 from typing import Any
 
 from libs.harness_core.gate_spec import _column_is_phi
@@ -105,6 +106,15 @@ def _binary_target_levels(
     # KC6's 0/1 counterfactual).
     first_key = k_a if repr(k_a) < repr(k_b) else k_b
     return {key: (0.0 if key == first_key else 1.0) for key in (k_a, k_b)}
+
+
+def _stable_key(value: Any) -> Any:
+    """Hashable stand-in for a raw cell value (repr fallback) — the profiler's convention."""
+    try:
+        hash(value)
+        return value
+    except TypeError:
+        return repr(value)
 
 # --- CORE universal-statistical-screen guard constants ---------------------------
 # Row guards are deliberately high enough that the 4-20 row SOTA/swarm benchmark
@@ -221,6 +231,76 @@ _ENTITY_COMPOUND_WORDS: tuple[str, ...] = (
     "device",
     "unit",
 )
+
+# Fix wave 5 (KC9 "Caught vs missed" — the numeric sum-identity leak): on the
+# real 10,886-row Bike Sharing mirror, count == casual + registered held on
+# 10,886/10,886 rows and the leak probe sealed 0.02206 RMSLE — 15.3x "better"
+# than the 0.33756 winner — with NOTHING catching it: "the numeric analog of
+# KC7's datetime target-identity hole" (which got a screen in wave 3). A
+# regression target that is an exact +/-SUM of a small feature subset is the
+# target's definition, not a feature. The search is capped (pairs + triples of
+# the features most correlated with the target — deterministic width guard),
+# needs >=30 aligned rows (the datetime screen's tier) and EVERY aligned row
+# must satisfy the identity within a 1e-9 scaled tolerance: exact identities
+# only, so noise-added near-identities stay silent.
+_SUM_IDENTITY_MIN_ROWS = 30        # aligned rows needed (datetime screen tier)
+_SUM_IDENTITY_TOLERANCE = 1e-9     # exact identity with float slack
+_SUM_IDENTITY_MAX_FEATURES = 24    # correlation-ranked width guard per target
+_SUM_IDENTITY_MIN_DISTINCT = 2     # a constant member cannot carry an identity
+_SUM_IDENTITY_ANCHOR_ROWS = 8      # cheap prefilter rows before full verification
+
+# Fix wave 5 (KC11 §3.3 — the campaign's 4th string-label instance): the
+# multiclass string-target association screen. Root cause measured on the
+# 878,049-row SF Crime mirror: `_binary_target_levels` returns None for k>2,
+# so the AUROC family silently skips, and Descript — a deterministic function
+# of Category — sat blessed in "Safe features (8)" next to Resolution
+# (post-outcome). Chosen design (the spec's cheaper, deterministic branch):
+# a string-target vs string-feature exact-match rate — every feature level
+# mapping to exactly ONE target class is a label map, the value signature of a
+# label oracle. The per-class one-vs-rest AUROC alternative cannot even SEE
+# Descript (it is a string column; AUROC needs numeric features) and carries
+# forking-path multiplicity besides. Guards keep independent categoricals and
+# near-unique keys silent: >=30 aligned rows, 3..100 target classes, 3..500
+# feature levels short of one-per-row (TE-fingerprint conventions), and at
+# least 3 levels carrying >= 2 rows — determinism evidence that singleton
+# levels (trivially pure) cannot fabricate.
+_MC_ASSOC_MIN_ROWS = 30              # aligned rows needed (screen guard tier)
+_MC_ASSOC_MIN_CLASSES = 3            # k>2 targets; binary is the AUROC family's regime
+_MC_ASSOC_MAX_CLASSES = 100          # beyond this a string column is free text, not classes
+_MC_ASSOC_MIN_LEVELS = 3             # TE-fingerprint level floor
+_MC_ASSOC_MAX_LEVELS = 500           # TE-fingerprint level cap
+_MC_ASSOC_MIN_MULTIROW_LEVELS = 3    # pure levels with >= 2 rows: real determinism evidence
+
+# Fix wave 5 (KC11 §3.3 — the general Descript/Resolution catch): train-only
+# column detection. The two SF Crime label oracles are caught by PRESENCE, not
+# by value — they exist in the fit partition and are absent from the
+# declared test partition. The declaration travels on DatasetProfile.metadata
+# under this key (a list of column names), the same caller-metadata channel
+# every other cross-partition fact uses (OrchestrationRequest.metadata ->
+# profile_tabular_data -> profile.metadata), so `check` and the harness both
+# consume it without a new parameter anywhere.
+TRAIN_ONLY_TEST_COLUMNS_KEY = "test_partition_columns"
+
+# Fix wave 5 (KC10 Part 2 — DOI): the small-n instability advisory. The DOI
+# gauntlet (250 rows, 300 features, 50 sealed rows) fired NOTHING anywhere —
+# "no small-n instability screens at all (grep-confirmed)" and "no wide-tiny
+# guidance (n_features > n_rows -> linear-first)". At check time no sealed
+# partition exists yet, so the honest analog of "sealed support < 50 rows" is
+# the whole labeled support: a fit partition under 50 rows cannot carve a 50-
+# row holdout. Class support and the feature/row ratio are measured directly.
+# Advisory only — warning/insight, NEVER blocking: small n is a fact to plan
+# around, not a data defect. Same guard tier as every core screen: below 25
+# rows the 4-20 row SOTA/swarm benchmark fixtures stay silent by convention
+# (see the guard note at the top of this file).
+_SMALL_N_MIN_ROWS = 25             # screen guard tier as usual (fixtures < 25 rows stay silent)
+_SMALL_N_MIN_LABELED_ROWS = 50    # labeled rows below this: any sealed holdout is smaller still
+_SMALL_N_MIN_CLASS_ROWS = 20      # any class below this: unstable per-class estimates
+_SMALL_N_MAX_CLASSES = 100        # class-count cap: a regression target has no classes
+
+#: A NUMERIC target needs this few distinct values to read as classes (the
+#: profiler's categorical-outcome cardinality convention); string targets are
+#: classes at any cardinality <= _SMALL_N_MAX_CLASSES (SF Crime's 39).
+_SMALL_N_NUMERIC_CLASS_MAX = 12
 
 # P1.3 (Round 7): the AUROC>0.95 critical screen is a heuristic (tool/blog
 # conventions 0.90-0.95, no peer-reviewed basis — L15 F36); 0.85-0.95 is a
@@ -1075,7 +1155,21 @@ def compute_sota_statistical_findings(
                 "skewness": round(skew, 4),
                 "excess_kurtosis": round(kurt, 4),
             }
-            if abs(skew) > 1.2 or kurt > 2.5 or (mean_v > 0 and std_v > 1.5 * abs(mean_v)):
+            # Fix wave 5 (KC10 Part 2, DOI — the skew misfire): the transform
+            # recommendation is gated by the skew threshold itself. The old
+            # disjunction also fired on kurt > 2.5 or a dispersion clause
+            # (mean > 0 and std > 1.5*|mean|) — a coefficient-of-variation
+            # rule that explodes as the mean approaches 0: on the DOI run's
+            # exact-N(0,1) columns (skew ~= 0, kurt ~= 0, mean ~= +-0.00x)
+            # roughly HALF the 300 anonymous features were flagged for
+            # transforms (any column with a tiny positive sample mean and
+            # unit variance satisfies std > 1.5*|mean|). A column whose
+            # |skew| is below the already-symmetric bar (1.2) never gets a
+            # transform recommendation; the moments stay recorded in
+            # col_stats either way. The KC1/KC4 pins (SalePrice skew 2.63,
+            # zero-inflated count targets) all clear the skew bar by
+            # construction and are unaffected.
+            if abs(skew) > 1.2:
                 transform_rec = "log1p / Box-Cox" if min(vals) >= 0 else "Yeo-Johnson"
                 entry = f"{col_name} ({transform_rec}, skew={skew:.2f})"
                 transform_candidates.append(entry)
@@ -1626,6 +1720,327 @@ def compute_sota_statistical_findings(
                         affected_columns=[worst_dt_leak["target"], *suspect_columns][:5],
                     )
                 )
+
+    # 4e. CORE: regression target-identity leak screen — numeric sum/difference
+    # arithmetic (Fix wave 5, KC9 §"Caught vs missed" — the numeric analog of
+    # the wave-3 datetime screen 4d). On the real 10,886-row Bike Sharing
+    # mirror, count == casual + registered held on 10,886/10,886 rows and the
+    # leak probe sealed 0.02206 RMSLE — 15.3x "better" than the 0.33756
+    # winner — while EVERY screen stayed silent. A regression target that is
+    # an exact +/-SUM of a small feature subset is the target's definition,
+    # not a feature. Deterministic and bounded: pairs + triples of the
+    # features most correlated with the target (width guard), >= 30 aligned
+    # rows, every aligned row within a 1e-9 scaled tolerance (exact
+    # identities only — noise-added near-identities stay silent), with an
+    # anchor-row prefilter so the capped enumeration never walks the full
+    # matrix per candidate.
+    if rows and target_col_names and series_map:
+        sum_offenders: list[dict[str, Any]] = []
+        for t_col in target_col_names:
+            t_map = series_map.get(t_col)
+            if not t_map or len(set(t_map.values())) <= 2:
+                continue  # regression targets only; a binary label has no sum identity
+            # Rank candidates by |Pearson r| with the target: an exact sum
+            # identity puts each member among the strongest correlates. Ties
+            # break on name — deterministic. Width guard.
+            scored: list[tuple[float, str]] = []
+            for f_col, f_map in series_map.items():
+                if f_col in target_col_names:
+                    continue
+                common = [i for i in t_map if i in f_map]
+                if len(common) < _SUM_IDENTITY_MIN_DISTINCT:
+                    continue
+                r = _pearson_corr([t_map[i] for i in common], [f_map[i] for i in common])
+                scored.append((-abs(r or 0.0), f_col))
+            scored.sort()
+            ranked = [name for _, name in scored][:_SUM_IDENTITY_MAX_FEATURES]
+            if len(ranked) < 2:
+                continue
+            # Complete-case alignment over the ranked set: target plus every
+            # candidate present on the same >= 30 rows.
+            aligned = [i for i in t_map if all(i in series_map[f] for f in ranked)]
+            if len(aligned) < _SUM_IDENTITY_MIN_ROWS:
+                continue
+            t_vals = [t_map[i] for i in aligned]
+            f_cols_vals = {f: [series_map[f][i] for i in aligned] for f in ranked}
+            anchor_positions = list(
+                range(0, len(aligned), max(1, len(aligned) // _SUM_IDENTITY_ANCHOR_ROWS))
+            )[:_SUM_IDENTITY_ANCHOR_ROWS]
+
+            def _identity_holds(
+                signs: tuple[float, ...], combo: tuple[str, ...], positions: range | list[int]
+            ) -> float | None:
+                """Max scaled residual when the identity holds on ``positions``, else None."""
+                worst = 0.0
+                for p in positions:
+                    total = 0.0
+                    for s, f in zip(signs, combo):
+                        total += s * f_cols_vals[f][p]
+                    residual = t_vals[p] - total
+                    scale = max(1.0, abs(t_vals[p]), abs(total))
+                    if abs(residual) > _SUM_IDENTITY_TOLERANCE * scale:
+                        return None
+                    if abs(residual) / scale > worst:
+                        worst = abs(residual) / scale
+                return worst
+
+            for size in (2, 3):
+                if len(ranked) < size:
+                    break
+                for combo in combinations(ranked, size):
+                    if any(
+                        len({f_cols_vals[f][p] for p in anchor_positions}) < _SUM_IDENTITY_MIN_DISTINCT
+                        for f in combo
+                    ):
+                        continue  # a constant member cannot carry a sum identity
+                    for signs in product((1.0, -1.0), repeat=size):
+                        if _identity_holds(signs, combo, anchor_positions) is None:
+                            continue  # cheap anchor prefilter: fail on 8 rows, not n
+                        worst = _identity_holds(signs, combo, range(len(aligned)))
+                        if worst is None:
+                            continue
+                        terms: list[str] = []
+                        for s, name in zip(signs, combo):
+                            if not terms:
+                                terms.append(name if s > 0 else f"-{name}")
+                            else:
+                                terms.append(f" {'+' if s > 0 else '-'} {name}")
+                        sum_offenders.append(
+                            {
+                                "target": t_col,
+                                "identity": f"{t_col} = {''.join(terms)}",
+                                "columns": list(combo),
+                                "signs": ["+" if s > 0 else "-" for s in signs],
+                                "rows_evaluated": len(aligned),
+                                "max_scaled_residual": round(worst, 12),
+                            }
+                        )
+                        break
+        if sum_offenders:
+            worst_sum = sum_offenders[0]
+            suspect_columns = list(dict.fromkeys(c for rec in sum_offenders for c in rec["columns"]))
+            findings.append(
+                DomainFinding(
+                    finding_id="core_stat_target_identity_sum_leak",
+                    title="CORE Target-Identity Leak Screen (Numeric Sum/Difference Arithmetic)",
+                    severity="critical",
+                    metric_name="target_sum_identity_residual",
+                    metric_value={
+                        "top_offender": worst_sum,
+                        "all_offenders": sum_offenders,
+                        "offender_count": len(sum_offenders),
+                        "tolerance": _SUM_IDENTITY_TOLERANCE,
+                        "min_rows": _SUM_IDENTITY_MIN_ROWS,
+                        "subset_sizes_screened": [2, 3],
+                        "screen_basis": (
+                            "exact arithmetic identity: target = +/- sum of a small feature "
+                            "subset on every aligned row (1e-9 scaled tolerance)"
+                        ),
+                    },
+                    interpretation=(
+                        f"The regression target '{worst_sum['target']}' IS an exact arithmetic "
+                        f"identity of its features: {worst_sum['identity']} on "
+                        f"{worst_sum['rows_evaluated']} aligned rows (max scaled residual "
+                        f"{worst_sum['max_scaled_residual']:.2e} at tolerance "
+                        f"{_SUM_IDENTITY_TOLERANCE:g}). KC9 measured this on the real Bike "
+                        f"Sharing mirror: count == casual + registered held on 10,886/10,886 "
+                        f"rows and the leak probe sealed 0.02206 RMSLE — 15.3x 'better' than "
+                        f"the 0.33756 winner — while every screen stayed silent: the numeric "
+                        f"analog of KC7's datetime target-identity hole. A column the target is "
+                        f"computed FROM is the answer's definition, not a feature."
+                    ),
+                    recommended_action=(
+                        f"Exclude {suspect_columns} from the feature matrix (or benign-exclusion "
+                        f"them): a feature whose exact sum IS the target cannot exist at "
+                        f"prediction time — the identity never leaves the fit partition. If "
+                        f"the decomposition is intentional (KC9's 2nd-place recipe: separate "
+                        f"casual/registered models summed at the end), model the components "
+                        f"explicitly as TARGETS, never as features of the total, and confirm "
+                        f"with a drop-the-feature ablation — the sealed score collapses to the "
+                        f"honest level once the identity leaves the matrix (0.02206 -> the "
+                        f"honest band on KC9's probe)."
+                    ),
+                    affected_columns=[worst_sum["target"], *suspect_columns][:5],
+                )
+            )
+
+    # 4f. CORE: multiclass string-target association screen (Fix wave 5, KC11
+    # §3.3 — the campaign's 4th string-label instance). Root cause measured
+    # on the 878,049-row SF Crime mirror: `_binary_target_levels` returns None
+    # for k>2, so the AUROC family silently skips, and Descript — a
+    # deterministic function of Category — sat blessed in "Safe features (8)"
+    # next to Resolution (post-outcome). Chosen design (the cheaper,
+    # deterministic branch): a string-target vs string-feature exact-match
+    # rate — a feature whose every level maps to exactly ONE target class is
+    # a label map, the value signature of a label oracle. The per-class
+    # one-vs-rest AUROC alternative cannot even see Descript (a string
+    # column; AUROC needs numeric features) and adds forking-path
+    # multiplicity besides. Guards keep independent categoricals, free text
+    # and near-unique keys silent (see the _MC_ASSOC_* constants).
+    if rows and target_col_names:
+        mc_offenders: list[dict[str, Any]] = []
+        for t_col in target_col_names:
+            target_raw = {
+                idx: row.get(t_col)
+                for idx, row in enumerate(rows)
+                if isinstance(row, dict) and not _is_null(row.get(t_col))
+            }
+            if len(target_raw) < _MC_ASSOC_MIN_ROWS:
+                continue
+            class_counts: Counter[Any] = Counter(_stable_key(v) for v in target_raw.values())
+            if not (_MC_ASSOC_MIN_CLASSES <= len(class_counts) <= _MC_ASSOC_MAX_CLASSES):
+                continue  # binary is the AUROC family's regime; >100 classes is free text
+            for col in profile.columns:
+                if col.name in target_col_names or _column_is_phi(col.name):
+                    continue
+                levels: dict[Any, set[Any]] = {}
+                level_rows: Counter[Any] = Counter()
+                n_pairs = 0
+                for idx, t_raw in target_raw.items():
+                    if idx >= len(rows):
+                        continue
+                    raw = rows[idx].get(col.name)
+                    if _is_null(raw):
+                        continue
+                    key = _stable_key(raw)
+                    n_pairs += 1
+                    levels.setdefault(key, set()).add(_stable_key(t_raw))
+                    level_rows[key] += 1
+                if n_pairs < _MC_ASSOC_MIN_ROWS:
+                    continue
+                n_levels = len(levels)
+                if not (_MC_ASSOC_MIN_LEVELS <= n_levels <= _MC_ASSOC_MAX_LEVELS):
+                    continue
+                if n_levels >= n_pairs:
+                    continue  # one level per row: a key, not a label map
+                if any(len(tset) > 1 for tset in levels.values()):
+                    continue  # every level must map to exactly one class — a deterministic label map
+                multirow_levels = sum(1 for key in levels if level_rows[key] >= 2)
+                if multirow_levels < _MC_ASSOC_MIN_MULTIROW_LEVELS:
+                    continue  # singleton levels are trivially pure: no determinism evidence
+                mc_offenders.append(
+                    {
+                        "target": t_col,
+                        "feature": col.name,
+                        "classes": len(class_counts),
+                        "feature_levels": n_levels,
+                        "multirow_levels": multirow_levels,
+                        "rows_evaluated": n_pairs,
+                        "match_share": 1.0,
+                        "direction": "every feature level maps to exactly one target class (deterministic label map)",
+                    }
+                )
+        if mc_offenders:
+            worst_mc = mc_offenders[0]
+            findings.append(
+                DomainFinding(
+                    finding_id="core_stat_target_leakage_multiclass_label_map",
+                    title="CORE Multiclass String-Target Association Screen (Deterministic Label Map)",
+                    severity="critical",
+                    metric_name="multiclass_label_match_share",
+                    metric_value={
+                        "top_offender": worst_mc,
+                        "all_offenders": mc_offenders,
+                        "offender_count": len(mc_offenders),
+                        "match_share_threshold": 1.0,
+                        "min_rows": _MC_ASSOC_MIN_ROWS,
+                        "screen_basis": (
+                            "value signature: every feature level maps to exactly one target "
+                            "class over >= 30 aligned rows with >= 3 multi-row levels"
+                        ),
+                    },
+                    interpretation=(
+                        f"'{worst_mc['feature']}' is a deterministic label map of the "
+                        f"{worst_mc['classes']}-class target '{worst_mc['target']}': each of its "
+                        f"{worst_mc['feature_levels']} levels carries exactly one target class "
+                        f"over {worst_mc['rows_evaluated']} aligned rows (100% label-prediction "
+                        f"rate) — it IS the answer in disguise. KC11 measured this on the "
+                        f"878,049-row SF Crime mirror: `_binary_target_levels` returns None for "
+                        f"k>2, the AUROC family silently skipped, and Descript — a "
+                        f"deterministic function of Category — was blessed into 'Safe features "
+                        f"(8)' next to Resolution: the campaign's 4th string-label instance."
+                    ),
+                    recommended_action=(
+                        f"Exclude-unless-confirmed {sorted({rec['feature'] for rec in mc_offenders})} "
+                        f"from the feature matrix: a deterministic label map has no "
+                        f"prediction-time availability. Verify each is absent at prediction "
+                        f"time BY DESIGN (train-only columns like Descript/Resolution are "
+                        f"post-outcome by construction — see the train-only column screen), "
+                        f"and confirm with a drop-the-feature ablation before stating the "
+                        f"finding: the sealed metric collapses to the honest level without "
+                        f"the oracle."
+                    ),
+                    affected_columns=list(dict.fromkeys(
+                        [rec["feature"] for rec in mc_offenders]
+                        + [rec["target"] for rec in mc_offenders]
+                    ))[:5],
+                )
+            )
+
+    # 4g. CORE: train-only column detection (Fix wave 5, KC11 §3.3 — the
+    # GENERAL Descript/Resolution catch, by presence and not by value). The
+    # two SF Crime label oracles are defined by WHERE they exist: columns
+    # present in the fit partition and absent from the declared test
+    # partition are post-outcome/label-oracle candidates — Descript is a
+    # deterministic function of Category, Resolution is the case outcome,
+    # and check blessed both as "safe" because no screen compared the
+    # partitions. The declaration arrives on DatasetProfile.metadata under
+    # TRAIN_ONLY_TEST_COLUMNS_KEY (the caller-metadata channel), so both the
+    # harness and `check` consume it; the resolved target is excluded — a
+    # label absent from the test partition is by design, never a finding.
+    declared_test_columns = (profile.metadata or {}).get(TRAIN_ONLY_TEST_COLUMNS_KEY)
+    if isinstance(declared_test_columns, list) and declared_test_columns and all(
+        isinstance(name, str) and name.strip() for name in declared_test_columns
+    ):
+        declared_set = set(declared_test_columns)
+        target_name_set_4g = set(target_col_names)
+        train_only = [
+            c.name
+            for c in profile.columns
+            if c.name not in declared_set and c.name not in target_name_set_4g
+        ]
+        if train_only:
+            findings.append(
+                DomainFinding(
+                    finding_id="core_stat_train_only_columns",
+                    title="CORE Train-Only Column Screen (Fit-Partition-Only Columns)",
+                    severity="warning",
+                    metric_name="train_only_columns",
+                    metric_value={
+                        "train_only_columns": train_only[:12],
+                        "train_only_column_count": len(train_only),
+                        "declared_test_column_count": len(declared_set),
+                        "metadata_key": TRAIN_ONLY_TEST_COLUMNS_KEY,
+                        "targets_absent_from_test": sorted(
+                            t for t in target_col_names if t not in declared_set
+                        ),
+                        "screen_basis": (
+                            "presence, not values: columns in the fit partition but absent "
+                            "from the declared test partition"
+                        ),
+                    },
+                    interpretation=(
+                        f"{len(train_only)} column(s) exist in the fit partition but are absent "
+                        f"from the declared test partition ({TRAIN_ONLY_TEST_COLUMNS_KEY}): "
+                        f"{train_only[:6]}. A train-only column is a post-outcome/label-oracle "
+                        f"candidate — verify it is absent at prediction time by design. KC11 "
+                        f"measured the shape on the 878,049-row SF Crime mirror: Descript (a "
+                        f"deterministic function of Category) and Resolution (post-outcome) "
+                        f"exist only in train, and `check` blessed both into 'Safe features "
+                        f"(8)' because no screen compared the partitions."
+                    ),
+                    recommended_action=(
+                        f"Verify {train_only[:6]} are absent at prediction time BY DESIGN "
+                        f"(schema documentation or the data owner), and exclude them from the "
+                        f"feature matrix unless confirmed — a column that cannot be produced "
+                        f"at scoring time must not carry the model's signal. Legitimate "
+                        f"metadata columns can be recorded via confirmed_features; the "
+                        f"declaration stays on profile metadata key "
+                        f"'{TRAIN_ONLY_TEST_COLUMNS_KEY}' so every re-check stays honest."
+                    ),
+                    affected_columns=train_only[:5],
+                )
+            )
 
     # 5. CORE: minority-class imbalance screen on binary-looking targets.
     if rows and target_col_names and series_map:
@@ -2322,6 +2737,152 @@ def compute_sota_statistical_findings(
                         "better than dropping rows by reflex."
                     ),
                     affected_columns=[entry["column"] for entry in extreme_columns[:5]],
+                )
+            )
+
+    # 10. CORE: small-n instability advisory (Fix wave 5, KC10 Part 2 — the
+    # DOI gauntlet). On the 250x300 Don't Overfit! II run, 50 sealed rows and
+    # a 300-feature matrix fired NOTHING anywhere — "no small-n instability
+    # screens at all (grep-confirmed)" and "no wide-tiny guidance
+    # (n_features > n_rows -> linear-first)" — while the sealed AUC 0.72049
+    # carried a CI of [0.562, 0.863]: honestly bounded, but nothing told the
+    # operator the bounds were the story. At check time no sealed partition
+    # exists yet, so the honest analog of "sealed support < 50 rows" is the
+    # whole labeled support: a fit partition under 50 rows cannot carve a
+    # 50-row holdout. Three tiers, advisory only — warning/insight, NEVER
+    # blocking: (a) labeled support < 50 rows; (b) any estimated class < 20
+    # rows; (c) n_features > n_rows — wide-tiny, where capacity control IS
+    # the model and the regularized-linear-first recommendation applies
+    # (DOI measured it: brier selection rejected the memorizing GBM and the
+    # linear candidate sealed +0.083 AUC better). Guarded at the usual 25-row
+    # tier: the 4-20 row benchmark fixtures stay silent by convention.
+    if target_col_names and n_local_rows >= _SMALL_N_MIN_ROWS:
+        n_total_rows = max(profile.row_count, len(rows))
+        feature_count = sum(
+            1
+            for c in profile.columns
+            if c.name not in set(target_col_names)
+            and c.dtype != "identifier"
+            and "identifier" not in c.semantic_tags
+        )
+        tiers: list[str] = []
+        tier_detail: dict[str, Any] = {}
+        if n_total_rows < _SMALL_N_MIN_LABELED_ROWS:
+            tiers.append("labeled_support")
+            tier_detail["labeled_support"] = {
+                "labeled_rows": n_total_rows,
+                "threshold": _SMALL_N_MIN_LABELED_ROWS,
+            }
+        if feature_count > n_total_rows:
+            tiers.append("wide_tiny")
+            tier_detail["wide_tiny"] = {"features": feature_count, "rows": n_total_rows}
+        class_detail: dict[str, Any] = {}
+        if rows:
+            for t_col in target_col_names:
+                col_schema = next((c for c in profile.columns if c.name == t_col), None)
+                if (
+                    col_schema is None
+                    or not col_schema.unique_count
+                    or col_schema.unique_count > _SMALL_N_MAX_CLASSES
+                ):
+                    continue  # beyond the cap a target column is free text / continuous
+                counts: Counter[Any] = Counter()
+                saw_non_numeric = False
+                for row in rows:
+                    raw = row.get(t_col)
+                    if not isinstance(row, dict) or _is_null(raw):
+                        continue
+                    counts[_stable_key(raw)] += 1
+                    if not saw_non_numeric and parse_dirty_numeric(raw) is None:
+                        saw_non_numeric = True
+                if len(counts) < 2:
+                    continue
+                if not saw_non_numeric and col_schema.unique_count > _SMALL_N_NUMERIC_CLASS_MAX:
+                    # A numeric column with > 12 distinct values is a
+                    # regression/count target, not classes — per-class support
+                    # is meaningless for it (the Ames SalePrice shape).
+                    continue
+                smallest_key, smallest_count = min(
+                    counts.items(), key=lambda kv: (kv[1], repr(kv[0]))
+                )
+                extrapolated = n_total_rows > len(rows) and len(rows) > 0
+                estimate = (
+                    round(smallest_count * n_total_rows / len(rows)) if extrapolated else smallest_count
+                )
+                if estimate < _SMALL_N_MIN_CLASS_ROWS:
+                    if "tiny_class" not in tiers:
+                        tiers.append("tiny_class")
+                    class_detail = {
+                        "target": t_col,
+                        "smallest_class": smallest_key if isinstance(smallest_key, str) else repr(smallest_key),
+                        "smallest_class_rows": estimate,
+                        "extrapolated_from_sample": extrapolated,
+                        "classes": col_schema.unique_count,
+                    }
+        if tiers:
+            severity = (
+                "warning" if ("labeled_support" in tiers or "wide_tiny" in tiers) else "insight"
+            )
+            findings.append(
+                DomainFinding(
+                    finding_id="core_stat_small_n_instability",
+                    title="CORE Small-N Instability Advisory (Wide-Tiny / Tiny-Support / Tiny-Class)",
+                    severity=severity,
+                    metric_name="small_n_support",
+                    metric_value={
+                        "labeled_rows": n_total_rows,
+                        "features": feature_count,
+                        "tiers": tiers,
+                        "tier_detail": tier_detail,
+                        "class_detail": class_detail or None,
+                        "thresholds": {
+                            "min_rows_guard": _SMALL_N_MIN_ROWS,
+                            "min_labeled_rows": _SMALL_N_MIN_LABELED_ROWS,
+                            "min_class_rows": _SMALL_N_MIN_CLASS_ROWS,
+                        },
+                        "screen_basis": "advisory only — small n is a fact to plan around, never a blocker",
+                    },
+                    interpretation=(
+                        f"This labeled dataset is small-n ({tiers}: {n_total_rows} labeled rows, "
+                        f"{feature_count} feature columns"
+                        + (
+                            f"; smallest class carries ~{class_detail['smallest_class_rows']} rows"
+                            if class_detail
+                            else ""
+                        )
+                        + "). KC10 measured the regime on the Don't Overfit! II gauntlet (250 rows, "
+                        f"300 features, 50 sealed rows): nothing fired anywhere — 'no small-n "
+                        f"instability screens at all' — while the sealed AUC 0.72049 carried a CI "
+                        f"of [0.562, 0.863]: noisy at n=50, honestly bounded, but nothing advised "
+                        f"the operator that the bounds were the story."
+                    ),
+                    recommended_action=(
+                        (
+                            "Wide-tiny (n_features > n_rows): go regularized-linear-first — "
+                            "capacity control IS the model here; KC10's DOI run measured the "
+                            "pool's selection doing exactly that (brier selection rejected the "
+                            "memorizing GBM, train AUC 1.0, and the linear candidate sealed "
+                            "+0.083 AUC better). "
+                            if "wide_tiny" in tiers
+                            else ""
+                        )
+                        + (
+                            "Labeled support under 50 rows means every sealed estimate will be "
+                            "dominated by its interval: report CIs alongside every headline "
+                            "metric and prefer pooled/stratified validation. "
+                            if "labeled_support" in tiers
+                            else ""
+                        )
+                        + (
+                            "Class support under 20 rows means per-class metrics and calibrated "
+                            "probabilities for that class are unstable; prefer stratified splits "
+                            "and report per-class scores with their own intervals. "
+                            if "tiny_class" in tiers
+                            else ""
+                        )
+                        + "Advisory only — never blocking."
+                    ),
+                    affected_columns=[t for t in target_col_names[:5]],
                 )
             )
 

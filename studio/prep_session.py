@@ -716,7 +716,9 @@ class PrepSession:
         target_transform_recommendation (Fix Wave 3, KC4 3.3 -> log_transform
         with the offset the target's support demands: offset=1 = log1p on
         zero-inflated targets, offset=0 on strictly positive ones), leakage
-        guidance (what_to_ignore matches + the AUROC leakage screen), the
+        guidance (what_to_ignore matches + the AUROC leakage screen, plus the
+        Fix Wave 5 leak screens: the numeric sum-identity members, the
+        multiclass label-map features and the train-only columns), the
         duplicate-rows finding, failing PHI gates, string-dated temporal
         columns (KC5 3.4 lint: only when the samples actually parse as
         plausible distinct dates) each followed by a datetime_parts
@@ -888,6 +890,7 @@ class PrepSession:
                     guidance_patterns.append(
                         str(guidance.get("field_pattern") or "leakage guidance")
                     )
+        guidance_matched = list(leakage_columns)  # the guidance loop's own contributions
         auroc = findings.get("core_stat_target_leakage_auroc")
         if auroc is not None:
             metric = auroc.get("metric_value") or {}
@@ -903,16 +906,67 @@ class PrepSession:
                 column = offender.get("feature")
                 if column and column != target and column not in leakage_columns:
                     leakage_columns.append(column)
+        # Fix wave 5 (KC9 §"Caught vs missed", KC11 §3.3): the wave-5 leak
+        # screens feed the SAME drop proposal, so a suggestion exists for
+        # every leak the harness can name. The sum-identity members are the
+        # target's definition (count == casual + registered sealed 0.02206
+        # with nothing catching it); the multiclass label-map features are
+        # deterministic label oracles (KC11's Descript, blessed "safe" while
+        # being a function of the target); the train-only columns are
+        # post-outcome candidates caught by PRESENCE (KC11's general
+        # Descript/Resolution catch). Each reason bit cites its finding id.
+        sum_identity = findings.get("core_stat_target_identity_sum_leak")
+        if sum_identity is not None:
+            for offender in (sum_identity.get("metric_value") or {}).get("all_offenders") or []:
+                if not isinstance(offender, dict):
+                    continue
+                for column in offender.get("columns") or []:
+                    if column and column != target and column not in leakage_columns:
+                        leakage_columns.append(column)
+        label_map = findings.get("core_stat_target_leakage_multiclass_label_map")
+        if label_map is not None:
+            for offender in (label_map.get("metric_value") or {}).get("all_offenders") or []:
+                column = offender.get("feature") if isinstance(offender, dict) else None
+                if column and column != target and column not in leakage_columns:
+                    leakage_columns.append(column)
+        train_only = findings.get("core_stat_train_only_columns")
+        if train_only is not None:
+            for column in (train_only.get("metric_value") or {}).get("train_only_columns") or []:
+                if column and column != target and column not in leakage_columns:
+                    leakage_columns.append(column)
         if leakage_columns:
-            reason_bits = [
-                f"what_to_ignore leakage guidance ({'; '.join(sorted(set(guidance_patterns)))}) "
-                f"matches {leakage_columns}"
-            ]
+            reason_bits = []
+            if guidance_matched:
+                reason_bits.append(
+                    f"what_to_ignore leakage guidance ({'; '.join(sorted(set(guidance_patterns)))}) "
+                    f"matches {guidance_matched}"
+                )
             if auroc is not None:
                 top = (auroc.get("metric_value") or {}).get("top_offender") or {}
                 reason_bits.append(
                     "finding core_stat_target_leakage_auroc flags feature "
                     f"{top.get('feature')!r} with rank-AUROC {top.get('auroc')}"
+                )
+            if sum_identity is not None:
+                worst_sum = (sum_identity.get("metric_value") or {}).get("top_offender") or {}
+                reason_bits.append(
+                    "finding core_stat_target_identity_sum_leak: the target IS the exact sum "
+                    f"{worst_sum.get('identity')} (KC9: count == casual + registered sealed "
+                    "0.02206 RMSLE with nothing catching it)"
+                )
+            if label_map is not None:
+                worst_map = (label_map.get("metric_value") or {}).get("top_offender") or {}
+                reason_bits.append(
+                    "finding core_stat_target_leakage_multiclass_label_map: "
+                    f"{worst_map.get('feature')!r} is a deterministic label map of "
+                    f"{worst_map.get('target')!r} (KC11's Descript case)"
+                )
+            if train_only is not None:
+                train_only_metric = train_only.get("metric_value") or {}
+                reason_bits.append(
+                    "finding core_stat_train_only_columns: "
+                    f"{train_only_metric.get('train_only_columns')} "
+                    "exist only in the fit partition (KC11's Descript/Resolution case)"
                 )
             suggestions.append(
                 {
