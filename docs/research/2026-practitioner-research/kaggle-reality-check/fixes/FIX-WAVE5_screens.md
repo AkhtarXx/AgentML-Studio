@@ -1,0 +1,18 @@
+# Fix Wave 5 — SCREENS Batch Report (adversarial typing, sum-identity, train-only, label-map, small-n, skew)
+**Agent:** FIX-8 implementer · **Session:** ses_d95b739c3ffecXQuz5Ebd1X3bc
+**Worktree:** `fix5-screens` · **Commit:** `38d0c1f` on base `53945e9` (no push, no merge).
+**Status:** ✅ COMPLETE — 1664 → **1683 (+19), 0 failures**. (Report reconstructed by the parent from the agent's delivered background result — the file was not written by the agent itself; R12 noted its absence.)
+
+**Files:** `libs/harness_core/sota_stats.py` (+563: 4 new screens — 4e sum-identity, 4f multiclass label-map, 4g train-only, 10 small-n — + the skew-gate fix), `studio/shift.py` (+77: adversarial typing, adversarial path only), `studio/prep_session.py` (+64: suggest-gating — drop_leakage_columns consumes the 3 new leak findings), `libs/harness_core/profiler.py` (+7: docstring contract), `tests/test_fix_wave5_screens.py` (525 lines, 19 tests).
+
+## The five fixes (each measured)
+1. **Adversarial numeric-string typing (KC10's widest-impact bug):** DOI-shaped fixture — pre-fix: string path AUC None, 301 columns in identifier_like_skipped, NO note; post-fix: **string-path AUC 0.5206 == float-path AUC 0.5206 bit-for-bit**, 301/301 recovered; hash-digest control: still skipped WITH the note; Otto count-valued control unchanged. Never-silent by design.
+2. **Sum-identity screen (KC9: count≡casual+registered, 15.3× leak uncaught):** Bike-shaped fixture → **CRITICAL `core_stat_target_identity_sum_leak`**, identity "count = registered + casual" (|r|-rank order), KC9 cited; difference shape (net = credit − debit) fires; noise-added control silent; wave-3 datetime screen intact. Exact-only (pairs+triples of the 24 most-correlated features, 8-anchor prefilter, ≥30 rows, 1e-9 tolerance) — FP discipline preserved.
+3. **Train-only column detection (KC11: Descript+Resolution blessed):** SF-Crime-shaped fixture with declared test partition → **WARNING `core_stat_train_only_columns`** naming both, "post-outcome/label-oracle candidate"; all-present control silent. Implemented via the documented `test_partition_columns` metadata key (the SplitManifest carries one column list for both partitions — no per-partition schema existed).
+4. **Multiclass label-map association (KC11: the 4th string-label instance):** Descript-shaped fixture (5-class Category) → **CRITICAL `core_stat_target_leakage_multiclass_label_map`**, match_share 1.0, `_binary_target_levels` root cause cited; independent-categorical control silent; binary k=2 stays with the AUROC family; prep suggest now proposes dropping Descript. Chose the exact-match label-map design over per-class one-vs-rest AUROC (string features invisible to AUROC; deterministic, no forking-path multiplicity).
+5. **Small-n advisory + skew root-cause fix (KC10 DOI):** DOI-shaped fixture → `core_stat_small_n_instability` fires with tiers ["wide_tiny"] + regularized-linear-first action; **skew root cause found: the dispersion clause `std > 1.5·|mean|` fired on any tiny-positive-mean column — now ALL transform recs gated on |skew| > 1.2**; DOI N(0,1) fixture: transform_recommended_columns == []; Ames/HHP/GMSC pins green.
+
+## Pins & principled adjustments
+- Router test's 4-row fixture: fixed by adding the ≥25-row guard (the same tier as duplicate/sentinel/entity screens) rather than editing the foreign test.
+- Wave-1 adversarial trainer pins: untouched (trainer reads only auc/top_features).
+- Trainer-level wiring of the new CRITICAL findings is FIX-7's territory (findings-only here) — **the R12-measured consequence: the KC9 leak still rides the trainer matrix (sealed 0.000044 vs honest 40.23) — wave-6 wiring prescribed.**
