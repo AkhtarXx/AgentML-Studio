@@ -42,6 +42,35 @@ advisory when the harness directive carries the Round 5 low-evidence
 markers (``chk_core_low_evidence_directive`` / "LOW DOMAIN EVIDENCE" — the
 question may be outside the playbook's coverage; ask for a data dictionary
 instead of guessing).
+
+FIX WAVE 3 (competition campaign, kaggle-reality-check):
+  * KC4 3.3 — the skew screen's target_transform_recommendation names the
+    registered log_transform action, but the registered action was log(x):
+    on HHP's zero-inflated DaysInHospital (0 for 84.52% of members) the
+    tool's own recommendation nulled 64,269/76,038 targets while check
+    stayed green. suggest() now proposes log_transform WITH the offset the
+    target's support demands (offset=1 = log1p, the RMSLE convention
+    log(1+x), when any non-null target value is <= 0; offset=0 on strictly
+    positive targets — KC1 Ames SalePrice).
+  * KC4 3.1 / KC5 3.4 / KC4 WNV 3.2 — a deterministic safety lint on the
+    sentinel_to_null proposals: the CORE dominant-value screen's flagged
+    value is NOT recoded when it is the column's MODE on a small-set
+    code/count grid and sits inside the column's support (Amazon
+    ROLE_ROLLUP_1=117961 at 65.7%, WNV NumMosquitos=1 at 21.9% — real
+    categories and counts, "following the suggestions as emitted would
+    corrupt this dataset"). Documented marker families (GMSC 96/98,
+    day-offset -1/999/9999, DAYS_EMPLOYED 365243) are reserved
+    missing-markers and always keep firing.
+  * KC5 3.4 — parse_dates is only proposed for columns whose sample values
+    are ACTUALLY date-parseable inside a plausible year window and span >= 2
+    distinct dates; a temporal name token or profiler tag alone is
+    insufficient (the profiler typed 6-digit ROLE codes datetime and
+    parse_dates nulled them).
+  * KC7 3 — derived-feature vocabulary proposals: datetime_parts on
+    temporal-typed columns (hour-of-day is half of the +0.112 sealed RMSLE
+    the trainer's vocabulary lacked on NYC Taxi) and haversine_distance on
+    two lat/lon column pairs (the other half: 0.55616 -> 0.44395 with just
+    haversine + hour-of-day).
 """
 from __future__ import annotations
 
@@ -50,7 +79,7 @@ import re
 from typing import Any, Callable
 
 from libs.harness_core.profiler import parse_dirty_numeric
-from studio.actions import get_action, row_count_before_after
+from studio.actions import get_action, parse_datetime, row_count_before_after
 from studio.datalake import DataLake
 from studio.executor import GuardResult, PreprocessExecutor
 from studio.types import ActionResult
@@ -110,6 +139,184 @@ _PHI_GATE_TOKENS = ("phi", "hipaa", "pii")
 #: metric definition. Two or more of them in one dataset means the metric
 #: definition itself is ambiguous — the #1 text-to-SQL clarification step.
 _METRIC_TOKENS = ("revenue", "gmv", "sales", "turnover")
+
+# --------------------------------------------------------------------------
+# FIX WAVE 3 — suggest-engine safety lint + derived-feature vocabulary
+# (docs/research/2026-practitioner-research/kaggle-reality-check/)
+# --------------------------------------------------------------------------
+
+#: Plausible calendar years for a parsed date sample (KC5 3.4: the profiler
+#: typed 6-digit ROLE codes as datetime and parse_dates was proposed for
+#: them — "117961" parses to 1179-06-01, outside any real year range).
+_PLAUSIBLE_YEARS = (1900, 2100)
+
+#: Fix Wave 3 sentinel lint (KC5 3.4 / KC4 WNV 3.2): a flagged dominant
+#: value is a legitimate categorical/count-code MODE only on a small set of
+#: values — a column with hundreds of distinct values is a measurement, and
+#: its dominant value stays a sentinel candidate.
+_SENTINEL_LINT_MAX_DISTINCT = 256
+
+#: Coarse value grids that mark a column as a code/count/ordinal scale
+#: (integers, half/quarter/fifth/tenth steps). 999.99-style decimal
+#: defaults fail every step by construction (0.01 is deliberately NOT a
+#: grid step: the HPSA-999.99 default must keep firing).
+_CODE_GRID_STEPS = (1.0, 0.5, 0.25, 0.2, 0.1)
+
+#: Lat/lon column-name suffixes (KC7 3): "pickup_latitude"/"dropoff_longitude"
+#: style names split into a pair token prefix and a coordinate kind.
+_LAT_LON_SUFFIX_RE = re.compile(
+    r"^(?P<prefix>.*?)(?P<kind>lat|latitude|lng|lon|long|longitude)$"
+)
+
+
+def _plausible_dates(samples: list[Any]) -> list[Any]:
+    """Parse string samples with the shared action-layer parser and keep the
+    ones inside the plausible year window. 6-digit category codes parse to
+    absurd years ("117961" -> 1179-06-01, "290919" -> 2909-01-09 — KC5 3.4's
+    exact ROLE_TITLE/ROLE_CODE misfire) and are dropped here."""
+    parsed: list[Any] = []
+    for value in samples[:5]:
+        if not isinstance(value, str):
+            continue
+        stamp = parse_datetime(value)
+        if stamp is not None and _PLAUSIBLE_YEARS[0] <= stamp.year <= _PLAUSIBLE_YEARS[1]:
+            parsed.append(stamp)
+    return parsed
+
+
+def _temporal_samples_look_like_dates(samples: list[Any]) -> bool:
+    """KC5 3.4 lint: a temporal dtype/tag or name token alone is INSUFFICIENT
+    to propose parse_dates — the samples themselves must be actual
+    date-parseable strings, inside the plausible year window, spanning at
+    least two distinct dates, with a majority parsing. Unparseable code
+    columns ("117961"), implausible-year codes ("2909M02" -> 2909) and
+    single-constant columns all fail; "Mar 15, 2020"-style strings pass."""
+    window = [value for value in samples[:5] if isinstance(value, str) and value.strip()]
+    if len(window) < 2:
+        return False
+    parsed = _plausible_dates(window)
+    if len(parsed) < 2 or len(set(parsed)) < 2:
+        return False
+    return len(parsed) * 2 >= len(window)
+
+
+def _observed_datetime_parts(samples: list[Any]) -> list[str]:
+    """Datetime parts worth deriving from a temporal column's samples (KC7 3):
+    dayofweek and month always; hour only when at least one sample carries a
+    real time-of-day (a date-only column would derive a constant 0 hour — the
+    same rule studio.features.history_features applies). Deterministic,
+    canonical order hour/dayofweek/month."""
+    parsed = _plausible_dates(samples)
+    if len(parsed) < 2 or len(set(parsed)) < 2:
+        return []
+    parts = ["dayofweek", "month"]
+    if any(
+        stamp.hour or stamp.minute or stamp.second or stamp.microsecond for stamp in parsed
+    ):
+        parts.insert(0, "hour")
+    return parts
+
+
+def _latlon_point_pairs(profile: Any) -> list[tuple[str, str, str]]:
+    """Numeric columns whose names split into ``<prefix><lat|lon>`` form
+    coordinate points: one (prefix, lat_column, lon_column) triple per
+    prefix that carries BOTH kinds, in sorted-prefix order (deterministic;
+    haversine is symmetric so pair order only affects text). First column
+    wins within a prefix. KC7 3's taxi columns pair as
+    ("dropoff", dropoff_latitude, dropoff_longitude) and
+    ("pickup", pickup_latitude, pickup_longitude)."""
+    points: dict[str, dict[str, str]] = {}
+    for column in getattr(profile, "columns", None) or []:
+        name = getattr(column, "name", None)
+        if not isinstance(name, str) or not name:
+            continue
+        if str(getattr(column, "dtype", "") or "") != "numeric":
+            continue
+        match = _LAT_LON_SUFFIX_RE.match(name.lower())
+        if match is None:
+            continue
+        prefix = match.group("prefix").strip("_")
+        kind = "lat" if match.group("kind") in ("lat", "latitude") else "lon"
+        point = points.setdefault(prefix, {})
+        if kind not in point:  # first column of its kind wins, in column order
+            point[kind] = name
+    return [
+        (prefix, point["lat"], point["lon"])
+        for prefix, point in sorted(points.items())
+        if "lat" in point and "lon" in point
+    ]
+
+
+def _values_on_code_grid(distinct: list[float]) -> bool:
+    """True when every distinct value sits on one coarse grid (step 1, 0.5,
+    0.25, 0.2 or 0.1) — the value shape of integer codes, counts and
+    half-step ordinal scales (HHP's DSFS-recency 0.5s included). The
+    999.99/$1.2T decimal-default class fails every grid by construction
+    (0.01 is deliberately not a step), so it can never be linted away."""
+    for step in _CODE_GRID_STEPS:
+        if all(
+            abs(value - round(value / step) * step) <= 1e-9 * max(1.0, abs(value))
+            for value in distinct
+        ):
+            return True
+    return False
+
+
+def _dominant_value_is_legit_code(
+    rows: list[dict[str, Any]],
+    column: str,
+    value: float,
+) -> bool:
+    """Fix Wave 3 sentinel lint (KC5 3.4 / KC4 WNV 3.2): True when the CORE
+    numeric sentinel screen's flagged dominant value is a legitimate
+    categorical/count-code MODE rather than a missing-marker.
+
+    Suppression requires ALL of (measured on the full stored version):
+
+    * the flagged value IS the column's mode (the screen flags the most
+      frequent value by construction, but crafted findings are re-verified);
+    * a small set of distinct values (<= :data:`_SENTINEL_LINT_MAX_DISTINCT`)
+      — "small integer or small-set categorical" shape;
+    * every value on a coarse code/count grid;
+    * the flagged value IN BAND: inside the rest of the support, or within
+      max(1, 10% of the support spread) of it — 999-capped rates, -999
+      negative markers and 96/98 out-of-band pairs stay out-of-band and keep
+      firing, exactly as on GMSC.
+
+    Evidence pinned by the campaign: Amazon ROLE_ROLLUP_1=117961 on 65.7% of
+    rows ("the mode, not a marker"), WNV NumMosquitos mode=1 at 21.9%
+    ("would erase 21.9% of real counts"), HHP dsfs_recent=0.5 mode ("would
+    erase a real recency feature") — all suppressed; HPSA 999.99 (fractional,
+    off-grid), capped 999 rates and the GMSC 96/98 documented pair
+    (route-(b) family, never linted) all keep firing."""
+    values = [
+        parsed
+        for row in rows
+        if isinstance(row, dict)
+        for parsed in (parse_dirty_numeric(row.get(column)),)
+        if parsed is not None
+    ]
+    if not values or value is None:
+        return False
+    counts: dict[float, int] = {}
+    for number in values:
+        counts[number] = counts.get(number, 0) + 1
+    # Deterministic mode: highest count, ties broken by repr (mirrors the
+    # CORE screen's own tie-break).
+    mode = max(counts, key=lambda key: (counts[key], repr(key)))
+    if mode != value:
+        return False
+    distinct = sorted(counts)
+    if len(distinct) > _SENTINEL_LINT_MAX_DISTINCT:
+        return False
+    if not _values_on_code_grid(distinct):
+        return False
+    others = [entry for entry in distinct if entry != value]
+    if not others:  # single-value column: no support to testify against
+        return False
+    low, high = others[0], others[-1]
+    tolerance = max(1.0, 0.1 * (high - low))
+    return low - tolerance <= value <= high + tolerance
 
 
 def _distinct_non_null(rows: list[dict[str, Any]], column: str) -> int:
@@ -339,6 +546,15 @@ class PrepSession:
         Columns sharing the same detected sentinel values merge into ONE
         suggestion, mirroring the operator's manual apply (KC2 3.6):
         ``{"sentinals": [96, 98], "columns": [the three delinquency columns]}``.
+
+        Fix Wave 3 safety lint (KC5 3.4 / KC4 WNV 3.2) applies to route (a)
+        ONLY: the CORE screen flags the dominant value by construction, so
+        its proposals are suppressed when that value is the MODE of a
+        small-set in-band code/count column (Amazon's 117961, WNV's
+        NumMosquitos=1). Route (b) values come from DOCUMENTED marker
+        families (96/98 pairs, -9/-8/-7 codes, day-offset -1/999/9999/99999,
+        DAYS_EMPLOYED 365243, >= 90 spikes) — reserved missing-markers, never
+        linted, so the GMSC 96/98 suggestion keeps firing verbatim.
         """
         groups: dict[tuple[float, ...], dict[str, Any]] = {}
         proposed: set[str] = set(already_proposed)
@@ -353,7 +569,14 @@ class PrepSession:
             group["reasons"].append(reason)
 
         # (a) CORE numeric sentinel screen: one dominant defaulted value per
-        # flagged numeric column (the 999.99 / $1.2T class).
+        # flagged numeric column (the 999.99 / $1.2T class). Fix Wave 3
+        # safety lint (KC5 3.4 / KC4 WNV 3.2): the flagged value is NOT
+        # proposed when it is the MODE of a small-set code/count column and
+        # sits in band — Amazon's ROLE_ROLLUP_1=117961 (65.7%, "the mode,
+        # not a marker") and WNV's NumMosquitos=1 (21.9% of real counts)
+        # must not be recoded to null. Documented marker families keep
+        # firing by construction (999.99 is off-grid; capped 999 rates are
+        # out of band), and route (b) below is never linted.
         core = findings.get("core_stat_sentinel_numeric_columns")
         if core is not None:
             for flagged in (core.get("metric_value") or {}).get("columns") or []:
@@ -363,6 +586,10 @@ class PrepSession:
                 if not column or column == target or column in proposed:
                     continue
                 if not isinstance(value, (int, float)) or isinstance(value, bool):
+                    continue
+                if rows is None:
+                    rows = self.lake.get_rows(dataset)
+                if _dominant_value_is_legit_code(rows, column, float(value)):
                     continue
                 add(
                     [float(value)],
@@ -455,16 +682,25 @@ class PrepSession:
         NUMERIC sentinel findings (KC2 3.3 wiring: the core numeric sentinel
         screen plus domain findings whose recommended_action names sentinel
         mapping, e.g. BNK-FIND-07 on GMSC — both -> sentinel_to_null with the
-        detected values pre-filled), leakage guidance (what_to_ignore matches +
-        the AUROC leakage screen), the duplicate-rows finding, failing PHI
-        gates, string-dated temporal columns, dirty numerics, group/temporal
-        split keys, and the class-imbalance note (advice only —
-        ``action_id=None``). Two P1.4 (Round 7) note-only advisories follow:
-        the metric-ambiguity advisory (>= 2 competing monetary metric tokens
-        among revenue/gmv/sales/turnover columns — ktx/LinkedIn evidence)
-        and, finally, the coverage advisory when the harness directive carries
-        the Round 5 low-evidence markers. Every reason cites the finding_id /
-        gate_id / profiler tag it was derived from.
+        detected values pre-filled; Fix Wave 3 lint: the CORE route's flagged
+        dominant value is suppressed when it is the in-band MODE of a
+        small-set code/count column), the skew screen's
+        target_transform_recommendation (Fix Wave 3, KC4 3.3 -> log_transform
+        with the offset the target's support demands: offset=1 = log1p on
+        zero-inflated targets, offset=0 on strictly positive ones), leakage
+        guidance (what_to_ignore matches + the AUROC leakage screen), the
+        duplicate-rows finding, failing PHI gates, string-dated temporal
+        columns (KC5 3.4 lint: only when the samples actually parse as
+        plausible distinct dates) each followed by a datetime_parts
+        derived-feature proposal (KC7 3), lat/lon column pairs (KC7 3 ->
+        haversine_distance), dirty numerics, group/temporal split keys, and
+        the class-imbalance note (advice only — ``action_id=None``). Two P1.4
+        (Round 7) note-only advisories follow: the metric-ambiguity advisory
+        (>= 2 competing monetary metric tokens among revenue/gmv/sales/
+        turnover columns — ktx/LinkedIn evidence) and, finally, the coverage
+        advisory when the harness directive carries the Round 5 low-evidence
+        markers. Every reason cites the finding_id / gate_id / profiler tag
+        it was derived from.
         """
         if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
             raise ValueError(f"limit must be a positive integer, got {limit!r}")
@@ -532,6 +768,81 @@ class PrepSession:
         suggestions.extend(
             self._numeric_sentinel_suggestions(dataset, findings, target, string_sentinel_columns)
         )
+
+        # 1c) FIX WAVE 3 (KC4 3.3): the skew screen's target_transform_
+        # recommendation names the registered log_transform action — but the
+        # registered action used to be plain log(x), so on a zero-inflated
+        # count target the tool's own recommendation nulled the target (HHP
+        # DaysInHospital, 0 for 84.52% of members: 64,269/76,038 nulls, check
+        # still green). The proposal now carries the offset the target's
+        # SUPPORT demands, measured on the stored version: offset=1 = log1p,
+        # the RMSLE convention log(1+x) the whole HHP field used, whenever
+        # any non-null value is <= 0; offset=0 (plain log) on strictly
+        # positive targets — KC1 Ames SalePrice, where the advice was right.
+        skew = findings.get("sota_stat_distribution_skew_and_transforms")
+        if skew is not None:
+            recommendation = (skew.get("metric_value") or {}).get("target_transform_recommendation")
+            if isinstance(recommendation, dict) and recommendation.get("registered_action") == "log_transform":
+                entries = [
+                    entry
+                    for entry in recommendation.get("targets") or []
+                    if isinstance(entry, dict) and isinstance(entry.get("target"), str) and entry["target"]
+                ]
+                if target is not None:
+                    # The profiler disambiguated ONE target; the proposal
+                    # follows it (mismatched entries would be version skew).
+                    matching = [entry for entry in entries if entry.get("target") == target]
+                    entries = matching or []
+                rows: list[dict[str, Any]] | None = None  # full stored version, read once, only if needed
+                proposed_transforms: set[str] = set()
+                for entry in entries:
+                    column = entry["target"]
+                    if column in proposed_transforms:
+                        continue
+                    proposed_transforms.add(column)
+                    if rows is None:
+                        rows = self.lake.get_rows(dataset)
+                    support = [
+                        parsed
+                        for row in rows
+                        if isinstance(row, dict)
+                        for parsed in (parse_dirty_numeric(row.get(column)),)
+                        if parsed is not None
+                    ]
+                    if not support:
+                        continue
+                    non_positive = sum(1 for value in support if value <= 0)
+                    if non_positive:
+                        suggestions.append(
+                            {
+                                "action_id": "log_transform",
+                                "params": {"column": column, "offset": 1},
+                                "reason": (
+                                    "finding sota_stat_distribution_skew_and_transforms: "
+                                    f"target_transform_recommendation names target {column!r} "
+                                    f"(skew {entry.get('skewness')}); {non_positive} of {len(support)} "
+                                    "non-null values are <= 0 — plain log(x) would null them (KC4 3.3: "
+                                    "HHP DaysInHospital, 0 for 84.52% of members — the tool's own "
+                                    "recommendation nulled 64,269/76,038 targets while check stayed "
+                                    "green); log_transform(offset=1) = log1p keeps zeros as log(1)=0 — "
+                                    "the RMSLE convention log(1+x)"
+                                ),
+                            }
+                        )
+                    else:
+                        suggestions.append(
+                            {
+                                "action_id": "log_transform",
+                                "params": {"column": column, "offset": 0},
+                                "reason": (
+                                    "finding sota_stat_distribution_skew_and_transforms: "
+                                    f"target_transform_recommendation names target {column!r} "
+                                    f"(skew {entry.get('skewness')}); its support is strictly positive, "
+                                    "so plain log_transform (offset=0 = log(x)) is safe — the KC1 Ames "
+                                    "convention (SalePrice skew 1.88 -> 0.12 after log)"
+                                ),
+                            }
+                        )
 
         # 2) leakage: what_to_ignore matches + AUROC offenders -> drop_leakage_columns
         leakage_columns: list[str] = []
@@ -627,7 +938,10 @@ class PrepSession:
             )
 
         # 5+6) profiler-tagged columns: string-dated temporal -> parse_dates;
-        #      dirty numerics (currency strings) -> parse_dirty_numeric
+        #      dirty numerics (currency strings) -> parse_dirty_numeric.
+        #      FIX WAVE 3: the parse_dates proposal is linted (KC5 3.4) and a
+        #      datetime_parts derived-feature proposal follows on genuinely
+        #      date-valued temporal columns (KC7 3).
         for column in getattr(profile, "columns", None) or []:
             name = getattr(column, "name", None)
             if not name or name == target or name in leakage_columns:
@@ -641,7 +955,14 @@ class PrepSession:
             ]
 
             if dtype == "datetime" or "temporal" in tags:
-                if samples and any(
+                # KC5 3.4 lint: the profiler typed 6-digit ROLE category
+                # codes datetime ("parse_dates on ROLE_TITLE and ROLE_CODE")
+                # and following the emitted suggestion would have nulled
+                # them. The temporal dtype/tag alone is insufficient — the
+                # samples must actually parse as plausible dates spanning >= 2
+                # distinct values.
+                looks_dated = bool(samples) and _temporal_samples_look_like_dates(samples)
+                if looks_dated and any(
                     self._parse_dates_would_change(name, value) for value in samples[:5]
                 ):
                     suggestions.append(
@@ -655,6 +976,27 @@ class PrepSession:
                             ),
                         }
                     )
+                # KC7 3 derived-feature vocabulary: "+0.112 RMSLE is feature
+                # vocabulary ALONE (haversine + hour-of-day)" on the 1.46M-row
+                # NYC Taxi probe — hour-of-day is half of that gap and the
+                # trainer's Feature vocabulary lacks it (trainer-side TODO in
+                # studio/actions/derive.py); the prep layer can derive it now.
+                if looks_dated:
+                    parts = _observed_datetime_parts(samples)
+                    if parts:
+                        suggestions.append(
+                            {
+                                "action_id": "datetime_parts",
+                                "params": {"column": name, "parts": parts},
+                                "reason": (
+                                    f"profiler tags column {name!r} temporal (dtype={dtype}) with "
+                                    f"date-valued samples; datetime_parts derives {parts} "
+                                    "(KC7 3: hour-of-day + haversine closed +0.112 sealed RMSLE "
+                                    "on NYC Taxi — 0.55616 -> 0.44395, 81% of the no-leak winner's "
+                                    "depth from those two features alone)"
+                                ),
+                            }
+                        )
             if dtype == "numeric" or (tags & {"monetary", "rate_or_ratio", "balance"}):
                 dirty = [value for value in samples if _is_dirty_numeric_string(value)]
                 if dirty:
@@ -671,6 +1013,33 @@ class PrepSession:
                             ),
                         }
                     )
+
+        # 5b) FIX WAVE 3 (KC7 3): two lat/lon column pairs ->
+        #     haversine_distance proposal. KC7's sealed NYC Taxi decomposition:
+        # "+0.112 RMSLE is feature vocabulary ALONE (haversine + hour-of-day
+        # — two derived features the trainer's vocabulary lacks; the reference
+        # model reaches 81% of the no-leak winner's depth with just those
+        # two)". Standard <prefix>_lat/lon naming pairs the columns
+        # deterministically (sorted prefixes, first two points); explicit
+        # params override naming when a dataset spells coordinates
+        # differently. Haversine is symmetric, so pair order is text-only.
+        points = _latlon_point_pairs(profile)
+        if len(points) >= 2:
+            (prefix_a, lat_a, lon_a), (prefix_b, lat_b, lon_b) = points[0], points[1]
+            suggestions.append(
+                {
+                    "action_id": "haversine_distance",
+                    "params": {"lat_a": lat_a, "lon_a": lon_a, "lat_b": lat_b, "lon_b": lon_b},
+                    "reason": (
+                        f"profiler numeric columns {lat_a!r}/{lon_a!r} and {lat_b!r}/{lon_b!r} "
+                        f"form two lat/lon points ({prefix_a!r}, {prefix_b!r}); KC7 3 measured "
+                        "+0.112 sealed RMSLE on the 1.46M-row NYC Taxi probe from haversine + "
+                        "hour-of-day alone (0.55616 -> 0.44395; 81% of the no-leak winner's depth "
+                        "from those two features) — haversine_distance derives the great-circle km "
+                        "between the pairs"
+                    ),
+                }
+            )
 
         # 7) group / temporal keys -> leakage-safe split_train_test
         # A repeated entity (customer_id) is the real group key; a row-unique id

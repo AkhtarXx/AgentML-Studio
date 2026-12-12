@@ -23,7 +23,7 @@ modules; `import studio.actions` loads all of them.
 - Actions flagged **guarded** are the ones `PrepSession.suggest()` proposes
   from harness findings (`harness_guarded: true` in `list_actions()`).
 
-## Actions (30)
+## Actions (33)
 
 | id | category | params (defaults) | one-liner |
 |---|---|---|---|
@@ -45,12 +45,15 @@ modules; `import studio.actions` loads all of them.
 | `filter_rows` | filter | `column`, `op`, `value` | Keep rows matching op: eq ne gt lt ge le in not_in contains between not_null is_null |
 | `standardize_units` | transform | `column`, `factor`, `name`?=in place | Multiply by factor (unit conversion); non-numeric → null |
 | `clip_values` | transform | `column`, `lo`?, `hi`? (≥1 bound) | Clamp into [lo, hi]; non-numeric → null |
-| `log_transform` | transform | `column`, `base`?='e' | log_base(value); non-positive/non-numeric → null |
+| `log_transform` **g** | transform | `column`, `base`?='e', `offset`?=0 | log_base(value + offset); offset=0: non-positive/non-numeric → null; offset=1 = log1p, the RMSLE log(1+x) convention that keeps zeros (KC4 3.3) |
 | `label_encode` | transform | `column` | Integer codes 0..k-1 in first-seen order; nulls stay null |
 | `one_hot_encode` | transform | `columns`, `max_categories`?=12 | col_category 0/1 dummies; caps at most-frequent categories; original dropped |
 | `bin_values` | transform | `column`, `bins`, `strategy` ∈ width/quantile | Interval labels '[lo, hi)' … '(lo, hi]'; non-numeric → null |
 | `round_values` | transform | `column`, `decimals`?=0 | Round numeric cells (0 → integers) |
-| `groupby_aggregate` | reshape | `group_by` (str or list), `aggs` {col: [ops]} | One row per group with {col}_{op} columns (sum/mean/count/min/max) |
+| `datetime_parts` **g** | transform | `column`, `parts`?=[hour, dayofweek, month] | Derive {column}_hour (0-23) / _dayofweek (Mon=0) / _month (1-12); unparseable → null (KC7 3) |
+| `haversine_distance` **g** | transform | `lat_a`, `lon_a`, `lat_b`, `lon_b`, `name`?='haversine_km' | Great-circle km between two lat/lon column pairs (R fixed at 6371.0 km); missing coordinates → null (KC7 3) |
+| `datetime_difference` | transform | `column_a`, `column_b`, `unit`?=seconds, `name`? | Absolute elapsed time between two datetime columns; unparseable → null — the trip-duration/target-identity class (KC7 3) |
+| `groupby_aggregate` | reshape | `group_by` (str or list), `aggs` {col: [ops]} | One row per group with {col}_{op} columns (sum/mean/count/min/max/nunique — nunique = distinct count, KC4 3.1) |
 | `sort_rows` | reshape | `column`, `ascending`?=True | Stable sort; nulls always last |
 | `sample_rows` | reshape | `n`, `method` ∈ strided/head/random_seed, `seed`?=0 | Downsample: every Nth from the top / first n / deterministic sample |
 | `pivot_long` | reshape | `columns`, `into`? {variable, value} | Melt listed columns into variable/value columns (keep ids) |
@@ -60,7 +63,15 @@ modules; `import studio.actions` loads all of them.
 
 **g** = `harness_guarded` (proposed by `PrepSession.suggest()` from harness
 findings: sentinel strings, leakage columns, duplicate rows, PII quarantine
-gates, string datetimes, dirty numerics, group/temporal keys).
+gates, string datetimes, dirty numerics, group/temporal keys; Fix Wave 3:
+skew-screen target transforms (log_transform with `offset`), datetime_parts
+on date-valued temporal columns, haversine_distance on lat/lon pairs).
+The suggest engine's Fix Wave 3 safety lint (KC5 3.4 / KC4): a dominant
+value flagged by the CORE numeric sentinel screen is NOT proposed for
+recoding when it is the in-band MODE of a small-set code/count column
+(Amazon's 117961, WNV's NumMosquitos=1), and parse_dates is only proposed
+when the samples actually parse as plausible distinct dates — documented
+marker families (GMSC 96/98, 999.99, capped 999) keep firing.
 
 ## Semantics worth knowing
 

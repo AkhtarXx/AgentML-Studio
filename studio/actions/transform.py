@@ -139,7 +139,7 @@ class ClipValues:
     "log_transform",
     "transform",
     "Log transform",
-    "Replace numeric cells with log(value) in the given base (default natural log). Non-positive or non-numeric cells become null.",
+    "Replace numeric cells with log(value + offset) in the given base (default natural log). offset defaults to 0 = plain log(x): non-positive or non-numeric cells become null. offset=1 is log1p — log(1+x), the RMSLE convention for zero-inflated/count targets: zeros survive as log(1)=0 instead of becoming null (KC4 3.3: HHP DaysInHospital is 0 for 84.52% of members; the tool's own skew recommendation, applied as plain log(x), nulled 64,269/76,038 targets while check stayed green).",
     {
         "type": "object",
         "properties": {
@@ -147,14 +147,27 @@ class ClipValues:
             "base": {
                 "description": "Number > 0 and != 1, or 'e' (natural log, default)"
             },
+            "offset": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Constant added before the log: 0 (default) = log(x); 1 = log1p(x), the RMSLE log(1+x) convention that keeps zeros",
+            },
         },
         "required": ["column"],
     },
 )
 class LogTransform:
     """Log the numeric cells. base accepts 'e'/'ln'/'natural' or any number
-    > 0 and != 1 (2 and 10 use exact log2/log10). Non-positive or
-    non-numeric cells become None; rows lacking the column are unchanged."""
+    > 0 and != 1 (2 and 10 use exact log2/log10); offset (default 0) is
+    added to the value first, so offset=1 is log1p — the exact form the
+    RMSLE/skew conventions mean on zero-inflated count targets (KC4 3.3:
+    the registered action was log(x) and "the RMSLE convention log(1+x)
+    is inexpressible", so following the skew gate's advice on HHP nulled
+    84.52% of DaysInHospital while check stayed green). With offset=0,
+    plain non-positive and non-numeric cells become None; with offset=k
+    cells <= -k do. Rows lacking the column are unchanged."""
+
+    HARNESS_GUARDED = True
 
     def apply(self, rows: list[dict], params: dict) -> list[dict]:
         column = params.get("column")
@@ -167,6 +180,10 @@ class LogTransform:
             base_n = as_number(base)
             if base_n is None or base_n <= 0 or base_n == 1:
                 raise ValueError(f"log_transform: 'base' must be a number > 0 and != 1, got {base!r}")
+        offset = params.get("offset", 0)
+        offset_n = as_number(offset)
+        if offset is not None and (offset_n is None or offset_n < 0):
+            raise ValueError(f"log_transform: 'offset' must be a number >= 0, got {offset!r}")
         if not rows:
             return []
         require_column(columns_of(rows), column, "log_transform")
@@ -175,30 +192,52 @@ class LogTransform:
             new_row = dict(row)
             if column in new_row:
                 number = as_number(new_row[column])
-                if number is None or number <= 0:
+                if number is None:
                     new_row[column] = None
-                elif base_n is None:
-                    new_row[column] = math.log(number)
-                elif base_n == 2:
-                    new_row[column] = math.log2(number)
-                elif base_n == 10:
-                    new_row[column] = math.log10(number)
                 else:
-                    new_row[column] = math.log(number) / math.log(base_n)
+                    # offset 0 keeps the legacy log(x) path byte-identical:
+                    # no arithmetic touches the cell value at all.
+                    value = number + offset_n if offset_n else number
+                    if value <= 0:
+                        new_row[column] = None
+                    elif base_n is None:
+                        new_row[column] = math.log(value)
+                    elif base_n == 2:
+                        new_row[column] = math.log2(value)
+                    elif base_n == 10:
+                        new_row[column] = math.log10(value)
+                    else:
+                        new_row[column] = math.log(value) / math.log(base_n)
             out.append(new_row)
         return out
 
     def code(self, params: dict, ctx: dict) -> str:
         column = params.get("column")
         base = params.get("base", "e")
-        if isinstance(base, str):
-            expr = f"np.log(df[{py(column)}])"
+        offset = params.get("offset", 0)
+        offset_n = as_number(offset)
+        if not offset_n:  # absent/0: byte-identical legacy expressions
+            if isinstance(base, str):
+                expr = f"np.log(df[{py(column)}])"
+            elif as_number(base) == 2:
+                expr = f"np.log2(df[{py(column)}])"
+            elif as_number(base) == 10:
+                expr = f"np.log10(df[{py(column)}])"
+            else:
+                expr = f"np.log(df[{py(column)}]) / np.log({py(base)})"
+        elif isinstance(base, str):
+            # natural log + offset 1 is exactly numpy's log1p
+            expr = (
+                f"np.log1p(df[{py(column)}])"
+                if offset_n == 1
+                else f"np.log(df[{py(column)}] + {py(offset)})"
+            )
         elif as_number(base) == 2:
-            expr = f"np.log2(df[{py(column)}])"
+            expr = f"np.log2(df[{py(column)}] + {py(offset)})"
         elif as_number(base) == 10:
-            expr = f"np.log10(df[{py(column)}])"
+            expr = f"np.log10(df[{py(column)}] + {py(offset)})"
         else:
-            expr = f"np.log(df[{py(column)}]) / np.log({py(base)})"
+            expr = f"np.log(df[{py(column)}] + {py(offset)}) / np.log({py(base)})"
         return "\n".join(code_lines("log_transform", ctx) + [f"df[{py(column)}] = {expr}"])
 
 

@@ -24,10 +24,15 @@ from studio.actions.registry import (  # noqa: F401
 # P1.4 (Round 7): pure join-cardinality helper the executor's guard calls on
 # every allowed apply (fan-out note on near-unique groupby keys, delta notes
 # on groupby/pivot) — exported here so studio.prep_session imports it from
-# the package root like every other action-layer symbol.
+# the package root like every other action-layer symbol. Same for
+# parse_datetime (Fix Wave 3): prep_session's suggest-engine lint probes the
+# exact parser the parse_dates/datetime_parts actions use, so lint and action
+# can never disagree about what a date string is.
+from studio.actions._util import parse_datetime  # noqa: F401
 from studio.actions.reshape import row_count_before_after  # noqa: F401
 from studio.actions import (  # noqa: F401  (imported for registration side effects)
     clean,
+    derive,
     domain,
     missing,
     reshape,
@@ -44,12 +49,14 @@ __all__ = [
     "get_action",
     "list_actions",
     "row_count_before_after",
+    "parse_datetime",
     "schema",
     "missing",
     "clean",
     "filter_module",
     "transform",
     "reshape",
+    "derive",
     "domain",
     "split",
 ]
