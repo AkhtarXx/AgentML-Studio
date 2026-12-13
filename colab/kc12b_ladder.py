@@ -27,7 +27,7 @@ import sys
 import time
 
 REPO_URL = "https://github.com/AkhtarXx/AgentML-Studio.git"
-REPO_REF = "REPO_REF_PLACEHOLDER"  # set to the pushed main commit at fire time
+REPO_REF = "origin/main"  # wave-7 merged at 08e160d; exact hash recorded at runtime
 STATE = "/content/ladder_state.jsonl"
 WORK = "/content/agentml"
 
@@ -64,7 +64,9 @@ if not os.path.isdir(WORK):
 else:
     run(f"git -C {WORK} fetch -q origin && git -C {WORK} checkout -q {REPO_REF}")
     log("clone_reused")
-code, out = run(f"cd {WORK} && uv pip install -q --system -e '.[large-tabular,scale]' 2>&1 | tail -2")
+head = run(f"git -C {WORK} rev-parse HEAD")[1].strip()
+log("pinned_commit", sha=head)
+code, out = run(f"cd {WORK} && (uv pip install -q --system -e '.[large-tabular,scale]' 2>&1 || pip install -q -e '.[large-tabular,scale]' 2>&1) | tail -2")
 log("install_done", code=code, tail=out[-300:] if code else "")
 code, out = run(f"cd {WORK} && python -m studio.cli --help >/dev/null 2>&1 && echo CLI_OK")
 log("cli_check", ok="CLI_OK" in out)
