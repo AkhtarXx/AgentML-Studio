@@ -166,6 +166,68 @@ _SENTINEL_STRINGS = frozenset({"?", "na", "n/a", "none", "null", "-"})
 _SENTINEL_MIN_ROWS = 25     # sentinel screen needs >=25 rows (guard as usual)
 _SENTINEL_RATIO = 0.20      # per-column sentinel share > 20% -> warning
 
+# Fix wave 7 (KC14 Porto §"The sentinel whiff"): the convention-aware sentinel
+# screen. The screens above are PER-COLUMN — they fire on one column's
+# dominant value and guard ordinal modes with per-column shape rules (the
+# bounded integer-scale exclusion, the continuous-stats requirement), which is
+# exactly how the real Porto run whiffed: the famous −1=missing convention
+# (13 carrier columns, 846,458 cells, one at 69.1%) was flagged on 2 columns
+# only (1 real −1 cell + 1 zero-cell), MISSING 12/13 carriers, because Porto's
+# carriers are small-integer columns inside every per-column guard. A
+# CONVENTION sentinel is cross-column evidence: the SAME out-of-band marker
+# value (−1, 999, 96/98, 365243) dominant at >20% in >=3 columns at once.
+# Legitimate ordinal modes rarely agree on one value across columns (KC1:
+# OverallCond=5, BedroomAbvGr=3, GarageCars=2 — all different), and the shape
+# rules keep agreeing-mode false positives out (regression-tested): the marker
+# must sit OUT OF BAND in every carrier — negative markers below the column's
+# support (the −1/pdays/DAYS_* family; a bipolar −2..+2 scale's extreme does
+# not qualify unless it clears a NEGATIVE support by >=2 steps), positive
+# markers above the support top by >=2 scale steps (a binary high level and a
+# Likert/ordinal top step are adjacent by construction) — and exact zeros
+# stay with the zero-inflation screen exactly as in 9b. Residual, disclosed:
+# a negative floor value below a non-negative support at >20% in >=3 columns
+# fires even when it is a genuine measurement floor — a data-dictionary
+# confirmation, which is what a WARNING is for.
+_SENTINEL_CONVENTION_MIN_COLUMNS = 3   # >=3 columns sharing one marker value
+_SENTINEL_CONVENTION_GAP = 2.0        # markers clear the support's edge by >= 2 steps
+
+# Fix wave 7 (KC14 CTP §"The fake block is REAL" + KC3 §3.5b/§"Spicy"): the
+# row-level synthetic-row signature screen. KC14 measured on Santander CTP
+# that 50.00% of test rows have ZERO unique values — perfectly separable at
+# AUROC 1.0000 by a row-level unique-hit count while the max column-wise
+# deviation was +0.0096, invisible to every column-based screen — and the
+# plain count features alone were worth +0.01236 AUC (0.893 -> 0.906).
+# KC3's expert panel rejected a COLUMN-level uniqueness screen (name-based FP
+# fear, and the 2016 Santander control measured clean: 0 columns >90% unique);
+# this is the ROW-level form, scoped to the value signature the panel's kill
+# test demanded: 2016 control silent (22.82% zero-hit rows but mean
+# unique-hits per row 2.64 vs 2.65 across partitions — no uniqueness-carrying
+# terrain, no shift), 2019 positive firing (50.00%). The terrain guard is
+# what encodes that control: the screen only speaks when a real normal
+# cluster exists whose median row carries >= max(3, 25% of screened columns)
+# unique values — on low-uniqueness categorical/count terrain a zero-hit row
+# is the norm and the screen has nothing to say. Exact zeros of the hit
+# count are NOT required: near-zero (<=1) is the signature.
+_SYNTHETIC_ROW_MIN_ROWS = 25            # guard tier as usual (4-20 row fixtures stay silent)
+_SYNTHETIC_ROW_LOW_HITS = 1             # "near-zero": unique-hit count <= 1
+_SYNTHETIC_ROW_LOW_SHARE = 0.05        # >=5% of rows in the near-zero cluster
+_SYNTHETIC_ROW_NORMAL_MIN_HITS = 3.0    # normal cluster: >=3 unique values per row...
+_SYNTHETIC_ROW_NORMAL_HIT_SHARE = 0.25  # ...and >=25% of the screened columns
+_SYNTHETIC_ROW_MIN_COLUMNS = 3          # a 1-2 column table cannot carry the signature
+_SYNTHETIC_ROW_PARTITION_MIN_ROWS = 25  # declared partitions need guard-tier rows on BOTH sides
+_SYNTHETIC_ROW_PARTITION_SHIFT = 0.10   # low-hit share delta between partitions >= 10pp
+
+# Fix wave 7: the caller-metadata channel declaring train/test ROW partitions
+# for the synthetic-row screen's distributional-shift mode — the same channel
+# convention as TRAIN_ONLY_TEST_COLUMNS_KEY (wave 5): the value names a COLUMN
+# of the screened rows whose per-row values mark partition membership
+# ("train"/"test" style; a two-valued marker. The test side is the marker
+# matching test/eval/holdout/oos, else the second-sorted marker). Row-index
+# declarations are deliberately NOT accepted: sample_rows may be a subsample
+# of the stored version, and a marker column survives subsampling while
+# absolute indices do not.
+TRAIN_TEST_PARTITION_COLUMN_KEY = "train_test_partition_column"
+
 # Competition fix wave 1 (KC1): the extreme-point screen. KC1's verdict on the
 # Ames run was that the famous GrLivArea outliers (Ids 524, 1299, verified in
 # the data) were "flagged by NOTHING" while every winning workflow removes
@@ -862,6 +924,18 @@ def _numeric_column_looks_continuous(values: list[float]) -> bool:
     if any(abs(value - round(value)) > 1e-12 for value in values):
         return True
     return len(set(values)) > 5
+
+
+def _median(values: list[float]) -> float | None:
+    """Deterministic median (even n averages the two middle values)."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    n = len(ordered)
+    mid = n // 2
+    if n % 2:
+        return float(ordered[mid])
+    return (ordered[mid - 1] + ordered[mid]) / 2.0
 
 
 # Competition fix wave 1 (KC1 Ames reality check): bounded ordinal/count
@@ -2739,6 +2813,327 @@ def compute_sota_statistical_findings(
                     affected_columns=[entry["column"] for entry in extreme_columns[:5]],
                 )
             )
+
+    # 9e. CORE: convention-aware sentinel screen (Fix wave 7, KC14 Porto —
+    # the −1=missing convention). See the constants block
+    # (_SENTINEL_CONVENTION_MIN_COLUMNS) for the full rationale. Fires ONE
+    # WARNING per convention value: the value, every carrier column, and the
+    # total affected-cell share (Porto's measured shape: 13 carriers,
+    # 846,458 cells, one at 69.1%). The per-column screens (9/9b) stay
+    # untouched and fire independently — Porto's carriers sit inside their
+    # bounded-integer-scale guard, which is the measured miss this screen
+    # exists to close.
+    if rows and max(len(rows), profile.row_count) >= _SENTINEL_MIN_ROWS:
+        convention_members: dict[float, list[dict[str, Any]]] = {}
+        for col in profile.columns:
+            if col.dtype != "numeric" or col.name in target_col_names:
+                continue
+            if col.dtype == "identifier" or "identifier" in col.semantic_tags:
+                continue
+            numbers = [
+                value
+                for row in rows
+                if (value := parse_dirty_numeric(row.get(col.name))) is not None
+            ]
+            if len(numbers) < _SENTINEL_MIN_ROWS:
+                continue
+            counts = Counter(numbers)
+            # Every >20% value is a candidate (not only the argmax): a column
+            # dominated by a legitimate 0 can still carry the −1 convention
+            # at 30%. At most 4 values can clear the bar (>20% each).
+            for value, count in counts.items():
+                share = count / len(numbers)
+                if share <= _SENTINEL_RATIO or value == 0.0:
+                    continue  # exact zeros stay with the zero-inflation screen (as in 9b)
+                others = [v for v in numbers if v != value]
+                if not others:
+                    continue  # single-value column: no support to testify against
+                low, high = min(others), max(others)
+                if value < 0.0:
+                    # Negative marker family (−1 / −9 / day-offset): below the
+                    # support, and either the support is non-negative (Porto,
+                    # pdays, DAYS_*) or the marker clears a negative support
+                    # by >= 2 steps — a bipolar −2..+2 agreement scale's
+                    # extreme is adjacent to its own support and stays out.
+                    if value >= low or (low < 0.0 and value > low - _SENTINEL_CONVENTION_GAP):
+                        continue
+                else:
+                    # Positive marker family (999 / 96-98 / 365243): above the
+                    # support top by >= 2 steps — binary high levels (0/1) and
+                    # ordinal top steps are adjacent by construction.
+                    if value <= high or value - high < _SENTINEL_CONVENTION_GAP - 1e-9:
+                        continue
+                convention_members.setdefault(value, []).append(
+                    {
+                        "column": col.name,
+                        "share": round(share, 4),
+                        "rows": len(numbers),
+                        "cells": count,
+                    }
+                )
+        conventions = [
+            (value, members)
+            for value, members in convention_members.items()
+            if len(members) >= _SENTINEL_CONVENTION_MIN_COLUMNS
+        ]
+        conventions.sort(key=lambda item: (-len(item[1]), item[0]))
+        for value, members in conventions:
+            members.sort(key=lambda entry: (-entry["share"], entry["column"]))
+            convention_columns = [entry["column"] for entry in members]
+            displayed = (
+                convention_columns if len(convention_columns) <= 12 else convention_columns[:12]
+            )
+            total_cells = sum(entry["rows"] for entry in members)
+            affected_cells = sum(entry["cells"] for entry in members)
+            affected_share = affected_cells / total_cells if total_cells else 0.0
+            findings.append(
+                DomainFinding(
+                    finding_id="core_stat_sentinel_convention",
+                    title="CORE Convention-Aware Sentinel Screen (Cross-Column Marker Value)",
+                    severity="warning",
+                    metric_name="sentinel_convention_columns",
+                    metric_value={
+                        "convention_value": value,
+                        "columns": members[:16],
+                        "column_count": len(members),
+                        "affected_cells": affected_cells,
+                        "affected_cell_share": round(affected_share, 4),
+                        "share_threshold": _SENTINEL_RATIO,
+                        "min_columns": _SENTINEL_CONVENTION_MIN_COLUMNS,
+                        "screen_basis": (
+                            "cross-column value convention: one out-of-band marker value "
+                            "at >20% share in >=3 columns (negative below the support, or "
+                            ">=2 steps above it)"
+                        ),
+                    },
+                    interpretation=(
+                        f"{len(members)} numeric columns share one sentinel convention: the "
+                        f"value {value:g} appears on more than {_SENTINEL_RATIO:.0%} of the "
+                        f"non-null rows in every one of {', '.join(displayed)} — "
+                        f"{affected_cells} cells, {affected_share:.1%} of the convention "
+                        f"columns' values. KC14 measured this exact whiff on Porto Seguro: "
+                        f"the famous −1=missing convention (13 carrier columns, 846,458 "
+                        f"cells, one at 69.1%) was flagged on 2 columns only (1 real −1 "
+                        f"cell + 1 zero-cell), MISSING 12/13 carriers — a convention marker "
+                        f"is a DATASET-level fact the per-column screens are structurally "
+                        f"blind to (Porto's carriers are small-integer columns inside "
+                        f"every per-column guard)."
+                    ),
+                    recommended_action=(
+                        f"Confirm the {value:g} convention with the data dictionary / data "
+                        f"owner (Porto's −1=missing, GMSC's 96/98 delinquency markers and "
+                        f"HPSA's 999.99 defaults are the classic families); if it encodes "
+                        f"'unknown', recode it to explicit nulls plus missingness indicators "
+                        f"on ALL {len(members)} carrier columns — the registered "
+                        f"sentinel_to_null prep action proposes exactly that with {value:g} "
+                        f"pre-filled — and never let the marker coerce a numeric gate input "
+                        f"(see coerce_numeric_values and the fail-loud gate policy)."
+                    ),
+                    affected_columns=convention_columns,
+                )
+            )
+
+    # 9f. CORE: row-level synthetic-row signature screen (Fix wave 7, KC14
+    # CTP + KC3 — the row-level form of the panel's rejected column-level
+    # uniqueness screen). For each row, count how many of its values are
+    # unique within their column (the "unique-hit count"); synthetic rows
+    # generated from the real rows' value pools carry near-zero hits against
+    # a normal cluster of uniqueness-rich rows. Two modes, one finding:
+    # (a) single table — >=5% of rows at <=1 hits with uniqueness-carrying
+    #     terrain (a normal cluster whose median row holds >= max(3, 25% of
+    #     screened columns) unique values — the KC3 2016 control, with 22.82%
+    #     zero-hit rows but only ~2.6 mean hits, stays silent);
+    # (b) declared partitions (profile.metadata[TRAIN_TEST_PARTITION_COLUMN_
+    #     KEY] names a marker column) — a >=10pp low-hit-share shift between
+    #     the train and test sides, the suspect side named. Advisory WARNING,
+    #     never blocking; the target, identifier-role and partition-marker
+    #     columns are never screened.
+    if len(rows) >= _SYNTHETIC_ROW_MIN_ROWS:
+        declared_partition = (profile.metadata or {}).get(TRAIN_TEST_PARTITION_COLUMN_KEY)
+        partition_col = (
+            declared_partition if isinstance(declared_partition, str) and declared_partition else None
+        )
+        screened: list[tuple[str, dict[Any, int]]] = []
+        for col in profile.columns:
+            if col.name in target_col_names or col.name == partition_col:
+                continue
+            if col.dtype == "identifier" or "identifier" in col.semantic_tags:
+                continue
+            counts: dict[Any, int] = {}
+            for row in rows:
+                v = row.get(col.name)
+                if _is_null(v):
+                    continue
+                key = _stable_key(v)
+                counts[key] = counts.get(key, 0) + 1
+            if len(counts) < 2:
+                continue  # constant column: cannot give anyone a unique hit
+            screened.append((col.name, counts))
+        if len(screened) >= _SYNTHETIC_ROW_MIN_COLUMNS:
+            hits = [0] * len(rows)
+            for col_name, counts in screened:
+                for i, row in enumerate(rows):
+                    v = row.get(col_name)
+                    if _is_null(v):
+                        continue
+                    if counts[_stable_key(v)] == 1:
+                        hits[i] += 1
+            low_rows = sum(1 for h in hits if h <= _SYNTHETIC_ROW_LOW_HITS)
+            low_share = low_rows / len(rows)
+            normal_hit_values = [h for h in hits if h > _SYNTHETIC_ROW_LOW_HITS]
+            terrain_bar = max(
+                _SYNTHETIC_ROW_NORMAL_MIN_HITS,
+                _SYNTHETIC_ROW_NORMAL_HIT_SHARE * len(screened),
+            )
+            pooled_median = _median(normal_hit_values)
+            terrain_pooled = pooled_median is not None and pooled_median >= terrain_bar
+
+            partition_detail: dict[str, Any] | None = None
+            terrain = terrain_pooled
+            shift_fires = False
+            if partition_col is not None:
+                markers: dict[str, int] = {}
+                for row in rows:
+                    marker = row.get(partition_col)
+                    if _is_null(marker):
+                        continue
+                    text = str(marker).strip()
+                    if text:
+                        markers[text] = markers.get(text, 0) + 1
+                train_marker = test_marker = None
+                if len(markers) == 2:
+                    lowered = {marker: marker.lower() for marker in markers}
+                    train_side = [m for m in markers if "train" in lowered[m]]
+                    test_side = [
+                        m
+                        for m in markers
+                        if any(token in lowered[m] for token in ("test", "eval", "holdout", "oos"))
+                    ]
+                    if len(train_side) == 1 and len(test_side) == 1 and train_side[0] != test_side[0]:
+                        train_marker, test_marker = train_side[0], test_side[0]
+                    else:
+                        # Two anonymous markers: deterministic fallback order.
+                        ordered = sorted(markers)
+                        train_marker, test_marker = ordered[0], ordered[1]
+                if (
+                    train_marker is not None
+                    and markers.get(train_marker, 0) >= _SYNTHETIC_ROW_PARTITION_MIN_ROWS
+                    and markers.get(test_marker, 0) >= _SYNTHETIC_ROW_PARTITION_MIN_ROWS
+                ):
+                    side_stats: dict[str, dict[str, Any]] = {}
+                    for side, marker in (("train", train_marker), ("test", test_marker)):
+                        side_hits = [
+                            hits[i]
+                            for i, row in enumerate(rows)
+                            if not _is_null(row.get(partition_col))
+                            and str(row.get(partition_col)).strip() == marker
+                        ]
+                        side_low = sum(1 for h in side_hits if h <= _SYNTHETIC_ROW_LOW_HITS)
+                        side_normal = [h for h in side_hits if h > _SYNTHETIC_ROW_LOW_HITS]
+                        side_median = _median(side_normal)
+                        side_stats[side] = {
+                            "rows": len(side_hits),
+                            "marker": marker,
+                            "low_hit_rows": side_low,
+                            "low_hit_share": (round(side_low / len(side_hits), 4) if side_hits else 0.0),
+                            "normal_median_hits": (round(side_median, 2) if side_median is not None else None),
+                        }
+                    if any((s["normal_median_hits"] or 0.0) >= terrain_bar for s in side_stats.values()):
+                        terrain = True  # the real-data side testifies even when the pooled median drowns
+                    shift = side_stats["test"]["low_hit_share"] - side_stats["train"]["low_hit_share"]
+                    suspect, other_side = ("test", "train") if shift >= 0 else ("train", "test")
+                    shift_fires = (
+                        abs(shift) >= _SYNTHETIC_ROW_PARTITION_SHIFT
+                        and side_stats[suspect]["low_hit_share"] >= _SYNTHETIC_ROW_LOW_SHARE
+                    )
+                    if shift_fires:
+                        partition_detail = {
+                            "partition_column": partition_col,
+                            "train_marker": train_marker,
+                            "test_marker": test_marker,
+                            "train": side_stats["train"],
+                            "test": side_stats["test"],
+                            "low_share_shift": round(shift, 4),
+                            "suspect_partition": suspect,
+                        }
+            modes: list[str] = []
+            if low_share >= _SYNTHETIC_ROW_LOW_SHARE and terrain:
+                modes.append("single_table")
+            if shift_fires and terrain:
+                modes.append("partition_shift")
+            if modes:
+                partition_note = ""
+                if partition_detail is not None:
+                    partition_note = (
+                        f" Declared partition '{partition_detail['partition_column']}': the "
+                        f"{partition_detail['suspect_partition']} side carries "
+                        f"{partition_detail[partition_detail['suspect_partition']]['low_hit_share']:.1%} "
+                        f"low-hit rows vs "
+                        f"{partition_detail[other_side]['low_hit_share']:.1%} on the "
+                        f"{other_side} side (shift "
+                        f"{partition_detail['low_share_shift']:+.1%})."
+                    )
+                findings.append(
+                    DomainFinding(
+                        finding_id="core_stat_synthetic_row_signature",
+                        title="CORE Row-Level Synthetic-Row Signature Screen (Unique-Hit Count)",
+                        severity="warning",
+                        metric_name="synthetic_row_signature",
+                        metric_value={
+                            "low_hit_rows": low_rows,
+                            "low_hit_share": round(low_share, 4),
+                            "rows_screened": len(rows),
+                            "columns_screened": len(screened),
+                            "normal_cluster_median_unique_hits": (
+                                round(pooled_median, 2) if pooled_median is not None else None
+                            ),
+                            "normal_cluster_threshold": round(terrain_bar, 4),
+                            "low_hit_threshold": _SYNTHETIC_ROW_LOW_HITS,
+                            "low_share_threshold": _SYNTHETIC_ROW_LOW_SHARE,
+                            "modes": modes,
+                            "partition_analysis": partition_detail,
+                            "screen_basis": (
+                                "row-level value signature: per-row count of within-column-unique "
+                                "values — KC3's rejected column-level uniqueness screen, row form"
+                            ),
+                        },
+                        interpretation=(
+                            f"{low_rows} rows ({low_share:.1%}) show a synthetic-row signature — "
+                            f"near-zero within-column unique values (<= {_SYNTHETIC_ROW_LOW_HITS} "
+                            f"unique hits across {len(screened)} screened columns, against a normal "
+                            f"cluster at "
+                            f"{round(pooled_median, 2) if pooled_median is not None else 0:g} median "
+                            f"hits). If a test set shares this artifact, models may learn "
+                            f"data-generation artifacts rather than signal. KC14 measured the "
+                            f"positive on Santander CTP: 50.00% of test rows have ZERO unique "
+                            f"values, perfectly separable at AUROC 1.0000 by a row-level "
+                            f"unique-hit count while the max column-wise deviation was +0.0096 — "
+                            f"invisible to every column-based screen — and the plain count "
+                            f"features alone were worth +0.01236 AUC (0.893 -> 0.906); "
+                            f"psilogram's winner-side confession: the signal is 'of little or no "
+                            f"value to Santander' — a data-preparation artifact, not deployment "
+                            f"value. KC3's panel rejected the COLUMN-level uniqueness screen; this "
+                            f"is the ROW-level form, and the kill test now reads: the 2016 "
+                            f"control stays silent (22.82% zero-hit rows but mean unique-hits "
+                            f"per row 2.64 vs 2.65 across partitions — no uniqueness-carrying "
+                            f"terrain, no shift), the 2019 positive fires (50.00%)."
+                            + partition_note
+                        ),
+                        recommended_action=(
+                            "Confirm the generation process with the data owner / competition "
+                            "documentation before trusting validation numbers on this table: rows "
+                            "whose values all repeat within their columns are consistent with "
+                            "synthetic generation from the real rows' value pools. Quantify the "
+                            "artifact explicitly — add the row-level unique-hit count as a feature "
+                            "(KC14 CTP: +0.01236 AUC from plain count features, 0.893 -> 0.906) "
+                            "when the scoring partition shares the artifact, and report metrics "
+                            "with and without the synthetic-looking rows; if the scoring partition "
+                            "does NOT share it, exclude or down-weight those rows from validation "
+                            "estimates. Advisory only — never blocking."
+                        ),
+                        affected_columns=[],
+                    )
+                )
 
     # 10. CORE: small-n instability advisory (Fix wave 5, KC10 Part 2 — the
     # DOI gauntlet). On the 250x300 Don't Overfit! II run, 50 sealed rows and
