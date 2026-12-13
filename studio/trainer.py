@@ -33,6 +33,17 @@ from studio.lineage import content_hash
 from studio.missingness import _timestamp, cell_status
 
 
+#: The pinned LightGBM candidate capacity (wave-3/5 contract; the refit may
+#: scale below them under the wave-7 budget rule, never above). Wave 8
+#: (KC15: "fixed 120 rounds × 31 leaves, single-threaded"; KC12: "capacity
+#: still hardcoded") turns them into the ``boosting_rounds`` /
+#: ``boosting_leaves`` knobs — these constants stay the DEFAULTS so every
+#: historical run replays byte-identically, and the final refit's
+#: cell-count tiers keep scaling *below* them (never above).
+_LIGHTGBM_ROUNDS = 120
+_LIGHTGBM_LEAVES = 31
+
+
 class Feature(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1)
@@ -218,6 +229,68 @@ class TrainingConfig(BaseModel):
     # (declaring the split's group key as an entity opts it INTO the matrix
     # — the only way the protected split keys ever become features).
     entity_columns: list[str] = Field(default_factory=list)
+    # Wave 8 (fix 7, KC15: "fixed 120 rounds × 31 leaves, single-threaded";
+    # KC12: "capacity still hardcoded"): the boosted candidates' capacity.
+    # Defaults are EXACTLY the historical pinned values so every default
+    # run replays byte-identically; the bounds (rounds 10-2000, leaves
+    # 7-255) keep the knob a capacity setting, not an unbounded search.
+    # The candidates fit at these values, the final refit keeps them when
+    # the budget allows (fix 8 below) and the cell-count tiers scale BELOW
+    # them when it cannot. Recorded in every run's config dump (the
+    # artifact disclosure); the XGBoost arm mirrors the round count and
+    # converts leaves to max_depth (ceil(log2(leaves)) — 31 leaves -> depth 5).
+    boosting_rounds: int = Field(default=_LIGHTGBM_ROUNDS, ge=10, le=2000)
+    boosting_leaves: int = Field(default=_LIGHTGBM_LEAVES, ge=7, le=255)
+    # Wave 8 (fix 1, WAVE8_PLAN family table: "Pool has LightGBM only; KC12:
+    # winner-side XGB variants we can't express"): a deterministic XGBoost
+    # candidate joins the pool when the optional extra is importable —
+    # n_jobs=1, seed pinned by the same convention as _fit_boosting,
+    # tree_method "hist", eta .05 / max_depth ceil(log2(leaves)) mirroring
+    # the LightGBM candidate's 120-round spirit (Allstate 1st: XGB
+    # fair(0.7) + transforms; Prudential 1st: 7 cumulative XGBs). When the
+    # extra is absent the arm reports "unavailable_xgboost (extra not
+    # installed)" and the pool continues — the unavailable_multiclass
+    # precedent, never a crash.
+    boosting_xgb: bool = False
+    # Wave 8 (fix 2, KC14: Santander CTP stack ran a Random Forest arm;
+    # Allstate 2nd: "tuned linear matched XGB — no innate hierarchy"): a
+    # scikit-learn RandomForest candidate joins the pool — n_jobs=1,
+    # random_state pinned, fixed 300 trees and a min_samples_leaf=2 guard
+    # (disclosed constants: the bagging-family arm is pool diversity, not a
+    # row memorizer). Unavailable (graceful) when scikit-learn is absent.
+    random_forest: bool = False
+    # Wave 8 (fix 3, KC13b: "the remaining 0.0042 is ensembling"; KC14:
+    # Porto 1st = "6-model blend, 2 single models would have been enough",
+    # Allstate 1st = 81 models stacked): the three ensembling tiers, all
+    # fitted on INNER-VALIDATION predictions only (never the sealed test),
+    # all recorded in the artifact and replayed byte-identically by
+    # verify_training_run. Mutually exclusive — a config carrying more
+    # than one tier fails loudly before any pre-work.
+    #   bagging — N seed-replicate refits of the SELECTED arm, predictions
+    #   averaged; deterministic seed list (seed + i) % 2**31-1 from the
+    #   manifest seed; N capped at 8 (the replay budget for member refits).
+    ensemble_bagging: int = Field(default=1, ge=1, le=8)
+    #   blend — convex weights over ALL fitted arms' inner-OOF predictions,
+    #   fit by bounded pairwise coordinate descent on the selection metric
+    #   (deterministic, no new dependencies); the final prediction is the
+    #   weighted average of the members' train-partition refits.
+    ensemble_blend: bool = False
+    #   stack — a level-1 logistic (binary) / linear (regression) /
+    #   softmax (multiclass) fit on the arms' inner-OOF predictions
+    #   (deterministic solver), applied to the members' train refits.
+    ensemble_stack: bool = False
+    # Wave 8 (fix 4, KC15: a per-store-mean lookup scored 0.2916 RMSPE
+    # while the trainer's raw-feature arms scored 0.4102 — "the classics
+    # would have been SELECTED and are the winners' base"): the
+    # time-series classics join the trainer's timeseries path as pool
+    # candidates — per-entity mean, per-entity median, seasonal-naive (lag
+    # = the observed dominant period) and drift, pure-Python,
+    # deterministic, no new dependencies. Opt-in like every model-family
+    # arm (boosting, boosting_xgb, random_forest): the arms are fitted
+    # when the manifest is chronological and report unavailable when the
+    # entity column is missing (the group column or a declared
+    # entity_column resolves it).
+    timeseries_classics: bool = False
 
 
 class CalibrationArm(BaseModel):
@@ -444,6 +517,31 @@ def _integer_nominal_codes(numbers, observed_count, *, entity=False):
             "missing_code": len(distinct)}
 
 
+def _string_nominal_codes(observed):
+    """Code map for a STRING-coded nominal column (wave 8, fix 6 — KC12).
+
+    KC12 measured Criteo's 26 hex-string categorical columns taking top-16
+    one-hot dummies (469-col matrices; the 1M-row rung died in matrix
+    builds) because the wave-3 code-map path keyed on integers only —
+    "string→int code maps would cut matrix memory ~50× AND unlock the
+    interaction signal." Levels kept: the top
+    ``_INT_CATEGORY_MAX_DISTINCT`` (1,000 — the integer path's own cap)
+    by the one-hot path's ordering rule (count desc, level asc), then
+    codes assigned by LEXICAL sort ("deterministic sorted-level→int code
+    map"). Rarer tail levels and unseen values fall to ``missing_code``
+    exactly like unseen integers — the disclosed residual gap vs. the
+    winner's full-vocabulary FFM (KC12's own deep-water note). A
+    single-level column is a constant, not a vocabulary: None.
+    """
+    counts = Counter(str(value) for value in observed)
+    if len(counts) < 2:
+        return None
+    kept = sorted(sorted(counts, key=lambda level: (-counts[level], level))
+                  [:_INT_CATEGORY_MAX_DISTINCT])
+    return {"codes": {level: code for code, level in enumerate(kept)},
+            "missing_code": len(kept)}
+
+
 def _fit_encoder(rows, columns, sentinels, entities=frozenset()):
     encoded = {}
     for column in columns:
@@ -473,7 +571,13 @@ def _fit_encoder(rows, columns, sentinels, entities=frozenset()):
         else:
             counts = Counter(str(value) for value in observed)
             categories = sorted(counts, key=lambda value: (-counts[value], value))[:16]
-            encoded[column] = {"kind": "categorical", "categories": categories, "fill": categories[0]}
+            # Wave 8 (fix 6, KC12): string-coded nominals get the same
+            # sorted-level→int code map integer-coded nominals have had
+            # since wave 3 — the native-categorical paths read it, the
+            # one-hot top-16 treatment stays the non-native fallback.
+            encoded[column] = {"kind": "categorical", "categories": categories,
+                               "fill": categories[0],
+                               **(string_codes if (string_codes := _string_nominal_codes(observed)) is not None else {})}
     return encoded
 
 
@@ -543,12 +647,22 @@ def _matrix(rows, encoder, sentinels, *, native=False):
                     # unparseable and unseen values all fall to missing_code
                     # (the one-hot path's all-zero dummies analogue); only
                     # the genuinely missing/unparseable ones raise the flag.
-                    parsed = None if missing else parse_dirty_numeric(value)
+                    # Wave 8 (fix 6, KC12): the raw STRING key is looked up
+                    # first, so a hex level ("a1b2") resolves without a
+                    # numeric parse; canonical integers hit the same key
+                    # either way (str(int(7.0)) == "7"), which keeps every
+                    # integer-code column's matrix byte-identical.
                     code = info["missing_code"]
-                    if parsed is None:
+                    if missing:
                         flag = True
-                    elif parsed == int(parsed):
-                        code = info["codes"].get(str(int(parsed)), info["missing_code"])
+                    elif (raw := str(value)) in info["codes"]:
+                        code = info["codes"][raw]
+                    else:
+                        parsed = parse_dirty_numeric(value)
+                        if parsed is None:
+                            flag = True
+                        elif parsed == int(parsed):
+                            code = info["codes"].get(str(int(parsed)), info["missing_code"])
                     vector.append(float(code))
                 else:
                     x = info["fill"] if missing else str(value)
@@ -586,6 +700,13 @@ def _predict(matrix, model):
         import lightgbm as lgb
 
         return lgb.Booster(model_str=model["text"]).predict(matrix, num_threads=1)
+    # Wave 8 (fixes 1-3): the new pool arms and the multiclass stacker.
+    if model["kind"] == "xgboost":
+        return _predict_xgboost(matrix, model)
+    if model["kind"] == "random_forest":
+        return _predict_random_forest(matrix, model)
+    if model["kind"] == "multiclass_logistic":
+        return _predict_softmax(matrix, model)
     values = matrix @ np.array(model["weights"])
     if model["kind"] == "logistic":
         return 1 / (1 + np.exp(-np.clip(values, -35, 35)))
@@ -641,6 +762,485 @@ def _boosting_params(config, labels):
     if labels is not None and len(labels) > 2:
         return {"objective": "multiclass", "num_class": len(labels), "max_delta_step": 0.9}
     return {"objective": "binary"}
+
+
+# --- Wave 8 (fix 1, WAVE8_PLAN: "Pool has LightGBM only; KC12: winner-side
+# XGB variants we can't express") — the XGBoost pool arm ------------------------
+#
+# 20+ winner solutions across KC1-KC15 ran XGBoost (Allstate 1st: XGB
+# fair(0.7) + transforms; Prudential 1st: 7 cumulative XGBs + median; the
+# Otto/Santander stacks). The arm mirrors the LightGBM candidate's
+# deterministic discipline: n_jobs=1, seed pinned by the same convention
+# as _fit_boosting (seed % 2**31-1), tree_method "hist", and the capacity
+# knobs' own values (boosting_rounds rounds, eta .05, max_depth
+# ceil(log2(boosting_leaves)) — 120/31's spirit: 31 leaves ~= a depth-5
+# tree). Regression objectives follow boosting_objective (L1 ->
+# reg:absoluteerror, L2 -> reg:squarederror, tweedie -> reg:tweedie) so
+# the pool's objective contract is one vocabulary; classification keeps
+# XGB's own binary:logistic / multi:softprob. The model stores the
+# booster's JSON (save_raw) — byte-stable across processes for a pinned
+# xgboost (measured), replayed by refit-and-compare exactly like the
+# LightGBM text.
+
+
+def _xgboost_available() -> bool:
+    """Is the optional boosting-xgb extra importable? (graceful-unavailable gate)."""
+    try:
+        import xgboost  # noqa: F401
+    except ModuleNotFoundError:
+        return False
+    return True
+
+
+def _xgboost_params(config, labels):
+    """XGBoost objective parameters, mirroring :func:`_boosting_params`."""
+    if config.task == "regression":
+        if config.boosting_objective == "tweedie":
+            return {"objective": "reg:tweedie", "tweedie_variance_power": config.tweedie_variance_power}
+        return {"objective": ("reg:absoluteerror" if config.boosting_objective == "regression_l1"
+                              else "reg:squarederror")}
+    if labels is not None and len(labels) > 2:
+        return {"objective": "multi:softprob", "num_class": len(labels)}
+    return {"objective": "binary:logistic"}
+
+
+def _fit_xgboost(matrix, values, task, seed, deadline, *, objective=None, num_class=None,
+                 tweedie_variance_power=None, rounds=None, leaves=None):
+    import xgboost as xgb
+    from xgboost import XGBClassifier, XGBRegressor
+
+    if time.monotonic() >= deadline:
+        raise TimeoutError("candidate exceeded the training budget")
+    params = {
+        "n_estimators": _LIGHTGBM_ROUNDS if rounds is None else rounds,
+        "max_depth": max(1, int(math.ceil(math.log2(max(2, _LIGHTGBM_LEAVES if leaves is None else leaves))))),
+        "learning_rate": .05, "tree_method": "hist", "n_jobs": 1,
+        "random_state": seed % (2**31 - 1), "verbosity": 0,
+    }
+    if objective is not None:
+        params["objective"] = objective
+    if num_class is not None:
+        params["num_class"] = num_class
+    if tweedie_variance_power is not None:
+        params["tweedie_variance_power"] = tweedie_variance_power
+    estimator = (XGBClassifier if task == "classification" else XGBRegressor)(**params)
+    estimator.fit(matrix, values)
+    if time.monotonic() >= deadline:
+        raise TimeoutError("candidate exceeded the training budget")
+    return {"kind": "xgboost", "version": xgb.__version__, "task": task,
+            "text": estimator.get_booster().save_raw(raw_format="json").decode("utf-8")}
+
+
+def _predict_xgboost(matrix, model):
+    """Booster-from-JSON prediction (byte-identical to the fitted estimator)."""
+    import xgboost as xgb
+
+    booster = xgb.Booster()
+    booster.load_model(bytearray(model["text"].encode("utf-8")))
+    return booster.predict(xgb.DMatrix(matrix))
+
+
+# --- Wave 8 (fix 2, KC14: Santander CTP's RF arm; Allstate 2nd: "tuned
+# linear matched XGB — no innate hierarchy") — the Random Forest pool arm -------
+#
+# The bagging-family arm the pool never had. Fixed, disclosed constants:
+# 300 trees (the spec's own example), min_samples_leaf=2 as the
+# memorization guard (a split must leave a pair of rows — the trainer's
+# leakage discipline applied to leaf growth; identifiers are screened
+# out before the matrix regardless), n_jobs=1 and random_state pinned by
+# the same seed convention as _fit_boosting. The fitted forest pickles
+# deterministically for a pinned scikit-learn (measured byte-identical
+# across processes), stored base64 in the artifact — the same
+# refit-and-compare replay the Ridge candidate's weights have always had.
+
+#: Fixed tree count for the Random Forest arm (disclosed constant).
+_RF_ESTIMATORS = 300
+#: Leaf-size guard (disclosed constant): no single-row leaves.
+_RF_MIN_SAMPLES_LEAF = 2
+
+
+def _fit_random_forest(matrix, values, task, seed, deadline):
+    import sklearn
+    from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+
+    if time.monotonic() >= deadline:
+        raise TimeoutError("candidate exceeded the training budget")
+    estimator = (RandomForestClassifier if task == "classification" else RandomForestRegressor)(
+        n_estimators=_RF_ESTIMATORS, min_samples_leaf=_RF_MIN_SAMPLES_LEAF,
+        n_jobs=1, random_state=seed % (2**31 - 1))
+    estimator.fit(matrix, values)
+    if time.monotonic() >= deadline:
+        raise TimeoutError("candidate exceeded the training budget")
+    import base64
+    import pickle
+
+    return {"kind": "random_forest", "version": sklearn.__version__, "task": task,
+            "estimator": base64.b64encode(pickle.dumps(estimator)).decode("ascii")}
+
+
+def _predict_random_forest(matrix, model):
+    """Unpickle the recorded forest; binary folds to the positive-class column."""
+    import base64
+    import pickle
+
+    estimator = pickle.loads(base64.b64decode(model["estimator"]))
+    if model["task"] == "classification":
+        probabilities = estimator.predict_proba(matrix)
+        return probabilities if probabilities.shape[1] > 2 else probabilities[:, 1]
+    return estimator.predict(matrix)
+
+
+# --- Wave 8 (fix 3, KC13b: "the remaining 0.0042 is ensembling") — the tiers ----
+
+
+def _ensemble_seeds(seed, count):
+    """Deterministic bagging member seeds: (seed + i) % 2**31 - 1, i = 0..N-1.
+
+    Derived from the manifest seed only — Porto-style seed bags are
+    standard winner tooling; the list is recorded in the artifact so
+    verify_training_run replays every member's refit exactly.
+    """
+    return [(seed + index) % (2**31 - 1) for index in range(count)]
+
+
+#: Blend weight-search ladder and passes (fix 3, KC14 Porto: "6-model
+#: blend"): bounded pairwise coordinate descent on the simplex — move mass
+#: δ from member j to member i, accept strictly-better selection metric,
+#: ties keep the incumbent. Deterministic; the wall-clock deadline only
+#: ever TRUNCATES the search (the outcome is recorded and replayed, never
+#: re-decided — the same contract the refit plan has).
+_BLEND_LADDER = (0.25, 0.125, 0.0625, 0.03125, 0.015625)
+_BLEND_PASSES = 3
+
+
+def _fit_blend_weights(member_predictions, y_valid, metric, scoring_task, incumbent, deadline):
+    """Convex blend weights over the members' inner-OOF predictions.
+
+    Starts from the pool's own winner (one-hot on the selected arm — the
+    blend can never select worse than the pool did) and runs bounded
+    pairwise coordinate descent: for each ordered pair, for each δ in the
+    ladder (coarse to fine), move δ from j to i when the selection metric
+    strictly improves. Convexity holds by construction (w >= 0, sum = 1).
+    Pure numpy + the shared scores() — no new dependencies. Returns
+    ``(weights, truncated)``; ``truncated`` means the deadline stopped the
+    search early (the recorded outcome is what replays).
+    """
+    members = len(member_predictions)
+    weights = [0.0] * members
+    weights[incumbent] = 1.0
+    include_logloss = metric == "logloss"
+
+    def blended_score(candidate_weights):
+        blended = np.zeros_like(np.asarray(member_predictions[0], dtype=float))
+        for weight, prediction in zip(candidate_weights, member_predictions):
+            if weight:
+                blended = blended + weight * np.asarray(prediction, dtype=float)
+        return scores(y_valid, blended, scoring_task, include_logloss=include_logloss).get(metric)
+
+    best = blended_score(weights)
+    truncated = False
+    for _ in range(_BLEND_PASSES):
+        improved = False
+        for target in range(members):
+            for source in range(members):
+                if target == source:
+                    continue
+                for delta in _BLEND_LADDER:
+                    if weights[source] < delta:
+                        continue
+                    if time.monotonic() >= deadline:
+                        truncated = True
+                        return weights, truncated
+                    candidate_weights = list(weights)
+                    candidate_weights[target] += delta
+                    candidate_weights[source] -= delta
+                    candidate_score = blended_score(candidate_weights)
+                    if _selection_improves(candidate_score, best, metric):
+                        weights, best = candidate_weights, candidate_score
+                        improved = True
+        if not improved:
+            break
+    return weights, truncated
+
+
+def _fit_softmax(matrix, values, k, deadline):
+    """Deterministic multinomial logistic fit for the multiclass stacker.
+
+    The level-1 learner for k>2 stacking (fix 3, KC13b: Prudential's
+    winner ensembled 7 cumulative XGBs): plain gradient descent on the mean
+    cross-entropy, the same fixed-160-iteration / fixed-step contract the
+    pool's own :func:`_fit` has (L2 .015 on the non-intercept weights),
+    so the stacker's coefficients replay byte-identically.
+    """
+    values = np.asarray(values, dtype=np.int64)
+    weights = np.zeros((matrix.shape[1], k))
+    step = min(.25, 1 / max(1., float(np.sum(matrix * matrix)) / len(matrix)))
+    for _ in range(160):
+        if time.monotonic() >= deadline:
+            raise TimeoutError("candidate exceeded the training budget")
+        logits = np.clip(matrix @ weights, -35, 35)
+        probabilities = np.exp(logits)
+        probabilities /= probabilities.sum(axis=1, keepdims=True)
+        probabilities[np.arange(len(values)), values] -= 1.0
+        gradient = matrix.T @ probabilities / len(matrix)
+        gradient[1:] += .015 * weights[1:]
+        weights -= step * gradient
+    return {"kind": "multiclass_logistic", "k": k,
+            "weights": [[float(value) for value in row] for row in weights.T]}
+
+
+def _predict_softmax(matrix, model):
+    """Softmax over the recorded stacker coefficients."""
+    logits = np.clip(matrix @ np.asarray(model["weights"], dtype=float).T, -35, 35)
+    exp = np.exp(logits)
+    return exp / exp.sum(axis=1, keepdims=True)
+
+
+def _stack_design(member_predictions, multiclass):
+    """Level-1 design matrix: intercept + one column per member (k per
+    member for multiclass (n, k) prediction matrices)."""
+    columns = [np.ones(len(member_predictions[0]))]
+    for prediction in member_predictions:
+        prediction = np.asarray(prediction, dtype=float)
+        columns.extend(prediction.T if multiclass else [prediction.ravel()])
+    return np.column_stack(columns)
+
+
+# --- Wave 8 (fix 4, KC15: per-store-mean 0.2916 RMSPE vs our raw 0.4102) -------
+#
+# The time-series classics join the trainer's timeseries path as POOL
+# CANDIDATES: per-entity mean, per-entity median, seasonal-naive (lag =
+# the observed dominant period) and per-entity drift — the family KC15
+# measured BEATING the trainer's raw-feature arms ("the classics would
+# have been SELECTED and are the winners' base"). Pure Python + numpy,
+# deterministic, no new dependencies. The arms are opt-in
+# (timeseries_classics=True), join only when the manifest is
+# chronological (the lag/rolling_stat contract), and resolve their entity
+# from the manifest's group column or a declared entity_column; without
+# one they report unavailable honestly instead of failing the run.
+
+#: The four classic arms, in pool order.
+_TS_CLASSIC_CANDIDATES = ("ts_entity_mean", "ts_entity_median", "ts_seasonal_naive", "ts_drift")
+#: Seasonal-period candidates (in cadence steps) for the autocorrelation
+#: sweep — bounded so the estimate stays cost-flat on long series.
+_TS_PERIOD_MAX_LAG = 60
+#: Minimum resampled series length before a dominant period is claimed.
+_TS_PERIOD_MIN_SERIES = 8
+
+
+class _TSClassicUnavailable(Exception):
+    """A TS classic arm's honest unavailable reason (never a run failure)."""
+
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _ts_entity_column(config, manifest):
+    """The arms' entity column: the split's group key, else the first
+    declared entity column (deterministic order), else None."""
+    if manifest.group_column:
+        return manifest.group_column
+    return config.entity_columns[0] if config.entity_columns else None
+
+
+def _ts_dominant_period(rows, manifest, target, deadline):
+    """The observed dominant seasonal period, in SECONDS of time-axis ticks.
+
+    Deterministic estimate: resample the target to the time axis's own
+    cadence (the most common gap between consecutive distinct ticks; ties
+    -> the smaller gap), average the target per tick across entities,
+    then pick the lag in 2..min(60, len//4) whose autocorrelation of that
+    series is highest (ties -> the smallest lag) — Rossmann's daily grid
+    lands on the weekly 7. Bounded by ``_TS_PERIOD_MAX_LAG``; returns
+    None when the series is too short or carries no usable variation.
+    """
+    ticks = set()
+    for row in rows:
+        parsed = _timestamp(row.get(manifest.time_column))
+        if parsed is not None:
+            ticks.add(parsed)
+    ticks = sorted(ticks)
+    if len(ticks) < _TS_PERIOD_MIN_SERIES:
+        return None
+    gaps = Counter(round(later - earlier, 6) for earlier, later in zip(ticks, ticks[1:]))
+    cadence = min(gaps, key=lambda gap: (-gaps[gap], gap))
+    if cadence <= 0:
+        return None
+    sums = defaultdict(float)
+    counts = defaultdict(int)
+    for row in rows:
+        parsed = _timestamp(row.get(manifest.time_column))
+        value = parse_dirty_numeric(row.get(target))
+        if parsed is not None and value is not None:
+            bucket = round((parsed - ticks[0]) / cadence)
+            sums[bucket] += value
+            counts[bucket] += 1
+    series = np.array([sums[bucket] / counts[bucket] for bucket in range(int(round((ticks[-1] - ticks[0]) / cadence)) + 1)
+                       if counts.get(bucket)])
+    if len(series) < _TS_PERIOD_MIN_SERIES:
+        return None
+    if time.monotonic() >= deadline:
+        raise TimeoutError("candidate exceeded the training budget")
+    best_lag, best_correlation = None, -np.inf
+    for lag in range(2, min(_TS_PERIOD_MAX_LAG, max(2, len(series) // 4)) + 1):
+        left, right = series[:-lag], series[lag:]
+        left = left - left.mean()
+        right = right - right.mean()
+        denominator = float(np.sqrt((left * left).sum() * (right * right).sum()))
+        if denominator <= 0.0:
+            continue
+        correlation = float((left * right).sum()) / denominator
+        if correlation > best_correlation:
+            best_lag, best_correlation = lag, correlation
+    if best_lag is None or not math.isfinite(best_correlation):
+        return None
+    return best_lag * cadence
+
+
+def _ts_entity_key(row, entity_column):
+    value = row.get(entity_column)
+    return "" if value is None or str(value).strip() == "" else str(value)
+
+
+def _fit_ts_classic(rows, manifest, config, values, candidate, deadline):
+    """Fit one classic arm: per-entity target statistics over the partition.
+
+    The model records the statistics (small, sorted, JSON-stable); the
+    seasonal-naive arm records the observed period and reads its lag
+    lookups from the HISTORY rows at predict time (the same strictly-past
+    contract the ``lag`` derive op has — simultaneous rows are mutually
+    invisible). Raises :class:`_TSClassicUnavailable` for the honest
+    unavailable reasons instead of ever failing the run.
+    """
+    if time.monotonic() >= deadline:
+        raise TimeoutError("candidate exceeded the training budget")
+    if manifest.time_column is None:
+        raise _TSClassicUnavailable("ts_not_chronological")
+    entity_column = _ts_entity_column(config, manifest)
+    if entity_column is None:
+        raise _TSClassicUnavailable("ts_no_entity")
+    grouped = defaultdict(list)
+    for row, value in zip(rows, values):
+        grouped[_ts_entity_key(row, entity_column)].append(float(value))
+    fallback = float(np.mean(values))
+    base = {"kind": "ts_classic", "task": config.task,
+            "entity_column": entity_column, "time_column": manifest.time_column}
+    if candidate == "ts_entity_mean":
+        return {**base, "rule": "entity_mean",
+                "stats": {key: float(np.mean(items)) for key, items in sorted(grouped.items())},
+                "fallback": fallback}
+    if candidate == "ts_entity_median":
+        return {**base, "rule": "entity_median",
+                "stats": {key: float(np.median(items)) for key, items in sorted(grouped.items())},
+                "fallback": (float(np.median(values)))}
+    if candidate == "ts_seasonal_naive":
+        period = _ts_dominant_period(rows, manifest, manifest.target, deadline)
+        if period is None:
+            raise _TSClassicUnavailable("ts_period_unobserved")
+        return {**base, "rule": "seasonal_naive", "period_ticks": float(period),
+                "fallback": fallback}
+    # ts_drift: per-entity (first tick, first value, last tick, last value)
+    drift = {}
+    for row, value in zip(rows, values):
+        key = _ts_entity_key(row, entity_column)
+        tick = _timestamp(row.get(manifest.time_column))
+        if tick is None:
+            continue
+        entry = drift.setdefault(key, [tick, float(value), tick, float(value)])
+        if tick < entry[0]:
+            entry[0], entry[1] = tick, float(value)
+        if tick > entry[2]:
+            entry[2], entry[3] = tick, float(value)
+    return {**base, "rule": "drift",
+            "drift": {key: [float(item) for item in entry] for key, entry in sorted(drift.items())},
+            "fallback": fallback}
+
+
+def _ts_classic_predict(rows, history, model, manifest, config):
+    """Predict one classic arm: statistics lookups + strictly-past lag reads.
+
+    ``history`` (the fit/training partition, labels observed) seeds the
+    seasonal-naive lookups; prediction rows are walked in order and each
+    row may additionally read STRICTLY EARLIER prediction rows — the
+    ``lag`` derive op's own causality contract.
+    """
+    rule = model["rule"]
+    entity_column, time_column = model["entity_column"], model["time_column"]
+    classification = model["task"] == "classification"
+    if rule == "seasonal_naive":
+        series = defaultdict(list)
+        for row in history:
+            key = _ts_entity_key(row, entity_column)
+            tick = _timestamp(row.get(time_column))
+            value = parse_dirty_numeric(row.get(manifest.target))
+            if tick is not None and value is not None:
+                series[key].append((tick, float(value)))
+        for entries in series.values():
+            entries.sort()
+        predicted = []
+        period = float(model["period_ticks"])
+        for row in rows:
+            key = _ts_entity_key(row, entity_column)
+            tick = _timestamp(row.get(time_column))
+            entries = series.get(key, [])
+            if tick is None or not entries:
+                predicted.append(model["fallback"])
+                continue
+            threshold = tick - period
+            value = None
+            low, high = 0, len(entries)
+            while low < high:
+                middle = (low + high) // 2
+                if entries[middle][0] <= threshold:
+                    low = middle + 1
+                else:
+                    high = middle
+            if low:
+                value = entries[low - 1][1]
+            else:
+                # No observation a full period old: degrade to the entity's
+                # most recent value (the last-value naive), else the fallback.
+                value = entries[-1][1]
+            predicted.append(float(value))
+            observed = parse_dirty_numeric(row.get(manifest.target))
+            if observed is not None:
+                # Keep the per-entity series sorted even when the scored
+                # rows predate the history (predict_with_report on older
+                # rows) — strictly-past lookups stay exact either way.
+                entry = (tick, float(observed))
+                if not entries or tick >= entries[-1][0]:
+                    entries.append(entry)
+                else:
+                    from bisect import insort
+
+                    insort(entries, entry)
+        return np.array(predicted)
+    stats = model.get("stats") or {}
+    drift = model.get("drift") or {}
+    predicted = []
+    for row in rows:
+        key = _ts_entity_key(row, entity_column)
+        if rule == "drift":
+            entry = drift.get(key)
+            if entry is None:
+                predicted.append(model["fallback"])
+                continue
+            first_tick, first_value, last_tick, last_value = entry
+            tick = _timestamp(row.get(time_column))
+            if tick is None:
+                predicted.append(last_value)
+                continue
+            slope = ((last_value - first_value) / (last_tick - first_tick)
+                     if last_tick > first_tick else 0.0)
+            predicted.append(last_value + slope * (tick - last_tick))
+        else:
+            predicted.append(stats.get(key, model["fallback"]))
+    predicted = np.array(predicted, dtype=float)
+    if classification:
+        # A drift extrapolation can leave [0, 1]; the lookup rules cannot.
+        np.clip(predicted, 0.0, 1.0, out=predicted)
+    return predicted
 
 
 def _fit_boosting(matrix, values, task, seed, deadline, *, objective=None, num_class=None,
@@ -846,6 +1446,18 @@ def _fit_qwk_thresholds(probabilities, values, k):
     return [float(threshold) for threshold in thresholds]
 
 
+def _picked_logloss(picked):
+    """Mean negative log-likelihood of the true-class picks (shared formula).
+
+    Wave 8 (fix 5, KC12: "binary logloss not selectable, not reported — on
+    the one competition whose metric IS logloss"): the multiclass scorer
+    has always computed logloss with exactly this arithmetic (KC5 §3.2);
+    the binary path now shares it — same clip constant, same mean — so the
+    two paths can never disagree about the metric's definition.
+    """
+    return float(-np.mean(np.log(np.clip(picked, 1e-12, None))))
+
+
 def _multiclass_scores(values, predictions, decoded=None):
     """Deterministic multiclass scores (fix wave 3, KC5 §3.2).
 
@@ -873,7 +1485,7 @@ def _multiclass_scores(values, predictions, decoded=None):
     codes = (predictions.argmax(axis=1) if decoded is None
              else np.asarray(decoded).astype(np.int64))
     return {
-        "logloss": float(-np.mean(np.log(picked))),
+        "logloss": _picked_logloss(picked),
         "accuracy": float(np.mean(codes == values)),
         "qwk": _quadratic_weighted_kappa(values, codes, predictions.shape[1]),
         "brier_macro": float(np.mean(briers)),
@@ -926,7 +1538,11 @@ def _resolve_selection_metric(config, labels):
     elif labels is not None and len(labels) > 2:
         default, allowed = "logloss", ("logloss", "qwk")
     else:
-        default, allowed = "brier", ("brier", "auc")
+        # Wave 8 (fix 5, KC12: "binary logloss not selectable, not
+        # reported — on the one competition whose metric IS logloss"):
+        # "logloss" joins the binary choices — Criteo's metric, computed by
+        # the same shared formula the multiclass path already selects on.
+        default, allowed = "brier", ("brier", "auc", "logloss")
     if config.selection_metric == "auto":
         return default
     if config.selection_metric not in allowed:
@@ -939,7 +1555,18 @@ def _resolve_selection_metric(config, labels):
     return config.selection_metric
 
 
-def scores(values, predictions, task, *, decoded=None):
+def scores(values, predictions, task, *, decoded=None, include_logloss=False):
+    """Score predictions against observed values.
+
+    Wave 8 (fix 5, KC12): ``include_logloss`` adds the shared logloss
+    (:func:`_picked_logloss`) to the BINARY score dict. Off by default so
+    every historical binary report keeps its exact score-key set (the
+    wave-3 pin: "binary score keys only"); the trainer's own pool, test,
+    subgroup and replay calls pass it exactly when the resolved selection
+    metric is ``logloss``, so selection, recorded scores and
+    verify_training_run's re-scoring always agree. The multiclass path
+    always carried logloss and ignores the flag.
+    """
     values = np.asarray(values)
     predictions = np.asarray(predictions)
     if task == "multiclass" or (task == "classification" and predictions.ndim == 2):
@@ -970,6 +1597,11 @@ def scores(values, predictions, task, *, decoded=None):
         "accuracy": float(np.mean((probabilities >= .5) == values)),
         "prevalence": float(np.mean(values)), "ece": ece,
     }
+    if include_logloss:
+        # Wave 8 (fix 5, KC12): the binary logloss, same formula the
+        # multiclass scorer uses — the picked true-class probability.
+        result["logloss"] = _picked_logloss(
+            np.where(values == 1, probabilities, 1 - probabilities))
     positives = values == 1
     if 0 < positives.sum() < len(values):
         # Tie-aware Mann-Whitney AUC; KS from the class-conditional score CDFs.
@@ -1113,16 +1745,24 @@ _REFIT_SCALE_DEEP_CELLS = 80_000_000
 _REFIT_ESTIMATE_FACTOR = 1.5
 
 
-def _scaled_refit_params(cells):
-    """(rounds, leaves) for a refit of ``cells`` matrix cells (fix wave 7)."""
+def _scaled_refit_params(cells, rounds=_LIGHTGBM_ROUNDS, leaves=_LIGHTGBM_LEAVES):
+    """(rounds, leaves) for a refit of ``cells`` matrix cells (fix wave 7).
+
+    Wave 8 (fix 7, KC15: "fixed 120 rounds × 31 leaves, single-threaded";
+    KC12: "capacity still hardcoded"): the full tier is the CAPACITY
+    KNOBS' configured values — the defaults are exactly the historical
+    120/31, so the tiers still only ever scale BELOW the configured
+    capacity, never above it.
+    """
     if cells > _REFIT_SCALE_DEEP_CELLS:
         return (20, 15)
     if cells > _REFIT_SCALE_CELLS:
         return (40, 15)
-    return (120, 31)
+    return (rounds, leaves)
 
 
-def _plan_boost_refit(train_rows_count, fit_rows_count, inner_seconds, width, native, deadline):
+def _plan_boost_refit(train_rows_count, fit_rows_count, inner_seconds, width, native, deadline,
+                      rounds=_LIGHTGBM_ROUNDS, leaves=_LIGHTGBM_LEAVES):
     """Plan the LightGBM final refit: scaled params, or the inner-fit model.
 
     Called with the INNER-fit encoder state's matrix width (deterministic;
@@ -1133,19 +1773,60 @@ def _plan_boost_refit(train_rows_count, fit_rows_count, inner_seconds, width, na
     candidate artifact, disclosed in the report and replayed by
     verify_training_run from the recorded mode. The default small-data
     plan (120/31, mode "full") changes nothing: no scaling, no fallback.
+
+    Wave 8 (fix 7): the full tier is ``rounds``/``leaves`` — the capacity
+    knobs' values, defaults 120/31 — so a knob-configured run's plan reads
+    the same knobs the candidate fits ran at.
+
+    Wave 8 (fix 8 — the W4-B Porto regression, wave-7-caused): the cell
+    tier is TIME-AWARE now. Measured on the real Porto mirror: "~54,759,550
+    matrix cells exceed the 20,000,000 cell tier, so the final refit ran
+    40 rounds / 15 leaves instead of 120/31" while the run "finished in
+    1704s with 1896s of budget unused" — sealed 0.28110 vs KC14's 0.29091
+    (depth 94.7% vs 98.0%), "the tier is cell-count-based and time-blind
+    ... Wave-7's CTP fix retroactively costs Porto ~1 Gini point of
+    depth." Before any downscaling the FULL-CAPACITY refit is estimated
+    from the inner fit's measured wall time (the inner fit already runs at
+    full capacity) scaled by the train/inner row ratio with the
+    conservative safety multiplier ``_REFIT_ESTIMATE_FACTOR`` (1.5 — the
+    wave-7 constant, disclosed): when the estimate fits the remaining
+    budget the refit KEEPS full capacity (decision ``time_headroom`` —
+    Porto: KC14 proved 120/31 completes in 2379s total under a 3600s
+    budget, so the regression disappears); only when it cannot does the
+    wave-7 cell tier scale (decision ``cell_tier`` — KC14's CTP case,
+    "200k×202 structurally unrunnable", keeps its fix). The estimate, the
+    decision and the reason are recorded in the artifact's refit block
+    and replayed verbatim by verify_training_run, so the fit-time
+    decision may vary across machines or timing jitter without ever
+    breaking replay determinism (the wave-7 decision-free-replay
+    contract: the recorded decision is replayed, never re-decided).
     """
     cells = train_rows_count * width
-    rounds, leaves = _scaled_refit_params(cells)
-    plan = {"mode": "full", "rounds": rounds, "leaves": leaves, "cells": cells,
+    tier_rounds, tier_leaves = _scaled_refit_params(cells, rounds, leaves)
+    plan = {"mode": "full", "rounds": tier_rounds, "leaves": tier_leaves, "cells": cells,
             "native": bool(native)}
-    if (rounds, leaves) == (120, 31):
+    if (tier_rounds, tier_leaves) == (rounds, leaves):
         return plan
     remaining = deadline - time.monotonic()
+    # Fix 8 (W4-B Porto): can the FULL-CAPACITY refit fit the remaining
+    # budget? The inner candidate fit already ran at full capacity — its
+    # measured wall time, scaled to the refit's row count with the same
+    # conservative 1.5x safety multiple the scaled estimate uses, is the
+    # estimate (the inner fit's wall seconds ride the plan call).
+    full_estimate = (inner_seconds * (train_rows_count / max(1, fit_rows_count))
+                     * _REFIT_ESTIMATE_FACTOR)
+    plan["full_capacity_estimate_seconds"] = full_estimate
+    if full_estimate < remaining:
+        # The W4-B Porto case: cells over the tier, budget with headroom —
+        # keep full capacity and record the time-based decision.
+        plan.update(decision="time_headroom", rounds=rounds, leaves=leaves)
+        return plan
+    plan["decision"] = "cell_tier"
     estimate = (inner_seconds * (train_rows_count / max(1, fit_rows_count))
-                * (rounds / 120) * (leaves / 31) * _REFIT_ESTIMATE_FACTOR)
+                * (tier_rounds / rounds) * (tier_leaves / leaves) * _REFIT_ESTIMATE_FACTOR)
+    plan["estimated_seconds"] = estimate
     if estimate >= remaining:
         plan["mode"] = "inner_fit_fallback"
-        plan["estimated_seconds"] = estimate
     return plan
 
 
@@ -2033,10 +2714,8 @@ def _subset(rows, indices, history, manifest, features):
     return _derive(history + [rows[index] for index in indices], manifest, features)[len(history):]
 
 
-#: The pinned LightGBM candidate params (wave-3/5 contract; the refit may
-#: scale below them under the wave-7 budget rule, never above).
-_LIGHTGBM_ROUNDS = 120
-_LIGHTGBM_LEAVES = 31
+#: (The pinned capacity constants live above TrainingConfig — wave 8 made
+#: them the ``boosting_rounds``/``boosting_leaves`` defaults.)
 
 
 def _entity_columns(config, manifest):
@@ -2096,7 +2775,8 @@ def _fit_arbitrated_categorical(fit, validation, y_valid, manifest, config, feat
         model, state = _fit_model(fit, manifest, config, features, labels, deadline,
                                   "lightgbm", native=False, encoder_state=state)
         predictions = _partition_predictions(validation, fit, manifest, config, features, model, state)
-        return None, model, state, predictions, scores(y_valid, predictions, scoring_task)
+        return None, model, state, predictions, scores(
+            y_valid, predictions, scoring_task, include_logloss=(metric == "logloss"))
     arms: dict[str, tuple | None] = {}
     for verdict in ("native", "onehot"):
         try:
@@ -2106,7 +2786,8 @@ def _fit_arbitrated_categorical(fit, validation, y_valid, manifest, config, feat
             predictions = _partition_predictions(validation, fit, manifest, config, features,
                                                   model, arm_state)
             arms[verdict] = (model, arm_state, predictions,
-                             scores(y_valid, predictions, scoring_task))
+                             scores(y_valid, predictions, scoring_task,
+                                    include_logloss=(metric == "logloss")))
         except TimeoutError:
             arms[verdict] = None
     if arms["native"] is None and arms["onehot"] is None:
@@ -2137,7 +2818,7 @@ def _fit_arbitrated_categorical(fit, validation, y_valid, manifest, config, feat
 
 
 def _fit_model(train, manifest, config, derived, labels, deadline, candidate="linear", *,
-               native=None, encoder_state=None, rounds=None, leaves=None):
+               native=None, encoder_state=None, rounds=None, leaves=None, seed=None):
     """Fit one candidate over the encoded matrix.
 
     Fix wave 7 knobs (all default to the historical behavior):
@@ -2153,30 +2834,60 @@ def _fit_model(train, manifest, config, derived, labels, deadline, candidate="li
       both paths over ONE encoder pass; the state is path-independent).
     * ``rounds``/``leaves`` — budget-scaled LightGBM refit parameters
       (KC14 CTP/KC12); None keeps the pinned 120/31.
+
+    Wave 8:
+
+    * ``rounds``/``leaves`` None now resolve to the CAPACITY KNOBS
+      (config.boosting_rounds / config.boosting_leaves, fix 7 — KC15:
+      "fixed 120 rounds × 31 leaves"; KC12: "capacity still hardcoded"),
+      whose defaults ARE the historical 120/31, so every default run is
+      byte-identical.
+    * ``seed`` (fix 3) — the bagging member seed; None keeps manifest.seed
+      (the _fit_boosting convention).
+    * the candidates ``xgboost`` (fix 1) and ``random_forest`` (fix 2)
+      join the dispatch, and the ``ts_*`` classics (fix 4) skip the matrix
+      entirely — they are pure per-entity statistics arms.
     """
+    y_train, _ = _target(train, manifest.target, config.task, labels)
+    if candidate in _TS_CLASSIC_CANDIDATES:
+        # Fix 4 (KC15): no design matrix — per-entity target statistics.
+        return _fit_ts_classic(train, manifest, config, y_train, candidate, deadline), {}
+    seed = manifest.seed if seed is None else seed
     train_set = _derive(train, manifest, derived)
     columns = config.features + [item.name for item in derived]
     state = (encoder_state if encoder_state is not None
               else _fit_encoder(train_set, columns, config.sentinels,
                                 entities=_entity_columns(config, manifest)))
-    y_train, _ = _target(train, manifest.target, config.task, labels)
     kind = "logistic" if config.task == "classification" else "linear"
     # Fix wave 3 (KC5 §3.7): the boosted candidate reads integer-coded
     # categorical columns natively (code columns + categorical_feature) when
     # the encoder produced code maps and the config allows it; every other
     # candidate keeps the one-hot treatment from the same encoder state.
-    if candidate == "lightgbm":
+    if candidate in ("lightgbm", "xgboost"):
         native_flag = (bool(native) if native is not None
                        else _resolve_native(candidate, config, state))
     else:
         native_flag = False
     matrix = _matrix(train_set, state, config.sentinels, native=native_flag)
     if candidate == "lightgbm":
-        model = _fit_boosting(matrix, y_train, config.task, manifest.seed, deadline,
+        model = _fit_boosting(matrix, y_train, config.task, seed, deadline,
                               **_boosting_params(config, labels),
                               categorical_feature=_categorical_feature(state, native_flag),
-                              rounds=_LIGHTGBM_ROUNDS if rounds is None else rounds,
-                              leaves=_LIGHTGBM_LEAVES if leaves is None else leaves)
+                              rounds=config.boosting_rounds if rounds is None else rounds,
+                              leaves=config.boosting_leaves if leaves is None else leaves)
+    elif candidate == "xgboost":
+        # Fix 1 (wave 8): the XGBoost arm rides the SAME encoder state and
+        # one-hot matrix as the rest of the pool (the native code-column
+        # path is the LightGBM candidate's own contract); the capacity
+        # knobs mirror the LightGBM arm's round count and leaf count.
+        model = _fit_xgboost(matrix, y_train, config.task, seed, deadline,
+                             **_xgboost_params(config, labels),
+                             rounds=config.boosting_rounds if rounds is None else rounds,
+                             leaves=config.boosting_leaves if leaves is None else leaves)
+    elif candidate == "random_forest":
+        # Fix 2 (wave 8): the bagging-family arm — same matrix, same
+        # inner-selection competition, fixed disclosed constants.
+        model = _fit_random_forest(matrix, y_train, config.task, seed, deadline)
     elif candidate == "linear_cv":
         model = _fit_ridge_cv(matrix, y_train, deadline)
     else:
@@ -2185,6 +2896,10 @@ def _fit_model(train, manifest, config, derived, labels, deadline, candidate="li
 
 
 def _partition_predictions(rows, history, manifest, config, derived, model, state):
+    # Wave 8 (fix 4): the ts_classic arms read raw rows (entity/time/target
+    # lookups over the history partition), never a design matrix.
+    if model.get("kind") == "ts_classic":
+        return _ts_classic_predict(rows, history, model, manifest, config)
     transformed = _subset(rows, range(len(rows)), history, manifest, derived)
     # Native-categorical lightgbm models (KC5 §3.7) carry their code-column
     # stamp, so every caller — replay, monitor, predict — rebuilds the exact
@@ -2207,6 +2922,64 @@ def _naive_artifact(values, labels, test_count):
     prior = np.bincount(np.asarray(values, dtype=np.int64), minlength=len(labels)) / len(values)
     return ({"kind": "constant", "value": [float(share) for share in prior]},
             np.tile(prior, (test_count, 1)))
+
+
+def _ensemble_member_refit(name, member_seed, train, fit, manifest, config, labels,
+                           deadline, archives, fit_seconds, categorical_verdicts, variants):
+    """Refit one ensemble member on the full training partition (wave 8 fix 3).
+
+    The members are the standard final-refit contract — bagging's "N
+    seed-replicate refits of the selected arm" and the blend/stack members'
+    base models both see all the training data, exactly like the single-arm
+    refit always has; the ENSEMBLING DECISION itself (weights/coefficients)
+    is fitted by the caller on the members' INNER-VALIDATION predictions
+    only. Returns the member record the artifact carries: the replay
+    essentials (``mode`` "full" | "archived", effective ``seed``,
+    ``rounds``/``leaves``/``native`` for the boosted arms) plus the
+    member's ``model``/``encoder``/``derived`` and its (informational)
+    LightGBM ``plan``. A member whose refit cannot afford the remaining
+    budget — or whose plan already fell to the wave-7 budget fallback —
+    ships the ARCHIVED inner-fit model (mode "archived", the
+    inner_fit_fallback precedent), disclosed per member.
+    """
+    derived = variants[name]
+    record = {"candidate": name, "derived": [item.model_dump() for item in derived]}
+    plan = native = None
+    if name == "lightgbm":
+        native = categorical_verdicts.get(name)
+        if native is None:
+            native = _resolve_native(name, config, archives[name][1])
+        plan = _plan_boost_refit(
+            len(train), len(fit), fit_seconds.get(name, 0.0),
+            _matrix_width(archives[name][1], native), native, deadline,
+            config.boosting_rounds, config.boosting_leaves)
+        if plan["mode"] == "inner_fit_fallback":
+            # The wave-7 budget fallback, per member: ship the archived
+            # inner-fit model (the exact thing the single-arm path ships).
+            record.update(mode="archived", seed=manifest.seed, rounds=None, leaves=None,
+                          native=bool(native), plan=plan,
+                          model=archives[name][0], encoder=archives[name][1])
+            return record
+    if plan is not None and plan["mode"] == "full" and (plan["rounds"], plan["leaves"]) != (
+            config.boosting_rounds, config.boosting_leaves):
+        rounds, leaves = plan["rounds"], plan["leaves"]
+    elif name == "xgboost":
+        rounds, leaves = config.boosting_rounds, config.boosting_leaves
+    else:
+        rounds = leaves = None
+    try:
+        model, state = _fit_model(train, manifest, config, derived, labels, deadline, name,
+                                   native=native, rounds=rounds, leaves=leaves, seed=member_seed)
+        record.update(mode="full", seed=member_seed, rounds=rounds, leaves=leaves,
+                      native=(bool(native) if native is not None else None), plan=plan,
+                      model=model, encoder=state)
+    except TimeoutError:
+        # The member cannot afford its refit: the archived inner-fit model
+        # (seed = the manifest seed it was fitted with) carries it.
+        record.update(mode="archived", seed=manifest.seed, rounds=None, leaves=None,
+                      native=(bool(native) if native is not None else None), plan=plan,
+                      model=archives[name][0], encoder=archives[name][1])
+    return record
 
 
 def _prediction_payload(predicted):
@@ -2250,6 +3023,30 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     without a declaration the check stays flag-only (firing when the banking
     harness's BNK-FIND-15 heuristic already flagged the pattern) and datasets
     without arrival-timestamp data keep today's silent behavior.
+
+    Wave 8 (the model-families batch — every knob defaults to the current
+    behavior, byte-identical): ``boosting_xgb`` adds the deterministic
+    XGBoost arm (unavailable-graceful without the optional extra — KC12:
+    "winner-side XGB variants we can't express"); ``random_forest`` adds
+    the scikit-learn bagging-family arm (KC14: the CTP stack's RF; Allstate
+    2nd: "no innate hierarchy"); ``ensemble_bagging``/``ensemble_blend``/
+    ``ensemble_stack`` add the three validation-only ensembling tiers
+    (KC13b: "the remaining 0.0042 is ensembling"; Porto 1st: 6-model
+    blend; Allstate 1st: 81 stacked), mutually exclusive, all recorded in
+    the artifact and replayed byte-identically by verify_training_run;
+    ``timeseries_classics`` adds the per-entity mean/median,
+    seasonal-naive and drift arms to the trainer's timeseries path (KC15:
+    a per-store-mean lookup scored 0.2916 RMSPE where the raw-feature arms
+    scored 0.4102 — "the classics would have been SELECTED"); ``logloss``
+    joins the binary selection metrics (KC12: "binary logloss not
+    selectable — on the one competition whose metric IS logloss");
+    ``boosting_rounds``/``boosting_leaves`` unpin the boosted capacity
+    (KC15: "fixed 120 rounds × 31 leaves"); and the final-refit cell tier
+    is time-aware — the full-capacity estimate runs before any
+    downscaling (the W4-B Porto regression: ~54.76M cells tripped the 20M
+    tier with 1896s of the 3600s budget unused, the refit scaled to 40/15
+    anyway and sealed 0.28110 vs KC14's 0.29091 — the wave-7-caused
+    regression).
     """
     verify_split_manifest(manifest, rows)
     started = time.monotonic()
@@ -2287,6 +3084,17 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             "metric_alignment is a regression option: the closed-form corrections "
             "(median shift, variance scaling, RMSPE shrinkage) adjust values, not "
             "probabilities (KC14/KC15 measured them on Allstate MAE and Rossmann RMSPE)"
+        )
+    # Wave 8 (fix 3, KC13b/KC14): the ensembling tiers are mutually
+    # exclusive — bagging replicates the selected arm while blend/stack
+    # combine the whole pool, so combining them is a semantic the artifact
+    # contract cannot express. Loud before any pre-work, the same contract
+    # as the other pool options.
+    if sum((config.ensemble_bagging > 1, config.ensemble_blend, config.ensemble_stack)) > 1:
+        raise ValueError(
+            "the ensembling tiers are mutually exclusive: ensemble_bagging, ensemble_blend "
+            "and ensemble_stack each define a different final-model contract (KC13b: the "
+            "remaining 0.0042 is ensembling — pick one tier per run)"
         )
     train_positions = list(manifest.train_indices)
     test_positions = list(manifest.test_indices)
@@ -2391,10 +3199,17 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     metric = _resolve_selection_metric(config, labels)
     if multiclass:
         prior = np.bincount(y_fit, minlength=len(labels)) / len(y_fit)
-        baseline_score = scores(y_valid, np.tile(prior, (len(y_valid), 1)), scoring_task)
+        # Wave 8 (fix 3): the naive baseline's inner predictions are stashed
+        # — blend/stack members are ALL fitted arms, the constant included
+        # (KC14 Porto: "2 single models would have been enough").
+        naive_valid_predictions = np.tile(prior, (len(y_valid), 1))
+        baseline_score = scores(y_valid, naive_valid_predictions, scoring_task,
+                                include_logloss=(metric == "logloss"))
     else:
         baseline = float(np.mean(y_fit))
-        baseline_score = scores(y_valid, np.full(len(y_valid), baseline), scoring_task)
+        naive_valid_predictions = np.full(len(y_valid), baseline)
+        baseline_score = scores(y_valid, naive_valid_predictions, scoring_task,
+                                include_logloss=(metric == "logloss"))
     results = [{"candidate": "naive", "status": "completed", "scores": baseline_score}]
     selected, best = "naive", baseline_score.get(metric)
     archives = {}
@@ -2428,6 +3243,23 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         # KC11's gap list priced. Binary/regression runs keep the boosted
         # candidate on raw features, byte-identical.
         variants["lightgbm"] = config.derived if multiclass else []
+    # Wave 8 (fixes 1 + 2): the new model-family arms, opt-in exactly like
+    # the boosted candidate. Both carry config.derived on every task (they
+    # are new arms — no historical byte-identity to preserve — and the
+    # derive pass is paid once for the whole pool); the XGBoost arm is
+    # unavailable-graceful when the optional extra is absent, the Random
+    # Forest arm when scikit-learn is.
+    if config.boosting_xgb:
+        variants["xgboost"] = config.derived
+    if config.random_forest:
+        variants["random_forest"] = config.derived
+    # Wave 8 (fix 4, KC15): the time-series classics — per-entity mean /
+    # median, seasonal-naive, drift — join as pool candidates when the
+    # operator opts in; they are statistics arms (no derived features, no
+    # matrix) and report their honest unavailable reasons in the loop.
+    if config.timeseries_classics:
+        for ts_name in _TS_CLASSIC_CANDIDATES:
+            variants[ts_name] = []
     # Fix wave 3 (KC7 §2): surface the embedded screen pre-work (harness
     # payload + profiler + adversarial validation) that ran before the first
     # candidate fit. The candidate deadline has covered this wall time all
@@ -2440,7 +3272,7 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     fit_seconds: dict[str, float] = {}
     categorical_verdicts: dict[str, bool] = {}
     for name, features in variants.items():
-        if multiclass and name in ("linear", "derived", "discovered"):
+        if multiclass and name in ("linear", "derived", "discovered", *_TS_CLASSIC_CANDIDATES):
             # Fix wave 3 (KC5 §3.2): the binary logistic candidate has no
             # k>2 analogue; report it honestly instead of failing the run.
             # Fix wave 5 (KC11 §3.5): the derived and discovered candidates
@@ -2452,7 +3284,16 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             # exactly like linear; the k>2-capable path (the boosted
             # candidate, which carries config.derived) is where the derived
             # columns get built.
+            # Wave 8 (fix 4): the TS classics report the same honest status
+            # on the k>2 path — per-entity statistics are the regression/
+            # binary winners' family (KC15), not a softmax arm.
             results.append({"candidate": name, "status": "unavailable_multiclass"})
+            continue
+        if name == "xgboost" and not _xgboost_available():
+            # Wave 8 (fix 1): the optional extra is absent — the arm reports
+            # the fact and the pool continues (the unavailable_multiclass
+            # precedent; KC12's fix list: the arm must never crash a run).
+            results.append({"candidate": name, "status": "unavailable_xgboost (extra not installed)"})
             continue
         try:
             candidate_started = time.monotonic()
@@ -2471,8 +3312,15 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                 arbitration = None
                 model, state = _fit_model(fit, manifest, config, features, labels, deadline, name)
                 predictions = _partition_predictions(validation, fit, manifest, config, features, model, state)
-                metrics = scores(y_valid, predictions, scoring_task)
+                metrics = scores(y_valid, predictions, scoring_task,
+                                 include_logloss=(metric == "logloss"))
             fit_seconds[name] = time.monotonic() - candidate_started
+        except _TSClassicUnavailable as exc:
+            # Wave 8 (fix 4, KC15): a classic arm's honest unavailable
+            # reason (not chronological / no entity column / no observable
+            # period) — reported, never a run failure.
+            results.append({"candidate": name, "status": f"unavailable_{exc.reason}"})
+            continue
         except TimeoutError:
             results.append({"candidate": name, "status": "timed_out"})
             continue
@@ -2480,6 +3328,16 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             # linear_cv in the minimal environment: scikit-learn is optional,
             # so the candidate reports unavailable instead of failing the run;
             # the numpy-only gradient-descent candidate still competes.
+            # Wave 8 (fixes 1 + 2): the new arms report their own named
+            # statuses for the same contract — candidate-aware, so the
+            # linear_cv candidate keeps its historical status.
+            if exc.name == "xgboost":
+                results.append({"candidate": name, "status": "unavailable_xgboost (extra not installed)"})
+                continue
+            if name == "random_forest" and exc.name in ("sklearn", "scikit-learn"):
+                results.append({"candidate": name,
+                                "status": "unavailable_random_forest (scikit-learn not installed)"})
+                continue
             if exc.name not in ("sklearn", "scikit-learn"):
                 raise
             results.append({"candidate": name, "status": "unavailable"})
@@ -2505,9 +3363,29 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     alignment_report = None
     refit_report = None
     refit_warning = None
+    # Wave 8 (fix 3): a tier requested but the pool degenerated to the naive
+    # constant has nothing to ensemble — disclosed, never structural (the
+    # constant artifact must stay byte-comparable for replay).
+    ensemble_skip_warning = None
+    # Wave 8 (fix 3, KC13b: "the remaining 0.0042 is ensembling"; KC14:
+    # Porto 1st = 6-model blend, Allstate 1st = 81 models stacked): the
+    # active ensembling tier. Members are refit on the FULL training
+    # partition (the standard final-refit contract); the ensembling
+    # decision (bagging seeds, blend weights, stack coefficients) is
+    # fitted on the members' INNER-VALIDATION predictions only —
+    # validation-only, recorded in the artifact, replayed verbatim.
+    ensemble_tier = ("bagging" if config.ensemble_bagging > 1
+                     else "blend" if config.ensemble_blend
+                     else "stack" if config.ensemble_stack else None)
     if selected == "naive":
         y_train, _ = _target(train, manifest.target, config.task, labels)
         report_state, predicted = _naive_artifact(y_train, labels, len(test))
+        if ensemble_tier is not None:
+            ensemble_skip_warning = (
+                f"ensemble tier {ensemble_tier!r} skipped: the pool degenerated to the naive "
+                "constant (no completed model arms to ensemble) — the tier is recorded in the "
+                "config and the run shipped the constant unmodified"
+            )
     else:
         derived = variants[selected]
         # Fix wave 7 (KC14 CTP/KC12): plan the LightGBM final refit against
@@ -2516,6 +3394,11 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         # plan's cell count reads the INNER state's matrix width (the
         # refit's own encoder differs only in category fills, never in the
         # plan tier); deterministic, disclosed, replayed from the artifact.
+        # Wave 8 (fix 7): the plan reads the CAPACITY KNOBS' values;
+        # wave 8 (fix 8): the plan is time-aware — the full-capacity
+        # estimate runs BEFORE any cell-tier downscaling (the W4-B Porto
+        # regression: cells over the tier with 1896s of budget unused
+        # still downscaled to 40/15 and cost ~1 Gini point of depth).
         refit_native = None
         refit_plan = None
         if selected == "lightgbm":
@@ -2524,21 +3407,115 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                 refit_native = _resolve_native(selected, config, archives[selected][1])
             refit_plan = _plan_boost_refit(
                 len(train), len(fit), fit_seconds.get(selected, 0.0),
-                _matrix_width(archives[selected][1], refit_native), refit_native, deadline)
+                _matrix_width(archives[selected][1], refit_native), refit_native, deadline,
+                config.boosting_rounds, config.boosting_leaves)
         try:
-            if refit_plan is not None and refit_plan["mode"] == "inner_fit_fallback":
-                # The scaled refit was estimated to exceed the remaining
-                # budget: ship the already-fitted inner model (KC14 CTP:
-                # "structurally unrunnable — prework 1197s + refit exceeds
-                # 3600s max"), disclosed below and replayed by
-                # verify_training_run from the recorded mode.
-                model, state = archives[selected][0], archives[selected][1]
+            if ensemble_tier is None:
+                if refit_plan is not None and refit_plan["mode"] == "inner_fit_fallback":
+                    # The scaled refit was estimated to exceed the remaining
+                    # budget: ship the already-fitted inner model (KC14 CTP:
+                    # "structurally unrunnable — prework 1197s + refit exceeds
+                    # 3600s max"), disclosed below and replayed by
+                    # verify_training_run from the recorded mode.
+                    model, state = archives[selected][0], archives[selected][1]
+                else:
+                    model, state = _fit_model(train, manifest, config, derived, labels, deadline,
+                                               selected, native=refit_native,
+                                               rounds=(refit_plan or {}).get("rounds"),
+                                               leaves=(refit_plan or {}).get("leaves"))
+                predicted = _partition_predictions(test, train, manifest, config, derived, model, state)
+                ensemble_valid = None
             else:
-                model, state = _fit_model(train, manifest, config, derived, labels, deadline,
-                                           selected, native=refit_native,
-                                           rounds=(refit_plan or {}).get("rounds"),
-                                           leaves=(refit_plan or {}).get("leaves"))
-            predicted = _partition_predictions(test, train, manifest, config, derived, model, state)
+                # The members: bagging replicates the selected arm with the
+                # deterministic seed list; blend/stack take ALL fitted arms
+                # (the naive constant included — KC14 Porto: "2 single
+                # models would have been enough"), in the pool's own order.
+                if ensemble_tier == "bagging":
+                    member_specs = [(selected, seed)
+                                    for seed in _ensemble_seeds(manifest.seed, config.ensemble_bagging)]
+                else:
+                    member_specs = [("naive", manifest.seed)]
+                    member_specs += [(entry["candidate"], manifest.seed) for entry in results
+                                     if entry.get("status") == "completed"
+                                     and entry.get("candidate") != "naive"]
+                member_records, member_valid, member_test = [], [], []
+                for member_name, member_seed in member_specs:
+                    if member_name == "naive":
+                        y_train_all, _ = _target(train, manifest.target, config.task, labels)
+                        naive_model, naive_test = _naive_artifact(y_train_all, labels, len(test))
+                        member_records.append({"candidate": "naive", "mode": "naive", "seed": None,
+                                               "rounds": None, "leaves": None, "native": None,
+                                               "plan": None, "derived": [],
+                                               "model": naive_model, "encoder": {}})
+                        member_valid.append(naive_valid_predictions)
+                        member_test.append(naive_test)
+                        continue
+                    record = _ensemble_member_refit(
+                        member_name, member_seed, train, fit, manifest, config, labels,
+                        deadline, archives, fit_seconds, categorical_verdicts, variants)
+                    member_records.append(record)
+                    # The member's OOF prediction is its ARCHIVED inner fit's
+                    # (out-of-sample by construction); the train refit is
+                    # what predicts the sealed test rows.
+                    member_valid.append(archives[member_name][2])
+                    member_test.append(_partition_predictions(
+                        test, train, manifest, config, variants[member_name],
+                        record["model"], record["encoder"]))
+                stacker = weights = None
+                if ensemble_tier == "bagging":
+                    # N seed-replicate refits, predictions averaged.
+                    predicted = np.mean(np.stack(member_test), axis=0)
+                    ensemble_valid = member_valid[0]
+                elif ensemble_tier == "blend":
+                    incumbent = next(index for index, (member_name, _)
+                                     in enumerate(member_specs) if member_name == selected)
+                    weights, truncated = _fit_blend_weights(
+                        member_valid, y_valid, metric, scoring_task, incumbent, deadline)
+                    predicted = np.zeros_like(np.asarray(member_test[0], dtype=float))
+                    ensemble_valid = np.zeros_like(np.asarray(member_valid[0], dtype=float))
+                    for weight, test_predictions, valid_predictions in zip(weights, member_test, member_valid):
+                        predicted = predicted + weight * np.asarray(test_predictions, dtype=float)
+                        ensemble_valid = ensemble_valid + weight * np.asarray(valid_predictions, dtype=float)
+                else:
+                    # Level-1 logistic (binary) / linear (regression) /
+                    # softmax (multiclass) on the inner-OOF design.
+                    stacker = (_fit_softmax(_stack_design(member_valid, multiclass), y_valid,
+                                            len(labels), deadline)
+                              if multiclass else
+                              _fit(_stack_design(member_valid, False), y_valid,
+                                   "logistic" if config.task == "classification" else "linear", deadline))
+                    predicted = _predict(_stack_design(member_test, multiclass), stacker)
+                    ensemble_valid = _predict(_stack_design(member_valid, multiclass), stacker)
+                ensemble_block = {"tier": ensemble_tier, "selection_metric": metric,
+                                  "members": member_records}
+                if ensemble_tier == "bagging":
+                    ensemble_block.update(
+                        seeds=[record["seed"] for record in member_records],
+                        count=len(member_records),
+                        evidence=("KC13b: the remaining 0.0042 is ensembling (the winner: 7 "
+                                  "cumulative XGBs + median); Porto's standard 32-bag is the "
+                                  "outer practice, the replay budget caps the pool at 8"))
+                elif ensemble_tier == "blend":
+                    ensemble_block.update(
+                        weights=[float(weight) for weight in weights], search_truncated=truncated,
+                        evidence=("KC14 Porto 1st: a 6-model blend where '2 single models would "
+                                  "have been enough' — convex weights over every fitted arm, "
+                                  "bounded coordinate descent, validation-only"))
+                else:
+                    ensemble_block.update(
+                        stacker=stacker,
+                        evidence=("KC14 Allstate 1st: 81 L1 models stacked — a level-1 "
+                                  "logistic/linear on the arms' inner-OOF predictions"))
+                if any(record["mode"] == "archived" for record in member_records):
+                    ensemble_block["archived_members"] = [
+                        record["candidate"] for record in member_records if record["mode"] == "archived"]
+                # The single-model view keeps the SELECTED member's model and
+                # encoder (deploy-path compatibility); the ensemble block is
+                # the deployed truth predict_with_report reads.
+                selected_record = next(record for record in member_records
+                                       if record["candidate"] == selected)
+                model, state = selected_record["model"], selected_record["encoder"]
+            decode_source = archives[selected][2] if ensemble_valid is None else ensemble_valid
             if multiclass and config.decision_rule != "argmax":
                 # Fix wave 7 (KC13/KC14 Prudential): the ordinal decode.
                 # Thresholds are fit on the SELECTED candidate's
@@ -2549,46 +3526,85 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                 # prior's argmax class either way).
                 rule = config.decision_rule
                 thresholds = (None if rule == "round_expected"
-                             else _fit_qwk_thresholds(archives[selected][2], y_valid, len(labels)))
+                             else _fit_qwk_thresholds(decode_source, y_valid, len(labels)))
                 decode_block = {"rule": rule, "thresholds": thresholds}
                 decoded = _decode_probabilities(predicted, rule, thresholds)
             if config.metric_alignment and config.task == "regression":
                 # Fix wave 7 (KC14 Allstate/KC15 Rossmann): the metric-
                 # optimal scalar correction, fit on the inner-validation
                 # predictions and applied to the sealed-test predictions.
-                alignment = _fit_metric_alignment(archives[selected][2], y_valid, metric)
+                alignment = _fit_metric_alignment(decode_source, y_valid, metric)
                 if alignment is not None:
-                    selected_entry = next((entry for entry in results
-                                           if entry.get("candidate") == selected
-                                           and entry.get("status") == "completed"), None)
-                    inner_before = ((selected_entry or {}).get("scores") or {}).get(metric)
-                    aligned_inner = _apply_metric_alignment(archives[selected][2], alignment)
-                    inner_after = scores(y_valid, aligned_inner, scoring_task).get(metric)
+                    if ensemble_valid is not None:
+                        # Wave 8 (fix 3): the ensemble's own inner metric is
+                        # the before-number (the correction fits the ensemble).
+                        inner_before = scores(y_valid, decode_source, scoring_task,
+                                              include_logloss=(metric == "logloss")).get(metric)
+                    else:
+                        selected_entry = next((entry for entry in results
+                                               if entry.get("candidate") == selected
+                                               and entry.get("status") == "completed"), None)
+                        inner_before = ((selected_entry or {}).get("scores") or {}).get(metric)
+                    aligned_inner = _apply_metric_alignment(decode_source, alignment)
+                    inner_after = scores(y_valid, aligned_inner, scoring_task,
+                                         include_logloss=(metric == "logloss")).get(metric)
                     predicted = _apply_metric_alignment(predicted, alignment)
                     alignment_report = {"metric": metric, "inner_before": inner_before,
                                         "inner_after": inner_after, **alignment}
-            report_state = {"model": model, "encoder": state, "derived": [item.model_dump() for item in derived]}
+            if ensemble_tier is None:
+                report_state = {"model": model, "encoder": state, "derived": [item.model_dump() for item in derived]}
+            else:
+                # Wave 8 (fix 3): the ensemble block IS the deployed model —
+                # the single-model view keeps the selected member's model
+                # and encoder for downstream single-model readers.
+                report_state = {"model": model, "encoder": state,
+                                "derived": [item.model_dump() for item in variants[selected]],
+                                "ensemble": ensemble_block}
             if decode_block is not None:
                 report_state["decode"] = decode_block
             if alignment_report is not None:
                 report_state["alignment"] = {"metric": metric, **alignment}
-            if refit_plan is not None and (refit_plan["mode"] != "full"
-                                           or (refit_plan["rounds"], refit_plan["leaves"])
-                                           != (_LIGHTGBM_ROUNDS, _LIGHTGBM_LEAVES)):
+            if ensemble_tier is None and refit_plan is not None and (
+                    refit_plan["mode"] != "full"
+                    or (refit_plan["rounds"], refit_plan["leaves"])
+                    != (config.boosting_rounds, config.boosting_leaves)
+                    or "decision" in refit_plan):
                 # The artifact carries the REPLAY data: the scaled params the
                 # refit actually ran (mode "full"), or just the fallback mode
                 # (the shipped model is the archived inner fit — pinned
                 # candidate params, replayed from the inner-train rows). The
-                # report block below carries the full plan disclosure.
+                # report block below carries the full plan disclosure. Wave 8
+                # (fix 8): a time-based decision on an over-tier matrix is
+                # recorded too — the replayed outcome, never re-decided.
                 report_state["refit"] = ({"mode": "inner_fit_fallback"}
                                          if refit_plan["mode"] == "inner_fit_fallback"
                                          else {"mode": "full", "rounds": refit_plan["rounds"],
-                                               "leaves": refit_plan["leaves"]})
+                                               "leaves": refit_plan["leaves"],
+                                               "decision": refit_plan.get("decision")})
                 refit_report = {"mode": refit_plan["mode"], "rounds": refit_plan["rounds"],
                                 "leaves": refit_plan["leaves"],
                                 "estimated_cells": refit_plan["cells"]}
+                if "decision" in refit_plan:
+                    refit_report["decision"] = refit_plan["decision"]
+                    refit_report["full_capacity_estimate_seconds"] = refit_plan.get("full_capacity_estimate_seconds")
                 if refit_plan["mode"] == "inner_fit_fallback":
                     refit_report["estimated_seconds"] = refit_plan.get("estimated_seconds")
+            if ensemble_tier is not None:
+                # The selected member's plan is the headline refit disclosure
+                # (every member's own plan rides in the ensemble block).
+                selected_plan = next((record["plan"] for record in member_records
+                                      if record["candidate"] == selected), None)
+                if selected_plan is not None and (selected_plan["mode"] != "full"
+                                                 or "decision" in selected_plan):
+                    refit_report = {"mode": selected_plan["mode"],
+                                    "rounds": selected_plan["rounds"],
+                                    "leaves": selected_plan["leaves"],
+                                    "estimated_cells": selected_plan["cells"]}
+                    if "decision" in selected_plan:
+                        refit_report["decision"] = selected_plan["decision"]
+                        refit_report["full_capacity_estimate_seconds"] = selected_plan.get("full_capacity_estimate_seconds")
+                    if selected_plan["mode"] == "inner_fit_fallback":
+                        refit_report["estimated_seconds"] = selected_plan.get("estimated_seconds")
         except TimeoutError:
             results.append({"candidate": selected, "status": "final_refit_timed_out"})
             fallback_warning = (f"the selected {selected!r} model timed out on its final refit, so the test "
@@ -2600,6 +3616,8 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             # Fix wave 7 disclosure (KC14 CTP/KC12) — loud, never silent:
             # the structurally-unrunnable refit is exactly the case KC14
             # measured shipping a constant with only a warning to show.
+            # Wave 8 (fix 8): the third branch — the time-headroom keep —
+            # carries its own disclosure with the W4-B evidence.
             if refit_report["mode"] == "inner_fit_fallback":
                 refit_warning = (
                     f"budget-scaled LightGBM refit skipped: the scaled refit "
@@ -2610,13 +3628,31 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                     f"structurally unrunnable at full params — prework 1197s + refit exceeded the 3600s "
                     f"max; KC12: the encoder tax is still ~30×); raise budget_seconds to refit at full size"
                 )
+            elif refit_report.get("decision") == "time_headroom":
+                # Fix 8 (the W4-B Porto regression, wave-7-caused): cells over
+                # the tier, budget with headroom — the full-capacity refit ran.
+                refit_warning = (
+                    f"final LightGBM refit kept full capacity ({refit_report['rounds']} rounds / "
+                    f"{refit_report['leaves']} leaves): ~{refit_report['estimated_cells']:,} matrix cells "
+                    f"exceed the cell tier, but the full-capacity estimate "
+                    f"({refit_report['full_capacity_estimate_seconds']:.1f}s — the inner fit's measured "
+                    f"wall time scaled by the train/inner row ratio with the 1.5x safety multiple) fits "
+                    f"the remaining budget (W4-B Porto: ~54,759,550 cells tripped the 20M tier and the "
+                    f"refit ran 40/15 with 1896s of the 3600s budget unused, costing 0.28110 vs KC14's "
+                    f"0.29091 sealed Gini — the wave-7-caused regression this fixes; KC14 proved 120/31 "
+                    f"completes Porto in 2379s total). The fit-time decision may vary across machines "
+                    f"or timing jitter; replay determinism is preserved because the recorded decision "
+                    f"is replayed, not re-decided"
+                )
             else:
                 tier = (_REFIT_SCALE_DEEP_CELLS if refit_report["rounds"] == 20
                         else _REFIT_SCALE_CELLS)
                 refit_warning = (
                     f"budget-scaled LightGBM refit: ~{refit_report['estimated_cells']:,} matrix cells "
-                    f"exceed the {tier:,} cell tier, so the final refit ran {refit_report['rounds']} rounds / "
-                    f"{refit_report['leaves']} leaves instead of 120/31 (KC14 CTP: 200k×202 was "
+                    f"exceed the {tier:,} cell tier and the full-capacity estimate exceeded the "
+                    f"remaining budget, so the final refit ran {refit_report['rounds']} rounds / "
+                    f"{refit_report['leaves']} leaves instead of "
+                    f"{config.boosting_rounds}/{config.boosting_leaves} (KC14 CTP: 200k×202 was "
                     f"structurally unrunnable at full params; KC12: 500k×469 completed at 120/31 only "
                     f"under a 3600s budget) — deterministic, disclosed, replayed from the artifact"
                 )
@@ -2720,6 +3756,8 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         *([fallback_warning] if fallback_warning else []),
         *([starvation_warning] if starvation_warning else []),
         *multiclass_warnings,
+        # Wave 8 (fix 3): the skipped-tier disclosure (naive-degenerated pool).
+        *([ensemble_skip_warning] if ensemble_skip_warning else []),
         # Fix wave 7 (KC14 CTP/KC12): the budget-scaled refit disclosure —
         # the structurally-unrunnable case must never pass silently.
         *([refit_warning] if refit_warning else []),
@@ -2815,7 +3853,8 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             if len(indices) >= config.min_group:
                 subgroup.append({"group": key, "support": len(indices),
                                  "scores": scores(actual[indices], predicted[indices], scoring_task,
-                                                  decoded=(None if decoded is None else decoded[indices]))})
+                                                  decoded=(None if decoded is None else decoded[indices]),
+                                                  include_logloss=(metric == "logloss"))})
         suppressed = sum(len(indices) < config.min_group for indices in groups.values())
     else:
         suppressed = 0
@@ -2843,7 +3882,8 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         # the report; the budget has always covered it via the candidate
         # deadline, but the wall-clock line item was previously invisible.
         "prework_seconds": prework_seconds,
-        "test": {"support": len(test), "scores": scores(actual, predicted, scoring_task, decoded=decoded),
+        "test": {"support": len(test), "scores": scores(actual, predicted, scoring_task, decoded=decoded,
+                                                        include_logloss=(metric == "logloss")),
                  "subgroups": subgroup,
                  "suppressed_groups": suppressed, "predictions": predicted.tolist(),
                  "prediction_hash": content_hash(_prediction_payload(predicted), ["prediction"])},
@@ -2875,7 +3915,10 @@ def predict_with_report(report: dict, rows: list[dict], history: list[dict] = ()
     Classification returns positive-class probabilities, regression returns values;
     a multiclass report (fix wave 3, KC5 §3.2) returns each row's class
     probability vector, ordered like the report's ``classes`` list.
-    ``history`` (the training rows) is only needed when the model uses derived temporal features.
+    ``history`` (the training rows) is needed when the model uses derived
+    temporal features or a time-series classic arm (fix 4 — the seasonal-naive
+    lookups read the strictly-past target values), and for wave 8 ensembled
+    reports the member models combine exactly as the run did.
     """
     artifact = report["artifact"]
     if artifact.get("kind") == "constant":
@@ -2886,11 +3929,44 @@ def predict_with_report(report: dict, rows: list[dict], history: list[dict] = ()
     config = TrainingConfig.model_validate(report["config"])
     manifest = SplitManifest.model_validate(report["validation_manifest"])
     derived = [Feature.model_validate(feature) for feature in artifact["derived"]]
-    if derived and not history:
-        raise ValueError("this model uses derived features; pass the training rows as history")
+    if (derived or artifact["model"].get("kind") == "ts_classic") and not history:
+        raise ValueError("this model uses derived features or time-series classic lookups; "
+                        "pass the training rows as history")
     missing = set(config.features) - set(rows[0] if rows else {})
     if missing:
         raise ValueError(f"rows are missing model features: {sorted(missing)}")
+    if artifact.get("ensemble") is not None:
+        # Wave 8 (fix 3): the deployed ensemble — each recorded member model
+        # predicts the new rows, then the tier's recorded combination applies
+        # (bagging mean / blend convex weights / the recorded level-1 stacker).
+        ensemble_info = artifact["ensemble"]
+        members = []
+        for record in ensemble_info["members"]:
+            if record["candidate"] == "naive":
+                value = record["model"]["value"]
+                members.append(np.tile(np.asarray(value, dtype=float), (len(rows), 1))
+                               if isinstance(value, list) else np.full(len(rows), float(value)))
+                continue
+            member_derived = [Feature.model_validate(feature) for feature in record["derived"]]
+            members.append(np.asarray(_partition_predictions(
+                list(rows), list(history), manifest, config, member_derived,
+                record["model"], record["encoder"])))
+        tier = ensemble_info["tier"]
+        if tier == "bagging":
+            predicted = np.mean(np.stack(members), axis=0)
+        elif tier == "blend":
+            predicted = np.zeros_like(members[0])
+            for weight, member_predictions in zip(ensemble_info["weights"], members):
+                predicted = predicted + weight * member_predictions
+        else:
+            # The level-1 design is wide exactly when the run was multiclass
+            # (k>2 class probability columns per member).
+            predicted = _predict(_stack_design(members, len(report["classes"]) > 2),
+                                 ensemble_info["stacker"])
+        if predicted.ndim == 2:
+            return [[float(value) for value in row] for row in predicted]
+        predicted = _apply_metric_alignment(predicted, artifact.get("alignment"))
+        return [float(value) for value in predicted]
     predicted = np.asarray(_partition_predictions(list(rows), list(history), manifest, config, derived,
                                                    artifact["model"], artifact["encoder"]))
     if predicted.ndim == 2:
@@ -2955,9 +4031,65 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
     # Fix wave 3 (KC5 §3.2): the label count decides the scoring path, so a
     # multiclass report replays through the same multiclass scores.
     scoring_task = "multiclass" if len(labels) > 2 else config.task
+    # Wave 8 (fix 5, KC12): the binary logloss rides the recorded scores
+    # exactly when the run selected on it — the re-score must compute the
+    # same key set the recorded run did.
+    metric = _resolve_selection_metric(config, labels)
     artifact = report["artifact"]
     decoded = None
-    if artifact.get("kind") == "constant":
+    if artifact.get("ensemble") is not None:
+        # Wave 8 (fix 3): the ensembled replay. Every member is refit from its
+        # recorded replay essentials (mode "full" — train-partition refit at
+        # the recorded rounds/leaves/seed — or "archived" — the inner-fit
+        # model, refit on the recorded inner partition exactly like the
+        # wave-7 inner_fit_fallback), each compared to its recorded model,
+        # then the tier's recorded combination reproduces the predictions:
+        # bagging = member mean, blend = recorded convex weights, stack =
+        # the recorded level-1 model over the members' design. Decision-free
+        # replay — the weights/coefficients/seeds are replayed, never refit.
+        ensemble_info = artifact["ensemble"]
+        members = []
+        for record in ensemble_info["members"]:
+            member_name = record["candidate"]
+            if member_name == "naive":
+                y_training, _ = _target(training, manifest.target, config.task, labels)
+                replayed_model, member_predicted = _naive_artifact(y_training, labels, len(test))
+                if record["model"] != replayed_model:
+                    raise ValueError("ensemble member 'naive' disagrees with training labels")
+                members.append(member_predicted)
+                continue
+            member_derived = [Feature.model_validate(feature) for feature in record["derived"]]
+            if record["mode"] == "archived":
+                member_native = (bool(record["model"].get("categorical"))
+                                 if member_name == "lightgbm" else None)
+                expected, fitted = _fit_model(
+                    [training[index] for index in inner.train_indices],
+                    manifest, config, member_derived, labels, math.inf, member_name,
+                    native=member_native)
+            else:
+                expected, fitted = _fit_model(
+                    training, manifest, config, member_derived, labels, math.inf, member_name,
+                    native=(record.get("native") if member_name == "lightgbm" else None),
+                    rounds=record.get("rounds"), leaves=record.get("leaves"),
+                    seed=record.get("seed"))
+            if record["model"] != expected or record["encoder"] != fitted:
+                raise ValueError("ensemble member model or encoder disagrees with training partition")
+            members.append(_partition_predictions(test, training, manifest, config, member_derived,
+                                                   expected, fitted))
+        tier = ensemble_info["tier"]
+        if tier == "bagging":
+            predicted = np.mean(np.stack(members), axis=0)
+        elif tier == "blend":
+            predicted = np.zeros_like(np.asarray(members[0], dtype=float))
+            for weight, member_predictions in zip(ensemble_info["weights"], members):
+                predicted = predicted + weight * np.asarray(member_predictions, dtype=float)
+        else:
+            predicted = _predict(_stack_design(members, len(labels) > 2), ensemble_info["stacker"])
+        predicted = _apply_metric_alignment(predicted, artifact.get("alignment"))
+        decode_info = artifact.get("decode")
+        if decode_info is not None:
+            decoded = _decode_probabilities(predicted, decode_info["rule"], decode_info["thresholds"])
+    elif artifact.get("kind") == "constant":
         expected, _ = _target(training, manifest.target, config.task, labels)
         replayed_state, predicted = _naive_artifact(expected, labels, len(test))
         if artifact != replayed_state:
@@ -2967,6 +4099,14 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
         selected = report["selected"]
         if selected == "lightgbm" and not config.boosting:
             raise ValueError("training configuration did not enable LightGBM")
+        # Wave 8 (fixes 1/2/4): the new arms replay only when their pool
+        # flag was on — the same tamper guard the boosted candidate has.
+        if selected == "xgboost" and not config.boosting_xgb:
+            raise ValueError("training configuration did not enable XGBoost")
+        if selected == "random_forest" and not config.random_forest:
+            raise ValueError("training configuration did not enable Random Forest")
+        if selected in _TS_CLASSIC_CANDIDATES and not config.timeseries_classics:
+            raise ValueError("training configuration did not enable the time-series classics")
         # Fix wave 7 (KC14 Porto): replay the categorical verdict from the
         # model's own native stamp — the booster text binds it (a flipped
         # stamp rebuilds a different matrix and cannot reproduce the
@@ -3003,7 +4143,8 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
         if decode_info is not None:
             decoded = _decode_probabilities(predicted, decode_info["rule"], decode_info["thresholds"])
     prediction_hash = content_hash(_prediction_payload(predicted), ["prediction"])
-    current_scores = scores(actual, predicted, scoring_task, decoded=decoded)
+    current_scores = scores(actual, predicted, scoring_task, decoded=decoded,
+                            include_logloss=(metric == "logloss"))
     recorded_scores = report["test"]["scores"]
     # Reports written before additive score keys (pr_auc, ...) carry fewer
     # metrics; every RECORDED metric must still match exactly. The recorded
