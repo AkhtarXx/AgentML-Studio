@@ -105,7 +105,7 @@ from urllib.parse import urlsplit
 from contextlib import closing, contextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 
 from libs.harness_core import tabular_io
 from libs.harness_core.models import DatasetProfile
@@ -487,6 +487,44 @@ def check_public_url(url: str) -> None:
         addr = ipaddress.ip_address(info[4][0].split("%")[0])
         if not addr.is_global:
             raise ValueError(f"refusing to fetch {url!r}: host resolves to non-public address {addr}")
+
+
+class _LazySnapshotRows:
+    """A stored version's snapshot rows as a lazily-streamed sequence.
+
+    ``len()`` answers from the sqlite registry (the wave-7 "registry-sourced
+    counts" discipline); iteration streams the version's CSV through
+    ``DataLake._iter_snapshot_row_chunks`` in bounded chunks without ever
+    materializing it. For consumers written against a rows LIST that walk a
+    version at most once — the row-fate index build
+    (``lineage.build_row_fate_index``), the eval-claim recompute
+    (``verification._expected_metric_value``) — this keeps their interface
+    (``len(rows)``, ``for row in rows``) while removing the full
+    materialization underneath (KC12b second wall: the save-receipt path's
+    snapshot reads full-materialized every stored row as Python dicts —
+    ~3.9 KB/row, 45.84M rows ≈ 178 GB — which OOM-killed the Colab run at
+    exit 137 after write/scan/harness/run-card had all completed; the 10M
+    rung passed only because 39 GB fit in the 51 GB VM).
+
+    Honest caveat (the wave-7 one): ``len()`` is the registry's row count —
+    an honestly stored version cannot diverge from it, a hand-tampered CSV
+    can; iteration yields the rows actually on disk.
+    """
+
+    __slots__ = ("_row_count", "_chunks_factory")
+
+    def __init__(
+        self, row_count: int, chunks_factory: Callable[[], Iterator[list[dict[str, Any]]]]
+    ) -> None:
+        self._row_count = row_count
+        self._chunks_factory = chunks_factory
+
+    def __len__(self) -> int:
+        return self._row_count
+
+    def __iter__(self) -> Iterator[dict[str, Any]]:
+        for chunk in self._chunks_factory():
+            yield from chunk
 
 
 class DataLake:
@@ -1476,6 +1514,19 @@ class DataLake:
         (warehouse-sync provenance) keep the natural ``blocker`` severity.
         An empty snapshot on either side skips the comparison with a note
         (zero-row saves are legal; the engine refuses them).
+
+        KC12b second wall, pinned here: the v1 PK branch used to
+        full-materialize the version (``pk_duplicate_findings`` over
+        ``get_snapshot_rows`` — every stored row as Python dicts, ~3.9
+        KB/row), and the Colab 45.84M-row field test died at exit 137
+        (OOM SIGKILL) in exactly this pass — write/scan/harness/run-card
+        had ALL completed first; only the receipt never landed. The 10M
+        rung before it had passed not because the pass was flat but
+        because 39 GB fit in the 51 GB VM. Both branches now stream
+        (``pk_duplicate_findings_streamed`` / the streamed
+        ``compare_versions``) — FIX-10's wave-7 report had disclosed the
+        v2+ drift half as its known remaining wall; the v1 PK half went
+        unmeasured until KC12b.
         """
         from studio import data_quality
 
@@ -1504,8 +1555,16 @@ class DataLake:
 
         if version < 2:
             drift["notes"].append("version 1 has no previous version to compare")
-            pk = data_quality.pk_duplicate_findings(
-                self.get_profile(name), self.get_snapshot_rows(name, version)
+            # KC12b second wall: this pass full-materialized the version via
+            # get_snapshot_rows (~3.9 KB/row as dicts; 45.84M rows ≈ 178 GB)
+            # and OOM-killed the Colab run at exit 137 AFTER write/scan/
+            # harness/run-card had all completed — the try/except around
+            # _write_save_receipt cannot catch a SIGKILL, and the 10M rung
+            # had passed only because 39 GB fit in the 51 GB VM. The PK pass
+            # now streams the version in chunks; the one Counter it holds per
+            # identifier column is the check's own distinct-bounded state.
+            pk = data_quality.pk_duplicate_findings_streamed(
+                self.get_profile(name), lambda: self._iter_snapshot_row_chunks(name, version)
             )
             record(
                 [
@@ -1557,6 +1616,13 @@ class DataLake:
         save sequence in a fresh lake reproduces byte-identical sidecars. The
         eval-claim re-verification (studio/eval_sets.py) persists its status
         flips into ``eval_claims.json`` here as well.
+
+        KC12b second wall: this is the function the Colab 45.84M-row run
+        died in (exit 137, OOM SIGKILL — no byproduct try/except can catch
+        a SIGKILL). Every row-touching consumer it drives now streams
+        (``_build_auto_drift``'s PK/drift passes, the eval-claim recompute)
+        so the receipt pass holds bounded chunks plus each check's own
+        accumulator, never the materialized version(s).
         """
         from studio import eval_sets
 
@@ -1969,12 +2035,77 @@ class DataLake:
         return self._read_csv(csv_path), version, latest
 
     def get_snapshot_rows(self, name: str, version: int) -> list[dict[str, Any]]:
-        """Read stored CSV values for a fixed version without inferring column types."""
-        raw_rows, _, _ = self._read_version_rows(name, version)
+        """Read stored CSV values for a fixed version without inferring column types.
+
+        The materializing form of ``_iter_snapshot_row_chunks`` — one code
+        path, so the streamed and one-shot reads cannot diverge (the wave-7
+        ``content_hash`` discipline). KC12b second wall: the save-receipt
+        path called this directly — ``_write_save_receipt → _build_auto_drift``
+        full-materialized every stored row as Python dicts (~3.9 KB/row;
+        45.84M rows ≈ 178 GB), which exit-137'd the Colab run AFTER the
+        write, scan, harness and run card had all completed. The 10M rung
+        had passed only because 39 GB happened to FIT in the 51 GB VM —
+        the pass was never flat. The save-receipt consumers now stream;
+        this list form remains for the interactive/training readers.
+        """
         return [
-            {key: None if value == "" else value for key, value in row.items()}
-            for row in raw_rows
+            row
+            for chunk in self._iter_snapshot_row_chunks(name, version)
+            for row in chunk
         ]
+
+    def _iter_snapshot_row_chunks(
+        self, name: str, version: int | None = None, *, chunk_rows: int | None = None
+    ) -> Iterator[list[dict[str, Any]]]:
+        """Yield a stored version's SNAPSHOT rows in bounded chunks (KC12b second wall).
+
+        The streaming form of ``get_snapshot_rows`` — the raw-string,
+        empty-cell→None semantics fixed versions read back under (never
+        typed), the same validation errors raised eagerly at call time, rows
+        yielded ``chunk_rows`` at a time (``VERSION_CHUNK_ROWS``, the wave-7
+        FIX-10 chunking) and never materialized as one list. This is the
+        save-receipt path's row source: the v1 PK-continuity pass, the v2+
+        drift engine and the row-fate index all consume the stored versions
+        through it, so a receipt pass at the Criteo 45.84M-row wall holds a
+        chunk plus its own accumulator, not 178 GB of dicts. Chunk
+        boundaries never enter any digest or count.
+        """
+        chunk_rows = VERSION_CHUNK_ROWS if chunk_rows is None else chunk_rows
+        if chunk_rows < 1:
+            raise ValueError(f"chunk_rows must be >= 1, got {chunk_rows}")
+        latest = self.latest_version(name)
+        if version is None:
+            version = latest
+        else:
+            try:
+                version = int(version)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"version must be an int or None, got {version!r}") from exc
+            if version < 1 or not self._version_exists(name, version):
+                raise ValueError(
+                    f"dataset {name!r} has no version {version} "
+                    f"(available: {self._available_versions(name)})"
+                )
+        csv_path = self._version_path(name, version)
+        if not csv_path.exists():
+            raise ValueError(
+                f"version file for {name!r} v{version} is missing ({csv_path}); "
+                "the lake store is corrupted"
+            )
+
+        def stream() -> Iterator[list[dict[str, Any]]]:
+            chunk: list[dict[str, Any]] = []
+            for raw_row in self._iter_csv(csv_path):
+                chunk.append(
+                    {key: None if value == "" else value for key, value in raw_row.items()}
+                )
+                if len(chunk) >= chunk_rows:
+                    yield chunk
+                    chunk = []
+            if chunk:
+                yield chunk
+
+        return stream()
 
     def query(self, name: str, sql: str, version: int | None = None, max_rows: int = 1000) -> dict[str, Any]:
         """Run one read-only SQL SELECT over a stored version as table ``data`` (DuckDB).
@@ -2131,6 +2262,63 @@ class DataLake:
                 chunk = []
         if chunk:
             yield self._typed_rows(chunk, dtype_map)
+
+    def _snapshot_analysis_sample(self, name: str, version: int) -> list[dict[str, Any]]:
+        """The bounded strided analysis sample of one version, in SNAPSHOT semantics.
+
+        The profiling input for the streamed save-receipt consumers (KC12b
+        second wall): ``compare_versions`` and the eval-claim recompute used
+        to profile the FULL materialized snapshot, but the profiler's
+        contract is a row LIST — so the bounded input is the lake's own
+        analysis-sample discipline (``_csv_sample`` strided over the registry
+        row count — the exact input ``_store_version`` itself profiles a
+        version from). Snapshot semantics (empty cell -> None) match
+        ``get_snapshot_rows``, so on any version within
+        ``ANALYSIS_SAMPLE_ROWS`` the sample IS the full snapshot and every
+        downstream finding is byte-identical to the full-read path; above
+        it, profiles are sample-based like every other profile the platform
+        stores. The full-fidelity flip of this arithmetic is P3's
+        DuckDB-side move, out of this fix's scope.
+        """
+        latest = self.latest_version(name)
+        if version is None:
+            version = latest
+        else:
+            try:
+                version = int(version)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"version must be an int or None, got {version!r}") from exc
+            if version < 1 or not self._version_exists(name, version):
+                raise ValueError(
+                    f"dataset {name!r} has no version {version} "
+                    f"(available: {self._available_versions(name)})"
+                )
+        csv_path = self._version_path(name, version)
+        if not csv_path.exists():
+            raise ValueError(
+                f"version file for {name!r} v{version} is missing ({csv_path}); "
+                "the lake store is corrupted"
+            )
+        row_count, _ = self._version_row_counts(name, version)
+        return [
+            {key: None if value == "" else value for key, value in row.items()}
+            for row in self._csv_sample(csv_path, row_count)
+        ]
+
+    def _lazy_snapshot_rows(self, name: str, version: int) -> _LazySnapshotRows:
+        """One stored version as a lazy snapshot-rows sequence (see ``_LazySnapshotRows``).
+
+        Validation is eager — the same dataset/version precedence the old
+        ``get_snapshot_rows`` loads had — so callers keep the ValueError
+        behavior they were written against; the rows themselves stream on
+        iteration and never materialize (KC12b second wall).
+        """
+        self.latest_version(name)
+        version = self._require_stored_version(name, version)
+        row_count, _ = self._version_row_counts(name, version)
+        return _LazySnapshotRows(
+            row_count, lambda: self._iter_snapshot_row_chunks(name, version)
+        )
 
     def list_datasets(self) -> list[DatasetHandle]:
         """All registered datasets, sorted by name (case-insensitive, stable)."""
@@ -2440,13 +2628,22 @@ class DataLake:
         (``lineage.build_row_fate_index``). Because the index is a pure
         function of the lake's two sources of truth, deleting the sidecar
         and rebuilding reproduces the stored file byte-identically.
+
+        KC12b second wall: this used to materialize EVERY version's rows at
+        once (``{version: get_snapshot_rows(...)}`` — N × the ~3.9 KB/row
+        full materialization, so an executor save at the 45.84M-row wall
+        OOMs even harder than the receipt pass that was pinned). The
+        versions now enter as lazy snapshot sequences
+        (``_lazy_snapshot_rows``): the index build walks each version once,
+        so it streams chunk by chunk; the per-key events it accumulates are
+        the index's own distinct-bounded output.
         """
         name = self._validate_name(name)
         self._require_dataset(name)
         entries = self.get_lineage(name)
         latest = self.latest_version(name)
         version_rows = {
-            version: self.get_snapshot_rows(name, version)
+            version: self._lazy_snapshot_rows(name, version)
             for version in range(1, latest + 1)
         }
         key_column = lineage.identifier_column_of(self.get_profile(name))
