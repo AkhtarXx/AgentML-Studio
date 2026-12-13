@@ -5,12 +5,15 @@ operations. The training-prep commands work with versioned split and fit
 artifacts. Human mode prints stdlib-formatted tables, and ``--json`` prints
 JSON payloads for machines.
 
-Exit codes: 0 success, 1 handled error (friendly message on stderr).
+Exit codes: 0 success, 1 handled error (friendly message on stderr) — and,
+since Fix Wave 7, 1 also when `drift` reports blocker-severity findings
+(warning/info findings never gate; a clean or warning-only drift stays 0) —
+2 a `check`/`check --dupes` data problem.
 
 Subcommands::
 
     ingest --name N (--file PATH | --url URL | --rows-json FILE)
-           [--replace] [--max-rows N]
+           [--replace | --append] [--max-rows N]
     ls
     dict NAME
     harness NAME [--refresh]
@@ -193,25 +196,32 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
 
     if args.file:
         handle = tools.ingest_file(
-            args.name, args.file, replace=args.replace, load_kwargs=load_kwargs, target=args.target
+            args.name, args.file, replace=args.replace, append=args.append,
+            load_kwargs=load_kwargs, target=args.target,
         )
         source = f"file {args.file}"
     elif args.url:
         handle = tools.ingest_url(
-            args.name, args.url, replace=args.replace, load_kwargs=load_kwargs, target=args.target
+            args.name, args.url, replace=args.replace, append=args.append,
+            load_kwargs=load_kwargs, target=args.target,
         )
         source = f"url {args.url}"
     else:
         rows = _load_rows_json(args.rows_json)
         if args.max_rows is not None:
             rows = rows[: args.max_rows]
-        handle = tools.lake.register_rows(args.name, rows, replace=args.replace, target=args.target).model_dump()
+        handle = tools.lake.register_rows(
+            args.name, rows, replace=args.replace, append=args.append, target=args.target
+        ).model_dump()
         source = f"rows-json {args.rows_json}"
 
     if args.json:
         _dump_json(handle)
     else:
-        print(f"ingested {handle.get('name')!r} from {source}")
+        # --append is the file→vN+1 seam (P3/P5): the delivery lands as the
+        # NEXT version of the existing dataset, so say which version it became.
+        verb = f"appended version {handle.get('latest_version')} to" if args.append else "ingested"
+        print(f"{verb} {handle.get('name')!r} from {source}")
         _print_handle(handle)
     # KC2 3.4: unnamed header cells auto-named at ingest surface as explicit
     # notes in the ingest output (stdout in human mode; stderr next to the
@@ -603,7 +613,17 @@ def _cmd_drift(args: argparse.Namespace) -> int:
         policy=DriftPolicy.model_validate(_read_config(args.policy)), candidate_policy=candidate,
     )
     _write_training_result(args, result)
-    return 0
+    # Fix Wave 7 (P3: "_cmd_drift still returns 0 unconditionally — receipt
+    # blockers don't gate"): blocker-severity findings now gate the exit code
+    # the way `check`'s data problems do — 1 on any FAILED blocker check, 0 on
+    # a clean or warning-only comparison (warnings are advisory, same
+    # severity discipline as the save receipts). The report is always written
+    # first, so a gating run still leaves the full drift receipt behind.
+    blockers = [
+        check for check in result.get("checks") or []
+        if not check.get("passed") and str(check.get("severity")) == "blocker"
+    ]
+    return 1 if blockers else 0
 
 
 def _verified_materialization(args, artifact, rows, kind, lake):
@@ -1488,7 +1508,16 @@ def _build_parser() -> _Parser:
     source.add_argument("--file", metavar="PATH", help="local csv/tsv/xlsx/zip file")
     source.add_argument("--url", metavar="URL", help="http(s) URL of a csv/tsv/xlsx/zip file")
     source.add_argument("--rows-json", metavar="FILE", help="JSON file with a list of object rows")
-    ingest.add_argument("--replace", action="store_true", help="overwrite an existing dataset")
+    version_mode = ingest.add_mutually_exclusive_group()
+    version_mode.add_argument(
+        "--replace", action="store_true",
+        help="overwrite an existing dataset (FULL RESET: versions, lineage and claims die)",
+    )
+    version_mode.add_argument(
+        "--append", action="store_true",
+        help="register the file as the NEXT version of an existing dataset "
+             "(auto-drift receipt vN->vN+1; never a reset)",
+    )
     ingest.add_argument("--target", metavar="COLUMN", default=None, help="label column (overrides inference; enables leakage screens)")
     ingest.add_argument("--max-rows", type=int, metavar="N", default=None, help="row cap for the loader")
     ingest.set_defaults(func=_cmd_ingest)
@@ -1612,7 +1641,8 @@ def _build_parser() -> _Parser:
     benchmark_imputation.add_argument("--output", metavar="FILE")
     benchmark_imputation.set_defaults(func=_cmd_benchmark_imputation)
 
-    drift = leaf("drift", "compare schema and data against a reference version")
+    drift = leaf("drift", "compare schema and data against a reference version "
+                           "(exit 1 when any blocker-severity finding failed; warnings never gate)")
     drift.add_argument("name", metavar="NAME")
     drift.add_argument("--reference-version", type=int, required=True)
     drift.add_argument("--version", type=int)

@@ -423,10 +423,16 @@ class StudioTools:
         name: str,
         path: str,
         replace: bool = False,
+        append: bool = False,
         load_kwargs: dict[str, Any] | None = None,
         target: str | None = None,
     ) -> dict[str, Any]:
-        handle = self.lake.register_file(name, path, replace=replace, target=target, **(load_kwargs or {}))
+        # ``append`` is the CLI's --append seam (Fix Wave 7, P3/P5): the file
+        # lands as the NEXT version of an existing dataset. Not (yet) exposed
+        # on the MCP tool schema — the operator surface shipped first.
+        handle = self.lake.register_file(
+            name, path, replace=replace, append=append, target=target, **(load_kwargs or {})
+        )
         result = handle.model_dump()
         result["dictionary_pointer"] = self._dictionary_pointer(name)
         return result
@@ -436,10 +442,13 @@ class StudioTools:
         name: str,
         url: str,
         replace: bool = False,
+        append: bool = False,
         load_kwargs: dict[str, Any] | None = None,
         target: str | None = None,
     ) -> dict[str, Any]:
-        return self.lake.register_url(name, url, replace=replace, target=target, **(load_kwargs or {})).model_dump()
+        return self.lake.register_url(
+            name, url, replace=replace, append=append, target=target, **(load_kwargs or {})
+        ).model_dump()
 
     def _dictionary_pointer(self, name: str) -> dict[str, Any]:
         dictionary = self.lake.dictionary(name)

@@ -71,11 +71,15 @@ never `verified`.
 `python -m studio.cli <command>` — every subcommand takes `--json`
 (machine output) and `--root PATH` (lake root). Exit codes: `0` success,
 `1` handled error (friendly message on stderr), `2` `check` found a blocking data problem. A blocked `prep apply` is a
-recorded outcome, not a failure (exit 0).
+recorded outcome, not a failure (exit 0). Since Fix Wave 7, `drift` also
+exits `1` when its comparison contains FAILED blocker-severity findings
+(schema loss, type change, role/unit conflict) — warnings never gate, and
+the full report is always written first. CI scripts that never checked
+`drift`'s exit code are unaffected; those that do now gate on it.
 
 | command | purpose |
 |---------|---------|
-| `ingest --name N (--file P \| --url U \| --rows-json F) [--replace] [--max-rows N] [--target COLUMN]` | register a dataset; files are streamed (capped at 10,000,000 rows unless `--max-rows`) and the harness and dictionary run on a 50k-row strided sample; `--target COLUMN` pins the label |
+| `ingest --name N (--file P \| --url U \| --rows-json F) [--replace \| --append] [--max-rows N] [--target COLUMN]` | register a dataset; files are streamed (capped at 10,000,000 rows unless `--max-rows`) and the harness and dictionary run on a 50k-row strided sample; `--target COLUMN` pins the label. `--append` (Fix Wave 7) registers the source as the NEXT version of an existing dataset — the monthly re-delivery seam: auto-drift receipt vN→vN+1, eval-claims re-verification and a run card all fire on the same version chain; `--replace` is the full reset it always was (versions, lineage and claims die) |
 | `ls` | list datasets |
 | `dict NAME` | auto data dictionary |
 | `harness NAME [--refresh]` | trimmed harness summary |
@@ -139,6 +143,14 @@ agentml-studio prep benchmark-imputation loans --manifest split.json --column lo
 ```
 
 A reference policy can contain `columns`, `missing_delta` and `distribution_distance`. Each named reference column can declare `aliases`, `role`, `unit` and `required`. Supply `--candidate-policy` when candidate units and roles are known. The report includes a dictionary with unresolved roles, both data hashes, numeric or categorical distribution checks, and ODCS and OpenLineage objects. The default thresholds are project conventions.
+
+Exit codes (Fix Wave 7): `0` for a clean or warning-only comparison, `1`
+when any blocker-severity check failed (missing column, type change,
+role/unit conflict). Warning-severity findings (missingness delta,
+distribution distance, join fan-out, PK duplicates) and info findings
+(new columns) never gate — the same severity discipline the save receipts
+use. The report (stdout or `--output`) is always written before the exit
+code is decided, so a gating run leaves the evidence behind.
 
 The imputation benchmark masks observed test cells using a fixed seed. `--strategy covariate` requires `--covariate NAME`. A chronological manifest allows `gap` and enables past-only and offline interpolation comparisons. `--neighbor-graph` accepts JSON mapping an entity to its neighbors and positive weights for offline numeric reconstruction. `--sentinel` is repeatable. The report records original mask status and unresolved counts.
 

@@ -42,6 +42,14 @@ Honest scope, documented per section:
   action's in-memory rows and the stored version can differ by the
   documented CSV-roundtrip lossiness (see ``verify_data_integrity``'s
   caveat), so the card never presents them as one verified value.
+  KC12 fix: the hash is computed STREAMING — the stored CSV is iterated in
+  bounded chunks fed to ``lineage.StreamingContentHash`` (byte-identical to
+  ``content_hash`` over the full read-back by construction) — because the
+  full materialization was THE ingest wall (py-spy-pinned: ~3.9 KB/row,
+  ~178 GB extrapolated at Criteo's 45.8M rows). Row/column counts come
+  from the sqlite registry; the column list from the producing lineage
+  entry (first row fallback for direct saves) — never from re-loading all
+  rows.
 * ``actions`` / ``drift_vs_previous`` come from the tamper-evident lineage
   chain (verified on load). Version N's producing entry is the (N-1)-th
   non-blocked entry with a content hash — the same mapping
@@ -171,16 +179,34 @@ def build_run_card(lake: Any, name: str, version: int | None = None) -> dict[str
     producing = entries[producing_index] if producing_index is not None else None
 
     # ---- data identity: content hash of the stored version as it reads back.
-    # Same canonicalization as the lineage chain (content_hash). Honest caveat
-    # (pre-existing, documented on verify_data_integrity): the lake stores
-    # canonical-string CSVs, so a hash over read-back rows can differ from the
-    # producing entry's content_hash_out by CSV-roundtrip lossiness (e.g. an
-    # action's in-memory string column reads back typed) — the card hashes what
-    # is STORED (the single source of truth), and never claims to re-verify the
-    # in-memory rows the executor hashed.
-    rows = lake.get_rows(name, version)
-    columns = list(producing.columns_after) if producing is not None else (list(rows[0]) if rows else [])
-    content_hash = lineage.content_hash(rows, columns)
+    # Same canonicalization as the lineage chain (content_hash), computed
+    # STREAMING (KC12): the card iterates the stored version CSV in bounded
+    # chunks (``lake._iter_version_row_chunks`` — the streaming form of
+    # ``get_rows``, identical typing semantics) and feeds each chunk to the
+    # incremental hasher, so hashing a version never materializes it (the
+    # full read-back was py-spy-pinned as THE ingest wall: ~3.9 KB/row,
+    # ~178 GB extrapolated at 45.8M rows). Row/column counts stay
+    # registry-sourced (``_version_row_counts`` above); the column list
+    # comes from the producing lineage entry, or the version's first row
+    # when no entry produced it (the exact keys the full read-back used).
+    # Honest caveat (pre-existing, documented on verify_data_integrity): the
+    # lake stores canonical-string CSVs, so a hash over read-back rows can
+    # differ from the producing entry's content_hash_out by CSV-roundtrip
+    # lossiness (e.g. an action's in-memory string column reads back typed)
+    # — the card hashes what is STORED (the single source of truth), and
+    # never claims to re-verify the in-memory rows the executor hashed.
+    chunks = lake._iter_version_row_chunks(name, version)
+    first_chunk = next(chunks, [])
+    columns = (
+        list(producing.columns_after)
+        if producing is not None
+        else (list(first_chunk[0]) if first_chunk else [])
+    )
+    hasher = lineage.StreamingContentHash(columns)
+    hasher.update_rows(first_chunk)
+    for chunk in chunks:
+        hasher.update_rows(chunk)
+    content_hash = hasher.hexdigest()
 
     actions: list[dict[str, Any]] = []
     if producing is not None:

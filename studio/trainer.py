@@ -22,7 +22,7 @@ from libs.harness_core.sota_stats import (
 from libs.harness_core.training_split import SplitManifest, build_split_manifest, split_warnings, verify_split_manifest
 from services.orchestrator_service.orchestrator import HarnessOrchestrator, OrchestrationRequest
 from studio.actions import parse_datetime
-from studio.actions.derive import haversine_km
+from studio.actions.derive import grouped_rolling_values, haversine_km
 from studio.holdout_ledger import (
     TRAIN_FINAL_SCORING,
     VERIFY_REPLAY,
@@ -52,8 +52,26 @@ class Feature(BaseModel):
     operation: Literal[
         "log_abs", "difference", "day_of_week", "lag",
         "hour_of_day", "month", "year", "haversine", "abs_datetime_difference",
+        # Fix wave 7 (KC15 §"Fix priorities" item 2, the Rossmann blind): the
+        # winners' #1 feature family joins the derived vocabulary — per-entity
+        # rolling stats over the most recent ``window`` STRICTLY-EARLIER rows
+        # of each entity×group cell. Implemented in _derive as a thin wrapper
+        # over the SAME pure helper the prep action speaks
+        # (studio.actions.derive.grouped_rolling_values), so trainer-derived
+        # features and prep columns can never disagree about the math.
+        # columns = [value, entity, *group columns] (2-4); the cell is
+        # (entity, *groups) and the causal order is the manifest's time
+        # column, exactly like ``lag``.
+        "rolling_stat",
     ]
     columns: list[str] = Field(min_length=1, max_length=4)
+    # Fix wave 7 (KC15): the rolling window (past observations per cell) and
+    # the stat reduced over it. Defaults keep a bare
+    # Feature(operation="rolling_stat") meaningful (7-day rolling mean, the
+    # Rossmann winners' canonical window family); ignored by every other
+    # operation.
+    window: int = Field(default=7, ge=1, le=10000)
+    stat: Literal["mean", "median", "std", "count"] = "mean"
 
 
 class TrainingConfig(BaseModel):
@@ -77,7 +95,12 @@ class TrainingConfig(BaseModel):
     # beat lightgbm's 0.0282 despite lightgbm's inner AUC 0.7015); KC4 HHP
     # measured mae selection shipping the wrong candidate (lightgbm won inner
     # MAE while losing RMSE) — "auc" and "rmse" are the escape metrics.
-    selection_metric: Literal["auto", "brier", "auc", "mae", "rmse", "logloss"] = "auto"
+    # Fix wave 7 adds the two competition metrics the campaign measured as
+    # unselectable: "qwk" for k>2 classification (KC13: "no QWK/ordinal
+    # metric anywhere — selection_metric offers brier/auc/mae/rmse/logloss
+    # only" while Prudential's metric IS QWK) and "rmspe" for regression
+    # (KC12: "binary logloss not selectable" on Criteo; Rossmann's metric).
+    selection_metric: Literal["auto", "brier", "auc", "mae", "rmse", "logloss", "qwk", "rmspe"] = "auto"
     # Fix wave 3 (KC4 HHP §3.4): the regression boosted candidate's objective.
     # "regression_l1" (default, unchanged) | "regression" (L2) | "tweedie".
     # The fixed-L1 LightGBM predicted ~0 for everyone on the 84.5%-zero
@@ -144,6 +167,57 @@ class TrainingConfig(BaseModel):
     # can still be lost to split geometry — raise the threshold if so.
     rare_class_action: Literal["fail", "exclude", "merge"] = "fail"
     rare_class_min_rows: int = Field(default=10, ge=1)
+    # Fix wave 7 (KC13, the Prudential blind; KC14 Prudential): the ordinal
+    # decode rule for k>2 targets. KC13 measured ~99% of the Prudential gap
+    # living in the DECODE, not the model: the same probabilities scored
+    # 0.5734 (argmax) / 0.6165 (round-expected, +0.043 free) / 0.6780
+    # (oracle 7-threshold tuning) — "+0.0992 QWK = 78% of the gap" (KC14).
+    # "argmax" (default) keeps the historical decode byte-identical;
+    # "round_expected" decodes round(sum(i * p_i)) — the zero-parameter
+    # ordinal decode; "qwk_optimal" fits k-1 thresholds on the
+    # INNER-VALIDATION predictions by greedy coordinate search maximizing
+    # QWK (the 1st-place winner's documented method), records them in the
+    # artifact, and verify_training_run replays them exactly. Binary
+    # classification is unchanged under every rule (argmax == the only
+    # decode); regression configs fail loudly (the option is ordinal-only).
+    decision_rule: Literal["argmax", "qwk_optimal", "round_expected"] = "argmax"
+    # Fix wave 7 (KC14 Allstate / KC15 Rossmann — "the two cheapest large
+    # wins"): post-fit metric alignment on the inner-validation predictions.
+    # KC14 measured the log-target trick alone worth −36 MAE on Allstate;
+    # KC15 measured RMSPE-optimal shrinkage 0.9351 → −0.0116 on Rossmann —
+    # free, post-processing gains the trainer had no vocabulary for. The
+    # factor is fit on the selected candidate's out-of-sample inner
+    # predictions (median-shift for mae, variance scaling for rmse,
+    # f* = sum(yhat/y)/sum(yhat^2/y^2) for rmspe — the zero-exclusion
+    # convention), recorded in the artifact, applied to the test
+    # predictions and replayed exactly by verify_training_run. Default
+    # False keeps every existing run byte-identical. Regression-only;
+    # classification configs fail loudly.
+    metric_alignment: bool = False
+    # Fix wave 7 (KC14 Porto): how the boosted candidate reads
+    # integer-coded nominal columns. KC14 measured native_categorical=True
+    # as a per-dataset trap (Porto: −0.0243 Gini vs one-hot on identical
+    # folds; Amazon: +0.016 AUC) — "needs arbitration logic or per-comp
+    # probing, not a fixed default." "auto" (the new default) fits BOTH
+    # paths on the inner split and selects the better inner metric
+    # (deterministic, validation-only; ties -> one-hot), recording which
+    # won and why in the report; "native" and "onehot" are the explicit
+    # overrides. native_categorical=False keeps its wave-3 meaning (force
+    # one-hot, no arbitration).
+    categorical_strategy: Literal["auto", "native", "onehot"] = "auto"
+    # Fix wave 7 (KC15 §"Fix priorities" item 1, the Rossmann blind): the
+    # declared entity/grouping-variable columns. KC15 measured Store
+    # (1,115 distinct) riding the matrix as plain numeric — "the per-entity
+    # signal that decides the comp is invisible to its typing rules
+    # (1000-cap + packed-int rule)" — because the encoder's guards were
+    # written for measurements. A declared entity IS a grouping variable,
+    # not a measurement: these columns route to the categorical path
+    # (native code maps for the boosted candidate) regardless of the
+    # 1000-distinct cap, the 5% distinct-share guard and the packed-int
+    # rule. They must be training features, or the manifest's group column
+    # (declaring the split's group key as an entity opts it INTO the matrix
+    # — the only way the protected split keys ever become features).
+    entity_columns: list[str] = Field(default_factory=list)
 
 
 class CalibrationArm(BaseModel):
@@ -241,6 +315,27 @@ def _derive(rows, manifest, specs):
                     if usable:
                         previous = float(np.median(usable))
             continue
+        if spec.operation == "rolling_stat":
+            # Fix wave 7 (KC15, the Rossmann blind): the winners' #1 feature
+            # family — per-entity rolling stats inside entity×group cells,
+            # strictly causal over the manifest's time axis. A thin wrapper
+            # over the SAME pure helper the prep action speaks, so the
+            # trainer's derived features and prep columns are the same
+            # numbers by construction. columns = [value, entity, *groups].
+            if not manifest.time_column:
+                raise ValueError("rolling_stat requires a chronological manifest")
+            reduced = grouped_rolling_values(
+                rows,
+                entity_column=spec.columns[1],
+                group_columns=spec.columns[2:],
+                value_column=column,
+                order_column=manifest.time_column,
+                window=spec.window,
+                stats=[spec.stat],
+            )
+            for row, values in zip(output, reduced):
+                row[spec.name] = values[spec.stat]
+            continue
         for source, row in zip(rows, output):
             first = parse_dirty_numeric(source.get(column))
             if spec.operation == "day_of_week":
@@ -299,11 +394,11 @@ _INT_CATEGORY_MAX_DISTINCT = 1000
 _INT_CATEGORY_DISTINCT_SHARE = 0.05
 
 
-def _integer_nominal_codes(numbers, observed_count):
+def _integer_nominal_codes(numbers, observed_count, *, entity=False):
     """Code map for an integer-coded nominal column, or None to stay numeric.
 
     A column routes to the categorical path only when EVERY observed value is
-    an integer AND all three guards hold:
+    an integer AND the guards hold:
 
     1. 2 <= distinct count <= ``_INT_CATEGORY_MAX_DISTINCT`` — entity-scale
        keys (Amazon's RESOURCE at 7,518 distinct, MGR_ID at 4,243) stay
@@ -319,25 +414,37 @@ def _integer_nominal_codes(numbers, observed_count):
        code scales (Amazon's 117961-style 6-digit ROLE_* codes) have large
        gaps everywhere.
 
+    Fix wave 7 (KC15): ``entity=True`` — a DECLARED entity/grouping column —
+    skips all three guards. KC15 measured Rossmann's Store (1,115 distinct,
+    packed 1..1115 integers) riding the matrix as plain numeric because the
+    1000-cap AND the packed-int rule both fired: "the per-entity signal that
+    decides the comp is invisible to its typing rules." An entity IS a
+    grouping variable, not a measurement — the guards exist to protect
+    measured scales, and none of them describes an entity key. The
+    all-integer check stays (a non-integral entity column is a measured
+    scale, whatever its cardinality) as does the constant check (a
+    single-distinct column is a constant, not a vocabulary).
+
     Returns ``{"codes": {value_key: code}, "missing_code": n}`` with codes
     keyed by the canonical integer string (JSON-stable, replay-safe), or
     None when the column stays numeric.
     """
     distinct = sorted(set(numbers))
-    if len(distinct) < 2 or len(distinct) > _INT_CATEGORY_MAX_DISTINCT:
+    if len(distinct) < 2 or any(value != int(value) for value in distinct):
         return None
-    if any(value != int(value) for value in distinct):
-        return None  # a continuous measurement scale, whatever its cardinality
-    if len(distinct) >= observed_count * _INT_CATEGORY_DISTINCT_SHARE:
-        return None
-    gaps = [later - earlier for earlier, later in zip(distinct, distinct[1:])]
-    if float(np.median(gaps)) <= 1.0:
-        return None  # packed ordinal/count scale: values carry magnitude meaning
+    if not entity:
+        if len(distinct) > _INT_CATEGORY_MAX_DISTINCT:
+            return None
+        if len(distinct) >= observed_count * _INT_CATEGORY_DISTINCT_SHARE:
+            return None
+        gaps = [later - earlier for earlier, later in zip(distinct, distinct[1:])]
+        if float(np.median(gaps)) <= 1.0:
+            return None  # packed ordinal/count scale: values carry magnitude meaning
     return {"codes": {str(int(value)): code for code, value in enumerate(distinct)},
             "missing_code": len(distinct)}
 
 
-def _fit_encoder(rows, columns, sentinels):
+def _fit_encoder(rows, columns, sentinels, entities=frozenset()):
     encoded = {}
     for column in columns:
         observed = [row[column] for row in rows if cell_status(row.get(column), numeric=False, sentinels=sentinels) == "observed"]
@@ -345,7 +452,11 @@ def _fit_encoder(rows, columns, sentinels):
         if not observed:
             encoded[column] = {"kind": "unresolved"}
         elif len(numbers) >= len(observed) * .85:
-            codes = _integer_nominal_codes(numbers, len(observed)) if len(numbers) == len(observed) else None
+            # Fix wave 7 (KC15): a DECLARED entity column routes to the
+            # categorical path regardless of the measurement-scale guards —
+            # the entity IS a grouping variable, not a measurement.
+            codes = (_integer_nominal_codes(numbers, len(observed), entity=column in entities)
+                     if len(numbers) == len(observed) else None)
             if codes is not None:
                 # Integer-coded nominal (KC5 §3.7): keep the existing one-hot
                 # top-16 treatment for the non-boosted candidates and record
@@ -397,15 +508,20 @@ def _categorical_feature(encoder, native=False):
     return indices
 
 
+def _matrix_width(encoder, native):
+    """Design-matrix width under the emission plan (fix wave 7, KC12/KC14:
+    the refit budget scales on the exact cell count the matrix will cost)."""
+    return 1 + sum(2 if info["kind"] == "numeric" else
+                   (2 if code_mode else 1 + len(info["categories"])) if info["kind"] == "categorical"
+                   else 1
+                   for _, info, code_mode in _categorical_plan(encoder, native))
+
+
 def _matrix(rows, encoder, sentinels, *, native=False):
     if not rows:
         raise ValueError("a training or evaluation partition is empty")
     plan = _categorical_plan(encoder, native)
-    width = 1 + sum(2 if info["kind"] == "numeric" else
-                    (2 if code_mode else 1 + len(info["categories"])) if info["kind"] == "categorical"
-                    else 1
-                    for _, info, code_mode in plan)
-    matrix = np.empty((len(rows), width), dtype=float)
+    matrix = np.empty((len(rows), _matrix_width(encoder, native)), dtype=float)
     for index, row in enumerate(rows):
         vector = [1.]
         for column, info, code_mode in plan:
@@ -528,7 +644,8 @@ def _boosting_params(config, labels):
 
 
 def _fit_boosting(matrix, values, task, seed, deadline, *, objective=None, num_class=None,
-                  variance_power=None, max_delta_step=None, categorical_feature=()):
+                  variance_power=None, max_delta_step=None, categorical_feature=(),
+                  rounds=120, leaves=31):
     import lightgbm as lgb
 
     def check_budget(_):
@@ -541,7 +658,7 @@ def _fit_boosting(matrix, values, task, seed, deadline, *, objective=None, num_c
         "objective": objective or ("binary" if task == "classification" else "regression_l1"),
         "seed": seed % (2**31 - 1),
         "deterministic": True, "force_col_wise": True, "num_threads": 1,
-        "verbosity": -1, "num_leaves": 31, "learning_rate": .05,
+        "verbosity": -1, "num_leaves": leaves, "learning_rate": .05,
     }
     if num_class is not None:
         params["num_class"] = num_class
@@ -556,7 +673,11 @@ def _fit_boosting(matrix, values, task, seed, deadline, *, objective=None, num_c
     booster = lgb.train(
         params,
         dataset,
-        num_boost_round=120,
+        # Fix wave 7 (KC14 CTP / KC12): the candidate fits keep the pinned
+        # 120 rounds; the FINAL REFIT may run budget-scaled (fewer rounds,
+        # fewer leaves) when the data size makes the full-parameter refit
+        # structurally unrunnable inside the remaining budget.
+        num_boost_round=rounds,
         callbacks=[check_budget],
     )
     check_budget(None)
@@ -617,7 +738,115 @@ def _fit_ridge_cv(matrix, values, deadline):
                         *(float(weight) for weight in fitted.coef_[1:])]}
 
 
-def _multiclass_scores(values, predictions):
+# --- Fix wave 7 (KC13/KC14 Prudential): the ordinal decode ----------------------
+#
+# KC13 measured ~99% of the Prudential gap in the DECODE, not the model:
+# the tool's own probabilities scored 0.5734 argmax / 0.6165 round-expected
+# / 0.6780 with oracle 7-threshold tuning, and KC14 priced the same trick at
+# "+0.0992 QWK = 78% of the gap" — "QWK-optimal thresholds on the tool's own
+# probabilities: 0.65166 = 95.9% depth". The 1st-place winner's documented
+# method is exactly this: cutoff optimization on the expected response.
+
+#: Candidate positions for the greedy coordinate search, capped so the search
+#: stays deterministic-cost-bounded on large validation sets (stride over the
+#: sorted distinct midpoints — the only positions where a decode can change).
+_QWK_GRID_CAP = 129
+#: Coordinate-search passes over the k-1 thresholds (early exit when stable).
+_QWK_SEARCH_PASSES = 3
+
+
+def _quadratic_weighted_kappa(values, decoded, k):
+    """Quadratic weighted kappa between integer class codes (0..k-1).
+
+    QWK = 1 - sum(w * O) / sum(w * E) with w_ij = (i-j)^2 / (k-1)^2, O the
+    observed confusion histogram and E its outer-product expectation. The
+    Prudential/Krakower metric. None when the denominator degenerates (a
+    constant-vs-constant confusion carries no agreement information).
+    """
+    values = np.asarray(values).astype(np.int64)
+    decoded = np.asarray(decoded).astype(np.int64)
+    if not len(values):
+        return None
+    observed = np.bincount(values * k + decoded, minlength=k * k).reshape(k, k).astype(float)
+    weights = (np.arange(k)[:, None] - np.arange(k)[None, :]) ** 2 / max(1.0, (k - 1) ** 2)
+    expected = np.outer(observed.sum(axis=1), observed.sum(axis=0)) / len(values)
+    denominator = float((weights * expected).sum())
+    if denominator <= 0.0:
+        return None
+    return 1.0 - float((weights * observed).sum()) / denominator
+
+
+def _decode_probabilities(probabilities, rule, thresholds):
+    """Ordinal decode of a (n, k) probability matrix -> integer class codes.
+
+    Both non-argmax rules read the expected response E = sum(i * p_i):
+    "round_expected" rounds E (banker's rounding at exact halves, a
+    measure-zero boundary); "qwk_optimal" counts how many of the k-1 fitted
+    thresholds are <= E (class = #{t_j <= E}), the cumulative-cutoff
+    formulation the Prudential winner optimized (KC13: "+0.0992 QWK = 78%
+    of the gap").
+    """
+    probabilities = np.asarray(probabilities, dtype=float)
+    k = probabilities.shape[1]
+    expected = probabilities @ np.arange(k, dtype=float)
+    if rule == "round_expected":
+        return np.clip(np.rint(expected), 0, k - 1).astype(np.int64)
+    if rule == "qwk_optimal":
+        ordered = np.asarray(thresholds, dtype=float)
+        return np.searchsorted(ordered, expected, side="right").astype(np.int64)
+    raise ValueError(f"unknown decision rule {rule!r}")
+
+
+def _fit_qwk_thresholds(probabilities, values, k):
+    """k-1 QWK-optimal decode thresholds by greedy coordinate search.
+
+    Fit on the INNER-VALIDATION predictions only (out-of-sample — the same
+    rows the pool's selection metric reads), the 1st-place winner's
+    documented method (KC13: the same probabilities argmax-decode to 0.5734
+    but carry 0.67797 with tuned cutoffs). Candidates are the midpoints
+    between consecutive distinct expected values (stride-capped for cost);
+    the incumbent starts at the k-1 equal-frequency quantiles of E (every
+    class starts with decode membership); each coordinate is swept in order
+    within its neighbours' bounds; strictly-better wins, ties keep the
+    earlier candidate; the search stops after a pass with no improvement.
+    Fully deterministic.
+    """
+    probabilities = np.asarray(probabilities, dtype=float)
+    values = np.asarray(values).astype(np.int64)
+    expected = probabilities @ np.arange(k, dtype=float)
+    if k < 2:
+        return []
+    unique = np.unique(expected)
+    if len(unique) < 2:
+        # A constant expected response (the prior's degenerate case): every
+        # threshold position decodes identically; keep the quantile incumbent.
+        return [float(np.quantile(expected, (position + 1) / k)) for position in range(k - 1)]
+    grid = (unique[:-1] + unique[1:]) / 2
+    if len(grid) > _QWK_GRID_CAP:
+        grid = grid[np.linspace(0, len(grid) - 1, _QWK_GRID_CAP).astype(int)]
+    thresholds = np.quantile(expected, [(position + 1) / k for position in range(k - 1)])
+    best = _quadratic_weighted_kappa(
+        values, np.searchsorted(thresholds, expected, side="right"), k)
+    for _ in range(_QWK_SEARCH_PASSES):
+        improved = False
+        for position in range(k - 1):
+            lower = thresholds[position - 1] if position else -np.inf
+            upper = thresholds[position + 1] if position + 1 < k - 1 else np.inf
+            for candidate in grid:
+                if not lower <= candidate <= upper:
+                    continue
+                trial = thresholds.copy()
+                trial[position] = candidate
+                score = _quadratic_weighted_kappa(
+                    values, np.searchsorted(trial, expected, side="right"), k)
+                if score is not None and (best is None or score > best):
+                    thresholds, best, improved = trial, score, True
+        if not improved:
+            break
+    return [float(threshold) for threshold in thresholds]
+
+
+def _multiclass_scores(values, predictions, decoded=None):
     """Deterministic multiclass scores (fix wave 3, KC5 §3.2).
 
     ``values`` are sorted-index class codes; ``predictions`` the (n, k)
@@ -625,6 +854,12 @@ def _multiclass_scores(values, predictions):
     the per-class one-vs-rest Brier summary (aligned with the sorted label
     list in the report's ``classes``) is the calibration reporting — kept
     simple and deterministic, no resampling, no per-class refits.
+
+    Fix wave 7 (KC13/KC14): ``qwk`` — the quadratic weighted kappa of the
+    decoded classes — joins the score set, decoded by argmax unless
+    ``decoded`` codes are supplied (the decision-rule decode of fixes 1:
+    KC13 measured argmax costing ~0.10 QWK vs the tuned cutoffs on the same
+    probabilities; the key makes that gap visible in every report).
     """
     values = np.asarray(values).astype(np.int64)
     predictions = np.asarray(predictions, dtype=float)
@@ -633,9 +868,14 @@ def _multiclass_scores(values, predictions):
     picked = np.clip(predictions[np.arange(len(values)), values], 1e-12, None)
     briers = [float(np.mean((onehot[:, index] - predictions[:, index]) ** 2))
               for index in range(predictions.shape[1])]
+    # Fix wave 7 (KC13/KC14 Prudential): the decode under score — argmax
+    # (the historical default) or the decision-rule codes.
+    codes = (predictions.argmax(axis=1) if decoded is None
+             else np.asarray(decoded).astype(np.int64))
     return {
         "logloss": float(-np.mean(np.log(picked))),
-        "accuracy": float(np.mean(predictions.argmax(axis=1) == values)),
+        "accuracy": float(np.mean(codes == values)),
+        "qwk": _quadratic_weighted_kappa(values, codes, predictions.shape[1]),
         "brier_macro": float(np.mean(briers)),
         "per_class_brier": briers,
         "class_support": [int(count) for count in support],
@@ -648,7 +888,23 @@ def _multiclass_scores(values, predictions):
 # HIGHER inner-validation score (KC4 WNV: lightgbm's inner AUC 0.7015 vs
 # the constant's 0.5 — the metric-blind comparison would have kept the
 # constant, which is exactly the bug the option exists to fix).
-_SELECTION_HIGHER_IS_BETTER = frozenset({"auc"})
+# Fix wave 7 (KC13): QWK is a higher-is-better agreement score too —
+# Prudential's competition metric, now selectable.
+_SELECTION_HIGHER_IS_BETTER = frozenset({"auc", "qwk"})
+
+
+def _selection_improves(candidate_score, incumbent_score, metric):
+    """Does ``candidate_score`` beat ``incumbent_score`` under the metric's
+    direction? (None scores never win; a None incumbent always loses — the
+    pool's existing ``best is None or improves`` comparison, extracted so the
+    wave-7 categorical arbitration and metric-alignment stages read the
+    same rule the pool does.)"""
+    if candidate_score is None:
+        return False
+    if incumbent_score is None:
+        return True
+    return (candidate_score > incumbent_score if metric in _SELECTION_HIGHER_IS_BETTER
+            else candidate_score < incumbent_score)
 
 
 def _resolve_selection_metric(config, labels):
@@ -659,11 +915,16 @@ def _resolve_selection_metric(config, labels):
     and label count. KC4 measured the cost of the fixed defaults — WNV:
     brier selection shipped the constant while lightgbm's inner AUC was
     0.7015; HHP: mae selection shipped the candidate that lost RMSE.
+
+    Fix wave 7 (KC13/KC12): "qwk" joins the k>2 choices (KC13: "no
+    QWK/ordinal metric anywhere" while Prudential's metric IS QWK) and
+    "rmspe" the regression choices (KC12: Rossmann/Criteo-style relative
+    metrics were unselectable).
     """
     if config.task == "regression":
-        default, allowed = "mae", ("mae", "rmse")
+        default, allowed = "mae", ("mae", "rmse", "rmspe")
     elif labels is not None and len(labels) > 2:
-        default, allowed = "logloss", ("logloss",)
+        default, allowed = "logloss", ("logloss", "qwk")
     else:
         default, allowed = "brier", ("brier", "auc")
     if config.selection_metric == "auto":
@@ -678,18 +939,26 @@ def _resolve_selection_metric(config, labels):
     return config.selection_metric
 
 
-def scores(values, predictions, task):
+def scores(values, predictions, task, *, decoded=None):
     values = np.asarray(values)
     predictions = np.asarray(predictions)
     if task == "multiclass" or (task == "classification" and predictions.ndim == 2):
         # k>2 classification (fix wave 3): the trainer passes "multiclass"
         # explicitly; the ndim fallback keeps external callers (monitor,
         # notebook) correct when they hand the recorded config task through.
-        return _multiclass_scores(values, predictions)
+        return _multiclass_scores(values, predictions, decoded)
     values = values.astype(float)
     if task == "regression":
         errors = np.abs(values - predictions)
-        return {"mae": float(np.mean(errors)), "rmse": float(np.sqrt(np.mean(errors ** 2)))}
+        # Fix wave 7 (KC12/KC15): rmspe joins the regression score set —
+        # Rossmann's metric, zero-exclusion convention (KC15: TS_GATE_04
+        # matched the RMSPE zero-exclusion convention), None when no row has
+        # a nonzero target. Additive key: recorded metrics still replay.
+        nonzero = values != 0
+        rmspe = (float(np.sqrt(np.mean(((values[nonzero] - predictions[nonzero]) / values[nonzero]) ** 2)))
+                if nonzero.any() else None)
+        return {"mae": float(np.mean(errors)), "rmse": float(np.sqrt(np.mean(errors ** 2))),
+                "rmspe": rmspe}
     probabilities = np.clip(predictions, 1e-12, 1 - 1e-12)
     bins = np.minimum((probabilities*10).astype(int), 9)
     ece = sum(
@@ -765,6 +1034,119 @@ def scores(values, predictions, task):
     result["calibration_slope"] = None if slope is None else float(slope)
     result["calibration_intercept"] = None if intercept is None else float(intercept)
     return result
+
+
+# --- Fix wave 7 (KC14 Allstate / KC15 Rossmann): post-fit metric alignment ------
+
+def _fit_metric_alignment(valid_predictions, y_valid, metric):
+    """Metric-optimal post-fit alignment fit on the INNER-VALIDATION
+    predictions (fix wave 7, KC14/KC15 — "the two cheapest large wins").
+
+    One closed-form parameter per selection metric, each the minimizer of
+    that metric over a scalar correction of the predictions:
+
+    * mae — median shift: c* = median(y - yhat) minimizes E|y - (yhat + c)|;
+      KC14 measured the analogous log-target trick alone worth −36 MAE on
+      Allstate (the trainer flags the skew but had no post-fit correction).
+    * rmse — variance scaling: f* = sum(yhat*y)/sum(yhat^2), the
+      regression-through-origin slope minimizing sum((y - f*yhat)^2).
+    * rmspe — shrinkage: f* = sum(yhat/y)/sum(yhat^2/y^2) over the nonzero
+      targets (the zero-exclusion convention), minimizing
+      sum((1 - f*yhat/y)^2); KC15 measured 0.9351 → −0.0116 sealed RMSPE
+      on Rossmann for exactly this factor.
+
+    Returns the alignment record (replay data) or None when the metric has
+    no scalar alignment (auc/qwk/logloss/brier — rank- or
+    likelihood-based, invariant to nothing useful here) or the correction
+    is undefined (a degenerate denominator). Deterministic: medians,
+    closed forms, no search.
+    """
+    predictions = np.asarray(valid_predictions, dtype=float).ravel()
+    values = np.asarray(y_valid, dtype=float)
+    if metric == "mae":
+        # The L1-optimal location shift.
+        return {"kind": "median_shift", "shift": float(np.median(values - predictions))}
+    if metric == "rmse":
+        denominator = float(np.sum(predictions * predictions))
+        if denominator <= 0.0:
+            return None
+        return {"kind": "variance_scaling", "factor": float(np.sum(predictions * values) / denominator)}
+    if metric == "rmspe":
+        nonzero = values != 0
+        if not nonzero.any():
+            return None
+        ratios = predictions[nonzero] / values[nonzero]
+        denominator = float(np.sum(ratios * ratios))
+        if denominator <= 0.0:
+            return None
+        # KC15's RMSPE-optimal shrinkage, measured 0.9351 on Rossmann.
+        return {"kind": "rmspe_shrinkage", "factor": float(np.sum(ratios) / denominator)}
+    return None
+
+
+def _apply_metric_alignment(predictions, alignment):
+    """Replay the recorded alignment exactly: predictions + shift, or x factor."""
+    if not alignment:
+        return predictions
+    if alignment.get("kind") == "median_shift":
+        return np.asarray(predictions) + alignment["shift"]
+    return np.asarray(predictions) * alignment["factor"]
+
+
+# --- Fix wave 7 (KC14 CTP / KC12): the budget-scaled LightGBM refit -------------
+
+#: Cell-count tiers for the final LightGBM refit. The candidate fits keep
+#: their pinned 120 rounds / 31 leaves at any size (the budget gates them);
+#: the REFIT runs at full data size and KC14 measured it structurally
+#: unrunnable there: "200k x 202 structurally unrunnable — prework 1197s +
+#: refit exceeds 3600s max" while KC12 pinned the same wall at 500kx469
+#: (1250.9s completed, 1M OOM). Above 20M matrix cells the refit scales to
+#: 40 rounds / 15 leaves; above 80M to 20 / 15 (KC12's 234M-cell rung lands
+#: in the deep tier). Deterministic in the cell count, disclosed in the
+#: report, recorded in the artifact for byte-identical replay.
+_REFIT_SCALE_CELLS = 20_000_000
+_REFIT_SCALE_DEEP_CELLS = 80_000_000
+#: Safety multiple on the estimated scaled-refit cost before attempting the
+#: refit (the estimate is a first-order rows x rounds x leaves scaling of the
+#: measured inner fit; the derive/encoder passes it does not model get the
+#: slack).
+_REFIT_ESTIMATE_FACTOR = 1.5
+
+
+def _scaled_refit_params(cells):
+    """(rounds, leaves) for a refit of ``cells`` matrix cells (fix wave 7)."""
+    if cells > _REFIT_SCALE_DEEP_CELLS:
+        return (20, 15)
+    if cells > _REFIT_SCALE_CELLS:
+        return (40, 15)
+    return (120, 31)
+
+
+def _plan_boost_refit(train_rows_count, fit_rows_count, inner_seconds, width, native, deadline):
+    """Plan the LightGBM final refit: scaled params, or the inner-fit model.
+
+    Called with the INNER-fit encoder state's matrix width (deterministic;
+    the refit's own state can differ only in category fills, never in the
+    plan), the measured inner-fit wall seconds, and the run deadline. When
+    the scaled refit is still estimated to exceed the remaining budget,
+    the plan falls back to the INNER-FIT model — the already-fitted
+    candidate artifact, disclosed in the report and replayed by
+    verify_training_run from the recorded mode. The default small-data
+    plan (120/31, mode "full") changes nothing: no scaling, no fallback.
+    """
+    cells = train_rows_count * width
+    rounds, leaves = _scaled_refit_params(cells)
+    plan = {"mode": "full", "rounds": rounds, "leaves": leaves, "cells": cells,
+            "native": bool(native)}
+    if (rounds, leaves) == (120, 31):
+        return plan
+    remaining = deadline - time.monotonic()
+    estimate = (inner_seconds * (train_rows_count / max(1, fit_rows_count))
+                * (rounds / 120) * (leaves / 31) * _REFIT_ESTIMATE_FACTOR)
+    if estimate >= remaining:
+        plan["mode"] = "inner_fit_fallback"
+        plan["estimated_seconds"] = estimate
+    return plan
 
 
 def harness_payload(dataset: str, rows: list[dict], target: str, *,
@@ -1472,6 +1854,24 @@ def _validate_features(manifest, config, prohibited):
         raise ValueError("training feature names must be unique")
     if unknown := set(config.features) - set(manifest.columns):
         raise ValueError(f"unknown features: {sorted(unknown)}")
+    # Fix wave 7 (KC15): the entity opt-in. A declared entity must be a
+    # training feature or the manifest's group column; declaring the split's
+    # group key as an entity opts it INTO the matrix (the one way a
+    # protected split key ever becomes a feature — KC15's Rossmann case:
+    # Store both defines the per-store split and carries the per-entity
+    # signal). Leakage prohibitions are NOT relaxed: a prohibited entity
+    # column keeps raising (confirmed_features remains the escape hatch).
+    entities = set(config.entity_columns)
+    invalid_entities = entities - set(config.features) - (
+        {manifest.group_column} if manifest.group_column else set())
+    if invalid_entities:
+        raise ValueError(
+            f"entity_columns must be training features or the manifest's group column: "
+            f"{sorted(invalid_entities)} (KC15: the entity IS a grouping variable — declare "
+            f"the column as a feature, or as the split's group key)"
+        )
+    if manifest.group_column and manifest.group_column in entities:
+        protected.discard(manifest.group_column)
     if rejected := set(config.features).intersection(protected | prohibited):
         raise ValueError(
             f"training features are target, split keys or excluded by policy: {sorted(rejected)} "
@@ -1480,13 +1880,30 @@ def _validate_features(manifest, config, prohibited):
         )
     names = set(manifest.columns)
     for spec in config.derived:
-        count = _DERIVED_COLUMN_COUNTS.get(spec.operation, 1)
-        if (spec.name in names or len(spec.columns) != count
-                or not set(spec.columns).issubset(
-                    set(config.features)
-                    | ({manifest.time_column} if spec.operation in _DATETIME_SOURCE_OPERATIONS else set())
-                )
-                or set(spec.columns).intersection(prohibited | {manifest.target, manifest.group_column})):
+        if spec.operation == "rolling_stat":
+            # Fix wave 7 (KC15): columns = [value, entity, *group keys]. The
+            # value is an ordinary training feature; the entity/group keys
+            # may additionally read the manifest's group column — the rolling
+            # OUTPUT rides the matrix, the key never does, exactly like the
+            # datetime ops reading the protected time column. The causal
+            # order is the manifest's time column (checked at derive time,
+            # the lag contract).
+            sources = set(config.features) | (
+                {manifest.group_column} if manifest.group_column else set())
+            valid = (spec.name not in names
+                     and 2 <= len(spec.columns) <= 4
+                     and spec.columns[0] in set(config.features)
+                     and set(spec.columns[1:]).issubset(sources)
+                     and not set(spec.columns).intersection(prohibited | {manifest.target}))
+        else:
+            count = _DERIVED_COLUMN_COUNTS.get(spec.operation, 1)
+            valid = (spec.name not in names and len(spec.columns) == count
+                     and set(spec.columns).issubset(
+                         set(config.features)
+                         | ({manifest.time_column} if spec.operation in _DATETIME_SOURCE_OPERATIONS else set())
+                     )
+                     and not set(spec.columns).intersection(prohibited | {manifest.target, manifest.group_column}))
+        if not valid:
             raise ValueError(f"invalid or unavailable inputs for derived feature {spec.name!r}")
         names.add(spec.name)
 
@@ -1616,22 +2033,150 @@ def _subset(rows, indices, history, manifest, features):
     return _derive(history + [rows[index] for index in indices], manifest, features)[len(history):]
 
 
-def _fit_model(train, manifest, config, derived, labels, deadline, candidate="linear"):
+#: The pinned LightGBM candidate params (wave-3/5 contract; the refit may
+#: scale below them under the wave-7 budget rule, never above).
+_LIGHTGBM_ROUNDS = 120
+_LIGHTGBM_LEAVES = 31
+
+
+def _entity_columns(config, manifest):
+    """Declared entity/grouping columns for encoder routing (fix wave 7, KC15).
+
+    ``config.entity_columns`` plus the manifest's group column: an entity IS
+    a grouping variable, not a measurement, so the encoder's 1000-distinct
+    cap, 5%-share guard and packed-int rule do not describe it (KC15:
+    Rossmann's Store — 1,115 distinct, packed 1..1115 — "rides the matrix
+    as plain numeric; the per-entity signal is invisible to its typing
+    rules"). Non-entity columns keep every historical guard.
+    """
+    entities = set(config.entity_columns)
+    if manifest.group_column:
+        entities.add(manifest.group_column)
+    return entities
+
+
+def _resolve_native(candidate, config, state):
+    """The boosted candidate's native-categorical flag (KC5 §3.7 + wave 7).
+
+    Wave-7 (KC14 Porto) strategy resolution: ``native_categorical=False``
+    keeps its wave-3 meaning (force one-hot, no arbitration);
+    ``categorical_strategy='onehot'`` is the explicit one-hot override;
+    everything else resolves the wave-3 default — native whenever the
+    encoder produced code maps. The ``'auto'`` VERDICT is decided by the
+    pool's inner-split arbitration (the inner-validation scores are needed
+    to choose); callers without a verdict keep the wave-3 behavior, which
+    is also how pre-wave-7 reports replay byte-identically.
+    """
+    if candidate != "lightgbm" or not config.native_categorical:
+        return False
+    if not any(info["kind"] == "categorical" and "codes" in info for info in state.values()):
+        return False
+    return config.categorical_strategy != "onehot"
+
+
+def _fit_arbitrated_categorical(fit, validation, y_valid, manifest, config, features, labels,
+                                deadline, metric, scoring_task):
+    """Fit BOTH categorical paths on the inner split; the better inner metric
+    wins (fix wave 7, KC14 — "arbitration logic, not a fixed default").
+
+    KC14 measured ``native_categorical=True`` as a per-dataset trap: Porto
+    −0.0243 Gini vs one-hot on identical folds, Amazon +0.016 AUC. The
+    arbitration resolves it per dataset, validation-only: both paths fit on
+    the inner-train rows over ONE shared encoder pass, scored on the
+    inner-validation rows, the better inner metric wins (ties and
+    single-path timeouts go one-hot — the simpler, historically default
+    matrix). Returns ``(arbitration, model, state, predictions, metrics)``
+    for the winning arm; ``arbitration`` is None when there is nothing to
+    arbitrate (no code maps — both paths are the same one-hot matrix).
+    """
+    train_set = _derive(fit, manifest, features)
+    state = _fit_encoder(train_set, config.features + [item.name for item in features],
+                        config.sentinels, entities=_entity_columns(config, manifest))
+    if not any(info["kind"] == "categorical" and "codes" in info for info in state.values()):
+        model, state = _fit_model(fit, manifest, config, features, labels, deadline,
+                                  "lightgbm", native=False, encoder_state=state)
+        predictions = _partition_predictions(validation, fit, manifest, config, features, model, state)
+        return None, model, state, predictions, scores(y_valid, predictions, scoring_task)
+    arms: dict[str, tuple | None] = {}
+    for verdict in ("native", "onehot"):
+        try:
+            model, arm_state = _fit_model(fit, manifest, config, features, labels, deadline,
+                                           "lightgbm", native=(verdict == "native"),
+                                           encoder_state=state)
+            predictions = _partition_predictions(validation, fit, manifest, config, features,
+                                                  model, arm_state)
+            arms[verdict] = (model, arm_state, predictions,
+                             scores(y_valid, predictions, scoring_task))
+        except TimeoutError:
+            arms[verdict] = None
+    if arms["native"] is None and arms["onehot"] is None:
+        raise TimeoutError("both categorical paths exceeded the training budget")
+    evidence = ("KC14: native_categorical=True is a per-dataset trap — Porto measured "
+                "-0.0243 Gini vs one-hot on identical folds, Amazon +0.016 AUC — so "
+                "auto arbitrates on the inner split, validation-only")
+    if arms["native"] is None:
+        winner = "onehot"
+        reason = "the native path timed out at the run budget; the one-hot path completed"
+    elif arms["onehot"] is None:
+        winner = "native"
+        reason = "the one-hot path timed out at the run budget; the native path completed"
+    else:
+        native_score = arms["native"][3].get(metric)
+        onehot_score = arms["onehot"][3].get(metric)
+        # Ties go to one-hot: the simpler, historically default matrix.
+        winner = ("native" if _selection_improves(native_score, onehot_score, metric)
+                  else "onehot")
+        reason = (f"inner {metric}: native {native_score!r} vs one-hot {onehot_score!r} "
+                  f"({metric} {'higher' if metric in _SELECTION_HIGHER_IS_BETTER else 'lower'} wins)")
+    arbitration = {"winner": winner, "selection_metric": metric, "reason": reason,
+                   "evidence": evidence,
+                   "native_inner": (arms["native"][3].get(metric) if arms["native"] else None),
+                   "onehot_inner": (arms["onehot"][3].get(metric) if arms["onehot"] else None)}
+    model, arm_state, predictions, metrics = arms[winner]
+    return arbitration, model, arm_state, predictions, metrics
+
+
+def _fit_model(train, manifest, config, derived, labels, deadline, candidate="linear", *,
+               native=None, encoder_state=None, rounds=None, leaves=None):
+    """Fit one candidate over the encoded matrix.
+
+    Fix wave 7 knobs (all default to the historical behavior):
+
+    * ``entities`` — the declared entity columns route to the categorical
+      path regardless of the measurement-scale guards (KC15: Store's
+      per-entity signal was invisible to the typing rules).
+    * ``native`` — the categorical path for the boosted candidate:
+      None resolves the wave-3 rule (native_categorical + code maps, minus
+      an explicit onehot strategy); True/False are the arbitration verdict
+      and the verify-replay verdict, read from the recorded model stamp.
+    * ``encoder_state`` — reuse a pre-fit encoder (the arbitration fits
+      both paths over ONE encoder pass; the state is path-independent).
+    * ``rounds``/``leaves`` — budget-scaled LightGBM refit parameters
+      (KC14 CTP/KC12); None keeps the pinned 120/31.
+    """
     train_set = _derive(train, manifest, derived)
-    state = _fit_encoder(train_set, config.features + [item.name for item in derived], config.sentinels)
+    columns = config.features + [item.name for item in derived]
+    state = (encoder_state if encoder_state is not None
+              else _fit_encoder(train_set, columns, config.sentinels,
+                                entities=_entity_columns(config, manifest)))
     y_train, _ = _target(train, manifest.target, config.task, labels)
     kind = "logistic" if config.task == "classification" else "linear"
     # Fix wave 3 (KC5 §3.7): the boosted candidate reads integer-coded
     # categorical columns natively (code columns + categorical_feature) when
     # the encoder produced code maps and the config allows it; every other
     # candidate keeps the one-hot treatment from the same encoder state.
-    native = (candidate == "lightgbm" and config.native_categorical
-              and any(info["kind"] == "categorical" and "codes" in info for info in state.values()))
-    matrix = _matrix(train_set, state, config.sentinels, native=native)
+    if candidate == "lightgbm":
+        native_flag = (bool(native) if native is not None
+                       else _resolve_native(candidate, config, state))
+    else:
+        native_flag = False
+    matrix = _matrix(train_set, state, config.sentinels, native=native_flag)
     if candidate == "lightgbm":
         model = _fit_boosting(matrix, y_train, config.task, manifest.seed, deadline,
                               **_boosting_params(config, labels),
-                              categorical_feature=_categorical_feature(state, native))
+                              categorical_feature=_categorical_feature(state, native_flag),
+                              rounds=_LIGHTGBM_ROUNDS if rounds is None else rounds,
+                              leaves=_LIGHTGBM_LEAVES if leaves is None else leaves)
     elif candidate == "linear_cv":
         model = _fit_ridge_cv(matrix, y_train, deadline)
     else:
@@ -1725,6 +2270,23 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         raise ValueError(
             f"rare_class_action {config.rare_class_action!r} is a classification-pool option; "
             "regression targets have no classes to exclude or merge"
+        )
+    if config.task == "regression" and config.decision_rule != "argmax":
+        # Fix wave 7 (KC13/KC14): the ordinal decode is a classification
+        # option — a regression target has no class codes to decode. Loud
+        # before any pre-work, the same contract as the other pool options.
+        raise ValueError(
+            f"decision_rule {config.decision_rule!r} is a classification option; "
+            "regression predictions are values, not class codes to decode"
+        )
+    if config.task == "classification" and config.metric_alignment:
+        # Fix wave 7 (KC14 Allstate/KC15 Rossmann): the metric-alignment
+        # factors are regression corrections (median shift / variance
+        # scaling / RMSPE shrinkage). Loud before any pre-work.
+        raise ValueError(
+            "metric_alignment is a regression option: the closed-form corrections "
+            "(median shift, variance scaling, RMSPE shrinkage) adjust values, not "
+            "probabilities (KC14/KC15 measured them on Allstate MAE and Rossmann RMSPE)"
         )
     train_positions = list(manifest.train_indices)
     test_positions = list(manifest.test_indices)
@@ -1873,6 +2435,10 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     # KC7 measured 718s of unbudgeted pre-work at budget_seconds=10 with the
     # starvation warning arriving only after the candidates had also starved.
     prework_seconds = time.monotonic() - started
+    # Fix wave 7: the per-candidate inner-fit wall seconds (the refit budget
+    # planner's cost model) and the categorical arbitration verdicts.
+    fit_seconds: dict[str, float] = {}
+    categorical_verdicts: dict[str, bool] = {}
     for name, features in variants.items():
         if multiclass and name in ("linear", "derived", "discovered"):
             # Fix wave 3 (KC5 §3.2): the binary logistic candidate has no
@@ -1889,9 +2455,24 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             results.append({"candidate": name, "status": "unavailable_multiclass"})
             continue
         try:
-            model, state = _fit_model(fit, manifest, config, features, labels, deadline, name)
-            predictions = _partition_predictions(validation, fit, manifest, config, features, model, state)
-            metrics = scores(y_valid, predictions, scoring_task)
+            candidate_started = time.monotonic()
+            if (name == "lightgbm" and config.native_categorical
+                    and config.categorical_strategy == "auto"):
+                # Fix wave 7 (KC14 Porto): the auto strategy arbitrates the
+                # categorical path on the inner split — both code-column
+                # paths fit, the better inner metric wins (deterministic,
+                # validation-only), and the verdict rides to the final refit.
+                arbitration, model, state, predictions, metrics = _fit_arbitrated_categorical(
+                    fit, validation, y_valid, manifest, config, features, labels,
+                    deadline, metric, scoring_task)
+                if arbitration is not None:
+                    categorical_verdicts[name] = arbitration["winner"] == "native"
+            else:
+                arbitration = None
+                model, state = _fit_model(fit, manifest, config, features, labels, deadline, name)
+                predictions = _partition_predictions(validation, fit, manifest, config, features, model, state)
+                metrics = scores(y_valid, predictions, scoring_task)
+            fit_seconds[name] = time.monotonic() - candidate_started
         except TimeoutError:
             results.append({"candidate": name, "status": "timed_out"})
             continue
@@ -1903,28 +2484,111 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                 raise
             results.append({"candidate": name, "status": "unavailable"})
             continue
-        results.append({"candidate": name, "status": "completed", "scores": metrics,
-                        "features": [feature.model_dump() for feature in features]})
+        entry = {"candidate": name, "status": "completed", "scores": metrics,
+                 "features": [feature.model_dump() for feature in features]}
+        if arbitration is not None:
+            # Fix wave 7 (KC14): which path won and why, recorded per
+            # candidate in the report's validation table.
+            entry["categorical_arbitration"] = arbitration
+        results.append(entry)
         archives[name] = (model, state, predictions)
         candidate_score = metrics.get(metric)
-        if candidate_score is None:
-            continue
-        improves = (candidate_score > best if metric in _SELECTION_HIGHER_IS_BETTER
-                    else candidate_score < best)
-        if best is None or improves:
+        if _selection_improves(candidate_score, best, metric):
             selected, best = name, candidate_score
 
     report_state = {}
     fallback_warning = None
+    # Fix wave 7 disclosures: the ordinal decode, the metric alignment and
+    # the budget-scaled refit all live between the fit and the sealed score.
+    decoded = None
+    decode_block = None
+    alignment_report = None
+    refit_report = None
+    refit_warning = None
     if selected == "naive":
         y_train, _ = _target(train, manifest.target, config.task, labels)
         report_state, predicted = _naive_artifact(y_train, labels, len(test))
     else:
         derived = variants[selected]
+        # Fix wave 7 (KC14 CTP/KC12): plan the LightGBM final refit against
+        # the remaining budget — scaled rounds/leaves on large matrices, or
+        # the inner-fit model when even the scaled refit cannot fit. The
+        # plan's cell count reads the INNER state's matrix width (the
+        # refit's own encoder differs only in category fills, never in the
+        # plan tier); deterministic, disclosed, replayed from the artifact.
+        refit_native = None
+        refit_plan = None
+        if selected == "lightgbm":
+            refit_native = categorical_verdicts.get(selected)
+            if refit_native is None:
+                refit_native = _resolve_native(selected, config, archives[selected][1])
+            refit_plan = _plan_boost_refit(
+                len(train), len(fit), fit_seconds.get(selected, 0.0),
+                _matrix_width(archives[selected][1], refit_native), refit_native, deadline)
         try:
-            model, state = _fit_model(train, manifest, config, derived, labels, deadline, selected)
+            if refit_plan is not None and refit_plan["mode"] == "inner_fit_fallback":
+                # The scaled refit was estimated to exceed the remaining
+                # budget: ship the already-fitted inner model (KC14 CTP:
+                # "structurally unrunnable — prework 1197s + refit exceeds
+                # 3600s max"), disclosed below and replayed by
+                # verify_training_run from the recorded mode.
+                model, state = archives[selected][0], archives[selected][1]
+            else:
+                model, state = _fit_model(train, manifest, config, derived, labels, deadline,
+                                           selected, native=refit_native,
+                                           rounds=(refit_plan or {}).get("rounds"),
+                                           leaves=(refit_plan or {}).get("leaves"))
             predicted = _partition_predictions(test, train, manifest, config, derived, model, state)
+            if multiclass and config.decision_rule != "argmax":
+                # Fix wave 7 (KC13/KC14 Prudential): the ordinal decode.
+                # Thresholds are fit on the SELECTED candidate's
+                # INNER-VALIDATION predictions — out-of-sample, the same
+                # rows the pool's selection reads — and recorded in the
+                # artifact for exact replay. The naive-selected constant
+                # never reaches here (decode of a constant prior is the
+                # prior's argmax class either way).
+                rule = config.decision_rule
+                thresholds = (None if rule == "round_expected"
+                             else _fit_qwk_thresholds(archives[selected][2], y_valid, len(labels)))
+                decode_block = {"rule": rule, "thresholds": thresholds}
+                decoded = _decode_probabilities(predicted, rule, thresholds)
+            if config.metric_alignment and config.task == "regression":
+                # Fix wave 7 (KC14 Allstate/KC15 Rossmann): the metric-
+                # optimal scalar correction, fit on the inner-validation
+                # predictions and applied to the sealed-test predictions.
+                alignment = _fit_metric_alignment(archives[selected][2], y_valid, metric)
+                if alignment is not None:
+                    selected_entry = next((entry for entry in results
+                                           if entry.get("candidate") == selected
+                                           and entry.get("status") == "completed"), None)
+                    inner_before = ((selected_entry or {}).get("scores") or {}).get(metric)
+                    aligned_inner = _apply_metric_alignment(archives[selected][2], alignment)
+                    inner_after = scores(y_valid, aligned_inner, scoring_task).get(metric)
+                    predicted = _apply_metric_alignment(predicted, alignment)
+                    alignment_report = {"metric": metric, "inner_before": inner_before,
+                                        "inner_after": inner_after, **alignment}
             report_state = {"model": model, "encoder": state, "derived": [item.model_dump() for item in derived]}
+            if decode_block is not None:
+                report_state["decode"] = decode_block
+            if alignment_report is not None:
+                report_state["alignment"] = {"metric": metric, **alignment}
+            if refit_plan is not None and (refit_plan["mode"] != "full"
+                                           or (refit_plan["rounds"], refit_plan["leaves"])
+                                           != (_LIGHTGBM_ROUNDS, _LIGHTGBM_LEAVES)):
+                # The artifact carries the REPLAY data: the scaled params the
+                # refit actually ran (mode "full"), or just the fallback mode
+                # (the shipped model is the archived inner fit — pinned
+                # candidate params, replayed from the inner-train rows). The
+                # report block below carries the full plan disclosure.
+                report_state["refit"] = ({"mode": "inner_fit_fallback"}
+                                         if refit_plan["mode"] == "inner_fit_fallback"
+                                         else {"mode": "full", "rounds": refit_plan["rounds"],
+                                               "leaves": refit_plan["leaves"]})
+                refit_report = {"mode": refit_plan["mode"], "rounds": refit_plan["rounds"],
+                                "leaves": refit_plan["leaves"],
+                                "estimated_cells": refit_plan["cells"]}
+                if refit_plan["mode"] == "inner_fit_fallback":
+                    refit_report["estimated_seconds"] = refit_plan.get("estimated_seconds")
         except TimeoutError:
             results.append({"candidate": selected, "status": "final_refit_timed_out"})
             fallback_warning = (f"the selected {selected!r} model timed out on its final refit, so the test "
@@ -1932,6 +2596,30 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             selected = "naive"
             y_train, _ = _target(train, manifest.target, config.task, labels)
             report_state, predicted = _naive_artifact(y_train, labels, len(test))
+        if refit_report is not None:
+            # Fix wave 7 disclosure (KC14 CTP/KC12) — loud, never silent:
+            # the structurally-unrunnable refit is exactly the case KC14
+            # measured shipping a constant with only a warning to show.
+            if refit_report["mode"] == "inner_fit_fallback":
+                refit_warning = (
+                    f"budget-scaled LightGBM refit skipped: the scaled refit "
+                    f"({refit_report['rounds']} rounds, {refit_report['leaves']} leaves on "
+                    f"~{refit_report['estimated_cells']:,} matrix cells) was estimated to exceed the "
+                    f"remaining budget, so the run ships the INNER-FIT model instead — fitted on the "
+                    f"inner-train partition, not the full training partition (KC14 CTP: 200k×202 was "
+                    f"structurally unrunnable at full params — prework 1197s + refit exceeded the 3600s "
+                    f"max; KC12: the encoder tax is still ~30×); raise budget_seconds to refit at full size"
+                )
+            else:
+                tier = (_REFIT_SCALE_DEEP_CELLS if refit_report["rounds"] == 20
+                        else _REFIT_SCALE_CELLS)
+                refit_warning = (
+                    f"budget-scaled LightGBM refit: ~{refit_report['estimated_cells']:,} matrix cells "
+                    f"exceed the {tier:,} cell tier, so the final refit ran {refit_report['rounds']} rounds / "
+                    f"{refit_report['leaves']} leaves instead of 120/31 (KC14 CTP: 200k×202 was "
+                    f"structurally unrunnable at full params; KC12: 500k×469 completed at 120/31 only "
+                    f"under a 3600s budget) — deterministic, disclosed, replayed from the artifact"
+                )
 
     label_review = []
     review_reference = []
@@ -2032,6 +2720,9 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         *([fallback_warning] if fallback_warning else []),
         *([starvation_warning] if starvation_warning else []),
         *multiclass_warnings,
+        # Fix wave 7 (KC14 CTP/KC12): the budget-scaled refit disclosure —
+        # the structurally-unrunnable case must never pass silently.
+        *([refit_warning] if refit_warning else []),
     ]
     if prework_seconds > config.budget_seconds:
         # Fix wave 3 (KC7 §2/§5.3): the embedded screens (harness payload,
@@ -2123,7 +2814,8 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         for key, indices in sorted(groups.items()):
             if len(indices) >= config.min_group:
                 subgroup.append({"group": key, "support": len(indices),
-                                 "scores": scores(actual[indices], predicted[indices], scoring_task)})
+                                 "scores": scores(actual[indices], predicted[indices], scoring_task,
+                                                  decoded=(None if decoded is None else decoded[indices]))})
         suppressed = sum(len(indices) < config.min_group for indices in groups.values())
     else:
         suppressed = 0
@@ -2151,7 +2843,8 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         # the report; the budget has always covered it via the candidate
         # deadline, but the wall-clock line item was previously invisible.
         "prework_seconds": prework_seconds,
-        "test": {"support": len(test), "scores": scores(actual, predicted, scoring_task), "subgroups": subgroup,
+        "test": {"support": len(test), "scores": scores(actual, predicted, scoring_task, decoded=decoded),
+                 "subgroups": subgroup,
                  "suppressed_groups": suppressed, "predictions": predicted.tolist(),
                  "prediction_hash": content_hash(_prediction_payload(predicted), ["prediction"])},
         "test_consultations": consultations,
@@ -2163,6 +2856,13 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         # Fix wave 5 (KC11 §3.5): the declared rare-class policy's disclosed
         # block (None on the default "fail" action — byte-identical reports).
         "rare_class_policy": rare_class_report,
+        # Fix wave 7 disclosures (None on every default path — byte-identical
+        # reports): the ordinal decode (thresholds recorded in the artifact),
+        # the metric alignment (KC14/KC15 — the two cheapest large wins) and
+        # the budget-scaled refit (KC14 CTP/KC12).
+        "decision_rule_report": decode_block,
+        "metric_alignment": alignment_report,
+        "refit": refit_report,
         "warnings": report_warnings,
         "seconds": time.monotonic()-started,
     }
@@ -2195,6 +2895,11 @@ def predict_with_report(report: dict, rows: list[dict], history: list[dict] = ()
                                                    artifact["model"], artifact["encoder"]))
     if predicted.ndim == 2:
         return [[float(value) for value in row] for row in predicted]
+    # Fix wave 7 (KC14 Allstate/KC15 Rossmann): the recorded metric
+    # alignment is part of the deployed model's output contract — the sealed
+    # test predictions were aligned, so new rows are too (the artifact
+    # records the exact factor/shift; regression-only by construction).
+    predicted = _apply_metric_alignment(predicted, artifact.get("alignment"))
     return [float(value) for value in predicted]
 
 
@@ -2251,6 +2956,7 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
     # multiclass report replays through the same multiclass scores.
     scoring_task = "multiclass" if len(labels) > 2 else config.task
     artifact = report["artifact"]
+    decoded = None
     if artifact.get("kind") == "constant":
         expected, _ = _target(training, manifest.target, config.task, labels)
         replayed_state, predicted = _naive_artifact(expected, labels, len(test))
@@ -2261,12 +2967,43 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
         selected = report["selected"]
         if selected == "lightgbm" and not config.boosting:
             raise ValueError("training configuration did not enable LightGBM")
-        expected, fitted = _fit_model(training, manifest, config, derived, labels, math.inf, selected)
+        # Fix wave 7 (KC14 Porto): replay the categorical verdict from the
+        # model's own native stamp — the booster text binds it (a flipped
+        # stamp rebuilds a different matrix and cannot reproduce the
+        # recorded model), and pre-wave-7 reports replay through the same
+        # rule they were fitted under.
+        native = bool(artifact["model"].get("categorical")) if selected == "lightgbm" else None
+        refit_info = artifact.get("refit") or {}
+        if refit_info.get("mode") == "inner_fit_fallback":
+            # Fix wave 7 (KC14 CTP/KC12): the budget fallback replay — the
+            # shipped model is the archived INNER fit, so the refit runs on
+            # the inner-train rows (the exact partition that produced it,
+            # rebuilt from the recorded inner manifest) at the pinned
+            # candidate params. Decision-free replay: the load-dependent
+            # plan is not recomputed, only its recorded outcome.
+            fit_rows = [training[index] for index in inner.train_indices]
+            expected, fitted = _fit_model(fit_rows, manifest, config, derived, labels,
+                                          math.inf, selected, native=native)
+        else:
+            expected, fitted = _fit_model(training, manifest, config, derived, labels, math.inf,
+                                          selected, native=native,
+                                          rounds=refit_info.get("rounds"),
+                                          leaves=refit_info.get("leaves"))
         if artifact["encoder"] != fitted or artifact["model"] != expected:
             raise ValueError("fitted model or encoder disagrees with training partition")
         predicted = _partition_predictions(test, training, manifest, config, derived, expected, fitted)
+        # Fix wave 7 (KC14/KC15): replay the recorded metric alignment
+        # exactly — the recorded factor/shift applied to the replayed
+        # predictions must reproduce the recorded aligned scores.
+        predicted = _apply_metric_alignment(predicted, artifact.get("alignment"))
+        # Fix wave 7 (KC13/KC14): replay the recorded decode exactly — the
+        # recorded thresholds applied to the replayed probabilities must
+        # reproduce the recorded QWK/accuracy.
+        decode_info = artifact.get("decode")
+        if decode_info is not None:
+            decoded = _decode_probabilities(predicted, decode_info["rule"], decode_info["thresholds"])
     prediction_hash = content_hash(_prediction_payload(predicted), ["prediction"])
-    current_scores = scores(actual, predicted, scoring_task)
+    current_scores = scores(actual, predicted, scoring_task, decoded=decoded)
     recorded_scores = report["test"]["scores"]
     # Reports written before additive score keys (pr_auc, ...) carry fewer
     # metrics; every RECORDED metric must still match exactly. The recorded
