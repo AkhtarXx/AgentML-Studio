@@ -2,7 +2,14 @@
 **Trigger:** User directive: "bs khyal karna harness koi cheating na karay AI agent ke madad se" — the tool must earn every score itself; AI agents may not inflate tool performance.
 **Scope:** Every competition run, every fix wave, every scoreboard claim — retroactive to KC1.
 
-## The Five Laws
+## The Six Laws
+
+### LAW 0 — REAL-ONLY EVIDENCE (the foundation)
+Every competition, dataset, and winner claim must be REAL and VERIFIED:
+- **Real competition:** an actual ended public competition (Kaggle or equivalent) — dates, metric, and leaderboard verifiable from archived/official sources.
+- **Real data:** the authentic dataset, provenance-verified — byte counts + MD5 against independent documentation, ideally the winners' own repo (KC12: Criteo `dac.tar.gz` MD5 `df9b1b37…` matched the 1st-place team's README; train.txt `4dcfe6c4…` exact; Colab ladder re-verified the same MD5 on the VM). No synthetic stand-ins, no "similar datasets."
+- **Real winner notebook:** winner anchors only from verifiable primary sources — the winner's own write-up/repo, archived Kaggle leaderboard pages, official final-LB snapshots — with year + URL + verbatim quote (≤25 words). Every claim tagged [V] or [U]; **[U] items are NEVER used as measurement anchors** (the research corpus discipline).
+- **Purpose (the user's words):** "taake humain pata chalay hum kahan ghalt huwe, hamari harness" — the winner notebook is the POST-SEAL reality-check that decomposes exactly where our harness lost: which capability the winner had that our tool lacked, measured, priced, and queued as a fix. A fabricated winner or swapped dataset would poison this entire loop.
 
 ### LAW 1 — BLIND BEFORE SEAL
 No winner material (notebooks, scores, write-ups, leaderboard states) may be searched, read, or used by the operating agent BEFORE the sealed result is committed. Winner research happens only after the seal. Violations (accidental exposures) must be disclosed and quarantined (KC15 precedent: one repo-description exposure, disclosed, played no role).
