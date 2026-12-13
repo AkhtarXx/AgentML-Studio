@@ -102,7 +102,7 @@ import uuid
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from pydantic import BaseModel
 
@@ -112,6 +112,7 @@ __all__ = [
     "LineageChainError",
     "new_entry",
     "canonical_json",
+    "StreamingContentHash",
     "content_hash",
     "build_entry_hash",
     "attach_chain",
@@ -228,6 +229,67 @@ def canonical_json(value: Any) -> str:
     )
 
 
+class StreamingContentHash:
+    """Incremental sha256 over the SAME canonical payload as :func:`content_hash`.
+
+    ``canonical_json`` emits the whole-payload document as
+    ``{"columns":<encoded columns>,"rows":[<encoded row>,<encoded row>,…]}``
+    and JSON serialization is context-free per nested value, so feeding the
+    sha256 the document in exactly that byte order — the encoded column list
+    first, then each row's canonical form in order, comma-separated — yields
+    the identical digest while holding only the rows handed to
+    :meth:`update_rows` (one chunk), never the whole dataset. That is the
+    KC12 fix: the run card hashed every stored version by materializing all
+    of it as Python dicts (~3.9 KB/row — ~178 GB extrapolated at Criteo's
+    45.8M rows; py-spy-pinned ``build_run_card → get_rows``), which made the
+    run-card byproduct THE ingest wall. Hashers stay interchangeable: what
+    this class produces over the full row list, :func:`content_hash`
+    produces in one call (that function is implemented on top of this
+    class, so the two can never drift apart).
+    """
+
+    def __init__(self, columns: list[str] | None) -> None:
+        self._digest = hashlib.sha256()
+        self._digest.update(b'{"columns":')
+        self._digest.update(
+            canonical_json([str(column) for column in (columns or [])]).encode("utf-8")
+        )
+        self._digest.update(b',"rows":[')
+        self._rows_seen = 0
+        self._final: str | None = None
+
+    def update_rows(self, rows: Iterable[dict[str, Any]] | None) -> None:
+        """Feed one bounded chunk of rows into the hash (order-preserving).
+
+        Chunks may be any size; the bytes emitted per row do not depend on
+        the chunking, only on the row's canonical form and its position in
+        the overall sequence. Non-dict rows pass through unnormalized, the
+        same as :func:`content_hash`.
+        """
+        for row in rows or []:
+            if self._rows_seen:
+                self._digest.update(b",")
+            self._rows_seen += 1
+            payload = (
+                {str(key): value for key, value in row.items()}
+                if isinstance(row, dict)
+                else row
+            )
+            self._digest.update(canonical_json(payload).encode("utf-8"))
+
+    def hexdigest(self) -> str:
+        """Close the ``"rows"`` array + document and return the sha256 hex.
+
+        Idempotent; calling it before all rows are fed would hash a shorter
+        payload (the caller owns the chunk loop).
+        """
+        if self._final is None:
+            tail = self._digest.copy()
+            tail.update(b"]}")
+            self._final = tail.hexdigest()
+        return self._final
+
+
 def content_hash(
     rows: list[dict[str, Any]] | None, columns: list[str] | None
 ) -> str:
@@ -244,17 +306,15 @@ def content_hash(
     ``content_hash_out`` (its output). The hash describes the DATA; the
     entry's row/column count fields are additionally bound by
     ``entry_hash`` itself.
+
+    Implemented through :class:`StreamingContentHash` so the one-shot and
+    the chunked forms of the hash are one code path — a chunked consumer
+    (the run card's streamed hash) is byte-identical to this function by
+    construction, not by test-only convention.
     """
-    payload = {
-        "columns": [str(column) for column in (columns or [])],
-        "rows": [
-            {str(key): value for key, value in row.items()}
-            if isinstance(row, dict)
-            else row
-            for row in (rows or [])
-        ],
-    }
-    return hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
+    hasher = StreamingContentHash(columns)
+    hasher.update_rows(rows or [])
+    return hasher.hexdigest()
 
 
 def build_entry_hash(entry: LineageEntry | dict[str, Any]) -> str:

@@ -41,6 +41,9 @@ python -m studio.cli ingest --name credit --file german_credit.csv
 # .xlsx workbooks ingest through the same loader (the first sheet with data;
 # `sheet=` selects another via the Python API, e.g. register_file(..., sheet="Q2"))
 python -m studio.cli ingest --name ledger --file ledger.xlsx
+# Monthly re-delivery = the NEXT version of the same dataset (--append; never a reset):
+# auto-drift receipt vN->vN+1, eval-claims re-verified, run card emitted
+python -m studio.cli ingest --name close --file close_june.xlsx --append
 python -m studio.cli ls
 python -m studio.cli dict credit
 
@@ -64,6 +67,10 @@ python -m studio.cli sql credit "SELECT purpose, AVG(default) FROM data GROUP BY
 
 # CI gate: exit 2 when the data must not be modelled
 python -m studio.cli check --file german_credit.csv --target default
+
+# CI gate: exit 1 when version drift contains blocker findings (missing
+# column / type change); warnings never gate
+python -m studio.cli drift credit --reference-version 1
 
 # Score new rows with a model saved by studio.fit(...).save("model.json")
 python -m studio.cli predict --model model.json --file new.csv --output scored.csv --keep id
