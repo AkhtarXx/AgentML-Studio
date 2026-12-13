@@ -8,7 +8,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-9%20Microservices-009688?logo=fastapi&logoColor=white)](./services/README.md)
 [![MCP Server](https://img.shields.io/badge/MCP-2025--06--18%20%2821%20Tools%29-6E56CF)](./studio/README.md)
 [![Data Contracts](https://img.shields.io/badge/Contracts-ODCS%20v3.x%20%7C%20OpenLineage-FF6F00)](./studio/docs/06_exporters.md)
-[![Tests](https://img.shields.io/badge/Tests-1%2C759%20collected%20%280%20failing%29-2EA44F)](./tests)
+[![Tests](https://img.shields.io/badge/Tests-1%2C809%20collected%20%280%20failing%29-2EA44F)](./tests)
 [![Benchmark](https://img.shields.io/badge/Benchmark-213%20Synthetic%20%2B%2028%20Real%20Datasets-0969DA)](./benchmark/README.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
@@ -270,7 +270,7 @@ pytest -v
 python benchmark/run_benchmark.py --check --min-routing 0.95 --min-recall 0.80
 ```
 
-The test-count badge moves as tests are added: at the Wave 7 merge the full merged suite ran **1,759 collected (1,746 passed, 12 skipped, 1 pre-existing wall-clock flake)**—run `pytest -q` for the live count.
+The test-count badge moves as tests are added: at the Wave-8/9 merge the full merged suite ran **1,809 collected (1,797 passed, 12 skipped, 0 failing)**—run `pytest -q` for the live count.
 <!-- Verified count per docs/research/2026-practitioner-research/expert-reviews/implementation/R7_IMPLEMENTATION_REVIEW.md §4 (simulated merged tree: 1235 collected, 1223 passed, 12 skipped, 0 failed) and §5.2 (badge was stale at 1,180). -->
 
 ---
