@@ -166,28 +166,44 @@ _SENTINEL_STRINGS = frozenset({"?", "na", "n/a", "none", "null", "-"})
 _SENTINEL_MIN_ROWS = 25     # sentinel screen needs >=25 rows (guard as usual)
 _SENTINEL_RATIO = 0.20      # per-column sentinel share > 20% -> warning
 
-# Fix wave 7 (KC14 Porto §"The sentinel whiff"): the convention-aware sentinel
-# screen. The screens above are PER-COLUMN — they fire on one column's
-# dominant value and guard ordinal modes with per-column shape rules (the
-# bounded integer-scale exclusion, the continuous-stats requirement), which is
+# Fix wave 7 (KC14 Porto §"The sentinel whiff"), REWORKED wave 8 batch B
+# (W4-B Porto re-run — the measured FAIL of the wave-7 form): the
+# convention-aware sentinel screen. The per-column screens above fire on one
+# column's dominant value and guard ordinal modes with per-column shape rules
+# (the bounded integer-scale exclusion, the continuous-stats requirement) —
 # exactly how the real Porto run whiffed: the famous −1=missing convention
 # (13 carrier columns, 846,458 cells, one at 69.1%) was flagged on 2 columns
-# only (1 real −1 cell + 1 zero-cell), MISSING 12/13 carriers, because Porto's
-# carriers are small-integer columns inside every per-column guard. A
-# CONVENTION sentinel is cross-column evidence: the SAME out-of-band marker
-# value (−1, 999, 96/98, 365243) dominant at >20% in >=3 columns at once.
-# Legitimate ordinal modes rarely agree on one value across columns (KC1:
-# OverallCond=5, BedroomAbvGr=3, GarageCars=2 — all different), and the shape
-# rules keep agreeing-mode false positives out (regression-tested): the marker
-# must sit OUT OF BAND in every carrier — negative markers below the column's
-# support (the −1/pdays/DAYS_* family; a bipolar −2..+2 scale's extreme does
-# not qualify unless it clears a NEGATIVE support by >=2 steps), positive
-# markers above the support top by >=2 scale steps (a binary high level and a
-# Likert/ordinal top step are adjacent by construction) — and exact zeros
-# stay with the zero-inflation screen exactly as in 9b. Residual, disclosed:
-# a negative floor value below a non-negative support at >20% in >=3 columns
-# fires even when it is a genuine measurement floor — a data-dictionary
-# confirmation, which is what a WARNING is for.
+# only (1 real −1 cell + 1 zero-cell), MISSING 12/13 carriers. Wave 7 answered
+# with a cross-column screen but kept a >20% PER-COLUMN DOMINANCE bar — and
+# the W4-B real-data re-run measured that bar's own FAIL: only 2 of 13 real
+# carriers clear >20% (ps_car_03_cat 69.09%, ps_car_05_cat 44.78%),
+# ps_reg_03 misses at 18.10%, and the remaining 10 sit below 20% each
+# (7.17% down to a single cell) — so the wave-7 screen fired on NOTHING on
+# the real data, and its unit fixture ("8 carriers at 30-70% each") encoded
+# a Porto that does not exist. The wave-8 rule is VALUE-CENTRIC: a convention
+# is the SAME out-of-band marker value (−1, 999, 96/98, 365243) appearing in
+# >=3 columns at >=1% share each — the VALUE's cross-column presence is the
+# signal, not any single column's dominance — and once a value fires, EVERY
+# out-of-band carrier joins the finding at any nonzero share (Porto's
+# ps_car_12 carries exactly one −1 cell and is as much part of the −1
+# convention as the 69.09% carrier). Legitimate ordinal modes rarely agree on
+# one value across columns (KC1: OverallCond=5, BedroomAbvGr=3, GarageCars=2
+# — all different), and the shape rules keep agreeing-mode false positives
+# out (regression-tested, share-independent): the marker must sit OUT OF BAND
+# in every carrier — negative markers below the column's support (the
+# −1/pdays/DAYS_* family; a bipolar −2..+2 scale's extreme does not qualify
+# unless it clears a NEGATIVE support by >=2 steps), positive markers above
+# the support top by >=2 scale steps (a binary high level and a Likert/ordinal
+# top step are adjacent by construction) — and exact zeros stay with the
+# zero-inflation screen exactly as in 9b. The 1% bar is the measured floor
+# between "a real low-share carrier" (Porto's 7.17% / 1.93% / 1.56% must
+# qualify; the 18.10% carrier must clear it trivially) and "noise": below it,
+# a value's carriers count toward the convention only as members, never as
+# the >=3 firing witnesses. Residual, disclosed: a negative floor value
+# below a non-negative support can convene >=3 columns at >=1% even when it
+# is a genuine measurement floor — a data-dictionary confirmation, which is
+# what a WARNING is for.
+_SENTINEL_CONVENTION_MIN_SHARE = 0.01  # per-carrier presence bar >= 1% (W4-B measured)
 _SENTINEL_CONVENTION_MIN_COLUMNS = 3   # >=3 columns sharing one marker value
 _SENTINEL_CONVENTION_GAP = 2.0        # markers clear the support's edge by >= 2 steps
 
@@ -2815,16 +2831,27 @@ def compute_sota_statistical_findings(
             )
 
     # 9e. CORE: convention-aware sentinel screen (Fix wave 7, KC14 Porto —
-    # the −1=missing convention). See the constants block
-    # (_SENTINEL_CONVENTION_MIN_COLUMNS) for the full rationale. Fires ONE
-    # WARNING per convention value: the value, every carrier column, and the
-    # total affected-cell share (Porto's measured shape: 13 carriers,
-    # 846,458 cells, one at 69.1%). The per-column screens (9/9b) stay
-    # untouched and fire independently — Porto's carriers sit inside their
-    # bounded-integer-scale guard, which is the measured miss this screen
-    # exists to close.
+    # the −1=missing convention; REWORKED wave 8 batch B after the W4-B
+    # real-Porto re-run measured the wave-7 form FAIL on real data: only
+    # 2/13 carriers clear a >20% per-column bar — 69.09% and 44.78%;
+    # ps_reg_03 misses at 18.10%; the remaining 10 sit below 20% each). See
+    # the constants block (_SENTINEL_CONVENTION_MIN_SHARE) for the full
+    # rationale. VALUE-CENTRIC rule: the SAME out-of-band marker value
+    # appearing in >=3 columns at >=1% share each — the value's cross-column
+    # presence is the convention signal, not any column's dominance. Once a
+    # value fires, EVERY out-of-band carrier joins the finding at any nonzero
+    # share (Porto's ps_car_12 carries exactly one −1 cell and is still a
+    # carrier), so the finding names the value, every carrier and the total
+    # affected-cell share (KC14 Porto's measured shape: 13 carriers, 846,458
+    # cells, one at 69.1%). The metric_value column list caps at 16 (the
+    # existing convention): a 13-carrier Porto fits whole, and a bigger
+    # convention names 16 + counts the rest in the message. The per-column
+    # screens (9/9b) stay untouched and fire independently — Porto's carriers
+    # sit inside their bounded-integer-scale guard, which is the measured
+    # miss this screen exists to close.
     if rows and max(len(rows), profile.row_count) >= _SENTINEL_MIN_ROWS:
         convention_members: dict[float, list[dict[str, Any]]] = {}
+        convention_witnesses: dict[float, int] = {}
         for col in profile.columns:
             if col.dtype != "numeric" or col.name in target_col_names:
                 continue
@@ -2838,17 +2865,24 @@ def compute_sota_statistical_findings(
             if len(numbers) < _SENTINEL_MIN_ROWS:
                 continue
             counts = Counter(numbers)
-            # Every >20% value is a candidate (not only the argmax): a column
-            # dominated by a legitimate 0 can still carry the −1 convention
-            # at 30%. At most 4 values can clear the bar (>20% each).
+            distinct = sorted(counts)
+            # Every distinct value is a candidate (not only the argmax): a
+            # column dominated by a legitimate 0 can still carry the −1
+            # convention at 3%, and a below-1% column is still a carrier —
+            # the >=1% bar (_SENTINEL_CONVENTION_MIN_SHARE) only decides
+            # which columns may WITNESS the convention (the >=3 firing
+            # witnesses), never which columns belong to it.
             for value, count in counts.items():
                 share = count / len(numbers)
-                if share <= _SENTINEL_RATIO or value == 0.0:
+                if value == 0.0:
                     continue  # exact zeros stay with the zero-inflation screen (as in 9b)
-                others = [v for v in numbers if v != value]
-                if not others:
+                if len(distinct) < 2:
                     continue  # single-value column: no support to testify against
-                low, high = min(others), max(others)
+                # Support = the column's non-marker values (every copy of the
+                # candidate removed); min/max read off the sorted distincts is
+                # the same support the wave-7 form computed by list scan.
+                low = distinct[1] if value == distinct[0] else distinct[0]
+                high = distinct[-2] if value == distinct[-1] else distinct[-1]
                 if value < 0.0:
                     # Negative marker family (−1 / −9 / day-offset): below the
                     # support, and either the support is non-negative (Porto,
@@ -2871,21 +2905,33 @@ def compute_sota_statistical_findings(
                         "cells": count,
                     }
                 )
+                if share >= _SENTINEL_CONVENTION_MIN_SHARE:
+                    convention_witnesses[value] = convention_witnesses.get(value, 0) + 1
         conventions = [
             (value, members)
             for value, members in convention_members.items()
-            if len(members) >= _SENTINEL_CONVENTION_MIN_COLUMNS
+            if convention_witnesses.get(value, 0) >= _SENTINEL_CONVENTION_MIN_COLUMNS
         ]
         conventions.sort(key=lambda item: (-len(item[1]), item[0]))
         for value, members in conventions:
             members.sort(key=lambda entry: (-entry["share"], entry["column"]))
             convention_columns = [entry["column"] for entry in members]
-            displayed = (
-                convention_columns if len(convention_columns) <= 12 else convention_columns[:12]
-            )
+            witnesses = convention_witnesses.get(value, 0)
+            # Scope cap (the existing 16-entry convention): a 13-carrier
+            # Porto fits whole; a bigger convention names 16 here and counts
+            # the rest in the interpretation below.
+            displayed = convention_columns[:16]
+            more_columns = len(convention_columns) - len(displayed)
+            more_text = f" (+{more_columns} more)" if more_columns else ""
             total_cells = sum(entry["rows"] for entry in members)
             affected_cells = sum(entry["cells"] for entry in members)
             affected_share = affected_cells / total_cells if total_cells else 0.0
+            witness_text = (
+                f"{witnesses} of them at >=1% of their rows each, the rest carry "
+                f"the same marker below that bar"
+                if witnesses < len(members)
+                else f"all {witnesses} at >=1% of their rows each"
+            )
             findings.append(
                 DomainFinding(
                     finding_id="core_stat_sentinel_convention",
@@ -2896,28 +2942,36 @@ def compute_sota_statistical_findings(
                         "convention_value": value,
                         "columns": members[:16],
                         "column_count": len(members),
+                        "witness_column_count": witnesses,
                         "affected_cells": affected_cells,
                         "affected_cell_share": round(affected_share, 4),
-                        "share_threshold": _SENTINEL_RATIO,
+                        "min_share": _SENTINEL_CONVENTION_MIN_SHARE,
                         "min_columns": _SENTINEL_CONVENTION_MIN_COLUMNS,
                         "screen_basis": (
-                            "cross-column value convention: one out-of-band marker value "
-                            "at >20% share in >=3 columns (negative below the support, or "
-                            ">=2 steps above it)"
+                            "cross-column value convention: one out-of-band marker "
+                            "value at >=1% share in >=3 columns (negative below the "
+                            "support, or >=2 steps above it); every out-of-band "
+                            "carrier joins the finding — the VALUE's presence is "
+                            "the signal, not each column's dominance"
                         ),
                     },
                     interpretation=(
                         f"{len(members)} numeric columns share one sentinel convention: the "
-                        f"value {value:g} appears on more than {_SENTINEL_RATIO:.0%} of the "
-                        f"non-null rows in every one of {', '.join(displayed)} — "
+                        f"value {value:g} appears as an OUT-OF-BAND marker in every one of "
+                        f"{', '.join(displayed)}{more_text} — "
                         f"{affected_cells} cells, {affected_share:.1%} of the convention "
-                        f"columns' values. KC14 measured this exact whiff on Porto Seguro: "
-                        f"the famous −1=missing convention (13 carrier columns, 846,458 "
-                        f"cells, one at 69.1%) was flagged on 2 columns only (1 real −1 "
-                        f"cell + 1 zero-cell), MISSING 12/13 carriers — a convention marker "
-                        f"is a DATASET-level fact the per-column screens are structurally "
-                        f"blind to (Porto's carriers are small-integer columns inside "
-                        f"every per-column guard)."
+                        f"columns' values ({witness_text}). KC14 measured this exact whiff "
+                        f"on Porto Seguro: the famous −1=missing convention (13 carrier "
+                        f"columns, 846,458 cells, one at 69.1%) was flagged on 2 columns "
+                        f"only (1 real −1 cell + 1 zero-cell), MISSING 12/13 carriers — "
+                        f"and the wave-7 form of THIS screen whiffed on the real data too "
+                        f"(W4-B Porto re-run: only 2/13 carriers clear a >20% per-column "
+                        f"bar — 69.09% and 44.78%; ps_reg_03 misses at 18.10%; the "
+                        f"remaining 10 sit below 20% each) — a convention marker is a "
+                        f"DATASET-level fact about the VALUE's cross-column presence, "
+                        f"not each column's dominance, and the per-column screens are "
+                        f"structurally blind to it (Porto's carriers are small-integer "
+                        f"columns inside every per-column guard)."
                     ),
                     recommended_action=(
                         f"Confirm the {value:g} convention with the data dictionary / data "
