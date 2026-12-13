@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from typing import Any, Literal
+from typing import Any, Callable, Iterable, Iterator, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -17,7 +17,7 @@ from libs.harness_core.models import (
 from libs.harness_core.profiler import parse_dirty_numeric, profile_tabular_data
 from studio.datalake import DataLake
 from studio.exporters import export_odcs, export_openlineage_assertions
-from studio.lineage import content_hash
+from studio.lineage import StreamingContentHash
 
 
 class ColumnPolicy(BaseModel):
@@ -71,17 +71,53 @@ def pk_duplicate_findings(
     key is legitimate in panel data (rows per entity > 1 is exactly what
     ``detect_entity_panel_columns`` looks for), so the finding is recorded as
     a fact for the reviewer, not an enforced constraint.
+
+    KC12b second wall: this one-shot form materializes whatever it is given
+    (the v1 save-receipt pass called it with ``get_snapshot_rows`` — the
+    FULL version as dicts, ~3.9 KB/row, 45.84M rows ≈ 178 GB, which
+    OOM-killed the Colab run at exit 137 after write/scan/harness/run-card
+    had all completed; the 10M rung passed only because 39 GB fit in the
+    51 GB VM). It is now a thin wrapper over the streamed form below — one
+    code path, so the two cannot diverge.
+    """
+    return pk_duplicate_findings_streamed(profile, lambda: [rows])
+
+
+def pk_duplicate_findings_streamed(
+    profile: DatasetProfile,
+    snapshot_chunk_source: Callable[[], Iterable[list[dict[str, Any]]]],
+) -> list[dict[str, Any]]:
+    """Streaming form of :func:`pk_duplicate_findings` (KC12b second wall).
+
+    ``snapshot_chunk_source`` is a zero-arg callable returning a FRESH
+    iterator of the version's snapshot-row chunks
+    (``DataLake._iter_snapshot_row_chunks`` — the raw-snapshot sibling of
+    FIX-10's ``_iter_version_row_chunks``; empty cell -> None, same
+    skip rules). It is invoked once PER identifier column: each column's
+    duplicate Counter is built transiently and released before the next
+    column streams again. That is deliberate — a one-pass fold over all
+    identifier columns would hold every column's distinct-value Counter at
+    once, which at the pinned wall (Criteo 45.84M rows, ~26 profiler-tagged
+    identifier columns) is the same class of blow-up this fix removes. The
+    Counter is the check's own distinct-bounded state; the rows never
+    materialize.
+
+    Byte-identical to the one-shot by construction: each column folds the
+    same rows in the same order into the same Counter, chunk boundaries
+    never enter the counts, and findings are still emitted in sorted-column
+    order with the same evidence.
     """
     findings: list[dict[str, Any]] = []
     for column in sorted(profile.columns, key=lambda item: item.name):
         if column.dtype != "identifier" and "identifier" not in column.semantic_tags:
             continue
         counts: Counter[Any] = Counter()
-        for row in rows:
-            value = row.get(column.name)
-            if value is None or value == "":
-                continue
-            counts[value] += 1
+        for chunk in snapshot_chunk_source():
+            for row in chunk:
+                value = row.get(column.name)
+                if value is None or value == "":
+                    continue
+                counts[value] += 1
         duplicated = {value: count for value, count in counts.items() if count > 1}
         if duplicated:
             findings.append(
@@ -100,13 +136,59 @@ def compare_versions(
     lake: DataLake, dataset: str, *, reference_version: int, candidate_version: int,
     policy: DriftPolicy, candidate_policy: DriftPolicy | None = None,
 ) -> dict:
-    """Replay a comparison from versioned data and an explicit reference policy."""
-    reference = lake.get_snapshot_rows(dataset, reference_version)
-    candidate = lake.get_snapshot_rows(dataset, candidate_version)
-    if not reference or not candidate:
+    """Replay a comparison from versioned data and an explicit reference policy.
+
+    KC12b second wall — the v2+ half FIX-10 disclosed as its known
+    remaining wall (wave 7): this engine materialized BOTH versions via
+    ``lake.get_snapshot_rows`` — at the pinned Colab wall that is two full
+    read-backs of 45.84M rows as Python dicts (~3.9 KB/row ≈ 2 × 178 GB),
+    an OOM the save path's try/except can never catch (KC12b v2 measured
+    the sibling v1 PK pass dying at exit 137 only AFTER write, scan,
+    harness and run card had all completed; the 10M rung had passed because
+    39 GB happened to FIT in the 51 GB VM, not because the pass was flat).
+    Both versions now STREAM through ``_iter_snapshot_row_chunks``
+    (FIX-10's 10k-row chunking, raw-snapshot semantics): counts stay
+    registry-sourced, and each column's checks re-stream the versions once,
+    holding only that column's own accumulators — the same Counter/parsed-
+    value state the checks consumed when the rows were materialized, so
+    every finding is byte-identical (pinned by tests at several chunk
+    sizes).
+
+    Honest bound, disclosed: the per-version PROFILES come from the lake's
+    bounded strided analysis sample (``_snapshot_analysis_sample`` — the
+    same input ``_store_version`` itself profiles a version from; the
+    profiler's contract is a row list, so the bounded input is the
+    platform's own analysis-sample discipline). Within
+    ``ANALYSIS_SAMPLE_ROWS`` the sample IS the full snapshot, so profiles
+    — and every finding derived from them — are byte-identical to the
+    full-read path; above it, dtype/null_ratio/role findings are
+    sample-based like every other profile the platform keeps. The
+    full-fidelity flip of this arithmetic to DuckDB/Snowflake is P3's
+    move, deliberately out of scope here.
+    """
+
+    def stream(version: int) -> Iterator[dict[str, Any]]:
+        for chunk in lake._iter_snapshot_row_chunks(dataset, version):
+            yield from chunk
+
+    def validated_count(version: int) -> int:
+        version = lake._require_stored_version(dataset, version)
+        row_count, _ = lake._version_row_counts(dataset, version)
+        return row_count
+
+    # Same validation precedence as the old loads: the dataset first, then
+    # each version, then the empty-snapshot refusal.
+    lake.latest_version(dataset)
+    reference_count = validated_count(reference_version)
+    candidate_count = validated_count(candidate_version)
+    if not reference_count or not candidate_count:
         raise ValueError("drift comparison requires two nonempty snapshots")
-    reference_profile = profile_tabular_data(dataset, reference)
-    candidate_profile = profile_tabular_data(dataset, candidate)
+    reference_profile = profile_tabular_data(
+        dataset, lake._snapshot_analysis_sample(dataset, reference_version)
+    )
+    candidate_profile = profile_tabular_data(
+        dataset, lake._snapshot_analysis_sample(dataset, candidate_version)
+    )
     candidate_columns = {column.name: column for column in candidate_profile.columns}
     if unknown := set(policy.columns).difference(reference_profile.column_names):
         raise ValueError(f"policy refers to unknown reference columns: {sorted(unknown)}")
@@ -127,6 +209,33 @@ def compare_versions(
             gate_id=gate_id, passed=passed, severity=severity, details=kind,
             affected_columns=[column], evidence=evidence,
         ))
+
+    def column_state(
+        version: int, column: str, *, numeric: bool, categorical: bool
+    ) -> tuple[Counter, Counter, list]:
+        """One streamed pass over one version building ONE column's accumulators.
+
+        The exact state the checks below consumed when both versions were
+        materialized: the join/non-empty Counter, the categorical Counter
+        (None skipped, ``""`` kept) and the parsed numeric values in row
+        order. Fusing the per-check scans means each version's CSV is
+        re-parsed once per column, not once per check; the accumulators are
+        released when the column's checks are done.
+        """
+        keys: Counter[Any] = Counter()
+        values: Counter[Any] = Counter()
+        numbers: list[float] = []
+        for row in stream(version):
+            value = row.get(column)
+            if value is None:
+                continue
+            if categorical:
+                values[value] += 1
+            if numeric and (parsed := parse_dirty_numeric(value)) is not None:
+                numbers.append(parsed)
+            if value != "":
+                keys[value] += 1
+        return keys, values, numbers
 
     matched = set()
     for base in reference_profile.columns:
@@ -160,11 +269,23 @@ def compare_versions(
         delta = other.null_ratio - base.null_ratio
         check(name, "missingness", abs(delta) <= policy.missing_delta, "warning", {
             "delta": delta, "threshold": policy.missing_delta,
-            "reference_count": len(reference), "candidate_count": len(candidate),
+            "reference_count": reference_count, "candidate_count": candidate_count,
         })
-        if base.dtype == other.dtype == "numeric":
-            before = sorted(num for row in reference if (num := parse_dirty_numeric(row.get(base.name))) is not None)
-            after = [num for row in candidate if (num := parse_dirty_numeric(row.get(name))) is not None]
+        numeric_pair = base.dtype == other.dtype == "numeric"
+        categorical_pair = (
+            base.dtype == other.dtype
+            and base.dtype in {"categorical", "boolean"}
+            and role not in {"entity", "ignore"}
+        )
+        reference_keys, before_values, before_numbers = column_state(
+            reference_version, base.name, numeric=numeric_pair, categorical=categorical_pair
+        )
+        candidate_keys, after_values, after_numbers = column_state(
+            candidate_version, name, numeric=numeric_pair, categorical=categorical_pair
+        )
+        if numeric_pair:
+            before = sorted(before_numbers)
+            after = after_numbers
             if before and after:
                 anchors = sorted({before[round((len(before) - 1) * q)] for q in (0, .1, .25, .5, .75, .9, 1)})
                 distance = max(abs(a - b) for a, b in zip(_cdf_at(before, anchors), _cdf_at(after, anchors)))
@@ -172,9 +293,8 @@ def compare_versions(
                     "distance": distance, "threshold": policy.distribution_distance,
                     "reference_count": len(before), "candidate_count": len(after),
                 })
-        elif base.dtype == other.dtype and base.dtype in {"categorical", "boolean"} and role not in {"entity", "ignore"}:
-            before = Counter(row.get(base.name) for row in reference if row.get(base.name) is not None)
-            after = Counter(row.get(name) for row in candidate if row.get(name) is not None)
+        elif categorical_pair:
+            before, after = before_values, after_values
             total_before, total_after = before.total(), after.total()
             if total_before and total_after:
                 distance = sum(abs(before[key]/total_before - after[key]/total_after) for key in before.keys() | after.keys()) / 2
@@ -191,27 +311,17 @@ def compare_versions(
         # stays advisory (the executor's reshape row-count notes own that), and
         # declared-contract uniqueness is deliberately NOT a policy field — the
         # evidence rejected that form; only violated OBSERVED uniqueness fires.
-        reference_keys = Counter(
-            value
-            for row in reference
-            if (value := row.get(base.name)) is not None and value != ""
-        )
-        candidate_keys = Counter(
-            value
-            for row in candidate
-            if (value := row.get(name)) is not None and value != ""
-        )
         duplicated = {value: count for value, count in candidate_keys.items() if count > 1}
         if reference_keys and max(reference_keys.values()) == 1 and duplicated:
             check(name, "join_cardinality", False, "warning", {
-                "reference_rows": len(reference),
+                "reference_rows": reference_count,
                 "reference_distinct": len(reference_keys),
-                "candidate_rows": len(candidate),
+                "candidate_rows": candidate_count,
                 "candidate_distinct": len(candidate_keys),
                 "duplicated_groups": len(duplicated),
                 "affected_rows": sum(duplicated.values()),
                 "max_group_size": max(duplicated.values()),
-                "fan_out_ratio": round(len(candidate) / len(candidate_keys), 4),
+                "fan_out_ratio": round(candidate_count / len(candidate_keys), 4),
             })
     for name in sorted(candidate_columns.keys() - matched):
         check(name, "new_column", False, "info", {})
@@ -220,7 +330,9 @@ def compare_versions(
     # CANDIDATE version must stay unique per value; duplicated keys are
     # recorded at warning severity (panel data legitimately repeats entity
     # keys — see pk_duplicate_findings).
-    for finding in pk_duplicate_findings(candidate_profile, candidate):
+    for finding in pk_duplicate_findings_streamed(
+        candidate_profile, lambda: lake._iter_snapshot_row_chunks(dataset, candidate_version)
+    ):
         check(
             finding["column"],
             "pk_uniqueness",
@@ -236,10 +348,18 @@ def compare_versions(
         industry=IndustryType.GENERAL, sub_domain="reference_drift", dataset_profile=candidate_profile,
         quality_gates=gates, gate_results=results, system_prompt_directive="Review versioned reference drift.",
     )
+
+    def streamed_hash(columns: list[str], version: int) -> str:
+        """The one-shot content_hash, fed chunk by chunk (wave-7 primitive)."""
+        hasher = StreamingContentHash(columns)
+        for chunk in lake._iter_snapshot_row_chunks(dataset, version):
+            hasher.update_rows(chunk)
+        return hasher.hexdigest()
+
     return {
         "dataset": dataset, "reference_version": reference_version, "candidate_version": candidate_version,
-        "reference_hash": content_hash(reference, reference_profile.column_names),
-        "candidate_hash": content_hash(candidate, candidate_profile.column_names),
+        "reference_hash": streamed_hash(reference_profile.column_names, reference_version),
+        "candidate_hash": streamed_hash(candidate_profile.column_names, candidate_version),
         "threshold_source": "reference policy", "reference_policy": policy.model_dump(mode="json"),
         "candidate_policy": candidate_policy.model_dump(mode="json") if candidate_policy else None,
         "dictionary": dictionary, "checks": [item.model_dump() for item in results],

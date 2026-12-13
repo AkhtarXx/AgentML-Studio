@@ -211,7 +211,16 @@ def _claim_id(spec: ClaimSpec) -> str:
 
 
 def _vetted_metric_profile(name: str, rows: list[dict[str, Any]]) -> DatasetProfile:
-    """Profile the full snapshot rows a claim is recomputed on (the claim basis)."""
+    """Profile the rows a claim is recomputed on (the claim basis).
+
+    KC12b second wall: this used to receive the FULL materialized snapshot
+    (``get_snapshot_rows`` — ~3.9 KB/row as dicts, 45.84M rows ≈ 178 GB).
+    The claim recompute now feeds it the lake's bounded analysis sample
+    (``_snapshot_analysis_sample`` — the profiler's contract is a row
+    list, so the bounded input is the platform's own analysis-sample
+    discipline); within ``ANALYSIS_SAMPLE_ROWS`` the sample IS the full
+    snapshot, so vetted results are byte-identical there.
+    """
     return profile_tabular_data(name, rows)
 
 
@@ -237,10 +246,24 @@ def evaluate_claim(
     verifier's ``verified`` / ``rejected`` / ``unverifiable`` with the
     distinct eval-set messaging (a data-change rejection is never framed as
     an agent error).
+
+    KC12b second wall audit: the common save-path case — NO stored claims —
+    is free (``reverify_saved_claims`` returns before any row is read);
+    with claims, this recompute used to full-materialize the version per
+    claim via ``get_snapshot_rows``. It now streams: the claim basis
+    profile comes from the bounded analysis sample (see
+    ``_vetted_metric_profile``) and the version's rows enter the metric
+    registry as a lazy snapshot sequence (``_lazy_snapshot_rows`` —
+    ``len()`` registry-sourced, the metric folds walk the CSV in bounded
+    chunks), so every fold metric (row_count, mean, positive_class_count,
+    class_distribution) is byte-identical at any size; only the
+    profile-backed fields (null_ratio, column existence/count) are
+    sample-based above ``ANALYSIS_SAMPLE_ROWS``, like every other profile
+    the platform keeps.
     """
     metric = str(claim.get("metric") or "")
     expected = claim.get("expected_value")
-    rows = lake.get_snapshot_rows(name, version)
+    rows = lake._lazy_snapshot_rows(name, version)
     if not rows:
         return {
             "claim_id": claim.get("claim_id"),
@@ -251,7 +274,7 @@ def evaluate_claim(
             "checked_version": version,
             "message": f"claim not computable on v{version}: the version has no rows",
         }
-    profile = _vetted_metric_profile(name, rows)
+    profile = _vetted_metric_profile(name, lake._snapshot_analysis_sample(name, version))
     computable, recomputed = _expected_metric_value(
         metric, _claim_payload(profile), rows
     )
@@ -722,6 +745,11 @@ def reverify_saved_claims(lake: Any, name: str, version: int) -> dict[str, Any]:
     is the assertion's job to track, never a fault). Flips persist into the
     claims file (status + last_checked_version) so the eval set tracks the
     data it describes. Deterministic: same stored state -> same results.
+
+    KC12b second wall audit, disclosed: the NO-claims case (the common one)
+    is FREE — this returns before a single row is read; with claims, each
+    recompute streams the version (see ``evaluate_claim``) instead of
+    materializing it.
     """
     claims = list_claims(lake, name)
     results: list[dict[str, Any]] = []

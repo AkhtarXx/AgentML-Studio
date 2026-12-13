@@ -39,6 +39,10 @@ notebook = ["pandas>=2.2,<4", "scipy>=1.11,<2", "scikit-learn>=1.5,<2"]
 mlflow = ["mlflow>=2.14"]
 warehouse = ["sqlglot>=27,<32", "google-cloud-bigquery>=3,<4", "snowflake-connector-python[secure-local-storage]>=3.16,<5", "redshift-connector>=2,<3", "databricks-sql-connector[pyarrow]>=4,<5"]
 boosting = ["lightgbm>=4.6,<5"]
+# Wave 8 (fix 1, WAVE8_PLAN model families): the XGBoost pool arm's optional
+# extra — the arm reports "unavailable_xgboost (extra not installed)" and the
+# pool continues when it is absent (the unavailable_multiclass precedent).
+boosting-xgb = ["xgboost>=2.7,<4"]
 text = ["scikit-learn>=1.5,<2"]
 text-normalization = ["num2words>=0.5.14,<0.6"]
 multiclass = ["scikit-learn>=1.5,<2"]
