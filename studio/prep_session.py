@@ -72,18 +72,25 @@ FIX WAVE 3 (competition campaign, kaggle-reality-check):
     two lat/lon column pairs (the other half: 0.55616 -> 0.44395 with just
     haversine + hour-of-day).
 
-FIX WAVE 7 (KC14 Porto §"The sentinel whiff"):
-  * the new convention-aware sentinel screen (core_stat_sentinel_convention)
+FIX WAVE 7 (KC14 Porto §"The sentinel whiff"), REWORKED WAVE 8 BATCH B
+(W4-B real-Porto re-run — the measured FAIL of the wave-7 form):
+  * the convention-aware sentinel screen (core_stat_sentinel_convention)
     wires into sentinel_to_null with the DETECTED convention value pre-filled
     on ALL carrier columns: one out-of-band marker value (Porto's famous
     −1=missing: 13 carriers, 846,458 cells, one at 69.1%, the per-column
-    screens flagged 2 columns and MISSED 12/13) dominant at >20% in >=3
-    columns. The wave-3 lint is deliberately NOT applied to this route: the
-    lint exists for in-band code MODES (Amazon's 117961, WNV's
-    NumMosquitos=1), while convention markers are out-of-band by construction
-    — and Porto's −1 sits one step below a 0-anchored support, inside the
-    lint's tolerance, so linting this route would suppress the exact
-    convention the screen exists to catch.
+    screens flagged 2 columns and MISSED 12/13) present at >=1% share in >=3
+    columns — the VALUE's cross-column presence, not per-column dominance
+    (W4-B: only 2/13 real carriers clear a >20% bar — 69.09% and 44.78%;
+    ps_reg_03 misses at 18.10%), and every out-of-band carrier joins the
+    proposal down to a single cell. The wave-3 lint is deliberately NOT
+    applied to this route: the lint exists for in-band code MODES (Amazon's
+    117961, WNV's NumMosquitos=1), while convention markers are out-of-band
+    by construction — and Porto's −1 sits one step below a 0-anchored
+    support, inside the lint's tolerance, so linting this route would
+    suppress the exact convention the screen exists to catch. The route runs
+    AFTER the domain-finding route so documented marker families keep their
+    fuller recovered value sets (KC2 3.1's [96, 98] must never degrade to
+    the single extreme marker [98]).
 """
 from __future__ import annotations
 
@@ -647,46 +654,19 @@ class PrepSession:
                     "number corrupting means, standard deviations and bins",
                 )
 
-        # (c) Fix Wave 7 (KC14 Porto — the −1=missing convention): the
-        # convention-aware sentinel screen names ONE out-of-band marker value
-        # dominant in >=3 columns; propose sentinel_to_null with the DETECTED
-        # value pre-filled on ALL carrier columns at once (the Porto repair
-        # the per-column screens could never propose: 12/13 carriers missed,
-        # "the sentinel screen flagged 2 columns (1 real −1 cell + 1
-        # zero-cell)"). Never linted — see the docstring for why the wave-3
-        # lint must not apply to out-of-band convention markers. Columns
-        # already proposed by route (a) merge into the same group; route (b)
-        # below skips whatever (a)/(c) already proposed.
-        convention = findings.get("core_stat_sentinel_convention")
-        if convention is not None:
-            convention_metric = convention.get("metric_value") or {}
-            convention_value = convention_metric.get("convention_value")
-            convention_columns = convention_metric.get("columns") or []
-            if isinstance(convention_value, (int, float)) and not isinstance(convention_value, bool):
-                for flagged in convention_columns:
-                    if not isinstance(flagged, dict):
-                        continue
-                    column = flagged.get("column")
-                    if not column or column == target or column in proposed:
-                        continue
-                    add(
-                        [float(convention_value)],
-                        column,
-                        f"finding core_stat_sentinel_convention: column {column!r} shares the "
-                        f"dominant sentinel value {convention_value:g} with "
-                        f"{max(convention_metric.get('column_count', len(convention_columns)) - 1, 0)} "
-                        f"other column(s) at {flagged.get('share', 0):.1%} of its rows — a "
-                        f"cross-column missing-marker convention (KC14 Porto: the per-column "
-                        f"screens missed 12/13 −1 carriers)",
-                    )
-
         # (b) domain findings whose recommended_action names sentinel mapping:
         # parse the per-column issue strings, keep only sentinel-kind issues,
         # and recover the DETECTED values from the stored version. The finding's
         # own issues list shows at most the first three sample values (KC2 3.1
         # showed values=[98.0] while the version also holds the five rows with
         # 96), so the full-version scan is what makes the suggestion pre-fill
-        # exactly [96, 98].
+        # exactly [96, 98]. Fix Wave 8 batch B: this route now runs BEFORE the
+        # convention route (c) — the value-centric convention rule fires at a
+        # >=1% bar (W4-B: 2/13 Porto carriers cleared the old >20% bar), so it
+        # now reaches the documented families too, and it would claim their
+        # columns with the single EXTREME marker only (98), degrading KC2 3.1's
+        # hard-won [96, 98] to [98]; the documented-family recovery keeps
+        # priority. Skips whatever route (a) already proposed.
         for finding in findings.values():
             if finding.get("finding_id") in (
                 "core_stat_sentinel_string_columns",
@@ -742,6 +722,45 @@ class PrepSession:
                     "its recommended_action maps sentinel codes to NaN",
                 )
 
+        # (c) Fix Wave 7 (KC14 Porto — the −1=missing convention), REWORKED
+        # wave 8 batch B (W4-B real-Porto FAIL: only 2/13 carriers clear a
+        # >20% per-column bar — 69.09% and 44.78%; ps_reg_03 misses at
+        # 18.10%): the value-centric convention screen names ONE out-of-band
+        # marker value present (>=1% share) in >=3 columns and EVERY
+        # out-of-band carrier column of that value, down to a single cell;
+        # propose sentinel_to_null with the DETECTED value pre-filled on ALL
+        # carrier columns at once (the Porto repair the per-column screens
+        # could never propose: 12/13 carriers missed, "the sentinel screen
+        # flagged 2 columns (1 real −1 cell + 1 zero-cell)"). Never linted —
+        # see the docstring for why the wave-3 lint must not apply to
+        # out-of-band convention markers. Runs AFTER route (b) and skips
+        # whatever (a)/(b) already proposed, so documented families keep
+        # their fuller recovered value sets (the [96, 98] contract).
+        convention = findings.get("core_stat_sentinel_convention")
+        if convention is not None:
+            convention_metric = convention.get("metric_value") or {}
+            convention_value = convention_metric.get("convention_value")
+            convention_columns = convention_metric.get("columns") or []
+            if isinstance(convention_value, (int, float)) and not isinstance(convention_value, bool):
+                for flagged in convention_columns:
+                    if not isinstance(flagged, dict):
+                        continue
+                    column = flagged.get("column")
+                    if not column or column == target or column in proposed:
+                        continue
+                    share = float(flagged.get("share") or 0.0)
+                    share_text = f"{share:.1%}" if share >= 0.001 else "under 0.1%"
+                    add(
+                        [float(convention_value)],
+                        column,
+                        f"finding core_stat_sentinel_convention: column {column!r} shares the "
+                        f"out-of-band sentinel value {convention_value:g} with "
+                        f"{max(convention_metric.get('column_count', len(convention_columns)) - 1, 0)} "
+                        f"other column(s) at {share_text} of its rows — a cross-column "
+                        f"missing-marker convention (KC14 Porto: the per-column screens "
+                        f"missed 12/13 −1 carriers; W4-B: only 2/13 clear a >20% bar)",
+                    )
+
         suggestions: list[dict[str, Any]] = []
         for sentinels, group in groups.items():
             tokens = [_sentinel_token(value) for value in sentinels]
@@ -767,9 +786,12 @@ class PrepSession:
         detected values pre-filled; Fix Wave 3 lint: the CORE route's flagged
         dominant value is suppressed when it is the in-band MODE of a
         small-set code/count column), the Fix Wave 7 convention-aware
-        sentinel finding (KC14 Porto: one out-of-band marker value dominant in
-        >=3 columns -> sentinel_to_null with the value pre-filled on ALL
-        carrier columns, never linted), the skew screen's
+        sentinel finding (KC14 Porto, REWORKED wave 8 after the W4-B
+        real-data FAIL: one out-of-band marker value present at >=1% share
+        in >=3 columns -> sentinel_to_null with the value pre-filled on ALL
+        carrier columns — down to the single-cell carrier — never linted,
+        and after the domain-finding route so documented families keep their
+        fuller recovered value sets), the skew screen's
         target_transform_recommendation (Fix Wave 3, KC4 3.3 -> log_transform
         with the offset the target's support demands: offset=1 = log1p on
         zero-inflated targets, offset=0 on strictly positive ones), leakage
