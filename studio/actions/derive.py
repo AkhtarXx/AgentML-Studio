@@ -27,15 +27,35 @@ finding reports but the vocabulary could not express). Both sides gain it
 together: ``datetime_parts`` derives ``{column}_year`` and the trainer's
 ``Feature.operation`` vocabulary plus its discover path carry it, so prep
 columns and trainer-derived parts stay one vocabulary.
+
+Fix wave 7 (KC15 §"Fix priorities" item 2, the Rossmann blind): grouped
+rolling aggregates — the winners' #1 feature family. KC15 measured the
+tool at 0.20614 sealed RMSPE where the winner's core craft was "per-store
+rolling stats over quarter/year split by dow/promo" and the gap ladder
+shows "perfect per-store calibration ≈0.151 — between-store std 0.1372
+dominates", while the trainer vocabulary had NO grouped rolling op at
+all. ``grouped_rolling_stats`` adds the family on both sides at once:
+this action for the prep layer, and ``Feature(operation="rolling_stat")``
+in the trainer — a thin wrapper over the SAME pure helper
+(:func:`grouped_rolling_values`), so prep columns and trainer-derived
+features can never disagree about the math. Strictly causal by
+construction: a row's aggregate sees only STRICTLY EARLIER rows of its
+own entity×group cell (rows sharing an order value never see each other
+— the ``lag`` operation's "simultaneous events cannot predict one
+another" rule).
 """
 from __future__ import annotations
 
 import math
+from collections import defaultdict
+from datetime import timezone
+from itertools import groupby
 
 from studio.actions._util import (
     as_number,
     code_lines,
     columns_of,
+    hashable,
     parse_datetime,
     py,
     require_column,
@@ -312,3 +332,232 @@ class DatetimeDifference:
             f"df[{py(name)}] = df[{py(name)}] / {py(_DIFFERENCE_UNITS[unit])}",
         ]
         return "\n".join(code_lines("datetime_difference", ctx) + body)
+
+
+#: Fix wave 7 (KC15): the grouped-rolling stats the Rossmann winners built
+#: their #1 feature family from — one per entity×group cell, over the most
+#: recent ``window`` STRICTLY-EARLIER observations.
+ROLLING_STATS = ("mean", "median", "std", "count")
+
+
+def _order_tick(value):
+    """Causal order key for a rolling window: epoch seconds for datetimes
+    (naive = UTC, the trainer's ``_timestamp`` convention), the number itself
+    for numeric order columns (an integer event-day axis), loud ValueError
+    otherwise — a row whose order cannot be parsed cannot be placed in time,
+    and a silently mis-ordered rolling window is a leak, not a feature."""
+    stamp = parse_datetime(value)
+    if stamp is not None:
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        return stamp.timestamp()
+    number = as_number(value)
+    if number is None:
+        raise ValueError(
+            f"grouped_rolling_stats: order column value {value!r} is neither a datetime "
+            "nor a number — rolling windows are causal, so every row must be placeable "
+            "in time (KC15: the winners' per-store rolling stats, sorted by date)"
+        )
+    return number
+
+
+def _rolling_reduce(past, window, stats):
+    """The (up to) ``window`` most recent past values reduced to the stats.
+
+    Population std (ddof=0): a single past observation is a spread of 0, not
+    a null — the feature must be defined from the first usable lag onward.
+    An empty window reports ``count=0`` and None for the other stats.
+    """
+    values = past[-window:] if window < len(past) else past
+    if not values:
+        return {stat: (0.0 if stat == "count" else None) for stat in stats}
+    reduced = {}
+    for stat in stats:
+        if stat == "count":
+            reduced[stat] = float(len(values))
+        elif stat == "mean":
+            reduced[stat] = sum(values) / len(values)
+        elif stat == "median":
+            ordered = sorted(values)
+            middle = len(ordered) // 2
+            reduced[stat] = (ordered[middle] if len(ordered) % 2
+                              else (ordered[middle - 1] + ordered[middle]) / 2)
+        else:  # std
+            mean = sum(values) / len(values)
+            reduced[stat] = math.sqrt(sum((value - mean) ** 2 for value in values) / len(values))
+    return reduced
+
+
+def grouped_rolling_values(
+    rows: list[dict],
+    *,
+    entity_column: str,
+    group_columns: list[str] | tuple[str, ...] | None,
+    value_column: str,
+    order_column: str,
+    window: int,
+    stats: list[str] | tuple[str, ...],
+) -> list[dict[str, float | None]]:
+    """Per-row strictly-past grouped rolling aggregates, aligned with the
+    input row order (fix wave 7, KC15).
+
+    The pure core shared by the ``grouped_rolling_stats`` prep action and the
+    trainer's ``Feature(operation="rolling_stat")`` — one vocabulary, one math.
+    Each row belongs to the cell keyed by its (entity, *group) values; the
+    aggregate at a row reads only STRICTLY EARLIER rows of the same cell
+    (ordered by ``order_column``; rows sharing an order value never see one
+    another — the ``lag`` operation's simultaneity rule), over the most
+    recent ``window`` usable past values. Returns one ``{stat: value}`` dict
+    per input row, in the input row order.
+    """
+    if window < 1:
+        raise ValueError(f"grouped_rolling_stats: 'window' must be >= 1, got {window!r}")
+    stats = list(stats)
+    unknown = [stat for stat in stats if stat not in ROLLING_STATS]
+    if unknown:
+        raise ValueError(f"grouped_rolling_stats: unknown stat(s) {unknown}; choose from {ROLLING_STATS}")
+    if len(set(stats)) != len(stats):
+        raise ValueError(f"grouped_rolling_stats: 'stats' contains duplicates: {stats}")
+    keys = [entity_column, *(group_columns or ())]
+    cells: dict[tuple, list[tuple[float, int]]] = defaultdict(list)
+    for index, row in enumerate(rows):
+        cell = tuple(hashable(row.get(column)) for column in keys)
+        cells[cell].append((_order_tick(row.get(order_column)), index))
+    output: list[dict[str, float | None] | None] = [None] * len(rows)
+    for series in cells.values():
+        past: list[float] = []
+        for _, simultaneous in groupby(sorted(series), key=lambda item: item[0]):
+            positions = [index for _, index in simultaneous]
+            # Every row at this order value sees the SAME strictly-past
+            # window — none of them sees another row at the same instant.
+            reduced = _rolling_reduce(past, window, stats)
+            for index in positions:
+                output[index] = reduced
+            for index in positions:
+                if (value := as_number(rows[index].get(value_column))) is not None:
+                    past.append(value)
+    return output
+
+
+@REGISTER(
+    "grouped_rolling_stats",
+    "transform",
+    "Grouped rolling stats (strictly causal)",
+    "Per-entity rolling mean/median/std/count over the most recent 'window' STRICTLY-EARLIER rows of each entity×group cell, ordered by 'order_column'. One output column per requested stat: {name}_{stat} (default name '{value}_rolling{window}'). Rows sharing an order value never see each other; an empty window yields count=0 and null stats. Unparseable order cells raise (a rolling window that cannot be placed in time is a leak, not a feature). (KC15: per-store rolling stats split by dow/promo are the Rossmann winners' #1 feature family — the tool's vocabulary lacked a grouped rolling op entirely; between-store std 0.1372 dominated the gap ladder.)",
+    {
+        "type": "object",
+        "properties": {
+            "entity_column": {"type": "string", "description": "Entity column (e.g. Store)"},
+            "group_columns": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Additional grouping columns within the entity (e.g. [Promo] or [DayOfWeek]); default []",
+            },
+            "value_column": {"type": "string", "description": "Numeric column aggregated"},
+            "order_column": {"type": "string", "description": "Chronological order column (datetime or numeric)"},
+            "window": {"type": "integer", "minimum": 1, "description": "Number of past observations per cell"},
+            "stats": {
+                "type": "array",
+                "items": {"type": "string", "enum": list(ROLLING_STATS)},
+                "description": "Stats to derive (default: ['mean'])",
+            },
+            "name": {"type": "string", "description": "Output base name; default '{value}_rolling{window}'"},
+        },
+        "required": ["entity_column", "value_column", "order_column", "window"],
+    },
+)
+class GroupedRollingStats:
+    """Strictly causal grouped rolling aggregates (fix wave 7, KC15).
+
+    The Rossmann winner's core feature family — per-store rolling stats
+    split by dow/promo — expressed as a pure row transform: within each
+    (entity, *groups) cell, ordered by ``order_column``, a row's outputs
+    reduce the most recent ``window`` STRICTLY-EARLIER usable values of
+    ``value_column``. Causality is structural, not advisory: same-instant
+    rows are mutually invisible (the ``lag`` rule), the first row of a cell
+    has an empty window (count 0, null stats), and value cells that fail
+    numeric coercion are skipped rather than poisoning the window. Rows
+    lacking any source column leave the action unchanged; an existing
+    output column raises rather than silently overwriting.
+
+    Deliberately NOT harness-guarded (the datetime_difference precedent):
+    no studio surface proposes it from harness findings yet, so the
+    guarded-set pin stays untouched — the operator derives it explicitly.
+    """
+
+    def apply(self, rows: list[dict], params: dict) -> list[dict]:
+        entity = params.get("entity_column")
+        groups = params.get("group_columns") or []
+        value = params.get("value_column")
+        order = params.get("order_column")
+        window = params.get("window")
+        stats = params.get("stats")
+        if stats is None:
+            stats = ["mean"]
+        name = params.get("name") or f"{value}_rolling{window}"
+        if not isinstance(window, int) or isinstance(window, bool) or window < 1:
+            raise ValueError(f"grouped_rolling_stats: 'window' must be an integer >= 1, got {window!r}")
+        if not rows:
+            return []
+        cols = columns_of(rows)
+        require_column(cols, entity, "grouped_rolling_stats", param="entity_column")
+        require_column(cols, value, "grouped_rolling_stats", param="value_column")
+        require_column(cols, order, "grouped_rolling_stats", param="order_column")
+        # group_columns is optional (the default [] rolls per entity alone).
+        groups = params.get("group_columns") or []
+        groups = (require_columns(cols, groups, "grouped_rolling_stats", param="group_columns")
+                  if groups else [])
+        if not isinstance(stats, (list, tuple)) or not stats:
+            raise ValueError(f"grouped_rolling_stats: 'stats' must be a non-empty list from {ROLLING_STATS}")
+        stats = list(stats)
+        outputs = [f"{name}_{stat}" for stat in stats]
+        collisions = [out for out in outputs if out in cols]
+        if collisions:
+            raise ValueError(f"grouped_rolling_stats: output column(s) {collisions} already exist")
+        reduced = grouped_rolling_values(rows, entity_column=entity, group_columns=groups,
+                                         value_column=value, order_column=order,
+                                         window=window, stats=stats)
+        out = []
+        for row, values in zip(rows, reduced):
+            new_row = dict(row)
+            for stat in stats:
+                new_row[f"{name}_{stat}"] = values[stat]
+            out.append(new_row)
+        return out
+
+    def code(self, params: dict, ctx: dict) -> str:
+        entity = params.get("entity_column")
+        groups = params.get("group_columns") or []
+        value = params.get("value_column")
+        order = params.get("order_column")
+        window = params.get("window")
+        stats = list(params.get("stats") or ["mean"])
+        # The emitted snippet interpolates stats as method names, so they are
+        # validated here exactly as apply() validates them — the emitted-code
+        # quoting fuzz (L14 F6) refuses adversarial params rather than
+        # letting them break out of the pandas expression.
+        unknown = [stat for stat in stats if stat not in ROLLING_STATS]
+        if unknown:
+            raise ValueError(
+                f"grouped_rolling_stats: unknown stat(s) {unknown}; choose from {ROLLING_STATS}"
+            )
+        if not isinstance(window, int) or isinstance(window, bool) or window < 1:
+            raise ValueError(f"grouped_rolling_stats: 'window' must be an integer >= 1, got {window!r}")
+        name = params.get("name") or f"{value}_rolling{window}"
+        key = repr([entity] + list(groups))
+        body = ["import numpy as np",
+                f"_sorted = df.sort_values([{py(order)}], kind='stable')",
+                "# note: rows sharing an order value are mutually excluded by the stdlib action;",
+                "# this pandas equivalent sees same-timestamp rows sorted earlier as 'past'",
+                f"_cell = _sorted.groupby({key}, dropna=False, sort=False)[{py(value)}]"]
+        for stat in stats:
+            if stat == "std":
+                agg = (f"lambda s: s.shift(1).rolling({window}, min_periods=1)"
+                       ".apply(lambda w: float(np.std(w)))")
+            else:
+                agg = f"lambda s: s.shift(1).rolling({window}, min_periods=1).{stat}()"
+            output = f"{name}_{stat}"
+            body.append(f"_sorted[{py(output)}] = _cell.transform({agg})")
+            body.append(f"df[{py(output)}] = _sorted[{py(output)}].reindex(df.index)")
+        body.append("del _sorted, _cell")
+        return "\n".join(code_lines("grouped_rolling_stats", ctx) + body)
