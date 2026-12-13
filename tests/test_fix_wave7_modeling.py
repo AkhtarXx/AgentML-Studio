@@ -867,28 +867,52 @@ def test_scaled_refit_params_tiers_pinned() -> None:
 
 
 def test_plan_boost_refit_full_vs_fallback_decision() -> None:
-    """The planner, synthetically: a small matrix plans the default full
-    refit at 120/31 (no scaling, nothing recorded); a large matrix scales;
-    when the scaled estimate exceeds the remaining budget the plan falls
-    back to the inner-fit model — deterministic in its inputs."""
+    """The planner's decision tree, synthetically (wave 8 fix 8 rework).
+
+    Wave 8 (fix 8 — the W4-B Porto regression) made the cell tier
+    time-aware, so the planner now decides three ways: (a) cells under the
+    tier keep the historical full plan byte-identically; (b) cells OVER the
+    tier with the full-capacity estimate inside the remaining budget KEEP
+    full capacity (decision "time_headroom" — W4-B Porto: ~54.76M cells
+    tripped the 20M tier with 1896s of the 3600s budget unused, the refit
+    ran 40/15 anyway and cost 0.28110 vs KC14's 0.29091 sealed Gini, the
+    wave-7-caused regression); (c) no headroom -> the wave-7 cell tier
+    scales (decision "cell_tier"), and a scaled estimate that still
+    exceeds the budget falls back to the inner-fit model — the KC14 CTP
+    case ("structurally unrunnable"), unchanged.
+    """
     import time
 
     full = _plan_boost_refit(train_rows_count=1000, fit_rows_count=750, inner_seconds=5.0,
                              width=50, native=False, deadline=math.inf)
+    # (a) under the tier: the historical plan, byte-identical.
     assert full == {"mode": "full", "rounds": 120, "leaves": 31, "cells": 50_000, "native": False}
+    # (b) the W4-B Porto shape: over the tier, inner fit fast, budget with
+    # headroom -> keep 120/31 and record the time-based decision.
+    porto = _plan_boost_refit(train_rows_count=1_000_000, fit_rows_count=750_000,
+                              inner_seconds=5.0, width=50, native=False,
+                              deadline=time.monotonic() + 60.0)
+    assert porto["mode"] == "full" and porto["rounds"] == 120 and porto["leaves"] == 31
+    assert porto["decision"] == "time_headroom"
+    assert porto["full_capacity_estimate_seconds"] == pytest.approx(5.0 * (1_000_000 / 750_000) * 1.5)
+    assert porto["cells"] == 50_000_000
+    # (c) the KC14 CTP shape: over the tier and the full-capacity estimate
+    # (5.0 x 1e6/7.5e5 x 1.5 = 10_000s) exceeds the window -> the cell tier
+    # scales to 40/15; the scaled estimate (~1613s) fits a 3000s window.
     scaled = _plan_boost_refit(train_rows_count=1_000_000, fit_rows_count=750_000,
-                               inner_seconds=5.0, width=50, native=False,
-                               deadline=time.monotonic() + 60.0)
+                              inner_seconds=5_000.0, width=50, native=False,
+                              deadline=time.monotonic() + 3000.0)
     assert scaled["mode"] == "full" and scaled["rounds"] == 40 and scaled["leaves"] == 15
+    assert scaled["decision"] == "cell_tier"
     assert scaled["cells"] == 50_000_000
-    # The estimate: 5s x (1M/750k) x (40/120) x (15/31) x 1.5 ~= 1.61s, so a
-    # 60s window plans the full scaled refit, a 1s window falls back.
+    # ...and a 1000s window (less than the scaled estimate) falls back.
     fallback = _plan_boost_refit(train_rows_count=1_000_000, fit_rows_count=750_000,
-                                 inner_seconds=5.0, width=50, native=False,
-                                 deadline=time.monotonic() + 1.0)
+                                inner_seconds=5_000.0, width=50, native=False,
+                                deadline=time.monotonic() + 1000.0)
     assert fallback["mode"] == "inner_fit_fallback"
-    assert fallback["estimated_seconds"] == pytest.approx(5.0 * (1_000_000 / 750_000)
-                                                        * (40 / 120) * (15 / 31) * 1.5)
+    assert fallback["decision"] == "cell_tier"
+    assert fallback["estimated_seconds"] == pytest.approx(5_000.0 * (1_000_000 / 750_000)
+                                                         * (40 / 120) * (15 / 31) * 1.5)
 
 
 def _wide_rows(n: int = 100_000, p: int = 200, seed: int = 7) -> list[dict[str, Any]]:
@@ -969,11 +993,15 @@ def _nonlinear_rows(n: int = 3000, seed: int = 5) -> list[dict[str, Any]]:
 
 
 def test_budget_scaled_refit_disclosed_and_replayed() -> None:
-    """End to end: with the tier tripped (threshold lowered the way the
-    wave-3 tests lower the encoder caps), the run completes with scaled
-    refit params recorded in the artifact, disclosed in the report and
-    the warnings, and verify_training_run replays the SCALED refit
-    byte-identically."""
+    """End to end, post wave-8 fix 8: with the tier tripped but the budget
+    carrying headroom (the W4-B Porto shape — inner fit fast, cells over
+    the tier), the run KEEPS full capacity: the time-based decision is
+    recorded in the artifact and disclosed in the report, and the shipped
+    model is byte-identical to the untripped run's (the −0.0098 Gini
+    regression the cell-only tier caused on Porto disappears). The
+    cell-tier 40/15 scaling and the inner-fit fallback keep their own
+    acceptances: the plan-level CTP case above and the fallback e2e below
+    (wave-8 adjustment of the wave-7 cell-tier-only pin, disclosed)."""
     pytest.importorskip("lightgbm")
     rows = _nonlinear_rows()
     manifest = build_split_manifest("wave7_scaled_e2e", 1, rows, target="y")
@@ -986,24 +1014,35 @@ def test_budget_scaled_refit_disclosed_and_replayed() -> None:
     assert "refit" not in baseline["artifact"]
     assert baseline["refit"] is None
     assert not any("budget-scaled" in warning for warning in baseline["warnings"])
+    assert not any("kept full capacity" in warning for warning in baseline["warnings"])
     verify_training_run(rows, manifest, baseline)
 
     trainer_module._REFIT_SCALE_CELLS = 1000  # trip the tier for the e2e path
     try:
-        scaled = train_baseline(rows, manifest, config)
+        kept = train_baseline(rows, manifest, config)
     finally:
         trainer_module._REFIT_SCALE_CELLS = 20_000_000
-    assert scaled["artifact"]["refit"] == {"mode": "full", "rounds": 40, "leaves": 15}
-    assert scaled["refit"]["mode"] == "full"
-    assert scaled["refit"]["rounds"] == 40 and scaled["refit"]["leaves"] == 15
+    # Fix 8 (the W4-B Porto case): the tier would scale, but the inner fit
+    # was fast and the budget has the room — the refit kept 120/31 and the
+    # decision is recorded + disclosed.
+    assert kept["artifact"]["refit"] == {"mode": "full", "rounds": 120, "leaves": 31,
+                                         "decision": "time_headroom"}
+    assert kept["refit"]["decision"] == "time_headroom"
+    assert kept["refit"]["mode"] == "full"
+    assert kept["refit"]["rounds"] == 120 and kept["refit"]["leaves"] == 31
     # The plan's cell estimate: the refit partition x the encoder's width
     # (6 numeric features -> value+missing flag each, plus the intercept).
-    assert scaled["refit"]["estimated_cells"] == 2400 * (1 + 2 * 6)
-    assert any("budget-scaled LightGBM refit" in warning for warning in scaled["warnings"])
-    # The scaled refit is a different model than the full-parameter refit.
-    assert scaled["test"]["prediction_hash"] != baseline["test"]["prediction_hash"]
-    # ...and the replay reproduces the SCALED model exactly.
-    verify_training_run(rows, manifest, scaled)
+    assert kept["refit"]["estimated_cells"] == 2400 * (1 + 2 * 6)
+    assert "full_capacity_estimate_seconds" in kept["refit"]
+    warning = next(w for w in kept["warnings"] if "kept full capacity" in w)
+    assert "W4-B Porto" in warning and "54,759,550" in warning
+    assert "recorded decision is replayed, not re-decided" in warning
+    # The kept-capacity refit ships the SAME model the untripped run did:
+    # the Porto regression (0.28110 vs 0.29091) disappears by construction.
+    assert kept["test"]["prediction_hash"] == baseline["test"]["prediction_hash"]
+    assert kept["artifact"]["model"] == baseline["artifact"]["model"]
+    # ...and the replay reproduces the kept-capacity refit exactly.
+    verify_training_run(rows, manifest, kept)
 
 
 def test_budget_fallback_ships_inner_fit_model_disclosed_and_replayed() -> None:
