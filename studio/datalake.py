@@ -340,6 +340,9 @@ QUERY_TIMEOUT_SECONDS = 60
 _INTROSPECTION_RE = re.compile(r"\b(duckdb_\w+|pragma_\w+|current_setting|which_secret|getvariable)\b", re.I)
 #: Default row cap for file/URL ingest (rows past it are counted and reported).
 LAKE_FILE_MAX_ROWS = 10_000_000
+#: Rows per chunk yielded by DataLake._iter_version_row_chunks (KC12: bounded,
+#: not tuned — the run card's streamed hash just needs "never the whole file").
+VERSION_CHUNK_ROWS = 10_000
 
 
 def _analysis_sample(rows: list[dict[str, Any]], cap: int = ANALYSIS_SAMPLE_ROWS) -> list[dict[str, Any]]:
@@ -1700,29 +1703,122 @@ class DataLake:
             columns=columns,
         )
 
+    def _register_append(
+        self,
+        name: str,
+        rows: Iterable[dict[str, Any]],
+        *,
+        profile_meta: dict[str, Any],
+        columns: list[str] | None = None,
+    ) -> DatasetHandle:
+        """Store ``rows`` as the NEXT version (vN+1) of an existing dataset.
+
+        The file→v2 CLI seam (P3 §3 "the killer gap": ``register_file``
+        always created version 1 and ``--replace`` wipes versions, lineage
+        and claims; P5 §7: "the flagship demo flow — ingest then explain
+        v5→v6 — is not reachable from the CLI"): a monthly re-delivery
+        lands as version N+1 of the SAME dataset — never a reset — so the
+        save-time byproducts all fire on the one version chain
+        ``studio explain`` walks: the auto-drift receipt (vN → vN+1,
+        ``compare_versions`` of the new version against the previous one),
+        eval-claim re-verification, the version diff, and the run card.
+
+        Same contract as ``save_version`` (the Python-API path this
+        mirrors): carried ``lake_*`` profile metadata + the pinned label,
+        ``verify_previous`` under the write transaction, direct-save
+        semantics (no lineage entry — versions stored without an executor
+        action have no producing entry, and the run card says so). The rows
+        arrive from the streamed loader, not an in-memory list, so append
+        keeps the ingest's bounded-memory guarantee.
+        """
+        name = self._validate_name(name)
+        try:
+            registry = self._require_dataset(name)
+        except ValueError:
+            raise ValueError(
+                f"dataset {name!r} is not registered in this lake (root: {self.root}); "
+                "--append adds the NEXT version of an EXISTING dataset — "
+                "ingest without --append to create it as version 1"
+            ) from None
+        previous_version = int(registry["latest_version"])
+        carried_meta: dict[str, Any] = {}
+        stored = self._stored_profile(name)
+        if stored is not None:
+            carried_meta = {
+                key: value
+                for key, value in (stored.metadata or {}).items()
+                if key.startswith("lake_")
+            }
+            # Pin the label across versions (the save_version contract): a
+            # delivery without an explicit --target keeps the dataset's.
+            pinned = (stored.metadata or {}).get("resolved_target")
+            if isinstance(pinned, str) and pinned:
+                carried_meta["target_column"] = pinned
+        # The new delivery's own facts (source, rows seen, auto-named
+        # headers, an explicit --target) win over the carried keys; the
+        # carried sampling/target keys survive for keys it does not set.
+        meta = {**carried_meta, "lake_last_saved_at": _now_iso(), **profile_meta}
+        new_version = previous_version + 1
+
+        def verify_previous(conn: sqlite3.Connection) -> None:
+            current = conn.execute("SELECT latest_version FROM datasets WHERE name = ?", (name,)).fetchone()
+            if current is None or int(current[0]) != previous_version:
+                raise ValueError("Dataset version changed during refresh")
+
+        return self._store_version(
+            name,
+            rows,
+            version=new_version,
+            registered_at=registry["registered_at"],
+            profile_meta=meta,
+            before_commit=verify_previous,
+            columns=columns,
+        )
+
     def register_rows(
         self, name: str, rows: list[dict[str, Any]], replace: bool = False,
         *, provenance: dict[str, str] | None = None, target: str | None = None,
+        append: bool = False,
     ) -> DatasetHandle:
-        """Register an in-memory list of dict rows as a new dataset (version 1)."""
+        """Register an in-memory list of dict rows as a new dataset (version 1).
+
+        ``append=True`` stores the rows as the NEXT version of an existing
+        dataset instead (the ``--append`` seam; see ``_register_append``).
+        """
+        if replace and append:
+            raise ValueError(
+                "replace and append are mutually exclusive: replace resets the "
+                "dataset to version 1, append stores the rows as the next version"
+            )
         safe_rows = self._validate_rows(name, rows, allow_empty=False)
         meta: dict[str, Any] = {"lake_registered_from": "rows", "lake_registered_at": _now_iso()}
         if provenance is not None:
             meta["lake_materialization"] = dict(provenance)
-        return self._register(name, safe_rows, replace=replace, profile_meta=_with_target(meta, safe_rows, target))
+        meta = _with_target(meta, safe_rows, target)
+        if append:
+            return self._register_append(name, safe_rows, profile_meta=meta)
+        return self._register(name, safe_rows, replace=replace, profile_meta=meta)
 
     def register_file(
         self, name: str, path: str | Path, replace: bool = False,
-        *, target: str | None = None, **load_kwargs: Any,
+        *, target: str | None = None, append: bool = False, **load_kwargs: Any,
     ) -> DatasetHandle:
-        """Register rows from a local csv/tsv/zip file, streamed (bounded memory)."""
-        return self._register_stream(name, str(path), f"file:{path}", replace, target, load_kwargs)
+        """Register rows from a local csv/tsv/zip file, streamed (bounded memory).
+
+        ``append=True`` stores the file as the NEXT version of an existing
+        dataset instead of a fresh version 1 (the ``--append`` seam).
+        """
+        return self._register_stream(name, str(path), f"file:{path}", replace, target, load_kwargs, append)
 
     def register_url(
         self, name: str, url: str, replace: bool = False,
-        *, target: str | None = None, **load_kwargs: Any,
+        *, target: str | None = None, append: bool = False, **load_kwargs: Any,
     ) -> DatasetHandle:
         """Download a dataset file and register it (tabular_io.download + streamed rows).
+
+        ``append=True`` stores the download as the NEXT version of an
+        existing dataset (the ``--append`` seam; the download itself is
+        unchanged).
 
         The download runs inside ``_pinned_dns()``: connect-time DNS is pinned
         to the addresses ``check_public_url`` validated, per request AND per
@@ -1734,11 +1830,17 @@ class DataLake:
         with _pinned_dns(): tabular_io.download(
             url, str(local_path), max_bytes=MAX_DOWNLOAD_BYTES, check_url=check_public_url
         )
-        return self._register_stream(name, str(local_path), f"url:{url}", replace, target, load_kwargs)
+        return self._register_stream(name, str(local_path), f"url:{url}", replace, target, load_kwargs, append)
 
     def _register_stream(
-        self, name: str, path: str, source: str, replace: bool, target: str | None, load_kwargs: dict[str, Any],
+        self, name: str, path: str, source: str, replace: bool, target: str | None,
+        load_kwargs: dict[str, Any], append: bool = False,
     ) -> DatasetHandle:
+        if replace and append:
+            raise ValueError(
+                "replace and append are mutually exclusive: replace resets the "
+                "dataset to version 1, append stores the file as the next version"
+            )
         load_kwargs = dict(load_kwargs)
         max_rows = load_kwargs.pop("max_rows", None) or LAKE_FILE_MAX_ROWS
         header, stream, member = tabular_io.iter_rows(path, **load_kwargs)
@@ -1782,8 +1884,15 @@ class DataLake:
             auto_positions.get(position, cell)
             for position, cell in enumerate(header, start=1)
         ]
-        handle = self._register(name, capped(), replace=replace, profile_meta=meta,
-                                columns=self._columns_of([dict.fromkeys(renamed_header)]))
+        columns = self._columns_of([dict.fromkeys(renamed_header)])
+        if append:
+            # --append: the delivery lands as vN+1 of the EXISTING dataset
+            # (carried target/sampling metadata + verify_previous in
+            # _register_append) — the stream is consumed exactly once, here.
+            handle = self._register_append(name, capped(), profile_meta=meta, columns=columns)
+        else:
+            handle = self._register(name, capped(), replace=replace, profile_meta=meta,
+                                    columns=columns)
         if auto_raw_keys:
             self._record_auto_name_lineage(name, source, header, auto_positions, handle)
         return handle
@@ -1966,6 +2075,62 @@ class DataLake:
             profile = profile_tabular_data(name, _analysis_sample(raw_rows))
         dtype_map = {column.name: column.dtype for column in profile.columns}
         return self._typed_rows(raw_rows, dtype_map)
+
+    def _iter_version_row_chunks(
+        self, name: str, version: int | None = None, *, chunk_rows: int | None = None
+    ) -> Iterator[list[dict[str, Any]]]:
+        """Yield a stored version's typed read-back rows in bounded chunks.
+
+        The streaming form of ``get_rows`` — same typing semantics (dtype map
+        from the stored profile for the latest version, from a strided-sample
+        profile for older versions), same validation errors, but the rows are
+        yielded ``chunk_rows`` at a time and never materialized as one list.
+        This is the run card's data source (KC12: ``build_run_card → get_rows``
+        materializing every stored row as Python dicts — ~3.9 KB/row, ~178 GB
+        extrapolated at 45.8M rows — was py-spy-pinned as THE ingest wall; the
+        streamed phases were flat at any size). Row/column counts stay
+        registry-sourced (``_version_row_counts``), so a card never re-loads
+        rows to learn them. Honest caveat: the strided-sample profile for an
+        older version derives its stride from the REGISTRY row count (the
+        count ``_store_version`` itself samples by — the established
+        ``_csv_sample`` pattern), which a hand-tampered CSV could diverge
+        from; an honestly stored version cannot.
+        """
+        chunk_rows = VERSION_CHUNK_ROWS if chunk_rows is None else chunk_rows
+        if chunk_rows < 1:
+            raise ValueError(f"chunk_rows must be >= 1, got {chunk_rows}")
+        latest = self.latest_version(name)
+        if version is None:
+            version = latest
+        else:
+            try:
+                version = int(version)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"version must be an int or None, got {version!r}") from exc
+            if version < 1 or not self._version_exists(name, version):
+                raise ValueError(
+                    f"dataset {name!r} has no version {version} "
+                    f"(available: {self._available_versions(name)})"
+                )
+        csv_path = self._version_path(name, version)
+        if not csv_path.exists():
+            raise ValueError(
+                f"version file for {name!r} v{version} is missing ({csv_path}); "
+                "the lake store is corrupted"
+            )
+        profile = self._stored_profile(name) if version == latest else None
+        if profile is None:
+            row_count, _ = self._version_row_counts(name, version)
+            profile = profile_tabular_data(name, self._csv_sample(csv_path, row_count))
+        dtype_map = {column.name: column.dtype for column in profile.columns}
+        chunk: list[dict[str, str]] = []
+        for raw_row in self._iter_csv(csv_path):
+            chunk.append(raw_row)
+            if len(chunk) >= chunk_rows:
+                yield self._typed_rows(chunk, dtype_map)
+                chunk = []
+        if chunk:
+            yield self._typed_rows(chunk, dtype_map)
 
     def list_datasets(self) -> list[DatasetHandle]:
         """All registered datasets, sorted by name (case-insensitive, stable)."""
