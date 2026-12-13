@@ -2260,18 +2260,28 @@ class TimeSeriesHarness(BaseIndustryHarness):
             series_by_entity.setdefault(label, []).append((ts_key, v))
         lead_lag_pairs: list[dict[str, Any]] = []
         sorted_labels = sorted(series_by_entity.keys())
+        # [kc5-blind-b operator patch, disclosed in the report] Two defects on
+        # real multi-entity panels (Rossmann: 1,115 stores, unequal series
+        # lengths because 180 stores have a 6-month hole):
+        # (1) CRASH: `j` is bounded only by the COPIER series' length but
+        #     indexes SRC's — IndexError the first time a shorter src series
+        #     meets a longer copier. Guard: skip undefined alignment offsets.
+        # (2) COST: sorted() re-ran inside the O(k^2) pair loop (1.24M sorts
+        #     on 1,115 labels). Hoisted: one sort per label, no semantic
+        #     change (equal-length pairs compare the identical positions).
+        ordered_series = {label: sorted(items) for label, items in series_by_entity.items()}
         for src in sorted_labels:
-            src_items = sorted(series_by_entity[src])
+            src_items = ordered_series[src]
             for copier in sorted_labels:
                 if copier == src:
                     continue
-                copier_items = sorted(series_by_entity[copier])
+                copier_items = ordered_series[copier]
                 for lag in (1, 2):
                     matches = 0
                     comparable = 0
                     for i in range(len(copier_items)):
                         j = i - lag
-                        if j < 0:
+                        if j < 0 or j >= len(src_items):
                             continue
                         cv = copier_items[i][1]
                         sv = src_items[j][1]
