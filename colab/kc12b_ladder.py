@@ -84,8 +84,8 @@ if not glob.glob(f"{lake}/criteo_colab/versions/*"):
     log("ingest_45m_begin", expect="streaming hash keeps RSS flat (KC12 wall was 178GB)")
     t = time.time()
     code, out = run(
-        f"cd {WORK} && AGENTANALYSE_LAKE_ROOT={lake} python -m studio.cli ingest criteo_colab "
-        f"--file /content/train.csv --target label",
+        f"cd {WORK} && AGENTANALYSE_LAKE_ROOT={lake} python -m studio.cli ingest "
+        f"--name criteo_colab --file /content/train.csv --target label",
         timeout=6 * 3600,
     )
     log("ingest_45m_done", code=code, wall_s=round(time.time() - t, 1), tail=out[-500:] if code else out[-300:])
@@ -112,8 +112,8 @@ for rung in (1_000_000, 2_000_000, 5_000_000):
         log("ingest_rung_begin", rung=rung)
         t = time.time()
         code, out = run(
-            f"cd {WORK} && AGENTANALYSE_LAKE_ROOT={lake} python -m studio.cli ingest {name} "
-            f"--file /content/train.csv --target label --max-rows {rung}",
+            f"cd {WORK} && AGENTANALYSE_LAKE_ROOT={lake} python -m studio.cli ingest "
+            f"--name {name} --file /content/train.csv --target label --max-rows {rung}",
             timeout=2 * 3600,
         )
         log("ingest_rung_done", rung=rung, code=code, wall_s=round(time.time() - t, 1))
@@ -155,7 +155,7 @@ for rung in (1_000_000, 2_000_000, 5_000_000):
 log("verify_begin")
 code, out = run(
     f"cd {WORK} && AGENTANALYSE_LAKE_ROOT={lake} python -m studio.cli sql criteo_colab "
-    f"--query \"SELECT count(*) AS rows, sum(label) AS clicks FROM criteo_colab\" 2>&1 | tail -5"
+    f"\"SELECT count(*) AS rows, sum(label) AS clicks FROM data\" 2>&1 | tail -5"
 )
 log("verify_duckdb", code=code, out=out.strip()[-300:])
 
