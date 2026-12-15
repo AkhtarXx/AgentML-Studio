@@ -72,6 +72,53 @@ FIX WAVE 3 (competition campaign, kaggle-reality-check):
     two lat/lon column pairs (the other half: 0.55616 -> 0.44395 with just
     haversine + hour-of-day).
 
+FIX WAVE 10 BATCH B (prep-apply idempotency — the w5-ts latent bug):
+  * ``run_recipe(..., resume=True)`` keys idempotency on the APPLY, not
+    the action. The w5-ts field run (web-traffic panel ladder) emitted a
+    prep chain of datetime_parts plus FOUR ``grouped_rolling_stats``
+    applies sharing one action id (windows 7/28/8-by-dayofweek/365,
+    different stats and output names); a connection-flake kernel
+    interrupt struck after the gr7 apply had completed and saved its
+    version, and the resumer — whose idempotency keyed on the action id
+    ALONE — could not tell the four applies apart, so a resumed chain
+    could skip the wrong apply or re-apply one twice. The agent had to
+    hand-write a synthetic recovery record into its state log
+    (colab/w5ts_patch_state.py: "hardened prep idempotency keyed on
+    action_id + apply_key") — exactly the failure mode of an idempotency
+    ledger kept OUTSIDE the apply transaction. The product fix moves the
+    ledger INSIDE — the lineage entry the guarded executor appends is
+    written by the same code that saves the version — and keys it per
+    apply: a resumed chain skips exactly the steps whose
+    ``(action_id, params)`` fingerprint is already in the dataset's
+    ALLOWED lineage (allowed = an apply that actually saved a version),
+    and applies every other step exactly once, including a step repeated
+    inside the same recipe, which dedupes against the run's own
+    bookkeeping. The fingerprint is sha256 over the lineage module's
+    canonical JSON of ``(action_id, params)`` — the same encoding every
+    lineage entry already persists, and the same (action, apply)
+    identity the w5-ts agent's hardened ``apply_key`` reached for (the
+    rolling actions' ``name`` param, gr7/gr28/grdow8/gr365, is simply
+    part of the hashed params). No new state, no new sidecar, and a
+    blocked apply (no version saved) never counts as applied.
+    ``resume=False`` (the default) keeps the original apply-everything
+    semantics byte-for-byte.
+
+FIX WAVE 10 BATCH B (0-sentinel vs legitimate-mode discriminator — KC16 +
+KC14b, two measured faces of one bug):
+  * route (a) of the numeric-sentinel wiring now suppresses a flagged
+    dominant value that is the column's MODE and sits IN BAND by the
+    wave-8-B convention definition (inside the rest of the support, or
+    short of the >= 2-step out-of-band clearance) — Porto's ps_car_12 =
+    0.316 (= sqrt(0.1), the column's legitimate irrational mode) must
+    never get a sentinel_to_null proposal (KC14b Result 6: it did).
+  * A 0-dominant value on SEMANTIC-PRIOR columns (year/date tokens,
+    gps/lat/long, population/count/amount) qualifies as a sentinel
+    CANDIDATE: the CORE screen flags it (sota_stats 9b) and the
+    proposal carries the measured KC16 winners-repair citation
+    (construction_year/gps_height/population are 0-coded missingness the
+    winners median-repaired — matthew_brown_iowa [V]) — the repair gap
+    KC16 re-priced on comp #3 after prep suggest proposed nothing.
+
 FIX WAVE 7 (KC14 Porto §"The sentinel whiff"), REWORKED WAVE 8 BATCH B
 (W4-B real-Porto re-run — the measured FAIL of the wave-7 form):
   * the convention-aware sentinel screen (core_stat_sentinel_convention)
@@ -95,14 +142,20 @@ FIX WAVE 7 (KC14 Porto §"The sentinel whiff"), REWORKED WAVE 8 BATCH B
 from __future__ import annotations
 
 import ast
+import hashlib
 import re
 from typing import Any, Callable
 
 from libs.harness_core.profiler import parse_dirty_numeric
+from libs.harness_core.sota_stats import (
+    _SENTINEL_CONVENTION_GAP,
+    _zero_sentinel_semantic_prior,
+)
 from studio.actions import get_action, parse_datetime, row_count_before_after
 from studio.datalake import DataLake
 from studio.executor import GuardResult, PreprocessExecutor
-from studio.types import ActionResult
+from studio.lineage import canonical_json
+from studio.types import ActionResult, LineageEntry
 
 __all__ = ["PrepSession"]
 
@@ -141,6 +194,41 @@ _SENTINEL_KIND_PREDICATES: tuple[tuple[str, Callable[[float], bool]], ...] = (
 
 #: Issue strings of a sentinel finding: "{column}: {kind} values=[v1, v2, ...]".
 _SENTINEL_ISSUE_RE = re.compile(r"^(?P<column>.+?): (?P<kind>.*?) values=(?P<values>\[.*\])$")
+
+# --------------------------------------------------------------------------
+# FIX WAVE 10 BATCH B — prep-apply idempotency keyed on (action, apply)
+# (the w5-ts latent bug: four grouped-rolling prep applies sharing one
+# action id; a resume keyed on action id alone skipped the wrong apply)
+# --------------------------------------------------------------------------
+
+#: Fingerprint length (hex). 16 chars is collision-safe for per-dataset
+#: recipe resume bookkeeping while staying readable in notes/lineage text.
+_APPLY_FINGERPRINT_CHARS = 16
+
+
+def _apply_fingerprint(action_id: str, params: dict[str, Any] | None) -> str:
+    """Per-APPLY idempotency key: sha256 over the lineage canonical JSON of
+    ``(action_id, params)``.
+
+    The w5-ts latent bug: resuming a prep chain after a connection drop,
+    the resumer's idempotency check keyed on the action id alone and could
+    not distinguish the four grouped-rolling applies it had emitted (same
+    ``grouped_rolling_stats`` action, different windows/columns) — a
+    resumed chain could skip the wrong apply or re-apply one twice. Keying
+    on the full apply identity (action + params, canonically encoded with
+    the SAME ``canonical_json`` every lineage entry persists so stored
+    entries and re-sent steps can never disagree on the encoding) makes
+    each of those four applies a distinct, unambiguous tag. Deterministic:
+    dict key order never matters (``canonical_json`` sorts keys)."""
+    payload = canonical_json([action_id, dict(params or {})])
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:_APPLY_FINGERPRINT_CHARS]
+
+
+def _apply_fingerprint_of_entry(entry: LineageEntry) -> str:
+    """Fingerprint of one stored lineage entry (its recorded params — what
+    actually ran, redacted channel included exactly as persisted)."""
+    return _apply_fingerprint(entry.action_id, entry.params)
+
 
 #: what_to_ignore guidance is treated as LEAKAGE advice when its text matches
 #: this (field_pattern + reason + handling + pitfalls are scanned).
@@ -310,33 +398,75 @@ def _values_on_code_grid(distinct: list[float]) -> bool:
     return False
 
 
+# --------------------------------------------------------------------------
+# FIX WAVE 10 BATCH B — the 0-sentinel vs legitimate-mode discriminator
+# (KC16's repair gap + KC14b's ps_car_12 false positive: two measured
+# faces of one bug in the route-(a) sentinel lint)
+# --------------------------------------------------------------------------
+
+#: Closed documented marker values (the route-(b) families' literal
+#: members): a flagged dominant value that IS one of these is a reserved
+#: missing-marker and the new in-band branch never lints it away — Porto's
+#: −1 sits one step below a 0-anchored support, INSIDE the convention band,
+#: and must keep firing. Deliberately a CLOSED set (not the open >= 90 /
+#: > 100000 predicates): Amazon's 117961 role code is > 100000 yet stays a
+#: legitimate in-band mode (KC5 3.4's measured suppression).
+_DOCUMENTED_MARKER_VALUES: frozenset[float] = frozenset(
+    {-9.0, -8.0, -7.0, -1.0, 96.0, 98.0, 999.0, 9999.0, 99999.0, 365243.0}
+)
+
+
+def _in_band_convention(low: float, high: float, value: float) -> bool:
+    """The wave-8-B convention band (libs/harness_core.sota_stats,
+    ``core_stat_sentinel_convention``): a marker is OUT of band only below
+    the support — and, on a negative support, only clearing it by >= 2
+    steps — or >= 2 steps above its top. This is the reference logic for
+    the route-(a) lint (KC14b): IN-BAND MODES ARE NEVER SENTINELS, with
+    exactly the same band both screens use, so they can never disagree
+    about what counts as out-of-band."""
+    if value < low:
+        return low < 0.0 and value > low - _SENTINEL_CONVENTION_GAP
+    if value > high:
+        return value - high < _SENTINEL_CONVENTION_GAP - 1e-9
+    return True
+
+
 def _dominant_value_is_legit_code(
     rows: list[dict[str, Any]],
     column: str,
     value: float,
 ) -> bool:
-    """Fix Wave 3 sentinel lint (KC5 3.4 / KC4 WNV 3.2): True when the CORE
-    numeric sentinel screen's flagged dominant value is a legitimate
-    categorical/count-code MODE rather than a missing-marker.
+    """Fix Wave 3 sentinel lint (KC5 3.4 / KC4 WNV 3.2), EXTENDED Fix Wave
+    10 batch B (KC14b): True when the CORE numeric sentinel screen's flagged
+    dominant value is a legitimate MODE rather than a missing-marker.
 
     Suppression requires ALL of (measured on the full stored version):
 
     * the flagged value IS the column's mode (the screen flags the most
       frequent value by construction, but crafted findings are re-verified);
+    * the flagged value is NOT a documented marker value (the closed
+      route-(b) families — 96/98, -9/-8/-7, -1/999/9999/99999, 365243);
+    * the flagged value is IN BAND by the wave-8-B convention definition —
+      inside the rest of the support, or short of the >= 2-step
+      out-of-band clearance (KC14b Result 6: Porto's ps_car_12 = 0.316 =
+      sqrt(0.1), the column's legitimate irrational mode, wrongly proposed
+      for sentinel_to_null; the W8-B convention logic is the reference —
+      in-band modes are never sentinels, whatever the value grid looks
+      like);
+
+    OR the original wave-3 small-set code/count shape:
+
     * a small set of distinct values (<= :data:`_SENTINEL_LINT_MAX_DISTINCT`)
       — "small integer or small-set categorical" shape;
     * every value on a coarse code/count grid;
-    * the flagged value IN BAND: inside the rest of the support, or within
-      max(1, 10% of the support spread) of it — 999-capped rates, -999
-      negative markers and 96/98 out-of-band pairs stay out-of-band and keep
-      firing, exactly as on GMSC.
+    * the flagged value in band within the wave-3 tolerance.
 
-    Evidence pinned by the campaign: Amazon ROLE_ROLLUP_1=117961 on 65.7% of
-    rows ("the mode, not a marker"), WNV NumMosquitos mode=1 at 21.9%
-    ("would erase 21.9% of real counts"), HHP dsfs_recent=0.5 mode ("would
-    erase a real recency feature") — all suppressed; HPSA 999.99 (fractional,
-    off-grid), capped 999 rates and the GMSC 96/98 documented pair
-    (route-(b) family, never linted) all keep firing."""
+    Evidence pinned by the campaign: Amazon ROLE_ROLLUP_1=117961 on 65.7%
+    of rows ("the mode, not a marker"), WNV NumMosquitos mode=1 at 21.9%
+    ("would erase 21.9% of real counts"), HHP dsfs_recent=0.5 mode, and
+    now Porto's ps_car_12=0.316 — all suppressed; HPSA 999.99 (fractional,
+    off-grid, out of band), capped 999 rates and the GMSC 96/98 documented
+    pair (route-(b) family, never linted) all keep firing."""
     values = [
         parsed
         for row in rows
@@ -355,14 +485,24 @@ def _dominant_value_is_legit_code(
     if mode != value:
         return False
     distinct = sorted(counts)
-    if len(distinct) > _SENTINEL_LINT_MAX_DISTINCT:
-        return False
-    if not _values_on_code_grid(distinct):
-        return False
     others = [entry for entry in distinct if entry != value]
     if not others:  # single-value column: no support to testify against
         return False
     low, high = others[0], others[-1]
+    if value not in _DOCUMENTED_MARKER_VALUES and _in_band_convention(low, high, value):
+        # Fix Wave 10 batch B (KC14b Result 6): an in-band mode is never a
+        # sentinel — ps_car_12's 0.316 (= sqrt(0.1)) is the column's real
+        # modal value, off every code grid yet inside the support, and the
+        # old small-set/grid shape rule let it through to a wrong
+        # sentinel_to_null proposal. Documented marker values keep firing
+        # even in band (Porto's −1 sits one step below a 0-anchored
+        # support, inside this band, exactly the convention the wave-7/8-B
+        # screen exists to catch).
+        return True
+    if len(distinct) > _SENTINEL_LINT_MAX_DISTINCT:
+        return False
+    if not _values_on_code_grid(distinct):
+        return False
     tolerance = max(1.0, 0.1 * (high - low))
     return low - tolerance <= value <= high + tolerance
 
@@ -448,9 +588,105 @@ class PrepSession:
         dataset: str,
         steps: list[dict[str, Any]],
         stop_on_blocker: bool = True,
+        resume: bool = False,
     ) -> list[ActionResult]:
-        """Chain actions on one dataset; optionally stop at the first block."""
-        return self.executor.run_recipe(dataset, steps, stop_on_blocker=stop_on_blocker)
+        """Chain actions on one dataset; optionally stop at the first block.
+
+        ``resume=True`` (Fix Wave 10 batch B — the w5-ts latent bug): the
+        chain is IDEMPOTENT per apply. Re-sending a recipe after a
+        connection drop skips exactly the steps whose (action_id, params)
+        fingerprint is already in the dataset's ALLOWED lineage — an entry
+        that actually saved a version; a blocked apply never counts — and
+        applies every remaining step exactly once, including a step whose
+        identical apply already ran earlier in THIS run (the w5-ts
+        resumption keyed on the action id alone and could not tell the
+        four grouped-rolling applies apart: same action, different
+        windows/columns — so a resumed chain could skip the wrong apply or
+        re-apply one twice). Skipped steps return an ActionResult carrying
+        the ORIGINAL lineage entry id and a ``resume:`` note; nothing new
+        is appended to the lineage for a skip. ``resume=False`` (default)
+        keeps the executor's original apply-everything semantics."""
+        if not resume:
+            return self.executor.run_recipe(dataset, steps, stop_on_blocker=stop_on_blocker)
+        if not isinstance(steps, (list, tuple)):
+            raise ValueError(
+                f"steps must be a list of {{action_id, params}} dicts, got {type(steps).__name__}"
+            )
+        for index, step in enumerate(steps):
+            if not isinstance(step, dict) or "action_id" not in step:
+                raise ValueError(
+                    f"steps[{index}] must be a dict with at least 'action_id', got {step!r}"
+                )
+        applied = self.applied_applies(dataset)
+        results: list[ActionResult] = []
+        for step in steps:
+            action_id = step["action_id"]
+            params = step.get("params") or {}
+            fingerprint = _apply_fingerprint(action_id, params)
+            entry = applied.get(fingerprint)
+            if entry is not None:
+                results.append(
+                    ActionResult(
+                        dataset=dataset,
+                        action_id=action_id,
+                        params=dict(params),
+                        rows_before=entry.rows_before,
+                        rows_after=entry.rows_after,
+                        blocked=False,
+                        blocked_reason=None,
+                        lineage_id=entry.entry_id,
+                        new_version=None,
+                        notes=[
+                            f"resume: skipped — this apply (fingerprint {fingerprint}) is "
+                            f"already recorded as lineage entry {entry.entry_id} "
+                            f"(action {entry.action_id!r} with identical params, "
+                            f"{entry.rows_before} -> {entry.rows_after} rows); idempotency "
+                            "is keyed per (action, apply), not per action id"
+                        ],
+                    )
+                )
+                continue
+            result = self.executor.apply(
+                dataset,
+                action_id,
+                params,
+                force=bool(step.get("force", False)),
+            )
+            results.append(result)
+            if result.blocked:
+                # A blocked apply saved no version — resuming must retry it,
+                # so it never joins the applied set.
+                if stop_on_blocker:
+                    break
+                continue
+            # Register the just-applied fingerprint for within-recipe dedupe
+            # (a genuinely identical re-apply later in the SAME steps list
+            # skips against the run's own bookkeeping). The entry is re-read
+            # from the verified chain and pinned by entry_id — a mismatch
+            # (a concurrent writer) simply leaves it unregistered, failing
+            # open to the apply-everything semantics instead of wrong-skipping.
+            last = self.lake.get_lineage(dataset)[-1]
+            if last.entry_id == result.lineage_id:
+                applied[fingerprint] = last
+        return results
+
+    def applied_applies(self, dataset: str) -> dict[str, LineageEntry]:
+        """The dataset's already-applied APPLY fingerprints -> the lineage
+        entry that produced them (Fix Wave 10 batch B resume substrate).
+
+        Keys are :func:`_apply_fingerprint` values over each ALLOWED
+        lineage entry (``blocked=False``: an entry that actually saved a
+        version); blocked applies are excluded by construction. The
+        guarded executor's save-version lineage IS the substrate — the
+        tag is unambiguous per apply because it hashes (action_id,
+        params), not the action id alone. Read-only: the lineage chain is
+        verified on load (a tampered trail raises, never silently
+        resumes)."""
+        return {
+            _apply_fingerprint_of_entry(entry): entry
+            for entry in self.lake.get_lineage(dataset)
+            if not entry.blocked
+        }
 
     # ------------------------------------------------------------------ block rules (the guard)
 
@@ -600,16 +836,26 @@ class PrepSession:
         ONLY: the CORE screen flags the dominant value by construction, so
         its proposals are suppressed when that value is the MODE of a
         small-set in-band code/count column (Amazon's 117961, WNV's
-        NumMosquitos=1). Route (b) values come from DOCUMENTED marker
-        families (96/98 pairs, -9/-8/-7 codes, day-offset -1/999/9999/99999,
-        DAYS_EMPLOYED 365243, >= 90 spikes) — reserved missing-markers, never
-        linted, so the GMSC 96/98 suggestion keeps firing verbatim. Route (c)
-        (Fix Wave 7, KC14 Porto) is never linted either, and for the same
-        reason: the convention screen only fires on OUT-OF-BAND marker values
-        (below the support or >= 2 steps above it), while the lint exists to
-        protect in-band code MODES — Porto's −1 sits one step below a
-        0-anchored support (inside the lint's tolerance) and is the exact
-        12/13-carriers miss the convention screen exists to catch.
+        NumMosquitos=1). Fix Wave 10 batch B extends route (a) on the two
+        measured KC14b/KC16 faces: an in-band mode by the wave-8-B
+        convention band is suppressed WHATEVER its value grid looks like
+        (Porto's ps_car_12=0.316 = sqrt(0.1), KC14b Result 6's live false
+        positive), while a 0-dominant value on a SEMANTIC-PRIOR column
+        (year/date, gps/lat/long, population/count/amount — the screen's
+        zero-sentinel route) is a sentinel CANDIDATE that skips the lint
+        and proposes with the KC16 winners-repair citation (the repair gap:
+        construction_year/gps_height/population 0-coded at ~35% and prep
+        suggest proposed nothing). Route (b) values come from DOCUMENTED
+        marker families (96/98 pairs, -9/-8/-7 codes, day-offset
+        -1/999/9999/99999, DAYS_EMPLOYED 365243, >= 90 spikes) — reserved
+        missing-markers, never linted, so the GMSC 96/98 suggestion keeps
+        firing verbatim. Route (c) (Fix Wave 7, KC14 Porto) is never linted
+        either, and for the same reason: the convention screen only fires
+        on OUT-OF-BAND marker values (below the support or >= 2 steps
+        above it), while the lint exists to protect in-band code MODES —
+        Porto's −1 sits one step below a 0-anchored support (inside the
+        lint's tolerance) and is the exact 12/13-carriers miss the
+        convention screen exists to catch.
         """
         groups: dict[tuple[float, ...], dict[str, Any]] = {}
         proposed: set[str] = set(already_proposed)
@@ -629,9 +875,18 @@ class PrepSession:
         # proposed when it is the MODE of a small-set code/count column and
         # sits in band — Amazon's ROLE_ROLLUP_1=117961 (65.7%, "the mode,
         # not a marker") and WNV's NumMosquitos=1 (21.9% of real counts)
-        # must not be recoded to null. Documented marker families keep
-        # firing by construction (999.99 is off-grid; capped 999 rates are
-        # out of band), and route (b) below is never linted.
+        # must not be recoded to null. Fix Wave 10 batch B (KC14b): the
+        # lint's in-band test is now the wave-8-B convention band, so an
+        # in-band CONTINUOUS mode (Porto's ps_car_12=0.316 = sqrt(0.1)) is
+        # suppressed too, not only code-grid shapes. Fix Wave 10 batch B
+        # (KC16): a 0-dominant value on a SEMANTIC-PRIOR column
+        # (year/date, gps/lat/long, population/count/amount — flagged by
+        # the screen's zero-sentinel route) qualifies as a sentinel
+        # CANDIDATE and skips the mode lint — the semantic prior IS the
+        # qualification — carrying the winners-repair citation. Documented
+        # marker families keep firing by construction (999.99 is off-grid;
+        # capped 999 rates are out of band), and route (b) below is never
+        # linted.
         core = findings.get("core_stat_sentinel_numeric_columns")
         if core is not None:
             for flagged in (core.get("metric_value") or {}).get("columns") or []:
@@ -644,6 +899,22 @@ class PrepSession:
                     continue
                 if rows is None:
                     rows = self.lake.get_rows(dataset)
+                if float(value) == 0.0 and _zero_sentinel_semantic_prior(column):
+                    # (ii) the KC16 repair gap: 0-coded missingness on
+                    # semantic-prior columns — the winners' documented
+                    # median-repair move — gets its proposal.
+                    add(
+                        [0.0],
+                        column,
+                        f"finding core_stat_sentinel_numeric_columns: column {column!r} is 0 on "
+                        f"{flagged.get('share', 0):.1%} of its non-null rows — a 0-sentinel on a "
+                        "semantic-prior column (year/date, gps/lat/long, population/count/"
+                        "amount); 0 there is coded missingness, not a measurement: KC16's "
+                        "Pump it Up winners median-repaired exactly this shape "
+                        "(construction_year/gps_height/population 0-coded at ~35%, "
+                        "matthew_brown_iowa [V])",
+                    )
+                    continue
                 if _dominant_value_is_legit_code(rows, column, float(value)):
                     continue
                 add(
