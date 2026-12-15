@@ -80,6 +80,11 @@ class PrepSession(lake):
         (B2) params target the resolved target column (profile.metadata["resolved_target"]) with drop_columns/cast_type/rename that loses it
         (B3) rows_after == 0
       Blockers -> blocked=True + blocked_reason; version NOT saved.
+  - run_recipe(dataset, steps, stop_on_blocker=True, resume=False) -> list[ActionResult]
+      resume=True (fix wave 10 batch B, the w5-ts latent bug): idempotency keyed
+      per (action_id, params) fingerprint over the ALLOWED lineage — a re-sent
+      chain skips exactly its already-applied steps (blocked applies never
+      count) and applies the rest once each, including within-recipe duplicates.
   - suggest(dataset, limit=10) -> list[{action_id, params, reason}]
       FROM HARNESS OUTPUT (the differentiator):
         - core sentinel-string finding -> sentinel_to_null params
