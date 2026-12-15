@@ -722,7 +722,7 @@ def _cmd_benchmark_imputation(args: argparse.Namespace) -> int:
 
 
 def _cmd_train(args: argparse.Namespace) -> int:
-    from studio.trainer import TrainingConfig, train_baseline, verify_training_run
+    from studio.trainer import TrainingConfig, train_baseline, verify_training_run, write_training_run
 
     manifest, rows = _training_snapshot(args)
     if args.verify_run:
@@ -733,7 +733,15 @@ def _cmd_train(args: argparse.Namespace) -> int:
         report = train_baseline(rows, manifest, config)
         for warning in report.get("warnings", []):
             print(f"warning: {warning}", file=sys.stderr)
-        _write_training_result(args, report)
+        if args.output:
+            # Wave 11 (fix C, KC12c): the artifact-slim writer — identical
+            # bytes for every run whose models stay under the sidecar
+            # threshold; oversized models (the RF member's 300-tree forest,
+            # a measured 4.76GB run JSON) move to side files next to the run
+            # JSON with the manifest reference recorded in their place.
+            write_training_run(report, args.output)
+        else:
+            _write_training_result(args, report)
     return 0
 
 
