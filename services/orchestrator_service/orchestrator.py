@@ -28,7 +28,11 @@ from services.orchestrator_service.verification import (
     check_agent_report_claims,
     check_training_execution_evidence,
 )
-from services.router_service.classifier import DomainRouterClassifier, RoutingDecision
+from services.router_service.classifier import (
+    DomainRouterClassifier,
+    RoutingDecision,
+    public_utilities_shape_evidence,
+)
 
 
 class GeneralFallbackHarness(BaseIndustryHarness):
@@ -40,6 +44,20 @@ class GeneralFallbackHarness(BaseIndustryHarness):
         return 0.15
 
     def detect_sub_domain(self, profile: DatasetProfile) -> str:
+        """GENERAL sub-domain, with the fix-wave-10-batch-B public-utilities
+        branch (KC16): when the schema carries the water/utility vocabulary
+        AND the measured KC16 water-point column shape (the router's own
+        :func:`public_utilities_shape_evidence` — ONE shared definition, so
+        the router and this fallback can never disagree), the sub-domain is
+        public-utilities/infrastructure. The gate set stays exactly the
+        GENERAL fallback's honest CORE screens (empty/constant + high
+        missingness + the sota sentinel/zero-inflation screens) — the ones
+        KC16 measured firing correctly on this data — with NO invented
+        domain gates (v1: nothing public-utilities-specific is claimed
+        without measurement)."""
+        fires, _tokens = public_utilities_shape_evidence(profile)
+        if fires:
+            return "public_utilities_and_infrastructure"
         return "general_tabular_eda"
 
     def get_field_guidance(
@@ -513,7 +531,20 @@ class HarnessOrchestrator:
         max_affinity = (
             max(routing_decision.scores.values()) if routing_decision.scores else 0.0
         )
-        low_evidence = max_affinity < self.LOW_EVIDENCE_THRESHOLD
+        low_evidence = (
+            max_affinity < self.LOW_EVIDENCE_THRESHOLD
+            # Fix wave 10 batch B (KC16): a public-utilities-shaped GENERAL
+            # route is NOT low-evidence — the router RECOGNIZED the domain
+            # vocabulary; what is missing is a specialized industry harness,
+            # which the public-utilities sub_domain and the routing
+            # rationale already state honestly. Injecting "insufficient
+            # domain evidence — provide a data dictionary" would contradict
+            # both (the column names are exactly why the branch fired).
+            and not (
+                routing_decision.primary_industry == IndustryType.GENERAL
+                and public_utilities_shape_evidence(profile)[0]
+            )
+        )
 
         # Cap the rows consumed by findings/gates; note the sampling on the profile.
         # P1-5: the cap is enforced via systematic STRIDED selection (every

@@ -166,6 +166,30 @@ _SENTINEL_STRINGS = frozenset({"?", "na", "n/a", "none", "null", "-"})
 _SENTINEL_MIN_ROWS = 25     # sentinel screen needs >=25 rows (guard as usual)
 _SENTINEL_RATIO = 0.20      # per-column sentinel share > 20% -> warning
 
+# Fix wave 10 batch B (KC16 DrivenData Pump it Up, "the 0-sentinel repair
+# gap"): semantic-prior column-name tokens on which a 0-DOMINANT value is a
+# sentinel CANDIDATE. The measured shape: construction_year=0 / gps_height=0
+# / population=0 (each ~35% of Pump it Up's rows) are 0-coded missingness —
+# the winners' documented median-repair move (matthew_brown_iowa [V]) — yet
+# screen 9b skipped them by construction ("exact zeros stay with the
+# zero-inflation screen"), whose own >60% bar they also miss, so prep
+# suggest proposed nothing. A year column has no year 0; a gps/lat/long
+# coordinate's exact 0.0 is the classic missing-coordinates marker;
+# population/count/amount columns carry the same missing-as-zero convention.
+# Matched against WHOLE name tokens (the shared profiler tokenizer), so
+# "ps_car_12" and "role_rollup1" can never match while "construction_year"
+# / "gps_height" / "population" do. The prep layer's proposal carries the
+# KC16 citation; the screen only names the candidate (warning, "confirm
+# with the data owner").
+_ZERO_SENTINEL_NAME_TOKENS: frozenset[str] = frozenset(
+    {
+        "year", "yr", "date",
+        "gps", "lat", "latitude", "lon", "long", "longitude",
+        "population", "count", "amount", "amt",
+    }
+)
+
+
 # Fix wave 7 (KC14 Porto §"The sentinel whiff"), REWORKED wave 8 batch B
 # (W4-B Porto re-run — the measured FAIL of the wave-7 form): the
 # convention-aware sentinel screen. The per-column screens above fire on one
@@ -983,6 +1007,16 @@ def _bounded_integer_scale(values: list[float]) -> bool:
     if any(abs(value - round(value)) > 1e-9 for value in values):
         return False
     return max(values) - min(values) <= _ORDINAL_MAX_RANGE
+
+
+def _zero_sentinel_semantic_prior(col_name: str) -> bool:
+    """True when the column's name tokens mark a semantic-prior column on
+    which a 0-dominant value is a sentinel candidate (fix wave 10 batch B,
+    KC16: year/date, gps/lat/long, population/count/amount). Whole-token
+    match via the shared profiler tokenizer — ``construction_year`` -> year,
+    ``gps_height`` -> gps, ``population`` -> population; ``ps_car_12`` and
+    Porto's other ps_* columns match nothing."""
+    return bool(_tokenize_column_name(col_name) & _ZERO_SENTINEL_NAME_TOKENS)
 
 
 # Fix wave 3 (KC7 §5 finding 2, fix 4): epoch-seconds parser for the
@@ -2608,7 +2642,13 @@ def compute_sota_statistical_findings(
     # non-null value exceeds 20% of a numeric column that is monetary-tagged
     # or has continuous-looking stats; identifier/categorical/status roles
     # are excluded (a numeric status code is a category, not a measurement),
-    # and exact zeros stay with the zero-inflation screen (6) above.
+    # and exact zeros stay with the zero-inflation screen (6) above — EXCEPT
+    # (fix wave 10 batch B, KC16) on SEMANTIC-PRIOR columns (year/date,
+    # gps/lat/long, population/count/amount): there a 0-dominant value is a
+    # sentinel candidate (the Pump it Up construction_year/gps_height/
+    # population 0-coded missingness the winners median-repaired), flagged
+    # with its own evidence string so the prep layer can propose the repair
+    # with the measured citation.
     if rows and max(len(rows), profile.row_count) >= _SENTINEL_MIN_ROWS:
         flagged_numeric: list[dict[str, Any]] = []
         for col in profile.columns:
@@ -2624,7 +2664,9 @@ def compute_sota_statistical_findings(
             # Deterministic dominant value: highest count, ties broken by repr.
             value, count = max(counts.items(), key=lambda item: (item[1], repr(item[0])))
             share = count / len(numbers)
-            if share <= _SENTINEL_RATIO or value == 0.0:
+            # Fix wave 10 batch B (KC16): the 0-sentinel semantic-prior route.
+            zero_prior = value == 0.0 and _zero_sentinel_semantic_prior(col.name)
+            if share <= _SENTINEL_RATIO or (value == 0.0 and not zero_prior):
                 continue
             if _bounded_integer_scale(numbers):
                 # Ordinal-mode exclusion (competition fix wave 1, KC1): a
@@ -2633,10 +2675,13 @@ def compute_sota_statistical_findings(
                 # OverallCond=5 (56%) and BedroomAbvGr=3 (55%) as sentinels.
                 # The true sentinel families stay in scope by construction:
                 # 999.99 is fractional, and the GMSC 96/98 markers span 0-98,
-                # far beyond any ordinal range.
+                # far beyond any ordinal range. Unchanged for the 0-sentinel
+                # route: a bounded count scale's 0-mode (day_of_week=0,
+                # BedroomAbvGr=0) is an ordinal mode whatever the name
+                # promises — the KC16 columns are all WIDE-range columns.
                 continue
             monetary = "monetary" in col.semantic_tags
-            if not (monetary or _numeric_column_looks_continuous(numbers)):
+            if not (monetary or _numeric_column_looks_continuous(numbers) or zero_prior):
                 continue
             flagged_numeric.append(
                 {
@@ -2644,7 +2689,13 @@ def compute_sota_statistical_findings(
                     "value": value,
                     "share": round(share, 4),
                     "rows": len(numbers),
-                    "evidence": "monetary-tagged" if monetary else "continuous-looking stats",
+                    "evidence": (
+                        "zero-sentinel on semantic-prior column"
+                        if zero_prior
+                        else "monetary-tagged"
+                        if monetary
+                        else "continuous-looking stats"
+                    ),
                 }
             )
         if flagged_numeric:

@@ -859,6 +859,80 @@ _LOGISTICS_CONTEXT_MARKERS: tuple[str, ...] = (
     "shipment_mode",
 )
 
+# Fix wave 10 batch B (KC16 DrivenData Pump it Up, finding 1 — the routing
+# family issue, third-measured): public-utilities/infrastructure vocabulary.
+# KC16's water-point data routed to ecommerce/merchandising at conf 0.36
+# purely on 'quantity'/'quantity_group' tokens ("how much water" is not
+# order quantity) — the same substring-overreach family as KC1's Ames
+# housing->accounting ('dpo' inside 'EnclosedPorch', conf 0.20) and KC14's
+# 3/4 insurance comps missing their harness. The fix is an honest branch:
+# water/utility/infrastructure words (the domain vocabulary) PLUS the
+# measured KC16 column shape (construction_year/gps_height/population/
+# latitude/longitude/source/scheme — the water-point infrastructure
+# schema) together are public-utilities evidence no specialized harness
+# exists for, so the route goes to the GENERAL fallback carrying a
+# public-utilities sub_domain whose gate set is exactly the honest CORE
+# screens that already fire correctly on this data (high-missingness,
+# sentinel, zero-inflation — KC16's own real findings) — no invented
+# domain gates.
+_PUBLIC_UTILITIES_PRIMARY_TOKENS: tuple[str, ...] = (
+    "pump",
+    "water",
+    "waterpoint",
+    "meter",
+    "grid",
+    "utility",
+    "utilities",
+    "infrastructure",
+)
+
+#: The measured KC16 water-point column shape. Matched against WHOLE name
+#: tokens (the shared ``_normalize_tokens`` tokenizer) so 'construction_year',
+#: 'gps_height', 'source_type' and 'scheme_management' all count while
+#: 'parameter' never reads as 'meter'.
+_PUBLIC_UTILITIES_SHAPE_TOKENS: tuple[str, ...] = (
+    "construction_year",
+    "gps_height",
+    "population",
+    "latitude",
+    "longitude",
+    "source",
+    "scheme",
+    "basin",
+)
+
+#: How many distinct shape tokens (alongside >= 1 primary token) the branch
+#: requires — the KC16 schema carries 8 of 8; a conjunction guard so an
+#: ecommerce utm_source or a taxi lat/lon pair can never fire the branch
+#: alone (they carry 0 and <= 2 shape tokens respectively).
+_PUBLIC_UTILITIES_MIN_SHAPE_TOKENS = 3
+
+
+def public_utilities_shape_evidence(
+    profile: DatasetProfile,
+) -> tuple[bool, list[str]]:
+    """(fires, sorted matched tokens) for the public-utilities shape (fix
+    wave 10 batch B, KC16).
+
+    Fires when the schema carries >= 1 water/utility/infrastructure primary
+    token AND >= :data:`_PUBLIC_UTILITIES_MIN_SHAPE_TOKENS` distinct tokens
+    of the measured KC16 water-point shape (construction_year/gps_height/
+    population/latitude/longitude/source/scheme/basin). Whole-token
+    matching (the shared ``_normalize_tokens`` tokenizer) so 'parameter'
+    never reads as 'meter' and suffixed names ('waterpoint_type',
+    'construction_year', 'population_served') still match. Shared by the
+    router's disambiguation branch and the orchestrator's GENERAL fallback
+    sub-domain detection, so the two layers can never disagree about what
+    counts as public-utilities shape evidence."""
+    col_tokens: set[str] = set()
+    for column in profile.columns:
+        col_tokens |= _normalize_tokens(column.name)
+    col_tokens |= _normalize_tokens(profile.dataset_name)
+    primary_hits = set(_PUBLIC_UTILITIES_PRIMARY_TOKENS) & col_tokens
+    shape_hits = set(_PUBLIC_UTILITIES_SHAPE_TOKENS) & col_tokens
+    fires = len(primary_hits) >= 1 and len(shape_hits) >= _PUBLIC_UTILITIES_MIN_SHAPE_TOKENS
+    return fires, sorted(primary_hits | shape_hits)
+
 
 def _logistics_context_markers(col_names_lower: set[str]) -> tuple[list[str], set[str]]:
     """Return (sorted distinct logistics markers, columns carrying any marker).
@@ -1496,6 +1570,34 @@ class DomainRouterClassifier:
                         "dampened:transactional_timestamp_disambiguation"
                     )
 
+        # 7. Fix wave 10 batch B (KC16 finding 1 — the routing-family issue,
+        # third-measured): public-utilities/infrastructure shape beats every
+        # specialized industry's token overreach. KC16's water-point data
+        # routed to ecommerce/merchandising at conf 0.36 purely on
+        # 'quantity'/'quantity_group' tokens — the same substring-overreach
+        # family as KC1's Ames housing->accounting ('dpo' inside
+        # 'EnclosedPorch') and KC14's 3/4 insurance comps missing their
+        # harness. When the schema carries the water/utility vocabulary AND
+        # the measured KC16 column shape (>= 1 primary + >= 3 shape tokens),
+        # no specialized harness exists for it: every specialized score is
+        # capped below min_confidence so the route lands on the GENERAL
+        # fallback carrying the public-utilities sub_domain (orchestrator),
+        # whose gate set is exactly the honest CORE screens that already
+        # fire correctly on this data (KC16: high-missingness, sentinel,
+        # zero-inflation). Dedicated-timeseries datasets keep their route
+        # (rule 4's marker evidence wins; the branch is not a
+        # forecast-shape killer), and the scores stay visible in the
+        # RoutingDecision — only the route is corrected.
+        pu_fires, _pu_tokens = public_utilities_shape_evidence(profile)
+        if pu_fires and not _has_dedicated_timeseries_markers(profile):
+            pu_cap = round(max(0.0, self.min_confidence - 0.01), 4)
+            for key in scores:
+                if scores[key] > pu_cap:
+                    scores[key] = pu_cap
+                    signals_map.setdefault(key, []).append(
+                        "suppressed:public_utilities_shape"
+                    )
+
     def score_profile(self, profile: DatasetProfile) -> tuple[dict[str, float], dict[str, list[str]]]:
         """Compute affinity scores and matched signals across all industry domains with disambiguation."""
         self._ensure_default_harnesses_loaded()
@@ -1561,6 +1663,23 @@ class DomainRouterClassifier:
                 f"Highest domain score ({top_ind_str}={top_score:.2f}) is below minimum confidence threshold "
                 f"({self.min_confidence:.2f}); routing to GENERAL fallback harness."
             )
+            # Fix wave 10 batch B (KC16): name the recognized shape honestly
+            # when the public-utilities branch is why the specialized scores
+            # were suppressed — the operator must see BOTH the cap and the
+            # destination sub-domain.
+            pu_fires, pu_tokens = public_utilities_shape_evidence(profile)
+            if pu_fires:
+                rationale += (
+                    " Public-utilities/infrastructure shape recognized "
+                    f"(vocabulary evidence: {pu_tokens}) — no specialized industry "
+                    "harness exists for it, so the specialized scores are capped "
+                    "below the confidence bar and the dataset routes to the "
+                    "GENERAL fallback with the public-utilities sub-domain "
+                    "(KC16: water-point data mis-routed to ecommerce/"
+                    "merchandising at conf 0.36 on 'quantity' tokens alone; the "
+                    "core missingness/sentinel/zero-inflation screens are the "
+                    "honest gate set and already fire correctly on this shape)."
+                )
         else:
             primary_industry = IndustryType(top_ind_str)
             confidence = round(top_score, 4)
