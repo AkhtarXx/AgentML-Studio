@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import functools
+import hashlib
 import math
 import time
 from collections import Counter, defaultdict
@@ -140,7 +142,14 @@ class TrainingConfig(BaseModel):
     # because the hatch was implemented for value screens only).
     confirmed_features: list[str] = Field(default_factory=list)
     sentinels: list[str] = Field(default_factory=list)
-    budget_seconds: float = Field(default=10, gt=0, le=3600)
+    # Wave 10 (fix 1, KC12b — the Criteo 5M measurement): the training-budget
+    # CAP moves 3600 → 14400. KC12b's Colab campaign measured the 5M×79-col
+    # rung exceeding the old 3600s cap on a 51GB VM ("the 5M rung remains
+    # budget-capped — the next wall is the BUDGET CAP, not memory") while the
+    # 2M rung fit inside its 1393s×1.5 full-capacity estimate, so big-RAM
+    # machines want bigger budgets; 14400s (4h) unblocks the Criteo 5M/10M
+    # rungs. The DEFAULT stays 10 — only the cap moved.
+    budget_seconds: float = Field(default=10, gt=0, le=14400)
     min_group: int = Field(default=5, ge=5)
     group_report: str | None = None
     intended_use: str = ""
@@ -361,6 +370,60 @@ def _dependency_versions() -> dict[str, str]:
         except PackageNotFoundError:
             continue
     return dict(sorted(stamp.items()))
+
+
+#: Wave 10 (fix 3, the W4-D Rossmann finding): the sources whose code defines
+#: the encoder/feature layout a training artifact was fitted under — the
+#: encoder and matrix emission plan (trainer.py: _fit_encoder/_matrix/
+#: _categorical_plan/_derive), the missingness rules, the derived-feature
+#: helpers the derive pass shares with the prep actions, and the shared
+#: dirty-numeric parsers. A change to ANY of them can change the fitted
+#: artifact (wave-8's string code-map change is the measured case), so
+#: together they are the "encoder generation". This is the datalake
+#: runs-cache engine-fingerprint concept (datalake._engine_fingerprint)
+#: reused for the trainer's replay contract — code only: the environment
+#: rides the report's dependency stamp, whose drift verify already reports
+#: as warnings.
+_ENCODER_FINGERPRINT_SOURCES = (
+    "studio/trainer.py",
+    "studio/missingness.py",
+    "studio/actions/derive.py",
+    "libs/harness_core/profiler.py",
+)
+
+
+@functools.lru_cache(maxsize=1)
+def _encoder_fingerprint() -> str:
+    """Hash of the encoder-generation sources (wave 10, fix 3).
+
+    Recorded in every model artifact at fit time; verify_training_run
+    compares it against the current code's fingerprint and, when they
+    differ, raises the actionable stale-artifact message instead of a bare
+    replay mismatch (the W4-D Rossmann finding: KC15's pre-wave-8 sealed
+    report failed verify under main cc4370f with the raw "fitted model or
+    encoder disagrees with training partition" after wave-8's code-map
+    encoder change made pre-wave-8 artifacts unverifiable). Honest by
+    design: an artifact verifies under the code that fit it — cross-
+    generation verification is out of scope; refit under current code to
+    verify, or replay on the fitting commit.
+    """
+    repo = Path(__file__).resolve().parent.parent
+    digest = hashlib.sha256()
+    for relative in _ENCODER_FINGERPRINT_SOURCES:
+        digest.update(relative.encode("utf-8"))
+        digest.update((repo / relative).read_bytes())
+    return digest.hexdigest()[:16]
+
+
+def _stale_artifact_message(detail: str) -> str:
+    """The actionable stale-artifact message (wave 10, fix 3 — the W4-D
+    Rossmann finding: the raw mismatch error said nothing the operator
+    could act on; this message says what likely happened and what to do)."""
+    return (
+        "artifact predates the current encoder generation "
+        f"({detail}) — an artifact verifies under the code that fit it: "
+        "refit under current code to verify, or replay on the fitting commit"
+    )
 
 
 def _derive(rows, manifest, specs):
@@ -792,6 +855,17 @@ def _xgboost_available() -> bool:
     return True
 
 
+class _XGBoostNativeUnavailable(Exception):
+    """The XGB native-categorical path cannot run (wave 10, fix 2) — never a
+    run failure: the pool reports the arm unavailable (the
+    unavailable_multiclass precedent) and the arbitration falls to one-hot
+    with the reason disclosed."""
+
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
+
+
 def _xgboost_params(config, labels):
     """XGBoost objective parameters, mirroring :func:`_boosting_params`."""
     if config.task == "regression":
@@ -805,7 +879,8 @@ def _xgboost_params(config, labels):
 
 
 def _fit_xgboost(matrix, values, task, seed, deadline, *, objective=None, num_class=None,
-                 tweedie_variance_power=None, rounds=None, leaves=None):
+                 tweedie_variance_power=None, rounds=None, leaves=None,
+                 categorical_feature=(), categorical_levels=None):
     import xgboost as xgb
     from xgboost import XGBClassifier, XGBRegressor
 
@@ -823,21 +898,74 @@ def _fit_xgboost(matrix, values, task, seed, deadline, *, objective=None, num_cl
         params["num_class"] = num_class
     if tweedie_variance_power is not None:
         params["tweedie_variance_power"] = tweedie_variance_power
+    fit_input = matrix
+    if categorical_feature:
+        # Wave 10 (fix 2, the w5-criteo finding: "_resolve_native is
+        # lightgbm-only — the XGB arm rides the one-hot matrix while
+        # lightgbm gets the code-mapped matrix"; on Criteo 1M: 469 cols vs
+        # 79): the arm now consumes the SAME code-mapped matrix the
+        # lightgbm native path builds, expressed the way XGBoost >= 2 needs
+        # it — category-dtype columns + enable_categorical on the CPU hist
+        # path, deterministic with n_jobs=1 + the pinned seed (save_raw
+        # measured byte-identical in-process and across processes on
+        # xgboost 3.2.0 for the binary/multiclass/regression objectives).
+        # The category vocabulary is the FULL code range 0..missing_code per
+        # column (a fit matrix never sees missing_code unless a training
+        # row is missing, but predict matrices can) — the SAME explicit
+        # range at fit and predict time keeps pandas' code assignment
+        # identical on both sides, so codes unseen at fit resolve exactly
+        # like the fitted vocabulary.
+        try:
+            import pandas as pd
+        except ImportError as exc:
+            raise _XGBoostNativeUnavailable(
+                "xgboost_native (pandas not installed — the native categorical "
+                "path needs pandas category dtypes)") from exc
+        frame = pd.DataFrame(matrix)
+        for index, levels in zip(categorical_feature, categorical_levels):
+            frame[index] = pd.Categorical(frame[index].to_numpy(), categories=range(int(levels)))
+        fit_input = frame
+        params["enable_categorical"] = True
     estimator = (XGBClassifier if task == "classification" else XGBRegressor)(**params)
-    estimator.fit(matrix, values)
+    estimator.fit(fit_input, values)
     if time.monotonic() >= deadline:
         raise TimeoutError("candidate exceeded the training budget")
-    return {"kind": "xgboost", "version": xgb.__version__, "task": task,
-            "text": estimator.get_booster().save_raw(raw_format="json").decode("utf-8")}
+    model = {"kind": "xgboost", "version": xgb.__version__, "task": task,
+             "text": estimator.get_booster().save_raw(raw_format="json").decode("utf-8")}
+    if categorical_feature:
+        # The native stamp (the lightgbm candidate's own KC5 §3.7
+        # convention, extended to the arm): replay and monitor rebuild the
+        # code-column matrix AND its category-dtype frame from these
+        # markers, and verify_training_run's artifact equality binds them.
+        model["categorical"] = [int(column) for column in categorical_feature]
+        model["categorical_levels"] = [int(levels) for levels in categorical_levels]
+    return model
 
 
 def _predict_xgboost(matrix, model):
-    """Booster-from-JSON prediction (byte-identical to the fitted estimator)."""
+    """Booster-from-JSON prediction (byte-identical to the fitted estimator).
+
+    Wave 10 (fix 2): a native-categorical model rebuilds the category-dtype
+    frame from its recorded stamps before the DMatrix — the same explicit
+    code ranges the fit used, so the code assignment cannot drift between
+    fit and predict (measured: reloaded-booster predictions match the
+    fitted estimator exactly, including codes unseen at fit time).
+    """
     import xgboost as xgb
 
+    codes = model.get("categorical") or []
+    if codes:
+        import pandas as pd
+
+        frame = pd.DataFrame(np.asarray(matrix, dtype=float))
+        for index, levels in zip(codes, model["categorical_levels"]):
+            frame[index] = pd.Categorical(frame[index].to_numpy(), categories=range(int(levels)))
+        dmatrix = xgb.DMatrix(frame, enable_categorical=True)
+    else:
+        dmatrix = xgb.DMatrix(matrix)
     booster = xgb.Booster()
     booster.load_model(bytearray(model["text"].encode("utf-8")))
-    return booster.predict(xgb.DMatrix(matrix))
+    return booster.predict(dmatrix)
 
 
 # --- Wave 8 (fix 2, KC14: Santander CTP's RF arm; Allstate 2nd: "tuned
@@ -2745,8 +2873,16 @@ def _resolve_native(candidate, config, state):
     pool's inner-split arbitration (the inner-validation scores are needed
     to choose); callers without a verdict keep the wave-3 behavior, which
     is also how pre-wave-7 reports replay byte-identically.
+
+    Wave 10 (fix 2, the w5-criteo code-reading finding): the XGB arm joins
+    the resolution. "_resolve_native is lightgbm-only — the XGB arm rides
+    the one-hot matrix while lightgbm gets the code-mapped matrix" meant
+    XGB training on Criteo 1M's 469-col one-hot matrix while lightgbm
+    trained on the 79-col code-mapped one. One consistent encoder choice
+    per run: BOTH boosting arms resolve identically, and the arbitration
+    (whichever boosting arm runs it) decides for the whole run.
     """
-    if candidate != "lightgbm" or not config.native_categorical:
+    if candidate not in ("lightgbm", "xgboost") or not config.native_categorical:
         return False
     if not any(info["kind"] == "categorical" and "codes" in info for info in state.values()):
         return False
@@ -2754,7 +2890,7 @@ def _resolve_native(candidate, config, state):
 
 
 def _fit_arbitrated_categorical(fit, validation, y_valid, manifest, config, features, labels,
-                                deadline, metric, scoring_task):
+                                deadline, metric, scoring_task, candidate="lightgbm"):
     """Fit BOTH categorical paths on the inner split; the better inner metric
     wins (fix wave 7, KC14 — "arbitration logic, not a fixed default").
 
@@ -2767,21 +2903,31 @@ def _fit_arbitrated_categorical(fit, validation, y_valid, manifest, config, feat
     matrix). Returns ``(arbitration, model, state, predictions, metrics)``
     for the winning arm; ``arbitration`` is None when there is nothing to
     arbitrate (no code maps — both paths are the same one-hot matrix).
+
+    Wave 10 (fix 2, w5-criteo): the arbitration IS the run's encoder
+    decision. With lightgbm in the pool the lightgbm candidate arbitrates
+    (the wave-7 contract, byte-identical); when it is absent the XGB arm
+    carries the same arbitration over its own two paths — and either way
+    the verdict binds BOTH boosting arms' fits and refits (one consistent
+    encoder choice per run). A path that cannot fit at all (the XGB native
+    path without pandas) loses like a timeout would, with its reason
+    disclosed in the arbitration record.
     """
     train_set = _derive(fit, manifest, features)
     state = _fit_encoder(train_set, config.features + [item.name for item in features],
                         config.sentinels, entities=_entity_columns(config, manifest))
     if not any(info["kind"] == "categorical" and "codes" in info for info in state.values()):
         model, state = _fit_model(fit, manifest, config, features, labels, deadline,
-                                  "lightgbm", native=False, encoder_state=state)
+                                  candidate, native=False, encoder_state=state)
         predictions = _partition_predictions(validation, fit, manifest, config, features, model, state)
         return None, model, state, predictions, scores(
             y_valid, predictions, scoring_task, include_logloss=(metric == "logloss"))
     arms: dict[str, tuple | None] = {}
+    arm_failures: dict[str, str] = {}
     for verdict in ("native", "onehot"):
         try:
             model, arm_state = _fit_model(fit, manifest, config, features, labels, deadline,
-                                           "lightgbm", native=(verdict == "native"),
+                                           candidate, native=(verdict == "native"),
                                            encoder_state=state)
             predictions = _partition_predictions(validation, fit, manifest, config, features,
                                                   model, arm_state)
@@ -2790,17 +2936,28 @@ def _fit_arbitrated_categorical(fit, validation, y_valid, manifest, config, feat
                                     include_logloss=(metric == "logloss")))
         except TimeoutError:
             arms[verdict] = None
+            arm_failures[verdict] = "timed out at the run budget"
+        except _XGBoostNativeUnavailable as exc:
+            arms[verdict] = None
+            arm_failures[verdict] = exc.reason
     if arms["native"] is None and arms["onehot"] is None:
-        raise TimeoutError("both categorical paths exceeded the training budget")
+        if arm_failures and all(reason.startswith("timed out")
+                                for reason in arm_failures.values()):
+            raise TimeoutError("both categorical paths exceeded the training budget")
+        raise TimeoutError(
+            "both categorical paths failed to fit: native path "
+            f"{arm_failures.get('native', 'did not complete')}; one-hot path "
+            f"{arm_failures.get('onehot', 'did not complete')}"
+        )
     evidence = ("KC14: native_categorical=True is a per-dataset trap — Porto measured "
                 "-0.0243 Gini vs one-hot on identical folds, Amazon +0.016 AUC — so "
                 "auto arbitrates on the inner split, validation-only")
     if arms["native"] is None:
         winner = "onehot"
-        reason = "the native path timed out at the run budget; the one-hot path completed"
+        reason = f"the native path {arm_failures.get('native', 'did not complete')}; the one-hot path completed"
     elif arms["onehot"] is None:
         winner = "native"
-        reason = "the one-hot path timed out at the run budget; the native path completed"
+        reason = f"the one-hot path {arm_failures.get('onehot', 'did not complete')}; the native path completed"
     else:
         native_score = arms["native"][3].get(metric)
         onehot_score = arms["onehot"][3].get(metric)
@@ -2859,10 +3016,13 @@ def _fit_model(train, manifest, config, derived, labels, deadline, candidate="li
               else _fit_encoder(train_set, columns, config.sentinels,
                                 entities=_entity_columns(config, manifest)))
     kind = "logistic" if config.task == "classification" else "linear"
-    # Fix wave 3 (KC5 §3.7): the boosted candidate reads integer-coded
-    # categorical columns natively (code columns + categorical_feature) when
-    # the encoder produced code maps and the config allows it; every other
-    # candidate keeps the one-hot treatment from the same encoder state.
+    # Fix wave 3 (KC5 §3.7): the boosted candidates read integer-coded and
+    # string-coded (wave 8, KC12) categorical columns natively (code columns
+    # + categorical_feature) when the encoder produced code maps and the
+    # config allows it; every other candidate keeps the one-hot treatment
+    # from the same encoder state. Wave 10 (fix 2, w5-criteo): BOTH boosting
+    # arms resolve the flag — the XGB arm no longer rides the one-hot
+    # matrix while lightgbm gets the code-mapped one.
     if candidate in ("lightgbm", "xgboost"):
         native_flag = (bool(native) if native is not None
                        else _resolve_native(candidate, config, state))
@@ -2876,14 +3036,23 @@ def _fit_model(train, manifest, config, derived, labels, deadline, candidate="li
                               rounds=config.boosting_rounds if rounds is None else rounds,
                               leaves=config.boosting_leaves if leaves is None else leaves)
     elif candidate == "xgboost":
-        # Fix 1 (wave 8): the XGBoost arm rides the SAME encoder state and
-        # one-hot matrix as the rest of the pool (the native code-column
-        # path is the LightGBM candidate's own contract); the capacity
-        # knobs mirror the LightGBM arm's round count and leaf count.
+        # Fix 1 (wave 8) kept the XGB arm on the one-hot matrix ("the native
+        # code-column path is the LightGBM candidate's own contract") — the
+        # w5-criteo code reading measured what that asymmetry cost on Criteo
+        # 1M: XGB trained on 469 cols while lightgbm got 79. Wave 10 (fix 2)
+        # makes the arm consume the SAME code-mapped matrix the lightgbm
+        # native path builds — one consistent encoder choice per run — while
+        # the capacity knobs still mirror the LightGBM arm's round count and
+        # leaf count.
         model = _fit_xgboost(matrix, y_train, config.task, seed, deadline,
                              **_xgboost_params(config, labels),
                              rounds=config.boosting_rounds if rounds is None else rounds,
-                             leaves=config.boosting_leaves if leaves is None else leaves)
+                             leaves=config.boosting_leaves if leaves is None else leaves,
+                             categorical_feature=_categorical_feature(state, native_flag),
+                             categorical_levels=(
+                                 [int(info["missing_code"]) + 1
+                                  for _, info, code_mode in _categorical_plan(state, native_flag)
+                                  if code_mode] if native_flag else None))
     elif candidate == "random_forest":
         # Fix 2 (wave 8): the bagging-family arm — same matrix, same
         # inner-selection competition, fixed disclosed constants.
@@ -2925,7 +3094,7 @@ def _naive_artifact(values, labels, test_count):
 
 
 def _ensemble_member_refit(name, member_seed, train, fit, manifest, config, labels,
-                           deadline, archives, fit_seconds, categorical_verdicts, variants):
+                           deadline, archives, fit_seconds, run_verdict, variants):
     """Refit one ensemble member on the full training partition (wave 8 fix 3).
 
     The members are the standard final-refit contract — bagging's "N
@@ -2941,14 +3110,20 @@ def _ensemble_member_refit(name, member_seed, train, fit, manifest, config, labe
     budget — or whose plan already fell to the wave-7 budget fallback —
     ships the ARCHIVED inner-fit model (mode "archived", the
     inner_fit_fallback precedent), disclosed per member.
+
+    Wave 10 (fix 2, w5-criteo): ``run_verdict`` is the run's encoder
+    decision — BOTH boosting arms' member refits ride it (one consistent
+    encoder choice per run); without an arbitration the wave-3 resolution
+    rules apply identically to both arms.
     """
     derived = variants[name]
     record = {"candidate": name, "derived": [item.model_dump() for item in derived]}
     plan = native = None
-    if name == "lightgbm":
-        native = categorical_verdicts.get(name)
+    if name in ("lightgbm", "xgboost"):
+        native = run_verdict
         if native is None:
             native = _resolve_native(name, config, archives[name][1])
+    if name == "lightgbm":
         plan = _plan_boost_refit(
             len(train), len(fit), fit_seconds.get(name, 0.0),
             _matrix_width(archives[name][1], native), native, deadline,
@@ -3268,9 +3443,14 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     # starvation warning arriving only after the candidates had also starved.
     prework_seconds = time.monotonic() - started
     # Fix wave 7: the per-candidate inner-fit wall seconds (the refit budget
-    # planner's cost model) and the categorical arbitration verdicts.
+    # planner's cost model).
     fit_seconds: dict[str, float] = {}
-    categorical_verdicts: dict[str, bool] = {}
+    # Wave 10 (fix 2, w5-criteo): the RUN's encoder verdict — set once by
+    # the inner-split arbitration (whichever boosting arm carries it), read
+    # by every later boosting arm's fit and by the final refit: one
+    # consistent encoder choice per run, never a per-arm matrix.
+    run_verdict = None
+    arbitration_attempted = False
     for name, features in variants.items():
         if multiclass and name in ("linear", "derived", "discovered", *_TS_CLASSIC_CANDIDATES):
             # Fix wave 3 (KC5 §3.2): the binary logistic candidate has no
@@ -3297,17 +3477,34 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             continue
         try:
             candidate_started = time.monotonic()
-            if (name == "lightgbm" and config.native_categorical
-                    and config.categorical_strategy == "auto"):
+            if (name in ("lightgbm", "xgboost") and config.native_categorical
+                    and config.categorical_strategy == "auto"
+                    and run_verdict is None and not arbitration_attempted):
                 # Fix wave 7 (KC14 Porto): the auto strategy arbitrates the
                 # categorical path on the inner split — both code-column
                 # paths fit, the better inner metric wins (deterministic,
                 # validation-only), and the verdict rides to the final refit.
+                # Wave 10 (fix 2, w5-criteo): the arbitration is the RUN's
+                # encoder decision — it fires exactly once, on the FIRST
+                # boosting arm in the pool (lightgbm when boosting is on;
+                # the XGB arm itself when it is not), and BOTH arms ride
+                # the verdict.
+                arbitration_attempted = True
                 arbitration, model, state, predictions, metrics = _fit_arbitrated_categorical(
                     fit, validation, y_valid, manifest, config, features, labels,
-                    deadline, metric, scoring_task)
+                    deadline, metric, scoring_task, candidate=name)
                 if arbitration is not None:
-                    categorical_verdicts[name] = arbitration["winner"] == "native"
+                    run_verdict = arbitration["winner"] == "native"
+            elif name in ("lightgbm", "xgboost") and run_verdict is not None:
+                # Wave 10 (fix 2): the second boosting arm rides the run's
+                # arbitration verdict — one consistent encoder choice per
+                # run, never a per-arm matrix.
+                arbitration = None
+                model, state = _fit_model(fit, manifest, config, features, labels, deadline,
+                                          name, native=run_verdict)
+                predictions = _partition_predictions(validation, fit, manifest, config, features, model, state)
+                metrics = scores(y_valid, predictions, scoring_task,
+                                 include_logloss=(metric == "logloss"))
             else:
                 arbitration = None
                 model, state = _fit_model(fit, manifest, config, features, labels, deadline, name)
@@ -3315,6 +3512,14 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                 metrics = scores(y_valid, predictions, scoring_task,
                                  include_logloss=(metric == "logloss"))
             fit_seconds[name] = time.monotonic() - candidate_started
+        except _XGBoostNativeUnavailable as exc:
+            # Wave 10 (fix 2): the native-categorical path needs pandas and
+            # the extra is absent — the arm reports the named status and the
+            # pool continues (the unavailable_multiclass precedent; never a
+            # crash). Only the native verdict ever raises here, so the arm
+            # stays out of the pool rather than silently switching matrices.
+            results.append({"candidate": name, "status": f"unavailable_{exc.reason}"})
+            continue
         except _TSClassicUnavailable as exc:
             # Wave 8 (fix 4, KC15): a classic arm's honest unavailable
             # reason (not chronological / no entity column / no observable
@@ -3401,10 +3606,16 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         # still downscaled to 40/15 and cost ~1 Gini point of depth).
         refit_native = None
         refit_plan = None
-        if selected == "lightgbm":
-            refit_native = categorical_verdicts.get(selected)
+        if selected in ("lightgbm", "xgboost"):
+            # Wave 10 (fix 2, w5-criteo): BOTH boosting arms' final refits
+            # ride the run's encoder verdict — the arbitration's decision
+            # binds the whole run (one consistent encoder choice); without
+            # an arbitration the wave-3 resolution rules apply identically
+            # to both arms.
+            refit_native = run_verdict
             if refit_native is None:
                 refit_native = _resolve_native(selected, config, archives[selected][1])
+        if selected == "lightgbm":
             refit_plan = _plan_boost_refit(
                 len(train), len(fit), fit_seconds.get(selected, 0.0),
                 _matrix_width(archives[selected][1], refit_native), refit_native, deadline,
@@ -3452,7 +3663,7 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                         continue
                     record = _ensemble_member_refit(
                         member_name, member_seed, train, fit, manifest, config, labels,
-                        deadline, archives, fit_seconds, categorical_verdicts, variants)
+                        deadline, archives, fit_seconds, run_verdict, variants)
                     member_records.append(record)
                     # The member's OOF prediction is its ARCHIVED inner fit's
                     # (out-of-sample by construction); the train refit is
@@ -3560,6 +3771,12 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                 report_state = {"model": model, "encoder": state,
                                 "derived": [item.model_dump() for item in variants[selected]],
                                 "ensemble": ensemble_block}
+            # Wave 10 (fix 3, the W4-D Rossmann finding): the encoder-
+            # generation fingerprint rides every MODEL artifact at fit time,
+            # so verify can tell an encoder-generation gap from tampering.
+            # The constant artifact stays unstamped: it has no encoder, and
+            # its replay is a label check, not a layout check.
+            report_state["encoder_fingerprint"] = _encoder_fingerprint()
             if decode_block is not None:
                 report_state["decode"] = decode_block
             if alignment_report is not None:
@@ -4036,6 +4253,22 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
     # same key set the recorded run did.
     metric = _resolve_selection_metric(config, labels)
     artifact = report["artifact"]
+    # Wave 10 (fix 3, the W4-D Rossmann finding): the encoder-generation
+    # gate. Model artifacts carry the fingerprint of the code that fit
+    # them; when it differs from the current generation the replay cannot be
+    # trusted to re-derive the same model (wave-8's code-map encoder change
+    # is the measured case — pre-wave-8 artifacts fail with a raw mismatch
+    # error), so verify refuses with the actionable message instead of a
+    # bare "disagrees with training partition". Cross-generation
+    # verification is out of scope by design: an artifact verifies under the
+    # code that fit it. Pre-wave-10 artifacts carry no stamp; their replay
+    # is attempted as before, and a mismatch now explains itself.
+    recorded_encoder_fingerprint = artifact.get("encoder_fingerprint")
+    if (recorded_encoder_fingerprint is not None
+            and recorded_encoder_fingerprint != _encoder_fingerprint()):
+        raise ValueError(_stale_artifact_message(
+            f"fitted under encoder fingerprint {recorded_encoder_fingerprint!r}, "
+            f"current code's is {_encoder_fingerprint()!r}"))
     decoded = None
     if artifact.get("ensemble") is not None:
         # Wave 8 (fix 3): the ensembled replay. Every member is refit from its
@@ -4060,8 +4293,10 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
                 continue
             member_derived = [Feature.model_validate(feature) for feature in record["derived"]]
             if record["mode"] == "archived":
+                # Wave 10 (fix 2, w5-criteo): the XGB member's stamp carries
+                # the same contract lightgbm's always has.
                 member_native = (bool(record["model"].get("categorical"))
-                                 if member_name == "lightgbm" else None)
+                                 if member_name in ("lightgbm", "xgboost") else None)
                 expected, fitted = _fit_model(
                     [training[index] for index in inner.train_indices],
                     manifest, config, member_derived, labels, math.inf, member_name,
@@ -4069,10 +4304,20 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
             else:
                 expected, fitted = _fit_model(
                     training, manifest, config, member_derived, labels, math.inf, member_name,
-                    native=(record.get("native") if member_name == "lightgbm" else None),
+                    native=(record.get("native") if member_name in ("lightgbm", "xgboost") else None),
                     rounds=record.get("rounds"), leaves=record.get("leaves"),
                     seed=record.get("seed"))
             if record["model"] != expected or record["encoder"] != fitted:
+                if recorded_encoder_fingerprint is None:
+                    # Pre-wave-10 artifact: no stamp, so an encoder-
+                    # generation gap cannot be told from tampering — say
+                    # what the mismatch most likely means and what to do
+                    # (the W4-D Rossmann case's message).
+                    raise ValueError(_stale_artifact_message(
+                        "an ensemble member's model or encoder disagrees with the "
+                        "training partition and the artifact carries no encoder "
+                        "fingerprint, so an encoder-generation change cannot be "
+                        "told from tampering"))
                 raise ValueError("ensemble member model or encoder disagrees with training partition")
             members.append(_partition_predictions(test, training, manifest, config, member_derived,
                                                    expected, fitted))
@@ -4111,8 +4356,10 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
         # model's own native stamp — the booster text binds it (a flipped
         # stamp rebuilds a different matrix and cannot reproduce the
         # recorded model), and pre-wave-7 reports replay through the same
-        # rule they were fitted under.
-        native = bool(artifact["model"].get("categorical")) if selected == "lightgbm" else None
+        # rule they were fitted under. Wave 10 (fix 2, w5-criteo): the XGB
+        # arm's stamp carries the same contract — its matrix and
+        # category-dtype frame rebuild from it.
+        native = bool(artifact["model"].get("categorical")) if selected in ("lightgbm", "xgboost") else None
         refit_info = artifact.get("refit") or {}
         if refit_info.get("mode") == "inner_fit_fallback":
             # Fix wave 7 (KC14 CTP/KC12): the budget fallback replay — the
@@ -4130,6 +4377,15 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
                                           rounds=refit_info.get("rounds"),
                                           leaves=refit_info.get("leaves"))
         if artifact["encoder"] != fitted or artifact["model"] != expected:
+            if recorded_encoder_fingerprint is None:
+                # Pre-wave-10 artifact (the W4-D Rossmann case): no stamp,
+                # so an encoder-generation gap cannot be told from
+                # tampering — the raw mismatch error becomes the
+                # actionable message.
+                raise ValueError(_stale_artifact_message(
+                    "the replayed model or encoder disagrees with the training "
+                    "partition and the artifact carries no encoder fingerprint, "
+                    "so an encoder-generation change cannot be told from tampering"))
             raise ValueError("fitted model or encoder disagrees with training partition")
         predicted = _partition_predictions(test, training, manifest, config, derived, expected, fitted)
         # Fix wave 7 (KC14/KC15): replay the recorded metric alignment
