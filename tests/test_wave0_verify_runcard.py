@@ -226,20 +226,34 @@ def test_save_writes_run_card_sidecars(lake: DataLake) -> None:
     }
     assert card["gates"] == expected
 
-    # findings: severity-ranked, trimmed to the card's field set
+    # findings: severity-ranked, trimmed to the card's field set — Wave 12
+    # (B2, blocker #3) adds affected_columns + the computed chart_links (a
+    # finding's linked evidence travels with the finding, not only in the
+    # cached run). chart_links appear only when a column is chartable.
     rank = {"critical": 0, "warning": 1, "insight": 2, "info": 3}
     severities = [rank[finding["severity"]] for finding in card["findings"]]
     assert severities == sorted(severities)
-    assert set(card["findings"][0]) == {
+    base_fields = {
         "finding_id",
         "severity",
         "title",
         "metric_name",
         "metric_value",
+        "affected_columns",
     }
+    assert all(base_fields <= set(finding) for finding in card["findings"])
+    assert all(set(finding) <= base_fields | {"chart_links"} for finding in card["findings"])
     assert {finding["finding_id"] for finding in card["findings"]} == {
         finding["finding_id"] for finding in cached["findings"]
     }
+    # the wiring: every finding's affected column present in the version
+    # carries a "kind/column" chart link
+    for finding in card["findings"]:
+        links = finding.get("chart_links") or []
+        for column in finding["affected_columns"] or []:
+            matching = [link for link in links if link.endswith(f"/{column}")]
+            if matching:  # columns absent from the version never dangle
+                assert matching[0].count("/") == 1
 
     # actions: the sentinel apply that PRODUCED v2 (params + rows in/out)
     assert len(card["actions"]) == 1

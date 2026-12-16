@@ -175,16 +175,22 @@ def _bank_rows(count: int = 80) -> list[dict[str, Any]]:
 
 
 _STARVATION_WARNING = (
-    "candidate(s) timed out at budget_seconds=10 (linear) — the selected model may be a "
+    # Wave 12 (B2, Panel-3 blocker #7): the DEFAULT budget now resolves to the
+    # row-scaled ladder — 600s for this 80-row fixture — so the starvation
+    # warning names the RESOLVED value. The mechanism is unchanged (KC3 §3.4:
+    # starved candidate named, never silent); the honest number moved.
+    "candidate(s) timed out at budget_seconds=600 (linear) — the selected model may be a "
     "budget artifact; raise budget_seconds or reduce features"
 )
 
 
 def test_budget_starvation_warning_names_timed_out_candidate(monkeypatch) -> None:
-    # KC3 §3.4's headline: default budget_seconds=10, 'linear' timed out,
-    # the naive constant got selected and the report said NOTHING. The
-    # timeout is simulated exactly as _fit raises it (the real wall-clock
-    # path is probed below) so the pin is deterministic.
+    # KC3 §3.4's headline: the default budget starves 'linear' (the timeout
+    # is simulated exactly as _fit raises it — the real wall-clock path is
+    # probed below — so the pin is deterministic), the naive constant gets
+    # selected and the report said NOTHING before the fix. The default now
+    # resolves to the row-scaled ladder (600s at 80 rows), disclosed as the
+    # first warnings item.
     def _starved(*_args, **_kwargs):
         raise TimeoutError("candidate exceeded the training budget")
 
@@ -199,9 +205,13 @@ def test_budget_starvation_warning_names_timed_out_candidate(monkeypatch) -> Non
     # the budget artifact the warning names.
     assert report["selected"] == "naive"
     assert _STARVATION_WARNING in report["warnings"]
-    # Exactly one budget warning, and it never blocks: the report completes
-    # with test scores and replays as a constant artifact.
-    assert len([warning for warning in report["warnings"] if "budget" in warning]) == 1
+    # Exactly one STARVATION warning (the wave-12 ladder note is a separate
+    # disclosure — the defaulted budget itself — not a starvation event), and
+    # it never blocks: the report completes with test scores and replays as a
+    # constant artifact.
+    assert len([warning for warning in report["warnings"]
+                if "timed out at budget_seconds=" in warning]) == 1
+    assert report["warnings"][0].startswith("budget_seconds defaulted to 600")
     assert report["test"]["scores"]["auc"] == pytest.approx(0.5)
     verify_training_run(rows, manifest, report)
 
@@ -270,7 +280,7 @@ def test_cli_train_prints_the_starvation_warning(monkeypatch, tmp_path, capsys) 
     assert main(["train", "starved_cli", "--manifest", str(manifest), "--config", str(config_path),
                  "--output", str(run_path), "--root", str(lake_root)]) == 0
     err = capsys.readouterr().err
-    assert "warning: candidate(s) timed out at budget_seconds=10 (linear)" in err
+    assert "warning: candidate(s) timed out at budget_seconds=600 (linear)" in err
     assert "raise budget_seconds or reduce features" in err
     report = json.loads(run_path.read_text())
     assert _STARVATION_WARNING in report["warnings"]

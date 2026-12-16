@@ -104,11 +104,23 @@ class PrepSession(lake):
     kinds: histogram (numeric), bar (categorical top-N), time_series (temporal col + measure),
     scatter (x,y), box (approx via binned stats: use quantile-based summary in the spec),
     correlation (numeric cols pairwise Pearson -> rect heatmap), missingness (per-column null bars),
+    feature_vs_target (numeric: binned mean-target-rate curve + box-by-class; categorical: target-rate bars — wave 12),
+    compare (one column, two versions overlaid: shared-edge histograms / union top-N bars — wave 12),
+    agg_time_series (daily/weekly/monthly mean+count, aggregated server-side, never raw rows — wave 12),
     profile_dashboard (auto 6-chart grid from profile + domain hints; if domain=timeseries lead with time_series)
+    Wave 12 (B2): every kind renders on the bounded ANALYSIS SAMPLE (datalake.ANALYSIS_SAMPLE_ROWS
+    = 50k strided rows — the harness's own sample), streamed chunk-wise, never a full get_rows
+    materialization; descriptions disclose the sampling when a version exceeds the cap.
     Validate column existence + dtype fit with clear errors. Use the profiler's semantic tags to pick defaults.
+- column_chart_links(lake, dataset, columns, version=None) -> dict[column -> "kind/column"] (wave 12 wiring)
 - render_html(charts: list[dict], title, out_path) -> str  (single-file HTML w/ vega-embed CDN)
-- ascii_preview(lake, dataset, column, bins=30, width=40) -> str  (terminal histogram)
+- ascii_preview(lake, dataset, column, bins=30, width=40, kind=None, version=None) -> str  (terminal histogram;
+    kind-aware previews: feature_vs_target rate ladder, agg_time_series monthly table)
 - All specs must be JSON-serializable (json.dumps test) and self-contained data (inline "values").
+- Run-card wiring (wave 12, blocker #3): build_run_card auto-emits charts_v<N>.html (profile dashboard)
+  next to the runcard sidecars — deterministic filename, sha256 recorded on the card's "charts"
+  section, regeneration byte-identical; every harness finding's affected_columns carry
+  "see chart: kind/column" links on the card (run_card.chart_sidecar_path / emit_chart_sidecars).
 
 ### mcp_server.py + cli.py (agent: platform-mcp-cli)
 mcp_server.py — stdio MCP server (newline-delimited JSON-RPC 2.0 on stdin/stdout):

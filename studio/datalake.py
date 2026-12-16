@@ -13,6 +13,9 @@ Storage layout (studio/CONTRACTS.md):
     <root>/datasets/<name>/save_receipt_v*.json    Wave 1: auto-drift + PK + eval-claim save receipt
     <root>/datasets/<name>/eval_claims.json         Wave 1: persistent vetted claims (studio/eval_sets.py)
     <root>/datasets/<name>/row_fate.json            Wave 2: row-fate index (studio why --row <id>)
+    <root>/datasets/<name>/dictionary_v*.json        Wave 12 B1: imported user dictionary (CSV/dbt/YAML)
+    <root>/datasets/<name>/goal_v*.json             Wave 12 B1: recorded goal + auto-feasibility verdict
+    <root>/datasets/<name>/questions.jsonl          Wave 12 B1: rate_by interrogation log (the loop)
     <root>/code/<entry_id>.py                     emitted reviewable code (written by the executor)
     <root>/downloads/                             register_url() download cache
 
@@ -375,6 +378,415 @@ def _with_target(meta: dict[str, Any], rows: list[dict[str, Any]], target: str |
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+# ---------------------------------------------------------------------------
+# WAVE 12 B1 — dictionary import (Panel-3 gap #4: "ask for a data dictionary
+# instead of guessing" finally has somewhere to land) + the goal contract.
+# Stdlib only; the YAML reader is a STRICT dictionary subset (see below).
+# ---------------------------------------------------------------------------
+
+#: goal task vocabulary (CRISP-DM business understanding; R1 §4.2's converged
+#: AutoML intake: target column -> task/objective -> metric + constraints).
+GOAL_TASKS = ("classification", "regression", "forecast", "understand-only")
+
+#: Accepted truthy/falsy spellings for a dictionary's do_not_use cell. Anything
+#: outside both sets is a USAGE ERROR (a typo'd "ture" must never silently
+#: drop a column from the model).
+_DICTIONARY_TRUE = {"1", "true", "yes", "y", "t", "x", "do_not_use", "donotuse", "do not use"}
+_DICTIONARY_FALSE = {"", "0", "false", "no", "n", "f", "-", "none", "null"}
+
+
+def _dictionary_bool(value: Any, label: str) -> bool:
+    """Yes/no parse of a do_not_use declaration; unknown spellings raise."""
+    if isinstance(value, bool):
+        return value
+    text = str(value if value is not None else "").strip().lower()
+    if text in _DICTIONARY_TRUE:
+        return True
+    if text in _DICTIONARY_FALSE:
+        return False
+    raise ValueError(f"{label} must be a yes/no value, got {value!r}")
+
+
+def _normalize_dictionary_entry(name: str, record: Any, *, source_label: str,
+                                require_description: bool = True) -> dict[str, Any]:
+    """One column's user-dictionary entry: {description, role, do_not_use, tests}.
+
+    ``record`` is a description string or a mapping with any of ``description``
+    (``desc`` alias), ``role``, ``do_not_use``, ``tests`` (string or list).
+    Roles are lowercased; ``role == do_not_use`` implies ``do_not_use=True``.
+    """
+    if isinstance(record, str):
+        record = {"description": record}
+    if not isinstance(record, dict):
+        raise ValueError(f"dictionary entry for {name!r} must be a description string or a "
+                         f"mapping, got {type(record).__name__}")
+    description = record.get("description", record.get("desc"))
+    description = str(description).strip() if description is not None else ""
+    role = record.get("role")
+    role = str(role).strip().lower() or None if role is not None else None
+    do_not_use = record.get("do_not_use")
+    if do_not_use is None:
+        do_not_use = role == "do_not_use"
+    else:
+        do_not_use = _dictionary_bool(do_not_use, f"{source_label}: do_not_use for {name!r}")
+    if role == "do_not_use":
+        do_not_use = True
+    tests = record.get("tests")
+    if tests is None:
+        tests = record.get("data_tests") or []
+    if isinstance(tests, str):
+        tests = [part for part in re.split(r"[;,|]", tests) if part.strip()]
+    elif not isinstance(tests, (list, tuple, dict)):
+        raise ValueError(f"{source_label}: tests for {name!r} must be a list or string, "
+                         f"got {type(tests).__name__}")
+    cleaned: list[str] = []
+    for test in tests if not isinstance(tests, dict) else list(tests):
+        if isinstance(test, dict):
+            # dbt generic tests arrive as {"name": "not_null", ...}; a custom
+            # test names itself by its single key
+            label = test.get("name")
+            if not isinstance(label, str) or not label.strip():
+                label = next(iter(test), json.dumps(test, sort_keys=True))
+            test = label
+        text = str(test).strip()
+        if text and text not in cleaned:
+            cleaned.append(text)
+    tests = cleaned
+    if require_description and not description:
+        raise ValueError(f"{source_label}: dictionary entry for {name!r} needs a description")
+    if not description and not tests:
+        raise ValueError(f"{source_label}: dictionary entry for {name!r} needs a description "
+                          "or at least one test")
+    return {"description": description or None, "role": role,
+            "do_not_use": bool(do_not_use), "tests": tests}
+
+
+def _parse_dictionary_csv(path: Path) -> dict[str, dict[str, Any]]:
+    """column,description[,role,do_not_use(,tests)] rows -> entries."""
+    delimiter = "\t" if path.suffix.lower() == ".tsv" else ","
+    with open(path, "r", encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle, delimiter=delimiter)
+        fields = reader.fieldnames or []
+        by_lower = {str(field).strip().lower(): field for field in fields if str(field).strip()}
+        name_key = next((by_lower[key] for key in
+                         ("column", "column_name", "col", "name", "field") if key in by_lower), None)
+        desc_key = next((by_lower[key] for key in
+                         ("description", "desc", "comment", "meaning") if key in by_lower), None)
+        if name_key is None or desc_key is None:
+            raise ValueError(f"dictionary CSV {path.name} needs 'column' and 'description' "
+                             f"headers (found {fields})")
+        role_key = by_lower.get("role")
+        do_not_use_key = next((by_lower[key] for key in
+                               ("do_not_use", "donotuse", "do-not-use", "exclude") if key in by_lower), None)
+        tests_key = by_lower.get("tests")
+        columns: dict[str, dict[str, Any]] = {}
+        for row in reader:
+            name = (row.get(name_key) or "").strip()
+            if not name:
+                continue
+            record: dict[str, Any] = {"description": row.get(desc_key) or ""}
+            if role_key is not None:
+                record["role"] = row.get(role_key)
+            if do_not_use_key is not None:
+                record["do_not_use"] = row.get(do_not_use_key)
+            if tests_key is not None:
+                record["tests"] = row.get(tests_key)
+            columns[name] = _normalize_dictionary_entry(name, record, source_label=f"csv {path.name}")
+        if not columns:
+            raise ValueError(f"dictionary CSV {path.name} has no rows")
+        return columns
+
+
+def _parse_dbt_manifest(data: Any, path: Path, model: str | None, dataset: str | None,
+                       ) -> tuple[str, dict[str, dict[str, Any]]]:
+    """dbt manifest.json (v1, partial ok) -> the one model/source's column entries.
+
+    Column descriptions land as the dictionary text; the model's tests
+    (``tests`` / dbt >= 1.8 ``data_tests``) land as PRE-REGISTERED GATES
+    (Panel-3: "import the dictionary (dbt manifest) + contract validation at
+    ingest"). Both ``nodes`` (models) and ``sources`` are candidates — a
+    warehouse extract is often a source table. The model is chosen by
+    explicit name, then by dataset-name match, then a single candidate wins;
+    ambiguity is a loud error listing the candidates, never a guess.
+    """
+    if not isinstance(data, dict):
+        raise ValueError(f"dbt manifest {path.name} must be a JSON object")
+    candidates: dict[str, dict[str, Any]] = {}
+    for section, expected in (("nodes", "model"), ("sources", "source")):
+        bucket = data.get(section)
+        if not isinstance(bucket, dict):
+            continue
+        for key, node in bucket.items():
+            if not isinstance(node, dict) or not isinstance(node.get("columns"), (dict, list)):
+                continue
+            resource = str(node.get("resource_type") or expected)
+            if resource != expected:
+                continue
+            candidates[str(node.get("name") or key)] = node
+    if not candidates:
+        raise ValueError(f"dbt manifest {path.name} carries no model/source nodes with columns")
+    chosen: str | None = None
+    if model is not None:
+        matches = [key for key in candidates if key == model or key.rsplit(".", 1)[-1] == model]
+        if len(matches) != 1:
+            raise ValueError(f"--model {model!r} matches {sorted(matches)} in {path.name} "
+                             f"(available: {sorted(candidates)})")
+        chosen = matches[0]
+    elif dataset is not None and dataset in candidates:
+        chosen = dataset
+    elif len(candidates) == 1:
+        chosen = next(iter(candidates))
+    else:
+        raise ValueError(f"dbt manifest {path.name} carries {len(candidates)} models/sources "
+                         f"({sorted(candidates)[:8]}{'...' if len(candidates) > 8 else ''}); "
+                         "pass --model to pick one")
+    node = candidates[chosen]
+    raw_columns = node.get("columns")
+    if isinstance(raw_columns, dict):
+        items = [(str(col.get("name") or key) if isinstance(col, dict) else "", col)
+                 for key, col in raw_columns.items()]
+    else:
+        items = [(str(col.get("name") or "") if isinstance(col, dict) else "", col)
+                 for col in raw_columns]
+    label = f"dbt manifest {path.name}:{chosen}"
+    columns: dict[str, dict[str, Any]] = {}
+    for name, col in items:
+        name = name.strip()
+        if not name or not isinstance(col, dict):
+            continue
+        tests = list(col.get("data_tests") or []) + list(col.get("tests") or [])
+        meta = col.get("meta") if isinstance(col.get("meta"), dict) else {}
+        record: dict[str, Any] = {"description": col.get("description") or "", "tests": tests}
+        if "role" in meta:
+            record["role"] = meta["role"]
+        if "do_not_use" in meta:
+            record["do_not_use"] = meta["do_not_use"]
+        # require_description=False: a column with tests but no text is still
+        # a pre-registered gate; the normalizer keeps it when tests exist.
+        columns[name] = _normalize_dictionary_entry(name, record, source_label=label,
+                                                    require_description=False)
+    if not columns:
+        raise ValueError(f"model {chosen!r} in {path.name} has no columns")
+    return label, columns
+
+
+def _strip_yaml_comment(line: str) -> str:
+    """Cut a trailing ``# comment`` (whitespace-led, outside quotes)."""
+    quote: str | None = None
+    for index, char in enumerate(line):
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in "'\"":
+            quote = char
+        elif char == "#" and (index == 0 or line[index - 1] in " \t"):
+            return line[:index]
+    return line
+
+
+def _yaml_scalar(text: str) -> Any:
+    """Scalar leaf of the dictionary YAML subset: quoted strings, bools, bare text."""
+    text = text.strip()
+    if text in ("", "~", "null"):
+        return None
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "'\"":
+        return text[1:-1]
+    lowered = text.lower()
+    if lowered in ("true", "yes"):
+        return True
+    if lowered in ("false", "no"):
+        return False
+    return text
+
+
+def _read_yaml_mapping(path: Path) -> dict[str, Any]:
+    """STRICT subset YAML reader for data dictionaries (stdlib only; no new deps).
+
+    Supports exactly: nested ``key:`` mappings by space indentation, scalar
+    leaves, ``#`` comments, blank lines, single/double-quoted scalars. Tabs,
+    list items, block scalars, anchors and multi-document files are loud
+    errors (the operator is pointed at the CSV/JSON forms) — a dictionary
+    reader must never guess a half-understood file.
+    """
+    if path.read_text(encoding="utf-8-sig").lstrip().startswith("---"):
+        raise ValueError(f"YAML {path.name}: document markers are not part of the dictionary "
+                         "subset; start with 'columns:' or a column name")
+    root: dict[str, Any] = {}
+    stack: list[tuple[int, dict[str, Any]]] = [(-1, root)]
+    for lineno, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
+        if "\t" in raw:
+            raise ValueError(f"YAML {path.name}:{lineno}: tabs are not indentation; use spaces")
+        line = _strip_yaml_comment(raw).rstrip()
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        stripped = line.strip()
+        if stripped.startswith("- "):
+            raise ValueError(f"YAML {path.name}:{lineno}: lists are not part of the dictionary "
+                              "subset; use a CSV for test lists")
+        key, sep, value = stripped.partition(":")
+        if not sep or not key.strip():
+            raise ValueError(f"YAML {path.name}:{lineno}: expected 'key: value', got {stripped!r}")
+        key = key.strip().strip("'\"")
+        while len(stack) > 1 and indent <= stack[-1][0]:
+            stack.pop()
+        if indent <= stack[-1][0] and stack[-1][0] >= 0:
+            raise ValueError(f"YAML {path.name}:{lineno}: inconsistent indentation")
+        parent = stack[-1][1]
+        if key in parent:
+            raise ValueError(f"YAML {path.name}:{lineno}: duplicate key {key!r}")
+        if value.strip():
+            parent[key] = _yaml_scalar(value)
+        else:
+            child: dict[str, Any] = {}
+            parent[key] = child
+            stack.append((indent, child))
+    return root
+
+
+def _normalize_mapping_dictionary(raw: Any, label: str) -> dict[str, dict[str, Any]]:
+    """A mapping-shaped dictionary (YAML/JSON): flat, or under ``columns:``."""
+    if not isinstance(raw, dict):
+        raise ValueError(f"{label} must be a mapping of column -> description")
+    if isinstance(raw.get("columns"), dict):
+        raw = raw["columns"]
+    if not isinstance(raw, dict) or not raw:
+        raise ValueError(f"{label} has no column entries")
+    return {name: _normalize_dictionary_entry(name, record, source_label=label)
+            for name, record in raw.items()}
+
+
+def _normalize_rows_dictionary(raw: Any, label: str) -> dict[str, dict[str, Any]]:
+    """A rows-shaped dictionary (JSON list of {column, description, ...})."""
+    if not isinstance(raw, list) or not raw:
+        raise ValueError(f"{label} must be a non-empty list of column records")
+    columns: dict[str, dict[str, Any]] = {}
+    for record in raw:
+        if not isinstance(record, dict):
+            raise ValueError(f"{label}: every row must be a mapping, got {type(record).__name__}")
+        name = record.get("column", record.get("column_name", record.get("name")))
+        name = str(name or "").strip()
+        if not name:
+            raise ValueError(f"{label}: a row is missing its 'column' key")
+        columns[name] = _normalize_dictionary_entry(name, record, source_label=label)
+    return columns
+
+
+def parse_dictionary_file(path: str | Path, *, dataset: str | None = None,
+                           model: str | None = None) -> tuple[str, dict[str, dict[str, Any]]]:
+    """Parse a user data-dictionary FILE into ``(source label, column entries)``.
+
+    Accepted forms (Panel-3 gap #4 + the Wave-12 intake step 1: "Register —
+    ingest as-is + import the dictionary (dbt manifest/CSV)"):
+
+    * CSV/TSV — ``column,description[,role,do_not_use(,tests)]`` rows;
+    * dbt ``manifest.json`` — the model/source node's column descriptions and
+      its tests as pre-registered gates (model chosen by ``model``, then the
+      dataset name, then the single candidate);
+    * YAML — the strict dictionary subset (flat ``column: description`` or a
+      ``columns:`` block with ``description`` / ``role`` / ``do_not_use``);
+    * JSON — a mapping (flat or ``columns:``) or a list of column records.
+
+    The source label is the FILE NAME (portable + deterministic across
+    machines, so the stored sidecar replays identically), not the full path.
+    """
+    file = Path(path)
+    if not file.is_file():
+        raise ValueError(f"dictionary file not found: {path}")
+    suffix = file.suffix.lower()
+    if suffix in (".yml", ".yaml"):
+        return f"yaml {file.name}", _normalize_mapping_dictionary(_read_yaml_mapping(file),
+                                                                  f"yaml {file.name}")
+    if suffix == ".json":
+        data = json.loads(file.read_text(encoding="utf-8-sig"))
+        if isinstance(data, dict) and isinstance(data.get("nodes"), dict):
+            return _parse_dbt_manifest(data, file, model=model, dataset=dataset)
+        if isinstance(data, dict):
+            return f"json {file.name}", _normalize_mapping_dictionary(data, f"json {file.name}")
+        if isinstance(data, list):
+            return f"json {file.name}", _normalize_rows_dictionary(data, f"json {file.name}")
+        raise ValueError(f"dictionary json {file.name} must be an object or a list of records")
+    if suffix in (".csv", ".tsv"):
+        return f"csv {file.name}", _parse_dictionary_csv(file)
+    # Unknown suffix: sniff the content (JSON, then the YAML subset, then CSV).
+    errors: list[str] = []
+    text = file.read_text(encoding="utf-8-sig")
+    try:
+        data = json.loads(text)
+        if isinstance(data, dict) and isinstance(data.get("nodes"), dict):
+            return _parse_dbt_manifest(data, file, model=model, dataset=dataset)
+        if isinstance(data, dict):
+            return f"json {file.name}", _normalize_mapping_dictionary(data, f"json {file.name}")
+        if isinstance(data, list):
+            return f"json {file.name}", _normalize_rows_dictionary(data, f"json {file.name}")
+        errors.append("json parsed but is not a dictionary shape")
+    except json.JSONDecodeError as exc:
+        errors.append(f"not JSON ({exc})")
+    try:
+        return f"yaml {file.name}", _normalize_mapping_dictionary(_read_yaml_mapping(file),
+                                                                  f"yaml {file.name}")
+    except ValueError as exc:
+        errors.append(f"not the YAML subset ({exc})")
+    try:
+        return f"csv {file.name}", _parse_dictionary_csv(file)
+    except ValueError as exc:
+        errors.append(f"not CSV ({exc})")
+    raise ValueError(f"unrecognised dictionary file {file.name}: {'; '.join(errors)}. "
+                     "Supported: CSV (column,description[,role,do_not_use]), dbt manifest.json, "
+                     "YAML mapping, JSON mapping/rows")
+
+
+def _validate_goal(goal: Any) -> dict[str, Any]:
+    """Normalize + validate a goal contract dict (task required post-inference).
+
+    Accepted keys: ``task`` (GOAL_TASKS; may be None HERE — the lake infers it
+    from the explored target when recording), ``target``/``metric``/
+    ``objective``/``success`` strings, ``constraints`` {``fairness_columns``,
+    ``do_not_use_columns`` (lists), ``time_budget`` (str)}. Everything else is
+    a loud error — the contract is recorded verbatim, never guessed.
+    """
+    if not isinstance(goal, dict):
+        raise ValueError("goal must be a JSON object like "
+                          '{"task": "classification", "target": "churned", "metric": "PR-AUC"}')
+    task = goal.get("task")
+    if task is not None and str(task) not in GOAL_TASKS:
+        raise ValueError(f"goal task must be one of {GOAL_TASKS}, got {task!r}")
+    normalized: dict[str, Any] = {}
+    if task is not None:
+        normalized["task"] = str(task)
+    for key in ("target", "metric", "objective", "success"):
+        value = goal.get(key)
+        if value is None:
+            continue
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"goal {key} must be a non-empty string, got {value!r}")
+        normalized[key] = value.strip()
+    raw_constraints = goal.get("constraints") or {}
+    if not isinstance(raw_constraints, dict):
+        raise ValueError("goal constraints must be an object "
+                          "{fairness_columns, do_not_use_columns, time_budget}")
+    constraints: dict[str, Any] = {}
+    for key in ("fairness_columns", "do_not_use_columns"):
+        value = raw_constraints.get(key)
+        if value is None:
+            continue
+        if isinstance(value, str):
+            value = [part for part in value.split(",") if part.strip()]
+        if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):
+            raise ValueError(f"goal constraints.{key} must be a list of column names, got {value!r}")
+        cleaned = sorted({v.strip() for v in value})
+        if cleaned:
+            constraints[key] = cleaned
+    budget = raw_constraints.get("time_budget")
+    if budget is not None:
+        if not isinstance(budget, str) or not budget.strip():
+            raise ValueError(f"goal constraints.time_budget must be a string, got {budget!r}")
+        constraints["time_budget"] = budget.strip()
+    if constraints:
+        normalized["constraints"] = constraints
+    return normalized
 
 
 #: Hard cap on a single URL ingest (the whole file is later loaded into memory).
@@ -2414,6 +2826,9 @@ class DataLake:
         Notes per column come from the snapshot's ``what_is_critical`` /
         ``what_to_ignore`` matched columns plus one-liners for the top findings
         (severity-ranked), so a matched leakage column is documented in place.
+        Wave 12 B1: an IMPORTED user dictionary (see :meth:`import_dictionary`)
+        is merged on top — the owner's description/role is the first note on
+        the column, beside the auto facts.
         """
         name = self._validate_name(name)
         registry = self._require_dataset(name)
@@ -2466,6 +2881,27 @@ class DataLake:
                         "(source header cell was empty; rename recorded in lineage)"
                     )
 
+        # Wave 12 B1 (dictionary import): user definitions land BESIDE the
+        # auto facts — the owner's imported entry is the FIRST note on the
+        # column (ahead of every auto note), in the what_to_ignore text
+        # family so a do_not_use column reads as the exclusion it is.
+        user = self.user_dictionary(name)
+        if user:
+            for column, entry in (user.get("columns") or {}).items():
+                if not isinstance(entry, dict):
+                    continue
+                bits = []
+                if entry.get("role"):
+                    bits.append(f"role {entry['role']}")
+                if entry.get("do_not_use"):
+                    bits.append("do_not_use: excluded from baselines")
+                if entry.get("tests"):
+                    bits.append("pre-registered gates: " + ", ".join(entry["tests"]))
+                head = "USER DICTIONARY" + (f" ({'; '.join(bits)})" if bits else "")
+                text = f"{head}: {entry.get('description') or '-'}"
+                if column in {c.name for c in profile.columns}:
+                    notes.setdefault(column, []).insert(0, text)
+
         entries = [
             ColumnDictEntry(
                 name=column.name,
@@ -2485,6 +2921,178 @@ class DataLake:
             columns=entries,
             generated_at=_now_iso(),
         )
+
+    # ------------------------------------------- Wave 12 B1: dictionary import + goal + questions
+
+    def _dictionary_sidecar(self, name: str, version: int) -> Path:
+        return self._dataset_dir(name) / f"dictionary_v{version}.json"
+
+    def _goal_sidecar(self, name: str, version: int) -> Path:
+        return self._dataset_dir(name) / f"goal_v{version}.json"
+
+    def _fallback_sidecar(self, path_for: Any, name: str, version: int) -> dict[str, Any] | None:
+        """Newest record at or below ``version`` (dictionary/goal carry forward).
+
+        The sidecars are version-ATTACHED (imported for the version the
+        operator saw), but a dictionary or goal recorded at v1 keeps describing
+        the dataset through later prep versions — the newest record at or
+        below the requested version wins, exactly the way the run card's
+        producing-entry mapping walks the lineage.
+        """
+        for candidate in range(version, 0, -1):
+            path = path_for(name, candidate)
+            if not path.exists():
+                continue
+            try:
+                record = json.loads(path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                raise ValueError(
+                    f"corrupt sidecar for dataset {name!r} ({path}): {exc}"
+                ) from exc
+            if not isinstance(record, dict):
+                raise ValueError(f"corrupt sidecar for dataset {name!r} ({path}): not an object")
+            return record
+        return None
+
+    def import_dictionary(self, name: str, columns: dict[str, dict[str, Any]], source: str,
+                         version: int | None = None) -> dict[str, Any]:
+        """Store a user data dictionary as a version-attached sidecar (Wave 12 B1).
+
+        ``columns`` is the normalized entries from :func:`parse_dictionary_file`
+        (or built by hand): ``{column: {description, role, do_not_use, tests}}``.
+        ``source`` is the display label recorded with the import (file NAME —
+        portable and deterministic, so the sidecar replays identically on
+        another machine). Entries for columns that are not in the dataset are
+        kept and reported as ``unmatched_columns`` (a wrong-model dbt import
+        must be VISIBLE, not silently trimmed) — display surfaces show them.
+        """
+        name = self._validate_name(name)
+        registry = self._require_dataset(name)
+        version = self._require_stored_version(name, version if version is not None
+                                              else registry["latest_version"])
+        header_row = next(self._iter_csv(self._version_path(name, version)), None)
+        present = set(header_row or ())
+        record = {
+            "dataset": name,
+            "version": version,
+            "source": str(source),
+            "columns": {column: dict(entry) for column, entry in sorted(columns.items())},
+            "unmatched_columns": sorted(set(columns) - present),
+        }
+        path = self._dictionary_sidecar(name, version)
+        path.write_text(
+            json.dumps(record, indent=2, sort_keys=True, ensure_ascii=False, default=str) + "\n",
+            encoding="utf-8",
+        )
+        return record
+
+    def user_dictionary(self, name: str, version: int | None = None) -> dict[str, Any] | None:
+        """The imported user dictionary record for (name, version), or None.
+
+        Newest sidecar at or below the version (see :meth:`_fallback_sidecar`);
+        a corrupt sidecar raises — the operator's own declarations are never
+        silently dropped.
+        """
+        name = self._validate_name(name)
+        registry = self._require_dataset(name)
+        version = self._require_stored_version(name, version if version is not None
+                                              else registry["latest_version"])
+        record = self._fallback_sidecar(self._dictionary_sidecar, name, version)
+        if record is not None and not isinstance(record.get("columns"), dict):
+            raise ValueError(
+                f"corrupt dictionary sidecar for dataset {name!r}: no columns object"
+            )
+        return record
+
+    def _stored_target(self, name: str) -> str | None:
+        """The lake's pinned/resolved target: profile metadata first, then the tag."""
+        profile = self._stored_profile(name)
+        metadata = getattr(profile, "metadata", None)
+        if isinstance(metadata, dict):
+            for key in ("resolved_target", "target_column", "target"):
+                value = metadata.get(key)
+                if isinstance(value, str) and value:
+                    return value
+        for column in getattr(profile, "columns", None) or []:
+            tags = getattr(column, "semantic_tags", None) or []
+            if isinstance(tags, (list, tuple, set)) and "target" in tags:
+                name_or_none = getattr(column, "name", None)
+                if isinstance(name_or_none, str) and name_or_none:
+                    return name_or_none
+        return None
+
+    def record_goal(self, name: str, goal: dict[str, Any], version: int | None = None) -> dict[str, Any]:
+        """Record the owner's goal contract + the auto-feasibility verdict (Wave 12 B1).
+
+        CRISP-DM business understanding as a RECORDED CONTRACT, not a chatbot:
+        task / target / metric / objective / success / constraints (validated
+        by :func:`_validate_goal`), plus a deterministic feasibility verdict
+        computed from :func:`studio.eda.explore`'s numbers on the lake's own
+        analysis-sample basis (R1 §4.3's table — the same basis ``explore``
+        and the harness use, disclosed in the record). ``task`` may be omitted:
+        it is inferred from the explored target (binary/multiclass ->
+        classification, numeric -> regression, none -> understand-only). The
+        sidecar has NO timestamps — the same data + goal record byte-identical
+        bytes, so the contract is replayable.
+        """
+        from studio import eda  # lazy: explore pulls pandas-adjacent machinery
+
+        name = self._validate_name(name)
+        registry = self._require_dataset(name)
+        version = self._require_stored_version(name, version if version is not None
+                                              else registry["latest_version"])
+        goal = _validate_goal(goal)
+        row_count, _ = self._version_row_counts(name, version)
+        rows = self._typed_sample(name, version)
+        present = set(rows[0]) if rows else set()
+        target = goal.get("target") or self._stored_target(name)
+        if target is not None and target not in present:
+            raise ValueError(f"goal target {target!r} is not a column of {name!r} v{version}")
+        report = eda.explore(rows, target=target, total_rows=row_count)
+        if "task" not in goal:
+            kind = (report.target_summary or {}).get("kind")
+            goal["task"] = ({"binary": "classification", "multiclass": "classification",
+                             "numeric": "regression"}.get(kind, "understand-only"))
+            goal = {key: goal[key] for key in sorted(goal)}  # canonical key order
+        record = {
+            "dataset": name,
+            "version": version,
+            "goal": goal,
+            "target": report.target,
+            "feasibility": eda.feasibility(report, goal),
+            "explored_rows": report.rows,
+            "analysed_rows": report.analysed_rows,
+        }
+        self._goal_sidecar(name, version).write_text(
+            json.dumps(record, indent=2, sort_keys=True, ensure_ascii=False, default=str) + "\n",
+            encoding="utf-8",
+        )
+        return record
+
+    def get_goal(self, name: str, version: int | None = None) -> dict[str, Any] | None:
+        """The recorded goal record for (name, version), or None (newest at or below)."""
+        name = self._validate_name(name)
+        registry = self._require_dataset(name)
+        version = self._require_stored_version(name, version if version is not None
+                                              else registry["latest_version"])
+        return self._fallback_sidecar(self._goal_sidecar, name, version)
+
+    def append_question(self, name: str, record: dict[str, Any]) -> dict[str, Any]:
+        """Append one interrogation to the per-dataset questions log (Wave 12 B1).
+
+        The Interrogate loop's memory (Panel-3 audit step 3: "per-dataset
+        questions log"): every ``rate_by`` lands as one JSON line in
+        ``questions.jsonl`` with the ask's parameters. An append failure is
+        the CALLER's to swallow (a log write must never break the loop).
+        """
+        name = self._validate_name(name)
+        self._require_dataset(name)
+        entry = {"asked_at": _now_iso(),
+                 **{key: value for key, value in dict(record).items() if value is not None}}
+        path = self._dataset_dir(name) / "questions.jsonl"
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry, ensure_ascii=False, sort_keys=True, default=str) + "\n")
+        return entry
 
     # ------------------------------------------------------------------ lineage
 
