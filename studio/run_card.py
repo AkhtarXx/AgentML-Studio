@@ -63,29 +63,72 @@ Honest scope, documented per section:
   persist, so a card never fabricates one.
 * ``split`` lists the saved split manifests for this (dataset, version).
 
+WAVE-12 B2 WIRING (Panel-3 blocker #3 — charts bolted on, not wired in)
+---------------------------------------------------------------------
+``build_run_card`` now also WIRES the chart layer in, at the exact place
+the evidence is produced (the lake calls it from ``_store_version``, so
+ingest and every save emit; ``studio runcard`` re-prints regenerate the
+same bytes):
+
+* the ``profile_dashboard`` HTML is AUTO-EMITTED as a per-version sidecar
+  (``charts_v<N>.html``, next to the runcard sidecars, deterministic
+  filename; the sidecar contract's storage discipline — the wave-11
+  artifact-slim convention). Rendering rides the charts layer's bounded
+  ANALYSIS-SAMPLE path (the same <=50k strided sample the harness uses —
+  KC12b: ``get_rows`` materializing 45.8M rows was the ~178GB wall), and
+  the card's ``charts`` section records the file, its sha256, the chart
+  count and the row basis. Regenerating a card regenerates the sidecar
+  BYTE-IDENTICALLY (same stored state -> same spec -> same HTML) — the
+  same determinism contract the card itself is held to.
+* every harness finding's ``affected_columns`` carries chart links on the
+  card (``"see chart: histogram/ps_car_03_cat"`` — one line per finding,
+  kind picked by the version's profile dtype), so the screens' findings
+  and the see-layer point at the same evidence. A link is only emitted
+  for a column present in that version (links never dangle).
+
+The byproduct discipline is unchanged: a chart emission failure never
+fails the save (the missing sidecar/section is the symptom), and every
+added card field is a deterministic function of stored state.
+
 stdlib only; no new dependencies.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
 
 from studio import lineage
 
-__all__ = ["build_run_card", "render_markdown", "sidecar_paths"]
+__all__ = [
+    "build_run_card",
+    "chart_sidecar_path",
+    "emit_chart_sidecars",
+    "render_markdown",
+    "sidecar_paths",
+]
 
 #: Finding severity rank (mirrors the dictionary()'s ranking order).
 _SEVERITY_RANK = {"critical": 0, "warning": 1, "insight": 2, "info": 3}
 
 #: Finding fields kept on the card (the full records stay in the cached run).
-_FINDING_FIELDS = ("finding_id", "severity", "title", "metric_name", "metric_value")
+#: Wave 12 (B2): ``affected_columns`` joins the kept set — the chart links
+#: are computed FROM it, so a finding's linked evidence travels with the
+#: finding, not only in the cached harness run.
+_FINDING_FIELDS = ("finding_id", "severity", "title", "metric_name", "metric_value",
+                   "affected_columns")
 
 
 def sidecar_paths(lake: Any, name: str, version: int) -> tuple[Path, Path]:
     """(.json, .md) sidecar paths for one dataset version, per the lake's sidecar convention."""
     base = Path(lake._dataset_dir(name)) / f"runcard_v{version}"
     return base.with_suffix(".json"), base.with_suffix(".md")
+
+
+def chart_sidecar_path(lake: Any, name: str, version: int) -> Path:
+    """The auto-emitted profile-dashboard HTML sidecar for one version (Wave 12 B2)."""
+    return Path(lake._dataset_dir(name)) / f"charts_v{version}.html"
 
 
 def _split_lineage(lake: Any, name: str, version: int) -> list[dict[str, Any]]:
@@ -163,6 +206,29 @@ def build_run_card(lake: Any, name: str, version: int | None = None) -> dict[str
             key=lambda pair: (_SEVERITY_RANK.get(pair[1].get("severity"), 99), pair[0]),
         )
         findings = [{field: finding.get(field) for field in _FINDING_FIELDS} for _, finding in ranked]
+        # Wave 12 (B2, Panel-3 blocker #3): every finding's affected_columns
+        # get a chart-link line — the screens' findings and the see-layer
+        # point at the same evidence. Links are computed on the version's
+        # own profile via the charts layer's bounded sample path, and only
+        # for columns present in the version (links never dangle).
+        affected_union = list(dict.fromkeys(
+            column
+            for finding in findings
+            for column in (finding.get("affected_columns") or [])
+        ))
+        links_map: dict[str, str] = {}
+        if affected_union:
+            try:
+                from studio.charts import column_chart_links
+
+                links_map = column_chart_links(lake, name, affected_union, version)
+            except Exception:
+                links_map = {}
+        for finding in findings:
+            links = [links_map[column] for column in (finding.get("affected_columns") or [])
+                     if column in links_map]
+            if links:
+                finding["chart_links"] = links
     gates["passed"] = sorted(gates["passed"])
     gates["failed"] = sorted(gates["failed"])
 
@@ -237,7 +303,7 @@ def build_run_card(lake: Any, name: str, version: int | None = None) -> dict[str
             "findings_diff": list(producing.findings_diff or []),
         }
 
-    return {
+    card = {
         "dataset": name,
         "version": version,
         "row_count": row_count,
@@ -252,6 +318,52 @@ def build_run_card(lake: Any, name: str, version: int | None = None) -> dict[str
         "drift_vs_previous": drift,
         "notes": notes,
     }
+    # Wave 12 (B2, blocker #3): the auto-emit hook — the profile dashboard
+    # HTML sidecar is written wherever the card is built (the lake's save
+    # path AND `studio runcard` re-prints; regeneration is byte-identical)
+    # and recorded on the card. Failure degrades to the pre-wave card (the
+    # byproduct discipline: never fail the save; the missing sidecar is
+    # the symptom).
+    emit_chart_sidecars(lake, name, version, card=card)
+    return card
+
+
+def emit_chart_sidecars(lake: Any, name: str, version: int | None = None,
+                       card: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Auto-emit the profile-dashboard HTML sidecar for one version (Wave 12 B2).
+
+    Writes ``charts_v<N>.html`` next to the run-card sidecars (deterministic
+    filename) and returns the card's ``charts`` section — or ``None`` when
+    the emission cannot run (the byproduct discipline: never fail the save;
+    the missing sidecar is the symptom). Passing ``card`` attaches the
+    section in place. The dashboard renders on the charts layer's bounded
+    analysis-sample path; the returned record carries the file's sha256 so
+    the sidecar is integrity-checked like any wave-11 side file.
+    """
+    try:
+        from studio.charts import make_chart, render_html
+
+        name = lake._validate_name(name)
+        registry = lake._require_dataset(name)
+        if version is None:
+            version = int(registry["latest_version"])
+        spec = make_chart(lake, name, "profile_dashboard", version=version)
+        out_path = chart_sidecar_path(lake, name, version)
+        render_html([spec], f"{name} v{version} — profile dashboard", out_path)
+        section = {
+            "dashboard": {
+                "file": out_path.name,
+                "sha256": hashlib.sha256(out_path.read_bytes()).hexdigest(),
+                "chart_count": len(spec.get("concat") or []),
+                "version_rows": lake._version_row_counts(name, version)[0],
+                "basis": "analysis_sample",
+            },
+        }
+        if card is not None:
+            card["charts"] = section
+        return section
+    except Exception:
+        return None
 
 
 def render_markdown(card: dict[str, Any]) -> str:
@@ -292,6 +404,11 @@ def render_markdown(card: dict[str, Any]) -> str:
                 f"- [{finding.get('severity')}] {finding.get('title')} "
                 f"({finding.get('metric_name')}={finding.get('metric_value')})"
             )
+            # Wave 12 (B2, blocker #3): every finding's affected columns point
+            # at the chart that shows them ("see chart: bar/credit_score") —
+            # the screens and the see-layer share one evidence trail.
+            for link in finding.get("chart_links") or []:
+                add(f"  - see chart: {link}")
     else:
         add("- none")
     add("")
@@ -349,6 +466,21 @@ def render_markdown(card: dict[str, Any]) -> str:
     else:
         add("- none (version 1 has no previous; direct saves have no producing entry)")
     add("")
+
+    charts = card.get("charts") or {}
+    dashboard = charts.get("dashboard") if isinstance(charts, dict) else None
+    if dashboard:
+        # Wave 12 (B2, blocker #3): the auto-emitted profile-dashboard sidecar —
+        # deterministic filename, sha256-checked, rendered on the bounded
+        # analysis sample (never a full get_rows read).
+        add("## Charts (auto-emitted sidecars)")
+        add(
+            f"- profile dashboard: `{dashboard.get('file')}` "
+            f"(sha256 {str(dashboard.get('sha256'))[:16]}…, {dashboard.get('chart_count')} chart(s), "
+            f"rendered on the <=50,000-row strided analysis sample of "
+            f"{dashboard.get('version_rows'):,} rows)"
+        )
+        add("")
 
     notes = list(card.get("notes") or [])
     if notes:

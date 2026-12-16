@@ -13,9 +13,16 @@ since Fix Wave 7, 1 also when `drift` reports blocker-severity findings
 Subcommands::
 
     ingest --name N (--file PATH | --url URL | --rows-json FILE)
-           [--replace | --append] [--max-rows N]
+           [--replace | --append] [--max-rows N] [--dictionary FILE] [--model NAME]
+           [--goal '{"task": "classification", "target": "y", "metric": "PR-AUC"}']
     ls
-    dict NAME
+    dict NAME [--import FILE] [--model NAME]   (auto dictionary + imported user definitions)
+    explore NAME [--target COLUMN] [--version N]   (Orient: grain/keys/time/signals + 5 things to look at)
+    rate_by NAME --by COLUMN [--target COLUMN] [--bins 10] [--time month] [--version N]
+           (Interrogate: n/share/rate/lift per bin or level; n<5 suppressed)
+    goal NAME [--task TASK] [--target COLUMN] [--metric TEXT] [--objective TEXT]
+             [--fairness-column C]... [--do-not-use C]... [--time-budget TEXT]
+             [--success TEXT] [--version N]   (record intent + auto-feasibility verdict)
     harness NAME [--refresh]
     export NAME [--odcs OUT.yaml] [--openlineage OUT.json]
     prep list-actions
@@ -50,6 +57,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -194,6 +202,30 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
             raise CliUsageError("--max-rows must be >= 1")
         load_kwargs["max_rows"] = args.max_rows
 
+    # Wave 12 B1: parse the dictionary + goal contract BEFORE ingesting, so a
+    # bad file is a fast usage error with no half-registered dataset. The
+    # deeper goal validation (target column exists) needs the data and runs
+    # after the ingest below.
+    dictionary_spec: tuple[str, dict[str, dict[str, Any]]] | None = None
+    if args.dictionary:
+        from studio.datalake import parse_dictionary_file
+
+        try:
+            dictionary_spec = parse_dictionary_file(args.dictionary, dataset=args.name, model=args.model)
+        except ValueError as exc:
+            raise CliUsageError(f"--dictionary: {exc}") from None
+    goal_spec: dict[str, Any] | None = None
+    if args.goal is not None:
+        goal_spec = _parse_json_argument(args.goal, "--goal")
+        if not isinstance(goal_spec, dict):
+            raise CliUsageError('--goal must be a JSON object like '
+                                '\'{"task": "classification", "target": "churned", "metric": "PR-AUC"}\'')
+        if "task" in goal_spec and goal_spec.get("task") not in (
+            "classification", "regression", "forecast", "understand-only",
+        ):
+            raise CliUsageError('--goal task must be classification, regression, forecast or '
+                                'understand-only (or omitted: inferred from the target)')
+
     if args.file:
         handle = tools.ingest_file(
             args.name, args.file, replace=args.replace, append=args.append,
@@ -215,6 +247,25 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
         ).model_dump()
         source = f"rows-json {args.rows_json}"
 
+    dictionary_record = None
+    if dictionary_spec is not None:
+        dictionary_record = tools.lake.import_dictionary(
+            args.name, dictionary_spec[1], dictionary_spec[0],
+            version=handle.get("latest_version"),
+        )
+    goal_record = None
+    if goal_spec is not None:
+        try:
+            goal_record = tools.lake.record_goal(
+                args.name, goal_spec, version=handle.get("latest_version")
+            )
+        except ValueError as exc:
+            # The dataset IS registered; only the goal contract failed. Say
+            # both things honestly instead of hiding the half-applied flags.
+            raise CliUsageError(
+                f"{args.name!r} was ingested, but the goal was NOT recorded: {exc}"
+            ) from None
+
     if args.json:
         _dump_json(handle)
     else:
@@ -223,6 +274,34 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
         verb = f"appended version {handle.get('latest_version')} to" if args.append else "ingested"
         print(f"{verb} {handle.get('name')!r} from {source}")
         _print_handle(handle)
+    # Wave 12 B1: the dictionary import + goal receipt lines (human mode:
+    # stdout; --json mode: stderr so stdout stays pure JSON — the KC2 3.4
+    # note convention).
+    dictionary_note = None
+    if dictionary_record is not None:
+        unmatched = dictionary_record.get("unmatched_columns") or []
+        dictionary_note = (
+            f"imported data dictionary for v{dictionary_record['version']} from "
+            f"{dictionary_record['source']}: {len(dictionary_record['columns'])} column(s) defined"
+            + (f"; NOT in the dataset: {', '.join(unmatched)}" if unmatched else "")
+        )
+    goal_note = None
+    if goal_record is not None:
+        goal_note = (
+            f"recorded goal for v{goal_record['version']}: task={goal_record['goal'].get('task')}"
+            + (f", target={goal_record['goal'].get('target')!r}"
+               if goal_record["goal"].get("target") else "")
+            + (f", metric={goal_record['goal'].get('metric')!r}"
+               if goal_record["goal"].get("metric") else "")
+            + "; feasibility verdict recorded (see: goal " + str(args.name) + ")"
+        )
+    for note in (dictionary_note, goal_note):
+        if note is None:
+            continue
+        if args.json:
+            print(f"note: {note}", file=sys.stderr)
+        else:
+            print(f"note: {note}")
     # KC2 3.4: unnamed header cells auto-named at ingest surface as explicit
     # notes in the ingest output (stdout in human mode; stderr next to the
     # truncation warning in --json mode so stdout stays pure JSON).
@@ -321,9 +400,24 @@ def _cmd_ls(args: argparse.Namespace) -> int:
 
 def _cmd_dict(args: argparse.Namespace) -> int:
     tools = _tools_for(args)
+    imported: dict[str, Any] | None = None
+    if args.import_file is not None:
+        from studio.datalake import parse_dictionary_file
+
+        try:
+            source, columns = parse_dictionary_file(
+                args.import_file, dataset=args.name, model=args.model
+            )
+        except ValueError as exc:
+            raise CliUsageError(f"--import: {exc}") from None
+        imported = tools.lake.import_dictionary(args.name, columns, source)
     dictionary = tools.get_dictionary(args.name)
+    user = tools.lake.user_dictionary(args.name)
     if args.json:
-        _dump_json(dictionary)
+        payload: dict[str, Any] = dict(dictionary)
+        if user is not None:
+            payload["user_dictionary"] = user
+        _dump_json(payload)
         return 0
     print(
         f"{dictionary['dataset']} - industry={dictionary['industry']} "
@@ -344,6 +438,483 @@ def _cmd_dict(args: argparse.Namespace) -> int:
             for entry in dictionary["columns"]
         ],
     )
+    if user is not None:
+        # Wave 12 B1 (Panel-3 gap #4): the imported user definitions print
+        # BESIDE the auto facts — the full declared contract, including
+        # columns the dataset no longer carries (visible, never trimmed).
+        record = imported if imported is not None else user
+        print(
+            f"user dictionary (imported at v{record['version']} from {record['source']}): "
+            f"{len(record['columns'])} column(s) defined"
+        )
+        _print_table(
+            ["column", "role", "do_not_use", "tests", "description"],
+            [
+                [
+                    column,
+                    entry.get("role") or "-",
+                    "yes" if entry.get("do_not_use") else "-",
+                    ", ".join(entry.get("tests") or []) or "-",
+                    _truncate(entry.get("description") or "-", 60),
+                ]
+                for column, entry in record["columns"].items()
+            ],
+        )
+        unmatched = record.get("unmatched_columns") or []
+        if unmatched:
+            print(
+                f"warning: {len(unmatched)} imported column(s) are NOT in the dataset: "
+                f"{', '.join(unmatched)}"
+            )
+    return 0
+
+
+def _orient_text(report: Any, name: str, version: int) -> str:
+    """Render the Orient printout (Wave 12 B1; R1 §6.2's recommended surface).
+
+    Every line is a FORMATTING of numbers ``eda.explore()`` already computed —
+    the print order mirrors the day-one canon: packaging (rows/grain/entity/
+    time) -> target alone -> ranked signals with leak flags -> missingness
+    (co-missing + MNAR) -> monthly 3-sigma jumps -> label noise -> column
+    alerts -> "Look at" (top 5 of the auto notes) -> the next-loop commands.
+    Deterministic: same report -> same bytes.
+    """
+    lines: list[str] = []
+    sampled = (f" (explored on an even {report.analysed_rows:,}-row sample)"
+               if report.analysed_rows < report.rows else "")
+    lines.append(f"{name} v{version} — {report.rows:,} rows × {len(report.columns)} columns{sampled}")
+    if report.primary_key:
+        grain = (f"one row per {report.primary_key[0]} (unique)" if len(report.primary_key) == 1
+                 else f"one row per ({', '.join(report.primary_key)})")
+    else:
+        grain = "no unique key found: duplicates or event rows"
+    if report.entity:
+        grain += f"; {report.entity['entities']:,} distinct {report.entity['column']}"
+    lines.append(f"Grain: {grain}")
+    if report.entity:
+        lines.append(f"Entity: {report.entity['column']} repeats "
+                     f"(~{report.entity['rows_per_entity']:.1f} rows each) → split by {report.entity['column']}")
+    if report.time:
+        # trim the stored ISO stamps to their date part (eda records
+        # tz-aware isoformat; the Orient printout shows the span, not the zone)
+        lines.append(f"Time: {report.time['column']} from {report.time['min'].split('T')[0]} "
+                     f"to {report.time['max'].split('T')[0]} ({report.time['days']} days)")
+    lines.append("")
+    if report.target_summary:
+        target_line = f"Target: {report.target_summary['description']}"
+        if report.target_summary.get("minority_share", 1) < 0.05:
+            target_line += " — RARE: use AUC/PR-AUC, not accuracy"
+        lines.append(target_line)
+    if report.signals:
+        lines.append("Strongest links to the target (alone):")
+        lines += [
+            f"  {signal['column']:<24} {signal['strength']:.3f}  {signal['kind']}"
+            + ("   <- TOO STRONG: leak?" if signal["suspicious"] else "")
+            for signal in report.signals[:10]
+        ]
+    missing_lines = [
+        f"  {' + '.join(combo['columns'])} missing together in {combo['rows']:,} rows — "
+        "one upstream source or join?"
+        for combo in report.missingness.get("co_missing", [])
+    ]
+    missing_lines += [
+        f"  whether {column} is missing predicts the target (AUROC {auc:.2f}) — MNAR; "
+        "keep a missing flag and check it is not a leak"
+        for column, auc in sorted(report.missingness.get("predicts_target", {}).items())
+    ]
+    if missing_lines:
+        lines.append("Missingness:")
+        lines += missing_lines
+    lines += [
+        f"Over time: {period['period']}: {period['what']} jumps ({period['detail']}) — "
+        "outage, backfill or logging change?"
+        for period in report.over_time
+    ]
+    if report.conflicting_labels:
+        lines.append(f"Label noise: {report.conflicting_labels:,} groups of identical feature "
+                     "rows carry different labels")
+    lines.append(f"Columns ({len(report.columns)}): [kind | missing% | distinct | stats | flags]")
+    for column in report.columns:
+        stats = (f"min {column['min']:g} / median {column['median']:g} / max {column['max']:g}"
+                 if column.get("median") is not None
+                 else "top " + ", ".join(f"{value} ({count})" for value, count in column.get("top", [])[:3]))
+        flags = f"  [{'; '.join(column['flags'])}]" if column["flags"] else ""
+        lines.append(f"  {column['name']:<24} {column['kind']:<11} {column['missing_pct']:5.1f}%  "
+                     f"{column['distinct']:>9,}  {stats}{flags}")
+    lines.append("")
+    notes = report.notes[:5]
+    if notes:
+        lines.append(f"Look at (top {len(notes)} of the auto notes):")
+        lines += [f"  {index}. {note}" for index, note in enumerate(notes, start=1)]
+    else:
+        lines.append("Look at: the day-one checklist flagged nothing")
+    target_arg = f" --target {report.target}" if report.target else ""
+    candidates = ([signal["column"] for signal in report.signals if not signal["suspicious"]]
+                 or [signal["column"] for signal in report.signals]
+                 or [column["name"] for column in report.columns if column["name"] != report.target])
+    by = candidates[0] if candidates else "COLUMN"
+    lines.append("")
+    lines.append(f"Next: studio rate_by {name} --by {by}{target_arg}   (the loop: n/share/rate/lift per bin)")
+    lines.append(f"      studio chart {name} --kind profile_dashboard")
+    lines.append(f"      studio goal {name}{target_arg}   (record intent + feasibility verdict)")
+    lines.append(f"      studio check {name}{target_arg}   (hygiene gates)")
+    return "\n".join(lines)
+
+
+def _cmd_explore(args: argparse.Namespace) -> int:
+    """``studio explore NAME [--target COLUMN]`` — the Orient step (Panel-3 gap #1).
+
+    The engine is ``eda.explore()`` (API/MCP-only until now — the Panel's #1
+    blocker, confirmed by two experts). The command runs on the lake's own
+    analysis-sample basis — the SAME strided ≤50k sample the harness profiles
+    every version from (``_typed_sample``), with the registry's TRUE row count
+    passed through as ``total_rows`` so the printout discloses the sampling
+    instead of hiding it (scale-safe: never a full materialization).
+    """
+    from studio import eda
+
+    lake = _tools_for(args).lake
+    version = args.version if args.version is not None else lake.latest_version(args.name)
+    lake._require_stored_version(args.name, version)
+    row_count, _ = lake._version_row_counts(args.name, version)
+    rows = lake._typed_sample(args.name, version)
+    target = args.target or lake._stored_target(args.name)
+    present = set(rows[0]) if rows else set()
+    if target is not None and target not in present:
+        raise CliUsageError(f"target {target!r} is not a column of {args.name!r} v{version}")
+    report = eda.explore(rows, target=target, total_rows=row_count)
+    if args.json:
+        _dump_json(report.to_dict())
+        return 0
+    print(_orient_text(report, args.name, version))
+    return 0
+
+
+#: R1 §6.4: categorical levels cap — top 15 by count, the rest fold into "(other)".
+_RATE_BY_MAX_LEVELS = 15
+#: Statistical-disclosure convention (charts.py MIN_CELL_DEFAULT): cells under
+#: this many rows show no rate — never a percentage out of a handful of rows.
+_RATE_BY_MIN_CELL = 5
+
+
+def _rate_by_result(lake: Any, name: str, version: int, by: str, target: str | None,
+                    bins: int, time_period: str | None) -> dict[str, Any]:
+    """The rate_by computation (R1 §6.4): n/share/rate/lift per bin or level.
+
+    Numeric ``--by`` columns are quantile-binned with the SAME
+    ``_quantile_bins`` eda uses; categorical columns show levels (top 15 by
+    count, rest -> "(other)"); null/unparsed values get their own "(missing)"
+    row — MNAR is visible, never silently dropped. Per-group ``strength`` is
+    the column-level grouped AUROC (``_grouped_auroc``) with the > 0.95 leak
+    marker explore uses. ``--time`` adds per-period overall target-rate rows
+    (the rate-drift view). This is a VIEW, never a fitted transform.
+    """
+    from libs.harness_core.profiler import parse_dirty_numeric
+    from libs.harness_core.sota_stats import _grouped_auroc, _quantile_bins
+    from libs.harness_core.training_split import normalize_timestamp
+
+    row_count, _ = lake._version_row_counts(name, version)
+    rows = lake._typed_sample(name, version)
+    present = set(rows[0]) if rows else set()
+    if by not in present:
+        raise CliUsageError(f"--by column {by!r} is not in dataset {name!r} v{version}")
+    if target is not None and target not in present:
+        raise CliUsageError(f"--target column {target!r} is not in dataset {name!r} v{version}")
+    if bins < 2:
+        raise CliUsageError("--bins must be >= 2")
+
+    by_values = [parse_dirty_numeric(row.get(by)) if row.get(by) is not None else None
+                 for row in rows]
+    non_null = [value for value in by_values if value is not None]
+    # eda's rule (eda.py:123): numeric when >= 95% of present values parse
+    is_numeric = bool(non_null) and len(non_null) >= 0.95 * max(
+        len([row for row in rows if row.get(by) is not None]), 1
+    )
+
+    labels: list[str | None] = []
+    if is_numeric:
+        finite = sorted(non_null)  # parse_dirty_numeric already dropped NaN/Inf
+        if finite:
+            # The SAME quantile cuts eda uses: _quantile_bins computes its cuts
+            # from the sorted column, so calling it on the parsed values IN ROW
+            # ORDER shares the cuts and keeps the indices aligned to the rows.
+            indices = _quantile_bins(non_null, bins)
+            edges = [finite[0]] + [finite[int(len(finite) * k / bins)] for k in range(1, bins)] + [math.inf]
+            position = 0
+            for value in by_values:
+                if value is None:
+                    labels.append(None)
+                    continue
+                index = indices[position]
+                position += 1
+                low_text = "-inf" if index == 0 else f"{edges[index]:g}"
+                labels.append(f"{low_text}..{edges[index + 1]:g}")
+        else:
+            is_numeric = False
+    if not is_numeric:
+        counts: dict[str, int] = {}
+        for row in rows:
+            value = row.get(by)
+            if value is None or str(value).strip() == "":
+                continue
+            level = str(value).strip()
+            counts[level] = counts.get(level, 0) + 1
+        top = sorted(counts, key=lambda level: (-counts[level], level))[:_RATE_BY_MAX_LEVELS]
+        top_set = set(top)
+        for row in rows:
+            value = row.get(by)
+            if value is None or str(value).strip() == "":
+                labels.append(None)
+                continue
+            level = str(value).strip()
+            labels.append(level if level in top_set else "(other)")
+
+    pairs: list[tuple[str | None, float | None]] = []
+    for label, row in zip(labels, rows):
+        raw = row.get(target) if target is not None else None
+        pairs.append((label, None if raw is None else (parse_dirty_numeric(raw) or 0.0)))
+
+    total_rows = len(rows)
+    answered = [(label, y) for label, y in pairs if label is not None]
+    if target is not None:
+        ys_all = [y for _, y in pairs if y is not None]
+        overall_rate = (sum(ys_all) / len(ys_all)) if ys_all else None
+        strength = (_grouped_auroc([label for label, _ in answered],
+                                   [y for _, y in answered if y is not None])
+                    if len([y for _, y in pairs if y is not None]) else None)
+    else:
+        overall_rate = None
+        strength = None
+
+    grouped: dict[str | None, list[int]] = {}
+    for index, (label, _) in enumerate(pairs):
+        grouped.setdefault(label, []).append(index)
+
+    def order_key(label: str) -> tuple[int, Any]:
+        if label == "(missing)":
+            return (2, label)
+        if label == "(other)":
+            return (1, label)
+        if is_numeric:
+            low = label.split("..")[0]
+            return (0, float(low))  # numeric bins by their lower edge, not lexically
+        return (0, f"{len(grouped[label]):>12} {label}")  # count desc, name asc
+
+    groups: list[dict[str, Any]] = []
+    for label in sorted((key for key in grouped if key is not None), key=order_key):
+        members = grouped[label]
+        entry: dict[str, Any] = {
+            "label": label,
+            "n": len(members),
+            "share": round(len(members) / total_rows, 4) if total_rows else 0.0,
+        }
+        if target is not None:
+            ys = [pairs[index][1] for index in members if pairs[index][1] is not None]
+            if len(members) < _RATE_BY_MIN_CELL:
+                entry.update(target_rate=None, lift=None, suppressed=True)
+            else:
+                rate = sum(ys) / len(ys) if ys else None
+                entry["target_rate"] = round(rate, 4) if rate is not None else None
+                entry["lift"] = (round(rate / overall_rate, 3)
+                                 if rate is not None and overall_rate else None)
+                entry["suppressed"] = False
+        groups.append(entry)
+    if None in grouped:
+        members = grouped[None]
+        entry = {"label": "(missing)", "n": len(members),
+                 "share": round(len(members) / total_rows, 4) if total_rows else 0.0}
+        if target is not None:
+            ys = [pairs[index][1] for index in members if pairs[index][1] is not None]
+            if len(members) < _RATE_BY_MIN_CELL:
+                entry.update(target_rate=None, lift=None, suppressed=True)
+            else:
+                rate = sum(ys) / len(ys) if ys else None
+                entry["target_rate"] = round(rate, 4) if rate is not None else None
+                entry["lift"] = (round(rate / overall_rate, 3)
+                                 if rate is not None and overall_rate else None)
+                entry["suppressed"] = False
+        groups.append(entry)
+
+    over_time: list[dict[str, Any]] | None = None
+    if time_period is not None:
+        time_column = next(
+            (column.name for column in lake.get_profile(name).columns
+             if str(column.dtype) == "datetime"),
+            None,
+        )
+        if time_column is None:
+            raise CliUsageError(f"--time {time_period} needs a datetime column; dataset {name!r} "
+                                "has none (explore reports Time: - when there is no date column)")
+        periods: dict[str, list[float | None]] = {}
+        for row in rows:
+            stamp = normalize_timestamp(row.get(time_column))
+            if stamp is None:
+                continue
+            if time_period == "month":
+                key = stamp.strftime("%Y-%m")
+            elif time_period == "week":
+                iso = stamp.isocalendar()
+                key = f"{iso[0]}-W{iso[1]:02d}"
+            else:
+                key = f"{stamp.year}-Q{(stamp.month - 1) // 3 + 1}"
+            periods.setdefault(key, []).append(
+                None if target is None else (parse_dirty_numeric(row.get(target)) or 0.0)
+                if row.get(target) is not None else None,
+            )
+        over_time = []
+        for key in sorted(periods):
+            ys = [y for y in periods[key] if y is not None]
+            entry = {"period": key, "n": len(periods[key])}
+            if target is not None:
+                if len(ys) < _RATE_BY_MIN_CELL:
+                    entry.update(target_rate=None, suppressed=True)
+                else:
+                    entry.update(target_rate=round(sum(ys) / len(ys), 4), suppressed=False)
+            over_time.append(entry)
+
+    return {
+        "dataset": name,
+        "version": version,
+        "by": by,
+        "target": target,
+        "bins": bins if is_numeric else None,
+        "overall_rate": round(overall_rate, 4) if overall_rate is not None else None,
+        "strength": round(strength, 4) if strength is not None else None,
+        "strength_kind": "grouped AUROC" if strength is not None else None,
+        "leak": bool(strength is not None and strength > 0.95),
+        "min_cell": _RATE_BY_MIN_CELL,
+        "groups": groups,
+        "over_time": over_time,
+        "rows": row_count,
+        "analysed_rows": len(rows),
+        "sampled": len(rows) < row_count,
+    }
+
+
+def _cmd_rate_by(args: argparse.Namespace) -> int:
+    """``studio rate_by NAME --by COL`` — the Interrogate primitive (audit gap #2).
+
+    The day-one loop's one question: "target rate by X?" — n / share / rate /
+    lift per quantile bin or level on the same sampled basis explore uses,
+    n<5 cells suppressed, the >0.95 leak marker, and optional per-period
+    drift rows. Every ask is appended to the dataset's questions log.
+    """
+    lake = _tools_for(args).lake
+    version = args.version if args.version is not None else lake.latest_version(args.name)
+    lake._require_stored_version(args.name, version)
+    target = args.target or lake._stored_target(args.name)
+    result = _rate_by_result(lake, args.name, version, args.by, target, args.bins, args.time)
+
+    # The loop's memory (audit step 3: "per-dataset questions log"). A log
+    # failure never breaks the loop — the table already answered the question.
+    try:
+        lake.append_question(args.name, {
+            "kind": "rate_by", "by": args.by, "target": target, "bins": args.bins,
+            "time": args.time, "version": version,
+        })
+    except Exception as exc:  # noqa: BLE001 — advisory log, never the answer
+        print(f"warning: questions log not updated ({type(exc).__name__}: {exc})", file=sys.stderr)
+
+    # W12-B2 wiring note: per R1 §6.4 the rate_by answer ALSO auto-registers a
+    # chart sidecar (feature_vs_target, or agg_time_series with --time) next
+    # to this table. That is batch B2's chart-kind territory (charts.py +
+    # trainer.py/run_card.py owners); this batch ships the TABLE/JSON layer.
+
+    if args.json:
+        _dump_json(result)
+        return 0
+    sampled = (f" of {result['rows']:,} rows (even sample)" if result["sampled"] else "")
+    print(f"target rate by {args.by!r} — {args.name} v{version}, "
+          f"{result['analysed_rows']:,} rows analysed{sampled}")
+    headers = ["bin/level", "n", "share"]
+    if result["target"] is not None:
+        headers += ["rate", "lift"]
+    table_rows = []
+    for group in result["groups"]:
+        row = [group["label"], group["n"], f"{group['share']:.1%}"]
+        if result["target"] is not None:
+            row += ["-" if group.get("suppressed") else f"{group['target_rate']:.1%}",
+                    "-" if group.get("suppressed") or group.get("lift") is None
+                    else f"{group['lift']:.2f}x"]
+        table_rows.append(row)
+    _print_table(headers, table_rows)
+    if result["target"] is not None and result["overall_rate"] is not None:
+        print(f"overall target rate: {result['overall_rate']:.1%}")
+    if result["strength"] is not None:
+        marker = "   <- TOO STRONG: leak?" if result["leak"] else ""
+        print(f"column strength ({result['strength_kind']}): {result['strength']:.3f}{marker}")
+    suppressed = sum(1 for group in result["groups"] if group.get("suppressed"))
+    if suppressed:
+        print(f"note: {suppressed} cell(s) with n < {result['min_cell']} suppressed "
+              "(statistical-disclosure convention)")
+    if result["over_time"] is not None:
+        print(f"rate over time ({args.time}):")
+        for entry in result["over_time"]:
+            rate = (f"{entry['target_rate']:.1%}" if entry.get("target_rate") is not None
+                    else "- (suppressed)" if entry.get("suppressed") else "-")
+            print(f"  {entry['period']:<10} n {entry['n']:>7,}  rate {rate}")
+    return 0
+
+
+def _cmd_goal(args: argparse.Namespace) -> int:
+    """``studio goal NAME`` — the GOAL step: intent elicitation, recorded + echoed.
+
+    CRISP-DM business understanding as a RECORDED CONTRACT (R1 §4): target
+    column -> task -> metric + constraints, exactly the converged AutoML
+    intake (Vertex/Watson/H2O/DataRobot), plus the owner's objective in their
+    own words. With flags: records the contract + the deterministic
+    auto-feasibility verdict (what this data SUPPORTS, from explore's stats)
+    as a version-attached sidecar. With no flags: re-prints the recorded goal
+    (replayable). Not a chatbot — a recorded contract.
+    """
+    lake = _tools_for(args).lake
+    intent = {
+        "task": args.task,
+        "target": args.target,
+        "metric": args.metric,
+        "objective": args.objective,
+        "success": args.success,
+        "constraints": {
+            "fairness_columns": args.fairness_column or None,
+            "do_not_use_columns": args.do_not_use or None,
+            "time_budget": args.time_budget,
+        },
+    }
+    has_intent = any(value is not None for key, value in intent.items() if key != "constraints") or (
+        intent["constraints"]["fairness_columns"] is not None
+        or intent["constraints"]["do_not_use_columns"] is not None
+        or intent["constraints"]["time_budget"] is not None
+    )
+    if not has_intent:
+        record = lake.get_goal(args.name, args.version)
+        if record is None:
+            print(f"no goal recorded for {args.name!r} — record one with --task "
+                  "(classification|regression|forecast|understand-only), usually also --target")
+            return 0
+    else:
+        try:
+            record = lake.record_goal(
+                args.name, {key: value for key, value in intent.items() if value is not None},
+                version=args.version,
+            )
+        except ValueError as exc:
+            raise CliUsageError(str(exc)) from None
+    if args.json:
+        _dump_json(record)
+        return 0
+    goal = record["goal"]
+    print(f"recorded goal for {record['dataset']!r} v{record['version']}: "
+          f"task={goal.get('task')}"
+          + (f", target={goal.get('target')!r}" if goal.get("target") else "")
+          + (f", metric={goal.get('metric')!r}" if goal.get("metric") else ""))
+    if goal.get("objective"):
+        print(f"objective (owner's words): {goal['objective']}")
+    if goal.get("success"):
+        print(f"success looks like: {goal['success']}")
+    print(f"feasibility (deterministic, from explore on the {record['analysed_rows']:,}-row "
+          "analysis basis):")
+    for line in record["feasibility"]:
+        print(f"  - {line}")
     return 0
 
 
@@ -1528,6 +2099,23 @@ def _build_parser() -> _Parser:
     )
     ingest.add_argument("--target", metavar="COLUMN", default=None, help="label column (overrides inference; enables leakage screens)")
     ingest.add_argument("--max-rows", type=int, metavar="N", default=None, help="row cap for the loader")
+    ingest.add_argument(
+        "--dictionary", metavar="FILE", default=None,
+        help="import a data dictionary for the new version: CSV (column,description[,role,"
+             "do_not_use]), dbt manifest.json (column descriptions + tests as pre-registered "
+             "gates), YAML mapping, or JSON",
+    )
+    ingest.add_argument(
+        "--model", metavar="NAME", default=None,
+        help="[--dictionary] the dbt manifest model to import (default: the dataset name, or "
+             "the single model)",
+    )
+    ingest.add_argument(
+        "--goal", metavar="JSON", default=None,
+        help="record the owner's goal contract with the new version, e.g. "
+             '\'{"task": "classification", "target": "default", "metric": "PR-AUC", '
+             '"constraints": {"do_not_use_columns": ["recoveries"]}}\'',
+    )
     ingest.set_defaults(func=_cmd_ingest)
 
     from studio.warehouse_catalog import add_connect_arguments
@@ -1547,9 +2135,76 @@ def _build_parser() -> _Parser:
     ls = leaf("ls", "list registered datasets")
     ls.set_defaults(func=_cmd_ls)
 
-    dictionary = leaf("dict", "print the auto data dictionary of a dataset")
+    dictionary = leaf("dict", "print the data dictionary of a dataset (auto facts + imported user definitions)")
     dictionary.add_argument("name", metavar="NAME")
+    dictionary.add_argument(
+        "--import", dest="import_file", metavar="FILE", default=None,
+        help="import a user data dictionary for the latest version: CSV "
+             "(column,description[,role,do_not_use]), dbt manifest.json, YAML or JSON",
+    )
+    dictionary.add_argument(
+        "--model", metavar="NAME", default=None,
+        help="[--import] the dbt manifest model to import (default: the dataset name, or the "
+             "single model)",
+    )
     dictionary.set_defaults(func=_cmd_dict)
+
+    explore_cmd = leaf(
+        "explore",
+        "orient on a dataset: grain, keys, entity, time span, target signals with leak flags, "
+        "missingness, monthly jumps, and the 5 things to look at next",
+    )
+    explore_cmd.add_argument("name", metavar="NAME")
+    explore_cmd.add_argument("--target", metavar="COLUMN", default=None,
+                             help="target column (default: the stored/pinned target)")
+    explore_cmd.add_argument("--version", type=int, metavar="N", default=None,
+                             help="dataset version (default: latest)")
+    explore_cmd.set_defaults(func=_cmd_explore)
+
+    rate_by = leaf(
+        "rate_by",
+        "interrogate the loop: target rate by a feature's quantile bins or levels "
+        "(n/share/rate/lift per cell; n<5 suppressed; --time adds rate drift)",
+    )
+    rate_by.add_argument("name", metavar="NAME")
+    rate_by.add_argument("--by", required=True, metavar="COLUMN",
+                         help="feature to slice by (numeric -> quantile bins; categorical -> levels)")
+    rate_by.add_argument("--target", metavar="COLUMN", default=None,
+                         help="label column (default: the stored/pinned target)")
+    rate_by.add_argument("--bins", type=int, default=10, metavar="N",
+                         help="quantile bins for a numeric --by column (default: 10)")
+    rate_by.add_argument("--time", choices=("month", "week", "quarter"), default=None,
+                         help="add per-period target-rate drift rows")
+    rate_by.add_argument("--version", type=int, metavar="N", default=None,
+                         help="dataset version (default: latest)")
+    rate_by.set_defaults(func=_cmd_rate_by)
+
+    goal_cmd = leaf(
+        "goal",
+        "record the owner's intent (CRISP-DM business understanding) with an auto-feasibility "
+        "verdict; no flags re-prints the recorded goal",
+    )
+    goal_cmd.add_argument("name", metavar="NAME")
+    goal_cmd.add_argument("--task", choices=("classification", "regression", "forecast",
+                                             "understand-only"), default=None,
+                          help="the task the owner wants (default: inferred from the target)")
+    goal_cmd.add_argument("--target", metavar="COLUMN", default=None,
+                          help="the value to predict (default: the stored/pinned target)")
+    goal_cmd.add_argument("--metric", metavar="TEXT", default=None,
+                          help="the metric the owner cares about (e.g. 'PR-AUC')")
+    goal_cmd.add_argument("--objective", metavar="TEXT", default=None,
+                          help="the business objective in the owner's own words")
+    goal_cmd.add_argument("--success", metavar="TEXT", default=None,
+                          help="what success looks like")
+    goal_cmd.add_argument("--fairness-column", action="append", metavar="COLUMN", default=None,
+                          help="report subgroup metrics for this column (repeatable)")
+    goal_cmd.add_argument("--do-not-use", action="append", metavar="COLUMN", default=None,
+                          help="exclude this column from baselines (repeatable)")
+    goal_cmd.add_argument("--time-budget", metavar="TEXT", default=None,
+                          help="constraint: the time budget, in the owner's words")
+    goal_cmd.add_argument("--version", type=int, metavar="N", default=None,
+                         help="dataset version (default: latest)")
+    goal_cmd.set_defaults(func=_cmd_goal)
 
     harness = leaf("harness", "run the industry harness on a dataset (trimmed summary)")
     harness.add_argument("name", metavar="NAME")
@@ -1859,7 +2514,7 @@ def _build_parser() -> _Parser:
 
     chart = leaf("chart", "build a Vega-Lite chart for a dataset (JSON to stdout)")
     chart.add_argument("name", metavar="NAME")
-    chart.add_argument("kind", metavar="KIND", help="histogram|bar|time_series|scatter|box|correlation|missingness|profile_dashboard")
+    chart.add_argument("kind", metavar="KIND", help="histogram|bar|time_series|scatter|box|correlation|missingness|feature_vs_target|compare|agg_time_series|profile_dashboard")
     chart.add_argument("--columns", metavar="A,B", default=None, help="comma-separated columns (default: auto)")
     chart.add_argument("--version", type=int, metavar="N", default=None, help="dataset version (default: latest)")
     chart.add_argument("--html", metavar="OUT", default=None, help="also render a single-file HTML page to OUT")

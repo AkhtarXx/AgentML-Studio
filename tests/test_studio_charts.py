@@ -64,6 +64,9 @@ def fx(lake: DataLake) -> DataLake:
 
 
 def test_kind_registry_matches_contract() -> None:
+    # Wave 12 (B2): the three new kinds join the registry (feature_vs_target,
+    # compare, agg_time_series — the Panel's "See" step, all on the bounded
+    # analysis-sample path); profile_dashboard stays last.
     assert CHART_KINDS == (
         "histogram",
         "bar",
@@ -72,6 +75,9 @@ def test_kind_registry_matches_contract() -> None:
         "box",
         "correlation",
         "missingness",
+        "feature_vs_target",
+        "compare",
+        "agg_time_series",
         "profile_dashboard",
     )
 

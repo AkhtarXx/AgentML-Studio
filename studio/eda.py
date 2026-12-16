@@ -4,7 +4,15 @@
     explore(df, target="churned")      # rich summary in Jupyter, plain text elsewhere
 
 Everything is computed from the data (values, not column names) on an evenly spaced
-sample of at most ``SAMPLE_ROWS`` rows; the summary says when it sampled.
+sample of at most ``SAMPLE_ROWS`` rows; the summary says when it sampled. A caller
+that already strided the rows (the lake's analysis-sample basis) passes the TRUE
+row count as ``total_rows`` so the report still discloses the sampling honestly.
+
+Wave 12 B1 additions (exposure glue only — the numbers are unchanged): the
+``explore`` CLI step, the ``goal`` step's auto-feasibility verdict
+(:func:`feasibility`, the R1 §4.3 table: usable target / learnable balance /
+signal / leak suspects / honest split / sane grain) and the ``rate_by``
+interrogation consume this module's existing outputs.
 """
 
 from __future__ import annotations
@@ -99,10 +107,26 @@ class ExploreReport:
                   f"<th>flags</th></tr>{rows}</table></div>")
 
 
-def explore(data: Any, target: str | None = None, *, sample_rows: int = SAMPLE_ROWS) -> ExploreReport:
+def explore(data: Any, target: str | None = None, *, sample_rows: int = SAMPLE_ROWS,
+            total_rows: int | None = None) -> ExploreReport:
+    """Understand one dataset; see the module docstring.
+
+    ``total_rows`` (Wave 12 B1, scale-safe Orient): the caller's rows may
+    already BE a strided sample of a bigger store (the lake's
+    ``ANALYSIS_SAMPLE_ROWS`` basis — the same sample the harness profiles
+    from). Passing the registry's true row count makes the report disclose
+    the sampling the way a pandas frame does (``rows`` stays the true total,
+    ``analysed_rows`` the sample size), instead of silently reporting the
+    sample's length as the dataset's.
+    """
     from studio.notebook import _records
 
     rows, total = _records(data, sample_rows)
+    if total_rows is not None:
+        total_rows = int(total_rows)
+        if total_rows < len(rows):
+            raise ValueError(f"total_rows ({total_rows:,}) is below the analysed rows ({len(rows):,})")
+        total = total_rows
     if not rows:
         raise ValueError("no rows to explore")
     names = list(rows[0].keys())
@@ -212,6 +236,131 @@ def explore(data: Any, target: str | None = None, *, sample_rows: int = SAMPLE_R
                          over_time=over_time, conflicting_labels=conflicts)
 
 
+def feasibility(report: ExploreReport, goal: dict[str, Any] | None = None) -> list[str]:
+    """Wave 12 B1 — the goal step's auto-feasibility verdict, pure over ``explore``'s numbers.
+
+    The R1 §4.3 table ("feasibility-from-data", Lawrence's Data Readiness
+    Levels as the frame): usable target / learnable class balance / any
+    signal at all / leak suspects / honest split / sane grain — every line
+    traced to a field :func:`explore` already computed, plus the recorded
+    goal's constraints echoed back. Deterministic: the same report + goal
+    produce the same lines, so the recorded contract is replayable.
+
+    ``goal`` is the validated goal dict (``task`` / ``target`` / ``metric`` /
+    ``objective`` / ``success`` / ``constraints{fairness_columns,
+    do_not_use_columns, time_budget}``); it may be None for a targetless
+    verdict.
+    """
+    goal = goal or {}
+    task = goal.get("task")
+    summary = report.target_summary or {}
+    lines: list[str] = []
+
+    # 1) Is there a usable target? (kind, prevalence, censoring, label noise)
+    if report.target is None:
+        lines.append("no target declared -> understand-only: EDA and checks are supported; "
+                     "classification/regression need a target column first")
+    elif summary.get("kind") == "binary":
+        lines.append(f"target {report.target!r}: {summary.get('classes', 2)} classes, "
+                     f"{summary.get('prevalence', 0):.1%} prevalence -> binary classification feasible")
+    elif summary.get("kind") == "multiclass":
+        classes = summary.get("classes", 0)
+        verdict = (f"multiclass possible but {classes} classes is high-cardinality — consider "
+                   "grouping to top-k + other" if classes > 10 else "multiclass feasible")
+        lines.append(f"target {report.target!r}: {classes} categories -> {verdict}")
+    elif summary.get("kind") == "numeric":
+        lines.append(f"target {report.target!r}: numeric ({summary.get('description')}) -> "
+                     "regression feasible")
+    else:
+        lines.append(f"target {report.target!r}: {summary.get('description')}")
+    if report.target is not None:
+        target_info = next((c for c in report.columns if c["name"] == report.target), None)
+        if target_info is not None and target_info["missing_pct"] > 0:
+            lines.append(f"target is {target_info['missing_pct']:.1%} missing (censoring?) — decide "
+                         "how unknown outcomes are handled, never silently drop them")
+        if report.conflicting_labels:
+            lines.append(f"{report.conflicting_labels:,} groups of identical feature rows carry "
+                         "different labels — resolve the label noise before trusting any model")
+
+    # 2) Is the class balance learnable?
+    minority = summary.get("minority_share")
+    if summary.get("kind") == "binary" and minority is not None and minority < 0.05:
+        lines.append(f"rare target (minority {minority:.1%}) -> use AUC/PR-AUC, not accuracy; "
+                     "stratified folds and class weights")
+
+    # 3) Is there any signal at all?
+    if report.target is not None and not report.signals:
+        lines.append("no supervised signal in these features — feasibility risk: check that the "
+                     "features describe the rows the target was measured on")
+    elif report.signals:
+        top = report.signals[0]
+        lines.append(f"supervised signal exists (strongest: {top['column']} at {top['strength']:.3f})")
+
+    # 4) Leak suspects that must be resolved first?
+    suspicious = [s for s in report.signals if s["suspicious"]]
+    if suspicious:
+        worst = suspicious[0]
+        lines.append(f"leak suspects first: {worst['column']} alone predicts the target "
+                     f"({worst['strength']:.3f}) — check it exists at prediction time before any "
+                     "baseline is believed")
+    for column, auc in sorted(report.missingness.get("predicts_target", {}).items()):
+        lines.append(f"missingness predicts the target ({column}, AUROC {auc:.2f}) — MNAR; keep a "
+                     "missing flag and check it is not a leak")
+
+    # 5) Can we split honestly?
+    if report.entity:
+        lines.append(f"split honestly: {report.entity['column']} repeats "
+                     f"(~{report.entity['rows_per_entity']:.1f} rows each) -> group split needed "
+                     f"(prep split --group-column {report.entity['column']})")
+    if report.time:
+        lines.append(f"temporal split possible: dated by {report.time['column']} "
+                     f"({report.time['days']} days) -> use --time-column {report.time['column']} "
+                     "when the deployment order is chronological")
+    if not report.entity and not report.time:
+        lines.append("no entity or time column detected -> a plain random split is the default "
+                     "(fine at this grain)")
+
+    # 6) Is the grain sane?
+    if report.primary_key:
+        key = report.primary_key[0] if len(report.primary_key) == 1 else f"({', '.join(report.primary_key)})"
+        lines.append(f"grain sane: one row per {key} (unique key found)")
+    else:
+        lines.append("no unique key found (duplicates or event rows) — fix the grain or dedupe "
+                     "before modelling")
+
+    # 7) Task echo + constraints (the recorded contract read back).
+    kind = summary.get("kind")
+    if task == "classification" and kind == "numeric":
+        lines.append("goal says classification but the target reads numeric — restate as "
+                     "regression or bucket the target")
+    if task == "regression" and kind in ("binary",):
+        lines.append("goal says regression but the target is binary — a classification (or a "
+                    "thresholded outcome) is what this data supports")
+    if task == "forecast":
+        if report.time:
+            lines.append(f"forecast possible: {report.time['days']} days of history on "
+                         f"{report.time['column']}")
+        else:
+            lines.append("forecast needs a time column — none found")
+    if task == "understand-only":
+        lines.append("understand-only: no model will be trained; explore/check still apply")
+    constraints = goal.get("constraints") or {}
+    if constraints.get("do_not_use_columns"):
+        lines.append("do-not-use (excluded from baselines): "
+                     + ", ".join(constraints["do_not_use_columns"]))
+    if constraints.get("fairness_columns"):
+        lines.append("fairness columns " + ", ".join(constraints["fairness_columns"])
+                     + ": report subgroup metrics (check --group-column "
+                     + constraints["fairness_columns"][0] + ")")
+    if constraints.get("time_budget"):
+        lines.append(f"time budget: {constraints['time_budget']}")
+    if goal.get("metric"):
+        lines.append(f"optimize for: {goal['metric']}")
+    if goal.get("success"):
+        lines.append(f"success looks like: {goal['success']}")
+    return lines
+
+
 def _primary_key(rows, names, n) -> list[str] | None:
     def unique(cols):
         return len({tuple(str(r.get(c)) for c in cols) for r in rows}) == n
@@ -270,8 +419,11 @@ def _target_links(rows, target, numeric, text, names):
         positive = sorted(labels)[-1]
         ys = {i: 1.0 if str(v).strip() == positive else 0.0 for i, v in enumerate(raw) if not _is_null(v)}
         share = sum(ys.values()) / len(ys)
+        # classes/prevalence (Wave 12 B1 glue): the structured numbers the
+        # goal step's feasibility verdict cites ("2 classes, 26% prevalence"),
+        # so it never re-parses the description string.
         summary = {"description": f"binary, {share:.1%} are {positive!r}", "kind": "binary",
-                   "minority_share": min(share, 1 - share)}
+                   "minority_share": min(share, 1 - share), "classes": 2, "prevalence": round(share, 4)}
         for name in names:
             if name == target:
                 continue
@@ -298,7 +450,7 @@ def _target_links(rows, target, numeric, text, names):
     else:
         ys = {i: v for i, v in ((i, parse_dirty_numeric(v)) for i, v in enumerate(raw)) if v is not None}
         if not ys:
-            return {"description": f"{len(labels)} classes", "kind": "multiclass"}, []
+            return {"description": f"{len(labels)} classes", "kind": "multiclass", "classes": len(labels)}, []
         values = sorted(ys.values())
         summary = {"description": f"numeric, median {statistics.median(values):g}, range {values[0]:g}..{values[-1]:g}",
                    "kind": "numeric"}

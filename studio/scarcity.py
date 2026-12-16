@@ -15,7 +15,7 @@ from libs.harness_core.training_split import SplitManifest, verify_split_manifes
 from studio.lineage import canonical_json, content_hash
 from studio.trainer import (
     TrainingConfig, _domain_exclusions, _fit, _fit_encoder, _matrix, _predict,
-    _target, _validate_features, scores,
+    _target, _validate_features, resolve_default_budget, scores,
 )
 
 
@@ -175,6 +175,11 @@ def verify_synthetic_artifact(rows, manifest: SplitManifest, training: TrainingC
 def run_scarcity_experiment(rows, manifest: SplitManifest, training: TrainingConfig, config: ScarcityConfig):
     """Compare augmentation arms on the same untouched holdout."""
     verify_split_manifest(manifest, rows)
+    # Wave 12 (B2): an unset budget_seconds resolves to the trainer's
+    # row-scaled ladder here too — the deadline arithmetic below reads it
+    # directly and a None would crash it (the same default train_baseline
+    # itself resolves).
+    training = resolve_default_budget(training, len(rows))
     started = time.monotonic()
     fitted_pool = [rows[index] for index in manifest.train_indices]
     test = [rows[index] for index in manifest.test_indices]

@@ -4,7 +4,7 @@ Contract (studio/CONTRACTS.md):
 
     make_chart(lake, dataset, kind, columns=None, version=None, **opts) -> dict
     render_html(charts, title, out_path) -> str
-    ascii_preview(lake, dataset, column, bins=30, width=40) -> str
+    ascii_preview(lake, dataset, column, bins=30, width=40, kind=None) -> str
 
 Every spec is a self-contained Vega-Lite v5 JSON object: data travels INLINE
 as ``"values"`` (no server round-trip, no named datasets), so a spec is valid
@@ -13,6 +13,21 @@ binning, quantiles, Pearson r, group means are computed here in pure Python
 from the profiler's own ``parse_dirty_numeric`` — NO plotting packages. The
 browser-side stack (vega 5 + vega-lite 5 + vega-embed 6) is loaded from CDN
 only inside the HTML file emitted by ``render_html``.
+
+THE ANALYSIS-SAMPLE PATH (Wave 12 B2, Panel-3 blockers #3/#8)
+-------------------------------------------------------------
+Every kind renders on the lake's ANALYSIS SAMPLE — the same bounded strided
+sample (``datalake.ANALYSIS_SAMPLE_ROWS`` = 50,000 rows) the harness and
+profiler consume — never on a full ``get_rows`` materialization. KC12b
+py-spy-pinned ``get_rows`` as THE ingest wall (~3.9 KB/row, ~178 GB
+extrapolated at Criteo's 45.8M rows); a chart that reads the full version
+re-creates that wall for a picture. The sample is taken by streaming the
+stored version in chunks (``_iter_version_row_chunks`` — the run card's
+KC12 fix) and keeping every stride-th row, so memory holds one chunk plus
+the <=50k sample, never the dataset. On any version within the cap the
+sample IS the full read-back and every chart is byte-identical to the old
+full-read path; above it, the description discloses the sampling
+("rendered on the strided analysis sample of N of M rows") on every kind.
 
 Kinds
 -----
@@ -26,7 +41,35 @@ scatter       2 numeric columns                                     point plot (
 box           >=1 numeric columns                                   five-number summary box (approx)
 correlation   >=2 numeric columns                                   Pearson r rect heatmap (k x k)
 missingness   any columns (all by default)                           per-column null-ratio bars
+feature_vs_target  numeric: binned mean-target-rate curve +         the supervised workhorse
+               box-by-class; categorical: target-rate bars
+compare       1 column, two versions                                v1/v2 overlaid histogram or bars
+agg_time_series  temporal x + numeric y                             daily/weekly/monthly mean+count
+profile_dashboard  (auto 6-chart grid; see below)                   concat grid
 ============  =====================================================  ================================
+
+The three Wave-12 kinds (the Panel's "See" step):
+
+* **feature_vs_target** — the #1 missing supervised workhorse. A NUMERIC
+  feature renders as a two-panel composite: the binned mean-target-rate
+  curve (the signal/leak detector the screens cannot show) plus a
+  box-by-class five-number summary of the feature per target class. A
+  CATEGORICAL/boolean feature generalizes the dashboard's ``target_rate``
+  bars to any requested column (group mean of the target per top category).
+  The target is the profile's ``resolved_target`` (or
+  ``columns=[feature, target]``). The Porto sentinel case is exactly this
+  chart: the -1 code's target rate towers over the real codes.
+* **compare** — the "does -1->null help?" chart: one column, two stored
+  versions overlaid (the requested/latest version vs its previous, or
+  ``compare_version=N``). Numeric columns overlay shared-edge histograms
+  (the -1 mass visibly vanishes in v2); categorical columns overlay
+  top-N value-count bars per version. Shared bin edges / top-N sets keep
+  the overlay honest — two independent binnings would lie about the diff.
+* **agg_time_series** — the raw-``time_series`` 1M-point hairball's
+  replacement at scale: rows are aggregated SERVER-SIDE (in-process over
+  the bounded analysis sample) to daily/weekly/monthly periods
+  (``freq`` opt), rendering the per-period MEAN and COUNT — never raw
+  rows. Temporal axis, periods sorted, skips disclosed.
 
 Honest approximations (documented, never hidden)
 -------------------------------------------------
@@ -40,6 +83,14 @@ Honest approximations (documented, never hidden)
   description). Off-diagonal pairs with < 2 shared rows are also 0.0.
 * **time_series / scatter** — raw rows, no aggregation or smoothing; rows with
   a null or unparsable axis value are skipped (counted in the description).
+  On large series ``agg_time_series`` is the honest alternative (the note
+  says so once n crosses 1,000).
+* **agg_time_series** — periods are computed only over rows whose temporal
+  cell parses as ISO-8601 (``datetime.fromisoformat``); unparsable rows are
+  skipped and counted, never guessed. Weekly periods anchor to Mondays.
+* **compare** — bin edges span the UNION of both versions' values; a bin
+  empty in one version still renders (count 0) so the overlay never hides
+  mass. Nulls are skipped per version and disclosed per version.
 * **histogram on a non-numeric column** — if the chosen column is profiled as
   a string dtype but its values parse via ``parse_dirty_numeric`` (currency
   strings, thousands separators, ...), the values are coerced and the
@@ -47,9 +98,11 @@ Honest approximations (documented, never hidden)
 
 Disclosure control (P1.12 — small-cell suppression, L14 F22)
 ------------------------------------------------------------
-Grouped CATEGORICAL outputs — the ``bar`` top-N value-count chart and the
-dashboard's ``target_rate`` group-mean bars — suppress category cells whose
-row count falls below ``min_cell`` (default :data:`MIN_CELL_DEFAULT` = 5)
+Grouped CATEGORICAL outputs — the ``bar`` top-N value-count chart, the
+dashboard's ``target_rate`` group-mean bars, ``feature_vs_target``'s
+categorical path and box-by-class class groups, and ``compare``'s
+categorical top-N — suppress category cells whose row count falls below
+``min_cell`` (default :data:`MIN_CELL_DEFAULT` = 5)
 and say so in the description ("cells < 5 suppressed (disclosure control)").
 ``min_cell=0`` opts out entirely; ``min_cell=N`` tunes the threshold. When
 EVERY cell falls below the threshold the chart would be empty, so the
@@ -63,6 +116,10 @@ Exempt by design: ``correlation`` and ``missingness`` are aggregate
 statistics over columns (a Pearson r or a null ratio is not the count of an
 identifiable category), and ``histogram`` / ``box`` / ``scatter`` /
 ``time_series`` plot numeric distributions, not per-category cells. The
+``feature_vs_target`` rate curve's equal-width bins and ``compare``'s
+numeric histograms are distributions too (the box-by-class class groups
+and every categorical grouping are NOT exempt — they are suppressed like
+``bar``). The
 DIR-style tables and every other domain-side grouped output (e.g. the HR
 harness's adverse-impact tables) are NOT chart-layer outputs — their
 disclosure handling is owned by the domain harnesses, not by charts.py.
@@ -98,13 +155,22 @@ from __future__ import annotations
 import html as _html
 import json
 import math
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from libs.harness_core.profiler import parse_dirty_numeric, profile_tabular_data
+from studio.datalake import ANALYSIS_SAMPLE_ROWS
 
-__all__ = ["CHART_KINDS", "MIN_CELL_DEFAULT", "ascii_preview", "make_chart", "render_html"]
+__all__ = [
+    "CHART_KINDS",
+    "CHART_SAMPLE_ROWS",
+    "MIN_CELL_DEFAULT",
+    "ascii_preview",
+    "column_chart_links",
+    "make_chart",
+    "render_html",
+]
 
 VEGA_LITE_SCHEMA = "https://vega.github.io/schema/vega-lite/v5.json"
 VEGA_CDN = "https://cdn.jsdelivr.net/npm/vega@5"
@@ -119,8 +185,18 @@ CHART_KINDS = (
     "box",
     "correlation",
     "missingness",
+    "feature_vs_target",
+    "compare",
+    "agg_time_series",
     "profile_dashboard",
 )
+
+#: The analysis-sample cap every chart renders on (Wave 12 B2, blockers
+#: #3/#8): the SAME ``datalake.ANALYSIS_SAMPLE_ROWS`` the harness and
+#: profiler sample by — one constant, one sampling discipline, so a chart
+#: can never diverge from the screens' idea of the data. Re-exported for
+#: readability at the chart layer.
+CHART_SAMPLE_ROWS = ANALYSIS_SAMPLE_ROWS
 
 #: Semantic-tag preference used to pick the "best" numeric measure
 #: (matches the profiler's monetary / balance / rate_or_ratio tags).
@@ -425,6 +501,63 @@ def _normalize_columns_arg(columns: Any) -> list[str] | None:
     return normalized or None
 
 
+# ------------------------------------------------------------- the sample path
+
+#: The deterministic sampling note every kind's description carries when the
+#: stored version exceeds the cap (Wave 12 B2 — disclosed, never silent).
+_SAMPLE_NOTE = (
+    "rendered on the strided analysis sample of {sample:,} of {total:,} rows "
+    f"(the harness's <={ANALYSIS_SAMPLE_ROWS:,}-row sample; KC12b: get_rows "
+    "materializing 45.8M rows was the ~178GB wall)"
+)
+
+
+def _chart_rows(lake: Any, dataset: str, version: int | None = None,
+                cap: int = CHART_SAMPLE_ROWS) -> tuple[list[dict[str, Any]], int, int]:
+    """The lake's bounded strided analysis sample for charting (Wave 12 B2).
+
+    Every chart's row source. Streams the stored version in chunks
+    (``lake._iter_version_row_chunks`` — the run card's KC12 streaming fix,
+    same typing semantics as ``get_rows``) and keeps every stride-th row
+    where the stride is ``ceil(row_count / cap)`` computed from the
+    REGISTRY row count (the exact ``datalake._analysis_sample`` /
+    ``_csv_sample`` arithmetic the harness's own profiling uses). Memory
+    holds one chunk plus the <=cap sample — never the dataset. Within the
+    cap the stride is 1 and the sample IS the full read-back, so small-data
+    charts stay byte-identical to the pre-wave-12 full-read path.
+
+    Returns ``(rows, row_count, stride)``; raises the lake's own
+    ValueError shapes for unknown datasets/versions.
+    """
+    latest = lake.latest_version(dataset)
+    if version is None:
+        version = latest
+    else:
+        try:
+            version = int(version)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"version must be an int or None, got {version!r}") from exc
+        if version < 1 or not lake._version_exists(dataset, version):
+            raise ValueError(
+                f"dataset {dataset!r} has no version {version} "
+                f"(available: {lake._available_versions(dataset)})"
+            )
+    row_count, _column_count = lake._version_row_counts(dataset, version)
+    stride = -(-row_count // cap) if row_count > cap else 1
+    rows: list[dict[str, Any]] = []
+    index = 0
+    for chunk in lake._iter_version_row_chunks(dataset, version):
+        for row in chunk:
+            if index % stride == 0:
+                rows.append(row)
+            index += 1
+    return rows, row_count, stride
+
+
+def _sample_note(sample: int, total: int) -> str:
+    return _SAMPLE_NOTE.format(sample=sample, total=total)
+
+
 # --------------------------------------------------------------------- per-call context
 
 
@@ -489,6 +622,14 @@ class _Ctx:
         if isinstance(target, str) and target in self.row_cols:
             return target
         return None
+
+    # ------------------------------------------------------------------ auto-picks
+    def free(self) -> "_Ctx":
+        """A requested-free view of the same rows/profile for auto-picks
+        (``numeric_columns`` intersects with ``requested`` by design — the
+        auto-pickers below must see the WHOLE column universe, e.g. the
+        agg value column when only the time column was requested)."""
+        return _Ctx(self.dataset, self.rows, self.profile, self.row_cols, None, self.opts)
 
     # ---- preference pickers ----
     def rank_numeric(self, columns: list[str]) -> list[str]:
@@ -702,6 +843,13 @@ def _chart_time_series(ctx: _Ctx) -> tuple[dict[str, Any], list[str]]:
     if mark in {"line", "trail"}:
         mark_def["point"] = True
     notes = [f"n={len(pairs)} rows plotted in time order (raw rows, no aggregation)"]
+    if len(pairs) > 1000:
+        # Wave 12 (B2, blocker #8): the raw-rows kind's honest escape hatch —
+        # at scale this spec is the 1M-point hairball the panel rejected.
+        notes.append(
+            f"{len(pairs)} raw points is past readable density — use kind='agg_time_series' "
+            "(daily/weekly/monthly mean+count, aggregated server-side) for large series"
+        )
     if coerced:
         notes.append(f"y column {y_col!r} coerced via parse_dirty_numeric")
     if skipped:
@@ -1010,6 +1158,449 @@ def _chart_target_rate(
     return unit, notes
 
 
+# ------------------------------------------------------------- Wave 12 kinds
+
+
+#: feature_vs_target's box-by-class panel cap — beyond this many distinct
+#: target classes the panel would be unreadable; the top classes by row
+#: count are kept and the cap disclosed (deterministic: count desc, label asc).
+_FVT_CLASS_CAP = 12
+
+
+def _chart_feature_vs_target(ctx: _Ctx) -> tuple[dict[str, Any], list[str]]:
+    """Wave 12 (B2, blocker #3): the supervised workhorse.
+
+    Numeric feature -> a two-panel composite: the binned mean-target-rate
+    curve (signal/leak detector) + the box-by-class five-number summary of
+    the feature per target class. Categorical/boolean feature -> the
+    ``target_rate`` group-mean bars generalized to any requested column.
+    """
+    feature: str | None = None
+    target: str | None = None
+    if ctx.requested:
+        feature = ctx.requested[0]
+        if len(ctx.requested) > 1:
+            target = ctx.requested[1]
+    if target is None:
+        target = ctx.resolved_target()
+        if target is not None and target == feature:
+            target = None  # the requested column IS the target — refuse it as its own target
+    resolved = ctx.resolved_target()
+    if feature is None:
+        numeric = ctx.numeric_columns()
+        exclude = {target or resolved} - {None}
+        feature = ctx.best_numeric(numeric, exclude=exclude)
+        if feature is None:
+            cats = [c for c in ctx.categorical_columns() if c != (target or resolved)]
+            feature = ctx.best_categorical(cats) if cats else None
+    if target is None:
+        raise ValueError(
+            f"feature_vs_target needs a target; dataset {ctx.dataset!r} has no resolved target "
+            f"(pass columns=[feature, target], or register the dataset with target= to resolve one)"
+        )
+    if feature is None:
+        raise ValueError(
+            f"feature_vs_target needs a feature column besides {target!r}; dataset {ctx.dataset!r} "
+            f"has none (columns: {', '.join(ctx.row_cols)})"
+        )
+    if ctx.dtype(feature) in ("categorical", "boolean"):
+        # The categorical generalization: the dashboard's target-rate bars,
+        # available standalone for ANY requested column (the Porto sentinel
+        # case: the -1 code's target rate towers over the real codes).
+        unit, notes = _chart_target_rate(ctx, target, feature)
+        notes[0:0] = [f"feature_vs_target: categorical feature {feature!r} vs target {target!r}"]
+        return unit, notes
+    if ctx.dtype(feature) != "numeric" and feature not in ctx.coercible_columns():
+        raise ValueError(
+            f"feature_vs_target expects a numeric or categorical feature; {feature!r} profiles as "
+            f"{ctx.dtype(feature)} (columns: {', '.join(ctx.row_cols)})"
+        )
+    pairs: list[tuple[float, float]] = []
+    skipped = 0
+    coerced = False
+    for row in ctx.rows:
+        f_raw, t_raw = row.get(feature), row.get(target)
+        if _is_null(f_raw) or _is_null(t_raw):
+            skipped += 1
+            continue
+        f_value, t_value = parse_dirty_numeric(f_raw), parse_dirty_numeric(t_raw)
+        if f_value is None or t_value is None:
+            skipped += 1
+            continue
+        if isinstance(f_raw, bool) or not isinstance(f_raw, (int, float)):
+            coerced = True
+        pairs.append((f_value, t_value))
+    if not pairs:
+        raise ValueError(
+            f"feature_vs_target found no rows where both {feature!r} and {target!r} are present "
+            f"and numeric ({skipped} rows skipped)"
+        )
+    bins = _int_opt(ctx.opts, "bins", 2, 100, default=10)
+    assert bins is not None
+    lo = min(f_value for f_value, _ in pairs)
+    hi = max(f_value for f_value, _ in pairs)
+    bin_counts: list[int] = [0] * bins
+    bin_sums: list[float] = [0.0] * bins
+    width = (hi - lo) / bins if hi > lo else 1.0
+    for f_value, t_value in pairs:
+        index = int((f_value - lo) / width) if hi > lo else 0
+        if index >= bins:
+            index = bins - 1
+        elif index < 0:
+            index = 0
+        bin_counts[index] += 1
+        bin_sums[index] += t_value
+    rate_values: list[dict[str, Any]] = []
+    for index in range(bins):
+        start = lo + width * index
+        count = bin_counts[index]
+        rate_values.append(
+            {
+                "bin_start": _r(start),
+                "bin_end": _r(start + width),
+                "bin_mid": _r(start + width / 2),
+                "count": count,
+                "target_rate": _r(bin_sums[index] / count) if count else None,
+            }
+        )
+    # Box-by-class: the feature's five-number summary per target class
+    # (grouped categorical output — P1.12 suppression applies).
+    class_values: dict[str, list[float]] = {}
+    for f_value, t_value in pairs:
+        class_values.setdefault(_fmt_num(t_value), []).append(f_value)
+    ordered_classes = sorted(class_values.items(), key=lambda pair: (-len(pair[1]), pair[0]))
+    notes: list[str] = [
+        f"feature {feature!r} vs target {target!r}; n={len(pairs)} complete pairs",
+        f"rate curve: mean {target} per {bins} equal-width {feature} bins "
+        "(distribution bins — disclosure-exempt); box-by-class: approximate box plot, "
+        "whiskers span min->max (NOT 1.5xIQR fences), outliers not shown",
+    ]
+    visible = _suppress_small_cells(
+        [(label, len(group)) for label, group in ordered_classes], _min_cell_opt(ctx.opts), notes, "class"
+    )
+    keep = {label for label, _ in visible}
+    ordered_classes = [pair for pair in ordered_classes if pair[0] in keep]
+    if len(ordered_classes) > _FVT_CLASS_CAP:
+        notes.append(
+            f"box-by-class keeps the top {_FVT_CLASS_CAP} of {len(ordered_classes)} target classes "
+            "by row count (deterministic: count desc, label asc)"
+        )
+        ordered_classes = ordered_classes[:_FVT_CLASS_CAP]
+    summaries: list[dict[str, Any]] = []
+    for label, group in ordered_classes:
+        summary = _five_number(group)
+        summaries.append({"cls": label, "count": len(group),
+                          **{key: _r(value) for key, value in summary.items()}})
+    if coerced:
+        notes.append(f"feature {feature!r} coerced via parse_dirty_numeric")
+    if skipped:
+        notes.append(f"rows skipped={skipped} (null or unparsable on either axis)")
+    rate_unit = {
+        "title": _shorten(str(ctx.opts.get("title") or f"mean {target} by {feature} bin"), 120),
+        "data": {"values": rate_values},
+        "mark": {"type": "line", "point": True, "tooltip": True},
+        "encoding": {
+            "x": {"field": "bin_mid", "type": "quantitative", "title": feature},
+            "y": {"field": "target_rate", "type": "quantitative",
+                  "title": f"mean {target}", "axis": {"format": ".1%"}},
+        },
+    }
+    box_unit = {
+        "title": f"{feature} by {target} class",
+        "data": {"values": summaries},
+        "layer": [
+            {
+                "mark": {"type": "rule", "color": "#7a8194", "strokeWidth": 1},
+                "encoding": {
+                    "x": {"field": "cls", "type": "nominal", "title": f"{target} class"},
+                    "y": {"field": "min", "type": "quantitative", "title": feature},
+                    "y2": {"field": "max"},
+                },
+            },
+            {
+                "mark": {"type": "bar", "color": "#4f7ecb", "opacity": 0.55},
+                "encoding": {
+                    "x": {"field": "cls", "type": "nominal"},
+                    "y": {"field": "q1", "type": "quantitative"},
+                    "y2": {"field": "q3"},
+                },
+            },
+            {
+                "mark": {"type": "tick", "color": "#eef1f7", "thickness": 2},
+                "encoding": {
+                    "x": {"field": "cls", "type": "nominal"},
+                    "y": {"field": "median", "type": "quantitative"},
+                },
+            },
+        ],
+    }
+    return {"vconcat": [rate_unit, box_unit]}, notes
+
+
+_FREQS = {"daily", "weekly", "monthly"}
+
+
+def _chart_agg_time_series(ctx: _Ctx) -> tuple[dict[str, Any], list[str]]:
+    """Wave 12 (B2, blockers #2/#8): the aggregate-first time view.
+
+    ``time_series`` plots raw rows (a 1M-point hairball at scale); this kind
+    aggregates SERVER-SIDE over the bounded analysis sample to daily /
+    weekly / monthly periods and renders the per-period MEAN and COUNT —
+    never a raw row. Unparsable temporal cells are skipped and counted,
+    never guessed; weekly periods anchor to Mondays.
+    """
+    freq = str(ctx.opts.get("freq", "monthly")).lower()
+    if freq not in _FREQS:
+        raise ValueError(f"opts['freq'] must be one of {'/'.join(sorted(_FREQS))} for agg_time_series, got {freq!r}")
+    free = ctx.free()
+    temporal = free.temporal_columns()
+    numeric = free.numeric_columns()
+    x_col: str | None = None
+    y_col: str | None = None
+    if ctx.requested:
+        x_col = ctx.requested[0]
+        if len(ctx.requested) > 1:
+            y_col = ctx.requested[1]
+    if x_col is None:
+        x_col = temporal[0] if temporal else None
+    if y_col is None and x_col is not None:
+        y_col = ctx.best_numeric(numeric, exclude={x_col})
+    if x_col is None:
+        raise ValueError(
+            f"agg_time_series needs a temporal x column; dataset {ctx.dataset!r} has none "
+            f"(columns: {', '.join(ctx.row_cols)})"
+        )
+    if x_col not in temporal:
+        raise ValueError(
+            f"agg_time_series needs a temporal x column; {x_col!r} profiles as "
+            f"{ctx.dtype(x_col)} (temporal columns: {', '.join(temporal) or 'none'}); "
+            "try the parse_dates preprocessing action first"
+        )
+    if y_col is None:
+        raise ValueError(
+            f"agg_time_series needs a numeric value column; dataset {ctx.dataset!r} has none besides {x_col!r}"
+        )
+    periods: dict[str, list[float]] = {}
+    skipped = 0
+    for row in ctx.rows:
+        x_value = _temporal_value(row.get(x_col))
+        raw_y = row.get(y_col)
+        if x_value is None or _is_null(raw_y):
+            skipped += 1
+            continue
+        try:
+            parsed = datetime.fromisoformat(x_value)
+        except ValueError:
+            skipped += 1
+            continue
+        y_value = parse_dirty_numeric(raw_y)
+        if y_value is None:
+            skipped += 1
+            continue
+        day = parsed.date()
+        if freq == "daily":
+            anchor = day
+        elif freq == "weekly":
+            anchor = day - timedelta(days=day.weekday())
+        else:
+            anchor = day.replace(day=1)
+        bucket = periods.setdefault(anchor.isoformat(), [0.0, 0])
+        bucket[0] += y_value
+        bucket[1] += 1
+    if not periods:
+        raise ValueError(
+            f"agg_time_series found no rows with a parsable {x_col!r} date and numeric {y_col!r} "
+            f"({skipped} rows skipped)"
+        )
+    ordered = sorted(periods.items())
+    values = [
+        {"period": anchor, "mean": _r(total / count), "count": count}
+        for anchor, (total, count) in ordered
+    ]
+    notes = [
+        f"aggregated {freq} server-side over the analysis sample: {len(values)} period(s) from "
+        f"{sum(count for _, count in periods.values())} rows — never raw rows "
+        "(the raw time_series kind plots one point per row; a 1M-row series is unreadable)",
+    ]
+    if skipped:
+        notes.append(f"rows skipped={skipped} (null, unparsable date, or unparsable value)")
+    mean_unit = {
+        "title": _shorten(str(ctx.opts.get("title") or f"mean {y_col} per {freq} period"), 120),
+        "data": {"values": values},
+        "mark": {"type": "line", "point": True, "tooltip": True},
+        "encoding": {
+            "x": {"field": "period", "type": "temporal", "title": x_col},
+            "y": {"field": "mean", "type": "quantitative", "title": f"mean {y_col}"},
+        },
+    }
+    count_unit = {
+        "title": f"rows per {freq} period",
+        "data": {"values": values},
+        "mark": {"type": "bar", "tooltip": True},
+        "encoding": {
+            "x": {"field": "period", "type": "temporal", "title": x_col},
+            "y": {"field": "count", "type": "quantitative", "title": "rows"},
+        },
+    }
+    return {"vconcat": [mean_unit, count_unit]}, notes
+
+
+def _compare_spec(lake: Any, dataset: str, version: int | None,
+                  requested: list[str] | None, ctx_a: _Ctx,
+                  opts: dict[str, Any]) -> dict[str, Any]:
+    """Wave 12 (B2, blocker #3): the two-version overlay — the Porto
+    "does -1->null help?" chart.
+
+    One column, two stored versions: the requested/latest version vs its
+    previous (or ``compare_version=N``). Numeric columns overlay
+    shared-edge histograms — the union of both versions' values sets the
+    bin edges, so a bin empty in one version still renders at count 0 and
+    mass can never hide; categorical columns overlay top-N value-count
+    bars per version over the union's top-N set. Both versions render on
+    their own analysis sample (the bounded path, disclosed per version).
+    """
+    dataset = str(dataset)
+    version_a = version if version is not None else lake.latest_version(dataset)
+    version_b = _int_opt(opts, "compare_version", 1, 1_000_000)
+    if version_b is None:
+        version_b = version_a - 1
+    if version_b < 1 or version_b == version_a or not lake._version_exists(dataset, version_b):
+        raise ValueError(
+            f"compare needs a second stored version; dataset {dataset!r} has "
+            f"{lake._available_versions(dataset)} (got compare_version={version_b}, "
+            f"requested version={version_a})"
+        )
+    rows_b, count_b, stride_b = _chart_rows(lake, dataset, version_b)
+    row_cols_b = _display_columns(rows_b)
+    label_a, label_b = f"v{version_a}", f"v{version_b}"
+
+    column: str | None = None
+    if requested:
+        column = requested[0]
+    else:
+        numeric = ctx_a.numeric_columns()
+        column = ctx_a.best_numeric(numeric) or ctx_a.best_categorical(ctx_a.categorical_columns())
+    if column is None:
+        raise ValueError(
+            f"compare needs a numeric or categorical column; dataset {dataset!r} has none "
+            f"(columns: {', '.join(ctx_a.row_cols)})"
+        )
+    if column not in row_cols_b:
+        raise ValueError(
+            f"compare column {column!r} is absent from {dataset!r} {label_b} "
+            f"(v{version_b} columns: {', '.join(row_cols_b)})"
+        )
+    dtype = ctx_a.dtype(column)
+    notes: list[str] = [f"{label_a} vs {label_b}: column {column!r} overlaid"]
+    if dtype == "numeric":
+        series_a = _numeric_series(ctx_a.rows, column)
+        series_b = _numeric_series(rows_b, column)
+        if not series_a.values and not series_b.values:
+            raise ValueError(
+                f"compare found no numeric {column!r} values in either version "
+                f"(v{version_a}: nulls={series_a.null_count}, v{version_b}: nulls={series_b.null_count})"
+            )
+        union = series_a.values + series_b.values
+        bins = _int_opt(opts, "bins", 2, 1000)
+        if bins is None:
+            bins = _auto_bins(len(union), len(set(union)))
+        lo, hi = min(union), max(union)
+        width = (hi - lo) / bins if hi > lo else 1.0
+        counts_a: list[int] = [0] * bins
+        counts_b: list[int] = [0] * bins
+        for value in series_a.values:
+            index = min(bins - 1, max(0, int((value - lo) / width) if hi > lo else 0))
+            counts_a[index] += 1
+        for value in series_b.values:
+            index = min(bins - 1, max(0, int((value - lo) / width) if hi > lo else 0))
+            counts_b[index] += 1
+        values: list[dict[str, Any]] = []
+        for index in range(bins):
+            start = lo + width * index
+            values.append({"bin_start": _r(start), "bin_end": _r(start + width),
+                           "count": counts_a[index], "version": label_a})
+            values.append({"bin_start": _r(start), "bin_end": _r(start + width),
+                           "count": counts_b[index], "version": label_b})
+        notes.append(
+            f"shared bin edges over the union of both versions ({bins} bins, span "
+            f"{_fmt_num(lo)} to {_fmt_num(hi)}); a bin empty in one version still renders"
+        )
+        notes.append(
+            f"n={len(series_a.values)} (v{version_a}) / {len(series_b.values)} (v{version_b}) numeric values"
+        )
+        nulls_a = series_a.null_count + series_a.unparsable_count
+        nulls_b = series_b.null_count + series_b.unparsable_count
+        if nulls_a or nulls_b:
+            notes.append(
+                f"null/unparsable skipped: {label_a}={nulls_a}, {label_b}={nulls_b} "
+                "(the -1->null prep case: v1's sentinel mass moves to null and vanishes from the bins)"
+            )
+        unit = {
+            "title": _shorten(str(opts.get("title") or f"{column} — {label_a} vs {label_b}"), 120),
+            "data": {"values": values},
+            "mark": {"type": "bar", "tooltip": True, "opacity": 0.6},
+            "encoding": {
+                "x": {"field": "bin_start", "type": "quantitative", "title": column,
+                      **({"scale": {"zero": False}} if lo > 0 else {})},
+                "x2": {"field": "bin_end"},
+                "y": {"field": "count", "type": "quantitative", "title": "rows per bin"},
+                "color": {"field": "version", "type": "nominal", "title": None},
+            },
+        }
+    elif dtype in ("categorical", "boolean"):
+        counts_a = _value_counts(ctx_a.rows, column)
+        counts_b = _value_counts(rows_b, column)
+        if not counts_a and not counts_b:
+            raise ValueError(f"compare column {column!r} has no non-null values in either version")
+        totals: dict[str, int] = {}
+        for label, count in counts_a:
+            totals[label] = totals.get(label, 0) + count
+        for label, count in counts_b:
+            totals[label] = totals.get(label, 0) + count
+        # P1.12 suppression over the union total; top-N over the union too.
+        visible = _suppress_small_cells(
+            sorted(totals.items(), key=lambda pair: (-pair[1], pair[0])),
+            _min_cell_opt(opts), notes, "category",
+        )
+        top_n = _int_opt(opts, "top_n", 1, 1000, default=20)
+        assert top_n is not None
+        keep = {label for label, _ in visible[:top_n]}
+        map_a = dict(counts_a)
+        map_b = dict(counts_b)
+        values = []
+        for label, _ in visible[:top_n]:
+            values.append({"value": label, "count": map_a.get(label, 0), "version": label_a})
+            values.append({"value": label, "count": map_b.get(label, 0), "version": label_b})
+        notes.append(f"top {len(keep)} of {len(totals)} distinct values by both versions' combined count")
+        unit = {
+            "title": _shorten(str(opts.get("title") or f"{column} — {label_a} vs {label_b}"), 120),
+            "data": {"values": values},
+            "mark": {"type": "bar", "tooltip": True},
+            "encoding": {
+                "y": {"field": "value", "type": "nominal", "title": column,
+                      "sort": {"field": "count", "order": "descending"}},
+                "x": {"field": "count", "type": "quantitative", "title": "rows"},
+                "color": {"field": "version", "type": "nominal", "title": None},
+            },
+        }
+    else:
+        raise ValueError(
+            f"compare supports numeric or categorical columns; {column!r} profiles as {dtype}"
+        )
+    spec_notes = list(notes)
+    # Per-version sample disclosure (both versions ride the bounded path);
+    # the A-side stride comes from the registry count, the B-side from its fetch.
+    total_a = lake._version_row_counts(dataset, version_a)[0]
+    stride_a = -(-total_a // CHART_SAMPLE_ROWS) if total_a > CHART_SAMPLE_ROWS else 1
+    if stride_a > 1:
+        spec_notes.insert(1, _sample_note(len(ctx_a.rows), total_a))
+    if stride_b > 1:
+        spec_notes.append(_sample_note(len(rows_b), count_b))
+    _apply_size_opts(unit, opts)
+    return {"$schema": VEGA_LITE_SCHEMA,
+            **_wrap_unit(dataset, "compare", unit, spec_notes)}
+
+
 # --------------------------------------------------------------------- dashboard
 
 
@@ -1134,6 +1725,8 @@ _KIND_BUILDERS = {
     "box": _chart_box,
     "correlation": _chart_correlation,
     "missingness": _chart_missingness,
+    "feature_vs_target": _chart_feature_vs_target,
+    "agg_time_series": _chart_agg_time_series,
 }
 
 
@@ -1147,17 +1740,30 @@ def make_chart(
 ) -> dict[str, Any]:
     """Build one self-contained Vega-Lite v5 spec for a registered dataset.
 
+    Wave 12 (B2): every kind renders on the lake's bounded analysis sample
+    (<= ``CHART_SAMPLE_ROWS`` strided rows — the harness's own sample); the
+    description discloses the sampling whenever a version exceeds the cap.
+    Within the cap the sample IS the full read-back (byte-identical specs
+    to the pre-wave-12 full-read path).
+
     Args:
         lake: a :class:`studio.datalake.DataLake`.
         dataset: registered dataset name (unknown names raise ``ValueError``).
         kind: one of :data:`CHART_KINDS` (unknown kinds raise ``ValueError``).
         columns: restrict/choose columns (None = auto-pick from the profile).
+            ``feature_vs_target`` reads ``[feature]`` or ``[feature, target]``;
+            ``compare`` reads ``[column]`` (the second version is the
+            previous one, or ``compare_version=N``).
         version: dataset version to chart (None = latest).
-        **opts: per-kind options — ``bins``, ``top_n``, ``mark``, ``max_points``,
-            ``max_columns``, ``grid_columns``, ``title``, ``width``, ``height``,
-            ``min_cell`` (P1.12 small-cell suppression threshold for the
-            grouped categorical charts — bar / target_rate; default 5,
-            ``0`` disables); ``column``/``x``/``y`` act as column aliases.
+        **opts: per-kind options — ``bins``, ``top_n``, ``mark``,
+            ``max_points``, ``max_columns``, ``grid_columns``, ``title``,
+            ``width``, ``height``, ``min_cell`` (P1.12 small-cell
+            suppression threshold for the grouped categorical charts —
+            bar / target_rate / feature_vs_target's categorical path and
+            box-by-class / compare's categorical top-N; default 5, ``0``
+            disables); ``freq`` (agg_time_series: daily|weekly|monthly,
+            default monthly); ``compare_version`` (compare's second
+            version); ``column``/``x``/``y`` act as column aliases.
             Unknown opts are ignored.
 
     Returns:
@@ -1167,12 +1773,18 @@ def make_chart(
         raise ValueError(
             f"unknown chart kind {kind!r}; valid kinds: {', '.join(CHART_KINDS)}"
         )
-    rows = lake.get_rows(dataset, version)
+    # Wave 12 (B2, blockers #3/#8): the bounded analysis sample replaces the
+    # full get_rows read — the same <=50k strided sample the harness uses,
+    # streamed chunk-wise so memory never holds the dataset (KC12b: get_rows
+    # materializing 45.8M rows was the ~178GB wall). Within the cap the
+    # stride is 1 and the rows are exactly get_rows' read-back.
+    rows, row_count, stride = _chart_rows(lake, dataset, version)
     if not rows:
         raise ValueError(f"dataset {dataset!r} has no rows to chart")
     # Semantic hints come from the stored sidecar for the latest version; an
-    # explicit older version gets a fresh profile of ITS rows (the sidecar
-    # describes the latest version only).
+    # explicit older version gets a fresh profile of ITS sampled rows (the
+    # sidecar describes the latest version only — and the sample IS the
+    # profiler's own input discipline).
     if version is None:
         profile = lake.get_profile(dataset)
     else:
@@ -1197,13 +1809,62 @@ def make_chart(
     if kind == "profile_dashboard":
         handle = next((h for h in lake.list_datasets() if h.name == dataset), None)
         industry = handle.industry if handle is not None else None
-        return _dashboard_spec(ctx, industry, opts)
+        spec = _dashboard_spec(ctx, industry, opts)
+        if stride > 1:
+            spec["description"] += "; " + _sample_note(len(rows), row_count)
+        return spec
+
+    if kind == "compare":
+        return _compare_spec(lake, dataset, version, requested, ctx, opts)
 
     builder = _KIND_BUILDERS[kind]
     unit, notes = builder(ctx)
+    if stride > 1:
+        notes.append(_sample_note(len(rows), row_count))
     _apply_size_opts(unit, opts)
     spec = {"$schema": VEGA_LITE_SCHEMA, **_wrap_unit(str(dataset), kind, unit, notes)}
     return spec
+
+
+#: dtype -> the single-column chart kind a finding's affected column links
+#: to (Wave 12 B2 wiring: "see chart: histogram/ps_car_03_cat"). Deterministic
+#: in the version's profile; a column with no direct kind falls back to
+#: missingness (any column has a null ratio).
+_COLUMN_KINDS = (
+    ("numeric", "histogram"),
+    ("categorical", "bar"),
+    ("boolean", "bar"),
+    ("datetime", "time_series"),
+)
+
+
+def column_chart_links(lake: Any, dataset: str, columns: list[str],
+                      version: int | None = None) -> dict[str, str]:
+    """Per-column chart links (Wave 12 B2 — run-card finding wiring).
+
+    Maps each column present in the version to ``"<kind>/<column>"`` — the
+    chart kind the profile's dtype implies (numeric -> histogram,
+    categorical/boolean -> bar, datetime -> time_series, anything else ->
+    missingness). Runs on the same bounded analysis sample path as every
+    chart (one fetch, one profile); columns absent from the version are
+    omitted (a link must never dangle).
+    """
+    rows, _row_count, _stride = _chart_rows(lake, dataset, version)
+    if not rows:
+        return {}
+    if version is None:
+        profile = lake.get_profile(dataset)
+    else:
+        profile = profile_tabular_data(str(dataset), rows)
+    dtypes = {col.name: col.dtype for col in profile.columns}
+    row_cols = set(_display_columns(rows))
+    links: dict[str, str] = {}
+    for column in columns:
+        if not isinstance(column, str) or column not in row_cols:
+            continue
+        kind = next((k for dtype, k in _COLUMN_KINDS if dtypes.get(column) == dtype), "missingness")
+        links[column] = f"{kind}/{column}"
+    return links
 
 
 def _spec_title(spec: dict[str, Any], index: int) -> str:
@@ -1295,13 +1956,27 @@ def ascii_preview(
     column: str,
     bins: int = 30,
     width: int = 40,
+    kind: str | None = None,
+    version: int | None = None,
 ) -> str:
-    """Terminal histogram of one numeric column (unicode blocks) with a min/max/mean line.
+    """Terminal chart of one column (unicode blocks) with a min/max/mean line.
 
-    Raises ``ValueError`` for unknown datasets/columns, non-int parameters, or
-    a column with no parseable numeric values (a fully empty column included).
+    ``kind=None`` (and ``kind="histogram"``) keeps the historical terminal
+    histogram — byte-identical. Wave 12 (B2) adds kind-aware previews where
+    the engine supports them: ``kind="feature_vs_target"`` renders the binned
+    mean-target-rate ladder (``target`` resolved like the chart kind), and
+    ``kind="agg_time_series"`` renders the monthly/weekly/daily mean+count
+    table (``freq`` follows the chart kind's default: monthly). ``version``
+    selects the stored version like every chart kind (default: latest).
+
+    Raises ``ValueError`` for unknown datasets/columns, non-int parameters,
+    or a column with no parseable numeric values (a fully empty column included).
     """
-    rows = lake.get_rows(dataset)
+    if kind not in (None, "histogram", "feature_vs_target", "agg_time_series"):
+        raise ValueError(
+            f"ascii_preview kind must be one of histogram/feature_vs_target/agg_time_series, got {kind!r}"
+        )
+    rows = _chart_rows(lake, dataset, version)[0]
     if not rows:
         raise ValueError(f"dataset {dataset!r} has no rows to preview")
     row_cols = _display_columns(rows)
@@ -1314,6 +1989,10 @@ def ascii_preview(
         raise ValueError(f"bins must be an int between 1 and 200, got {bins!r}")
     if isinstance(width, bool) or not isinstance(width, int) or width < 1 or width > 500:
         raise ValueError(f"width must be an int between 1 and 500, got {width!r}")
+    if kind == "feature_vs_target":
+        return _ascii_feature_vs_target(lake, dataset, rows, column, bins, width)
+    if kind == "agg_time_series":
+        return _ascii_agg_time_series(lake, dataset, rows, column, bins, width)
     series = _numeric_series(rows, column)
     if not series.values:
         raise ValueError(
@@ -1344,4 +2023,124 @@ def ascii_preview(
         f"min {_fmt_num(min(series.values))} | max {_fmt_num(max(series.values))} | "
         f"mean {_fmt_num(mean)} | bins {n_bins}"
     )
+    return "\n".join(lines)
+
+
+def _ascii_feature_vs_target(lake: Any, dataset: str, rows: list[dict[str, Any]],
+                             feature: str, bins: int, width: int) -> str:
+    """Terminal feature_vs_target: the binned mean-target-rate ladder."""
+    profile = lake.get_profile(dataset)
+    target = (profile.metadata or {}).get("resolved_target")
+    ctx = _Ctx(str(dataset), rows, profile, _display_columns(rows), [feature], {})
+    if not isinstance(target, str) or target not in ctx.row_cols:
+        raise ValueError(
+            f"feature_vs_target needs a target; dataset {dataset!r} has no resolved target "
+            f"(pass columns=[feature, target], or register the dataset with target= to resolve one)"
+        )
+    pairs: list[tuple[float, float]] = []
+    skipped = 0
+    for row in rows:
+        f_raw, t_raw = row.get(feature), row.get(target)
+        if _is_null(f_raw) or _is_null(t_raw):
+            skipped += 1
+            continue
+        f_value, t_value = parse_dirty_numeric(f_raw), parse_dirty_numeric(t_raw)
+        if f_value is None or t_value is None:
+            skipped += 1
+            continue
+        pairs.append((f_value, t_value))
+    if not pairs:
+        raise ValueError(
+            f"feature_vs_target found no rows where both {feature!r} and {target!r} are numeric "
+            f"({skipped} rows skipped)"
+        )
+    lo = min(f_value for f_value, _ in pairs)
+    hi = max(f_value for f_value, _ in pairs)
+    n_bins = min(bins, max(2, len(set(f_value for f_value, _ in pairs))))
+    width_step = (hi - lo) / n_bins if hi > lo else 1.0
+    counts = [0] * n_bins
+    sums = [0.0] * n_bins
+    for f_value, t_value in pairs:
+        index = min(n_bins - 1, max(0, int((f_value - lo) / width_step) if hi > lo else 0))
+        counts[index] += 1
+        sums[index] += t_value
+    draw_width = max(8, width)
+    max_count = max(counts)
+    lines = [
+        f"{dataset}.{feature} vs target {target} | n={len(pairs)} complete pairs | bins={n_bins} | "
+        f"skipped={skipped}"
+    ]
+    for index in range(n_bins):
+        start = lo + width_step * index
+        rate = sums[index] / counts[index] if counts[index] else 0.0
+        frac = counts[index] / max_count
+        full = int(frac * draw_width)
+        eighths = int(round((frac * draw_width - full) * 8))
+        if eighths >= 8:
+            full += 1
+            eighths = 0
+        bar = "█" * full + (_PARTIAL_BLOCKS[eighths - 1] if eighths else "")
+        label = f"{_fmt_num(start)} – {_fmt_num(start + width_step)}"
+        lines.append(f"{label:>24} │{bar} rate {_fmt_num(rate)} (n={counts[index]})")
+    lines.append(
+        f"bin range {_fmt_num(lo)} – {_fmt_num(hi)} | rate = mean {target} per bin"
+    )
+    return "\n".join(lines)
+
+
+def _ascii_agg_time_series(lake: Any, dataset: str, rows: list[dict[str, Any]],
+                           x_col: str, bins: int, width: int) -> str:
+    """Terminal agg_time_series: the monthly (default) mean+count table."""
+    profile = lake.get_profile(dataset)
+    # requested-free view: the value column is auto-picked from the whole
+    # column universe (the time column is the only requested one).
+    ctx = _Ctx(str(dataset), rows, profile, _display_columns(rows), None, {})
+    numeric = ctx.numeric_columns()
+    y_col = ctx.best_numeric(numeric, exclude={x_col})
+    if y_col is None:
+        raise ValueError(
+            f"agg_time_series needs a numeric value column; dataset {dataset!r} has none besides {x_col!r}"
+        )
+    periods: dict[str, list[float]] = {}
+    skipped = 0
+    for row in rows:
+        x_value = _temporal_value(row.get(x_col))
+        raw_y = row.get(y_col)
+        if x_value is None or _is_null(raw_y):
+            skipped += 1
+            continue
+        try:
+            day = datetime.fromisoformat(x_value).date()
+        except ValueError:
+            skipped += 1
+            continue
+        y_value = parse_dirty_numeric(raw_y)
+        if y_value is None:
+            skipped += 1
+            continue
+        anchor = day.replace(day=1).isoformat()
+        bucket = periods.setdefault(anchor, [0.0, 0])
+        bucket[0] += y_value
+        bucket[1] += 1
+    if not periods:
+        raise ValueError(
+            f"agg_time_series found no rows with a parsable {x_col!r} date and numeric {y_col!r} "
+            f"({skipped} rows skipped)"
+        )
+    draw_width = max(8, width)
+    max_count = max(count for _, count in periods.values())
+    lines = [
+        f"{dataset}.{x_col} -> mean {y_col} per month | periods={len(periods)} | "
+        f"rows={sum(count for _, count in periods.values())} | skipped={skipped}"
+    ]
+    for anchor, (total, count) in sorted(periods.items()):
+        frac = count / max_count
+        full = int(frac * draw_width)
+        eighths = int(round((frac * draw_width - full) * 8))
+        if eighths >= 8:
+            full += 1
+            eighths = 0
+        bar = "█" * full + (_PARTIAL_BLOCKS[eighths - 1] if eighths else "")
+        lines.append(f"{anchor:>24} │{bar} mean {_fmt_num(total / count)} (n={count})")
+    lines.append("aggregated server-side, monthly periods — never raw rows")
     return "\n".join(lines)

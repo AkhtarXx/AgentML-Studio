@@ -119,6 +119,17 @@ KC14b, two measured faces of one bug):
     winners median-repaired — matthew_brown_iowa [V]) — the repair gap
     KC16 re-priced on comp #3 after prep suggest proposed nothing.
 
+WAVE 12 B1 (goal/dictionary citation wiring — Panel-3 gaps #4 + the GOAL step):
+  * ``suggest()`` gives operator-declared DO-NOT-USE columns the same
+    exclusion treatment as ``what_to_ignore`` leakage guidance: they join the
+    ``drop_leakage_columns`` proposal, cited to their source — the imported
+    user dictionary (``dictionary_v<N>.json`` sidecar; role ``do_not_use``)
+    or the recorded goal contract (``goal_v<N>.json``; constraints.
+    do_not_use_columns). Absent sidecars change nothing (byte-identical
+    suggestions).
+  * a recorded goal is cited once, note-only (task/target/metric/success), so
+    the proposal list reads against the owner's recorded intent.
+
 FIX WAVE 7 (KC14 Porto §"The sentinel whiff"), REWORKED WAVE 8 BATCH B
 (W4-B real-Porto re-run — the measured FAIL of the wave-7 form):
   * the convention-aware sentinel screen (core_stat_sentinel_convention)
@@ -1102,6 +1113,29 @@ class PrepSession:
         target = self._resolved_target(profile)
         suggestions: list[dict[str, Any]] = []
 
+        # Wave 12 B1 (goal/dictionary citation wiring): operator-declared
+        # do-not-use columns — from the IMPORTED user dictionary (Panel-3 gap
+        # #4) and the RECORDED goal contract — get the same exclusion
+        # treatment as what_to_ignore leakage guidance, with the user source
+        # cited. Read-only lake lookups; absent sidecars change nothing.
+        user_do_not_use: dict[str, str] = {}
+        user_dictionary = self.lake.user_dictionary(dataset)
+        if user_dictionary:
+            for column, entry in (user_dictionary.get("columns") or {}).items():
+                if isinstance(entry, dict) and entry.get("do_not_use"):
+                    user_do_not_use.setdefault(
+                        column,
+                        f"user dictionary v{user_dictionary.get('version')} "
+                        f"(source {user_dictionary.get('source')}): role do_not_use",
+                    )
+        goal_record = self.lake.get_goal(dataset)
+        if goal_record:
+            goal_constraints = (goal_record.get("goal") or {}).get("constraints") or {}
+            for column in goal_constraints.get("do_not_use_columns") or []:
+                user_do_not_use.setdefault(
+                    column, f"recorded goal v{goal_record.get('version')}: do-not-use constraint"
+                )
+
         # 1) core sentinel-string finding -> sentinel_to_null
         sentinel = findings.get("core_stat_sentinel_string_columns")
         if sentinel is not None:
@@ -1228,6 +1262,12 @@ class PrepSession:
         # 2) leakage: what_to_ignore matches + AUROC offenders -> drop_leakage_columns
         leakage_columns: list[str] = []
         guidance_patterns: list[str] = []
+        # Wave 12 B1: the operator's do-not-use declarations join the SAME
+        # drop proposal (the "exclusion treatment like what_to_ignore"),
+        # cited to the user source — dictionary first, then goal.
+        for column in sorted(user_do_not_use):
+            if column != target and column not in leakage_columns:
+                leakage_columns.append(column)
         for guidance in to_ignore:
             text = " ".join(
                 str(guidance.get(key, ""))
@@ -1287,6 +1327,15 @@ class PrepSession:
                     leakage_columns.append(column)
         if leakage_columns:
             reason_bits = []
+            if user_do_not_use:
+                reason_bits.append(
+                    "operator do-not-use declarations: "
+                    + "; ".join(
+                        f"{column} ({user_do_not_use[column]})"
+                        for column in sorted(user_do_not_use)
+                        if column in leakage_columns
+                    )
+                )
             if guidance_matched:
                 reason_bits.append(
                     f"what_to_ignore leakage guidance ({'; '.join(sorted(set(guidance_patterns)))}) "
@@ -1589,7 +1638,32 @@ class PrepSession:
                 }
             )
 
-        # 10) P1.4 coverage advisory (note only, FINAL entry): the Round 5
+        # 10) Wave 12 B1 (goal citation wiring): a RECORDED goal contract is
+        #     cited once, note-only, so every suggestion reads against the
+        #     owner's recorded intent (CRISP-DM business understanding; the
+        #     goal_v<N>.json sidecar's task/target/metric). Skipped when no
+        #     goal is recorded — the advisory is state-driven, not unconditional.
+        if goal_record is not None:
+            goal = goal_record.get("goal") or {}
+            intent_bits = [f"task {goal.get('task')}"]
+            if goal.get("target"):
+                intent_bits.append(f"target {goal['target']!r}")
+            if goal.get("metric"):
+                intent_bits.append(f"metric {goal['metric']!r}")
+            suffix = (f"; success: {goal['success']}" if goal.get("success") else "")
+            suggestions.append(
+                {
+                    "action_id": None,
+                    "params": {},
+                    "reason": (
+                        f"note (recorded goal at v{goal_record.get('version')}): the owner wants "
+                        f"{', '.join(intent_bits)}{suffix} — price the prep chain against this "
+                        "contract (feasibility verdict recorded with it)"
+                    ),
+                }
+            )
+
+        # 11) P1.4 coverage advisory (note only, FINAL entry): the Round 5
         #     low-evidence directive markers in the harness snapshot mean the
         #     dataset routed to GENERAL on < 0.20 max industry affinity — the
         #     question may be outside the playbook's coverage, so ask for a
