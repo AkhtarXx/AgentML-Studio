@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import copy
 import functools
 import hashlib
+import json
 import math
 import time
 from collections import Counter, defaultdict
@@ -214,6 +216,23 @@ class TrainingConfig(BaseModel):
     # False keeps every existing run byte-identical. Regression-only;
     # classification configs fail loudly.
     metric_alignment: bool = False
+    # Wave 11 (fix A, KC15b finding 2 + KC14c finding 3): the RECORDED target
+    # transform. "log1p" declares that the target column the rows carry is the
+    # prep chain's log_transform(offset=1) output — KC15b's Rossmann
+    # full-stack shape, where the model's target space is log1p(Sales) while
+    # the competition metric (RMSPE) lives in the RAW space. The run's OUTPUT
+    # contract moves to the metric's natural space: the sealed-test
+    # predictions, the sealed scores and the deployed predict path
+    # inverse-transform (expm1) before anything is scored or stored, and the
+    # metric alignment fits and applies its correction THERE — KC15b measured
+    # the shipped model-space alignment (log1p — factor 0.99877) HURTING
+    # sealed RMSPE +0.0056 where KC15's raw-space shrink measured −0.0116,
+    # and KC14c measured the log-trick "a fit-path transform (L2 on log1p →
+    # expm1), not a post-fit location correction" (median-shift −23.689 gave
+    # only −0.37 sealed). The pool still fits and selects in the model's
+    # recorded target space — the transform is a scoring/output boundary,
+    # never a re-fit. Default "none" keeps every run byte-identical.
+    target_transform: Literal["none", "log1p"] = "none"
     # Fix wave 7 (KC14 Porto): how the boosted candidate reads
     # integer-coded nominal columns. KC14 measured native_categorical=True
     # as a per-dataset trap (Porto: −0.0243 Gini vs one-hot on identical
@@ -1853,6 +1872,18 @@ def _apply_metric_alignment(predictions, alignment):
     return np.asarray(predictions) * alignment["factor"]
 
 
+def _inverse_target_transform(values, transform):
+    """Map model-space predictions or targets back to the RAW space (wave 11
+    fix A, KC15b/KC14c). ``"log1p"`` -> ``expm1`` — the exact inverse of the
+    prep chain's log_transform(offset=1) (the recorded transform the config
+    declares); every other value is the identity, so no-transform runs never
+    touch their arrays. Applied at the run's OUTPUT boundary only — the pool
+    fits and selects in the model's recorded target space."""
+    if transform == "log1p":
+        return np.expm1(np.asarray(values, dtype=float))
+    return values
+
+
 # --- Fix wave 7 (KC14 CTP / KC12): the budget-scaled LightGBM refit -------------
 
 #: Cell-count tiers for the final LightGBM refit. The candidate fits keep
@@ -3093,6 +3124,90 @@ def _naive_artifact(values, labels, test_count):
             np.tile(prior, (test_count, 1)))
 
 
+# --- Wave 11 (fix B, KC12c: the budget wall, three ways #3) — the joint
+# member-refit budget plan ----------------------------------------------
+#
+# KC12c rung (b) measured the shipped contract's failure mode verbatim:
+# "member refits serialize in pool order with NO JOINT BUDGET PLAN — the
+# linear member's refit ate the headroom and the SELECTED lightgbm member
+# fell to 20/15 → 0.4642→0.5109. Under a binding budget the blend tier
+# doesn't just fail — it destroys the selected member's capacity." The fix
+# plans ALL member refits jointly before any runs: members prioritize by
+# the tier's weights (the blend weights fitted on the members' inner-OOF
+# predictions — the same validation-only inputs the post-refit fit always
+# read — bagging's uniform replicates, stack's pool order), each member is
+# estimated from the SHARED full-capacity model (its own measured inner-fit
+# wall seconds scaled to the training partition with the wave-7 1.5x
+# safety multiple), and when the remaining budget cannot afford every
+# member at full capacity the plan refits the top-weight members at FULL
+# CAPACITY and ARCHIVES the rest with the recorded reason — the SELECTED
+# member always claims first, so it is never downgraded to fund an archive.
+
+
+def _plan_member_refits(member_specs, weights, selected, train_rows, inner_rows,
+                        fit_seconds, deadline):
+    """Plan the ensemble member refits JOINTLY (wave 11 fix B, KC12c).
+
+    Returns ``(order, admissions, remaining)``: ``order`` is the EXECUTION
+    order (indices into ``member_specs`` — the SELECTED member first, then
+    the tier weights highest-first with the pool order breaking ties), and
+    ``admissions[i]`` is member ``i``'s plan record — ``{"mode": "full",
+    "priority": p}`` when the plan affords its full-capacity refit, or
+    ``{"mode": "archived", "reason": "joint_member_budget_plan",
+    "priority": p, "estimate_seconds": e}`` when it cannot. Members with a
+    zero estimate (the naive constant) are always free. Deterministic in
+    the weights, the recorded fit seconds and the clock read at plan time;
+    the recorded plan is disclosure — the REPLAY reads each member's mode,
+    never re-plans.
+    """
+    members = len(member_specs)
+    row_ratio = train_rows / max(1, inner_rows)
+    estimates = [fit_seconds.get(name, 0.0) * row_ratio * _REFIT_ESTIMATE_FACTOR
+                 for name, _ in member_specs]
+    remaining = deadline - time.monotonic()
+    priority_weights = weights if weights is not None else [1.0] * members
+    order = sorted(range(members), key=lambda index: (-priority_weights[index], index))
+    selected_index = next((index for index, (name, _) in enumerate(member_specs)
+                           if name == selected), None)
+    if selected_index is not None:
+        # The hard constraint (KC12c): the SELECTED member claims first and
+        # is never downgraded to fund another member's archive.
+        order = [selected_index] + [index for index in order if index != selected_index]
+    admissions = {}
+    reserved = 0.0
+    for rank, index in enumerate(order):
+        estimate = estimates[index]
+        if estimate <= 0.0 or index == order[0] or reserved + estimate <= remaining:
+            admissions[index] = {"mode": "full", "priority": rank}
+            reserved += estimate
+        else:
+            admissions[index] = {"mode": "archived", "reason": "joint_member_budget_plan",
+                                "priority": rank, "estimate_seconds": estimate}
+    return order, admissions, remaining
+
+
+def _archived_ensemble_member(name, manifest, config, archives, variants, run_verdict, plan):
+    """The joint budget plan's archived member record (wave 11 fix B).
+
+    The recorded inner-fit model ships with the RECORDED REASON — the plan
+    decided the remaining budget cannot afford this member's full-capacity
+    refit after the higher-priority members, and unlike the wave-7 cell
+    tier it never downgrades the SELECTED member's capacity to spread what
+    is left. The record matches the wave-8 archived shape (mode "archived",
+    the manifest seed the inner fit ran with) so verify_training_run's
+    inner-partition replay handles it unchanged.
+    """
+    native = None
+    if name in ("lightgbm", "xgboost"):
+        native = run_verdict
+        if native is None:
+            native = _resolve_native(name, config, archives[name][1])
+    return {"candidate": name, "derived": [item.model_dump() for item in variants[name]],
+            "mode": "archived", "seed": manifest.seed, "rounds": None, "leaves": None,
+            "native": (bool(native) if native is not None else None), "plan": plan,
+            "model": archives[name][0], "encoder": archives[name][1]}
+
+
 def _ensemble_member_refit(name, member_seed, train, fit, manifest, config, labels,
                            deadline, archives, fit_seconds, run_verdict, variants):
     """Refit one ensemble member on the full training partition (wave 8 fix 3).
@@ -3222,6 +3337,20 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     tier with 1896s of the 3600s budget unused, the refit scaled to 40/15
     anyway and sealed 0.28110 vs KC14's 0.29091 — the wave-7-caused
     regression).
+
+    Wave 11 (the trainer-fixes batch — every default keeps the current
+    behavior, byte-identical): ``target_transform`` records a prep-chain
+    log1p target (KC15b/KC14c) — the run's sealed predictions, sealed
+    scores, deployed predict path and metric alignment move to the
+    metric's NATURAL raw space via expm1; the ensemble member refits are
+    planned JOINTLY against the remaining budget (KC12c rung (b) — the
+    members prioritize by tier weight with the SELECTED member claiming
+    first, and members the plan cannot afford at full capacity archive
+    with the recorded reason instead of eating the headroom); and
+    ``write_training_run``/``load_training_run`` implement the
+    artifact-slim sidecar contract (KC12c — serialized models over 50MB
+    leave the run JSON for sha256-verified side files that verify and
+    predict load exactly like inline models).
     """
     verify_split_manifest(manifest, rows)
     started = time.monotonic()
@@ -3259,6 +3388,16 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             "metric_alignment is a regression option: the closed-form corrections "
             "(median shift, variance scaling, RMSPE shrinkage) adjust values, not "
             "probabilities (KC14/KC15 measured them on Allstate MAE and Rossmann RMSPE)"
+        )
+    if config.task == "classification" and config.target_transform != "none":
+        # Wave 11 (fix A): the recorded target transform is a regression
+        # option — a log1p probability has no expm1 output contract. Loud
+        # before any pre-work, the same contract as metric_alignment.
+        raise ValueError(
+            "target_transform is a regression option: the recorded log1p target (the prep "
+            "chain's log_transform(offset=1)) describes a regression target's space — "
+            "classification probabilities have no inverse-transformed output contract "
+            "(KC15b/KC14c measured the transform-aware path on Rossmann RMSPE and Allstate MAE)"
         )
     # Wave 8 (fix 3, KC13b/KC14): the ensembling tiers are mutually
     # exclusive — bagging replicates the selected arm while blend/stack
@@ -3572,6 +3711,10 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     # constant has nothing to ensemble — disclosed, never structural (the
     # constant artifact must stay byte-comparable for replay).
     ensemble_skip_warning = None
+    # Wave 11 (fix B, KC12c): the joint member-refit budget plan's disclosure
+    # (None on ample-budget runs — the plan bound nothing, artifacts and
+    # reports stay byte-identical to the pre-wave-11 path).
+    joint_plan_warning = None
     # Wave 8 (fix 3, KC13b: "the remaining 0.0042 is ensembling"; KC14:
     # Porto 1st = 6-model blend, Allstate 1st = 81 models stacked): the
     # active ensembling tier. Members are refit on the FULL training
@@ -3585,6 +3728,11 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     if selected == "naive":
         y_train, _ = _target(train, manifest.target, config.task, labels)
         report_state, predicted = _naive_artifact(y_train, labels, len(test))
+        # Wave 11 (fix A, KC15b/KC14c): the constant lives in the model's
+        # recorded target space; the run's OUTPUT contract is the metric's
+        # natural raw space (the identity when no transform is declared —
+        # byte-identical defaults).
+        predicted = _inverse_target_transform(predicted, config.target_transform)
         if ensemble_tier is not None:
             ensemble_skip_warning = (
                 f"ensemble tier {ensemble_tier!r} skipped: the pool degenerated to the naive "
@@ -3649,39 +3797,79 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                     member_specs += [(entry["candidate"], manifest.seed) for entry in results
                                      if entry.get("status") == "completed"
                                      and entry.get("candidate") != "naive"]
-                member_records, member_valid, member_test = [], [], []
-                for member_name, member_seed in member_specs:
+                # The members' inner-OOF predictions in POOL order — the
+                # ensembling decision's own inputs (never the refits').
+                member_valid = []
+                for member_name, _ in member_specs:
+                    member_valid.append(naive_valid_predictions if member_name == "naive"
+                                        else archives[member_name][2])
+                weights = truncated = None
+                if ensemble_tier == "blend":
+                    # Wave 11 (fix B, KC12c): the blend weights fit moves
+                    # BEFORE the member refits — the joint budget plan
+                    # prioritizes members by weight, and the weights are
+                    # fitted on the members' INNER-OOF predictions (never
+                    # the refits), so moving the fit changes nothing but
+                    # the plan's inputs (the bounded search is deterministic;
+                    # the deadline only ever truncates it, and the recorded
+                    # outcome is what replays).
+                    incumbent = next(index for index, (member_name, _)
+                                     in enumerate(member_specs) if member_name == selected)
+                    weights, truncated = _fit_blend_weights(
+                        member_valid, y_valid, metric, scoring_task, incumbent, deadline)
+                # Wave 11 (fix B, KC12c rung (b): "member refits serialize in
+                # pool order with NO JOINT BUDGET PLAN — the linear member's
+                # refit ate the headroom and the SELECTED lightgbm member fell
+                # to 20/15 → 0.4642→0.5109"): plan ALL member refits jointly
+                # before any runs — prioritized by the tier's weights
+                # (highest first), each estimated from the shared
+                # full-capacity model, the SELECTED member claiming first
+                # (never downgraded to fund an archive). Members the plan
+                # cannot afford at full capacity ARCHIVE with the recorded
+                # reason instead of eating the headroom. With ample budget
+                # every member admits and the refits run exactly as before.
+                member_order, member_admissions, plan_remaining = _plan_member_refits(
+                    member_specs, weights, selected, len(train), len(fit),
+                    fit_seconds, deadline)
+                member_plans = [member_admissions[index] for index in range(len(member_specs))]
+                budget_plan_bound = any(plan["mode"] == "archived" for plan in member_plans)
+                member_slots, member_test_slots = {}, {}
+                for index in member_order:
+                    member_name, member_seed = member_specs[index]
                     if member_name == "naive":
                         y_train_all, _ = _target(train, manifest.target, config.task, labels)
                         naive_model, naive_test = _naive_artifact(y_train_all, labels, len(test))
-                        member_records.append({"candidate": "naive", "mode": "naive", "seed": None,
+                        member_slots[index] = {"candidate": "naive", "mode": "naive", "seed": None,
                                                "rounds": None, "leaves": None, "native": None,
                                                "plan": None, "derived": [],
-                                               "model": naive_model, "encoder": {}})
-                        member_valid.append(naive_valid_predictions)
-                        member_test.append(naive_test)
+                                               "model": naive_model, "encoder": {}}
+                        member_test_slots[index] = naive_test
                         continue
-                    record = _ensemble_member_refit(
-                        member_name, member_seed, train, fit, manifest, config, labels,
-                        deadline, archives, fit_seconds, run_verdict, variants)
-                    member_records.append(record)
+                    if member_plans[index]["mode"] == "archived":
+                        # The plan's recorded archive — the member never
+                        # attempts a refit, so it can never eat the headroom.
+                        record = _archived_ensemble_member(
+                            member_name, manifest, config, archives, variants,
+                            run_verdict, member_plans[index])
+                    else:
+                        record = _ensemble_member_refit(
+                            member_name, member_seed, train, fit, manifest, config, labels,
+                            deadline, archives, fit_seconds, run_verdict, variants)
+                    member_slots[index] = record
                     # The member's OOF prediction is its ARCHIVED inner fit's
                     # (out-of-sample by construction); the train refit is
                     # what predicts the sealed test rows.
-                    member_valid.append(archives[member_name][2])
-                    member_test.append(_partition_predictions(
+                    member_test_slots[index] = _partition_predictions(
                         test, train, manifest, config, variants[member_name],
-                        record["model"], record["encoder"]))
-                stacker = weights = None
+                        record["model"], record["encoder"])
+                member_records = [member_slots[index] for index in range(len(member_specs))]
+                member_test = [member_test_slots[index] for index in range(len(member_specs))]
+                stacker = None
                 if ensemble_tier == "bagging":
                     # N seed-replicate refits, predictions averaged.
                     predicted = np.mean(np.stack(member_test), axis=0)
                     ensemble_valid = member_valid[0]
                 elif ensemble_tier == "blend":
-                    incumbent = next(index for index, (member_name, _)
-                                     in enumerate(member_specs) if member_name == selected)
-                    weights, truncated = _fit_blend_weights(
-                        member_valid, y_valid, metric, scoring_task, incumbent, deadline)
                     predicted = np.zeros_like(np.asarray(member_test[0], dtype=float))
                     ensemble_valid = np.zeros_like(np.asarray(member_valid[0], dtype=float))
                     for weight, test_predictions, valid_predictions in zip(weights, member_test, member_valid):
@@ -3720,6 +3908,46 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                 if any(record["mode"] == "archived" for record in member_records):
                     ensemble_block["archived_members"] = [
                         record["candidate"] for record in member_records if record["mode"] == "archived"]
+                if budget_plan_bound:
+                    # Wave 11 (fix B): the joint plan's disclosure — the
+                    # execution order, the per-member estimates and the
+                    # archived set, all recorded for replay READING (the
+                    # replay itself stays decision-free: each member's mode
+                    # is replayed, never re-planned).
+                    plan_archived = [record["candidate"] for record in member_records
+                                     if record["mode"] == "archived"]
+                    joint_plan_warning = (
+                        f"ensemble member refits planned jointly: the remaining budget could not "
+                        f"afford every member at full capacity (per-member estimates from the shared "
+                        f"full-capacity model — the inner fits' measured wall seconds scaled to the "
+                        f"training partition with the {_REFIT_ESTIMATE_FACTOR:g}x safety multiple), so "
+                        f"the plan refits the top-weight members at full capacity in tier-weight "
+                        f"order with the SELECTED member {selected!r} claiming first, and archived "
+                        f"{plan_archived} with the reason recorded per member — a member's capacity "
+                        "is never downgraded to fund another member's refit (KC12c rung (b): pool-order "
+                        "refits ate the headroom and the selected lightgbm member fell to 20/15, "
+                        "0.4642→0.5109 logloss — 'under a binding budget the blend tier doesn't just "
+                        "fail, it destroys the selected member's capacity')"
+                    )
+                    ensemble_block["member_budget_plan"] = {
+                        "reason": "joint_member_budget_plan",
+                        "selection_rule": (
+                            "tier weight, highest first (the blend weights fitted on the members' "
+                            "inner-OOF predictions / bagging's uniform replicates / stack's pool "
+                            "order), the SELECTED member claiming first — never downgraded to "
+                            "fund an archive (KC12c)"),
+                        "remaining_budget_seconds": plan_remaining,
+                        "execution_order": [member_specs[index][0] for index in member_order],
+                        "estimates_seconds": [float(plan.get("estimate_seconds") or 0.0)
+                                              for plan in member_plans],
+                        "priorities": [int(plan["priority"]) for plan in member_plans],
+                        "evidence": (
+                            "KC12c rung (b): member refits serialized in pool order with no joint "
+                            "plan — the linear member's refit ate the headroom and the SELECTED "
+                            "lightgbm member fell to 20/15 (0.4642→0.5109 logloss); under a binding "
+                            "budget the plan refits the top-weight members at full capacity and "
+                            "archives the rest with the recorded reason"),
+                    }
                 # The single-model view keeps the SELECTED member's model and
                 # encoder (deploy-path compatibility); the ensemble block is
                 # the deployed truth predict_with_report reads.
@@ -3740,24 +3968,41 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                              else _fit_qwk_thresholds(decode_source, y_valid, len(labels)))
                 decode_block = {"rule": rule, "thresholds": thresholds}
                 decoded = _decode_probabilities(predicted, rule, thresholds)
+            # Wave 11 (fix A, KC15b finding 2 + KC14c finding 3): the run's
+            # OUTPUT space is the metric's NATURAL space. When the target
+            # carries a recorded transform (log1p via the prep chain /
+            # config), the sealed predictions inverse-transform to raw before
+            # anything is scored or stored, and the alignment fits its
+            # correction THERE — KC15b measured the model-space fit (log1p,
+            # factor 0.99877) HURTING sealed RMSPE +0.0056 where KC15's
+            # raw-space shrink measured −0.0116. No transform declared: the
+            # identity — byte-identical to the pre-wave-11 path.
+            predicted = _inverse_target_transform(predicted, config.target_transform)
             if config.metric_alignment and config.task == "regression":
                 # Fix wave 7 (KC14 Allstate/KC15 Rossmann): the metric-
                 # optimal scalar correction, fit on the inner-validation
                 # predictions and applied to the sealed-test predictions.
-                alignment = _fit_metric_alignment(decode_source, y_valid, metric)
+                # Wave 11 (fix A): the FIT runs in the metric's natural
+                # space — the inner-validation predictions and targets
+                # inverse-transform when the run declares a target
+                # transform, so the correction is the raw-space optimal
+                # (never the model-space approximation).
+                fit_source = _inverse_target_transform(decode_source, config.target_transform)
+                fit_values = _inverse_target_transform(y_valid, config.target_transform)
+                alignment = _fit_metric_alignment(fit_source, fit_values, metric)
                 if alignment is not None:
-                    if ensemble_valid is not None:
-                        # Wave 8 (fix 3): the ensemble's own inner metric is
-                        # the before-number (the correction fits the ensemble).
-                        inner_before = scores(y_valid, decode_source, scoring_task,
-                                              include_logloss=(metric == "logloss")).get(metric)
-                    else:
-                        selected_entry = next((entry for entry in results
-                                               if entry.get("candidate") == selected
-                                               and entry.get("status") == "completed"), None)
-                        inner_before = ((selected_entry or {}).get("scores") or {}).get(metric)
-                    aligned_inner = _apply_metric_alignment(decode_source, alignment)
-                    inner_after = scores(y_valid, aligned_inner, scoring_task,
+                    if config.target_transform != "none":
+                        # Record BOTH the space and the factor (KC15b):
+                        # the space is the artifact-contract disclosure of
+                        # where the correction was fit and applies.
+                        alignment = {**alignment, "space": "raw"}
+                    # The before/after evidence in the same natural space
+                    # (identical numbers to the pre-wave-11 path when no
+                    # transform is declared — the same inputs).
+                    inner_before = scores(fit_values, fit_source, scoring_task,
+                                          include_logloss=(metric == "logloss")).get(metric)
+                    aligned_inner = _apply_metric_alignment(fit_source, alignment)
+                    inner_after = scores(fit_values, aligned_inner, scoring_task,
                                          include_logloss=(metric == "logloss")).get(metric)
                     predicted = _apply_metric_alignment(predicted, alignment)
                     alignment_report = {"metric": metric, "inner_before": inner_before,
@@ -3829,6 +4074,9 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             selected = "naive"
             y_train, _ = _target(train, manifest.target, config.task, labels)
             report_state, predicted = _naive_artifact(y_train, labels, len(test))
+            # Wave 11 (fix A): the fallback constant honors the same
+            # natural-space output contract as the degenerate pool above.
+            predicted = _inverse_target_transform(predicted, config.target_transform)
         if refit_report is not None:
             # Fix wave 7 disclosure (KC14 CTP/KC12) — loud, never silent:
             # the structurally-unrunnable refit is exactly the case KC14
@@ -3896,6 +4144,11 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         generator = np.random.default_rng(manifest.seed % 2**64)
         review_reference = generator.choice(eligible, len(label_review), replace=False).tolist()
     actual, _ = _target(test, manifest.target, config.task, labels)
+    # Wave 11 (fix A, KC15b/KC14c): the sealed scoring runs in the metric's
+    # NATURAL space — with a recorded target transform the observed targets
+    # inverse-transform alongside the predictions (the identity, and
+    # byte-identical reports, when none is declared).
+    actual = _inverse_target_transform(actual, config.target_transform)
     # Holdout metering: scoring the sealed test partition is a consultation of
     # untouched evidence; each completed training run records exactly one.
     consultations = record_consultation(manifest.manifest_hash, TRAIN_FINAL_SCORING, path=holdout_ledger)
@@ -3968,6 +4221,22 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                 "linear-family candidates unavailable_multiclass, so without the boosted candidate the "
                 "pool has no learner that can fit this target"
             )
+    # Wave 11 (fix A, KC15b/KC14c): the natural-space output disclosure —
+    # a declared target transform changes the run's output contract, and the
+    # change is named, never silent.
+    transform_warning = None
+    if config.target_transform != "none":
+        transform_warning = (
+            f"target_transform={config.target_transform!r} declared: the target column carries the "
+            "prep chain's recorded log_transform(offset=1) output (KC15b's Rossmann full-stack shape — "
+            "the model fits log1p(Sales)), so the run's sealed-test predictions, sealed scores and the "
+            "deployed predict path operate in the metric's NATURAL raw space via expm1, and the metric "
+            "alignment fits and applies its correction there (KC15b: the model-space alignment factor "
+            "0.99877 measured +0.0056 sealed RMSPE harm where KC15's raw-space shrink measured −0.0116; "
+            "KC14c: 'the log-trick is a fit-path transform, not a post-fit location correction'); the "
+            "pool still fits and selects in the model's recorded target space, and the alignment record "
+            "carries both the space and the factor"
+        )
     report_warnings = [
         *split_warn,
         *([fallback_warning] if fallback_warning else []),
@@ -3975,9 +4244,14 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         *multiclass_warnings,
         # Wave 8 (fix 3): the skipped-tier disclosure (naive-degenerated pool).
         *([ensemble_skip_warning] if ensemble_skip_warning else []),
+        # Wave 11 (fix B, KC12c): the joint member-refit budget plan's
+        # disclosure — a binding plan must never pass silently.
+        *([joint_plan_warning] if joint_plan_warning else []),
         # Fix wave 7 (KC14 CTP/KC12): the budget-scaled refit disclosure —
         # the structurally-unrunnable case must never pass silently.
         *([refit_warning] if refit_warning else []),
+        # Wave 11 (fix A): the recorded-transform disclosure.
+        *([transform_warning] if transform_warning else []),
     ]
     if prework_seconds > config.budget_seconds:
         # Fix wave 3 (KC7 §2/§5.3): the embedded screens (harness payload,
@@ -4138,11 +4412,27 @@ def predict_with_report(report: dict, rows: list[dict], history: list[dict] = ()
     reports the member models combine exactly as the run did.
     """
     artifact = report["artifact"]
+    # Wave 11 (fix C, KC12c): resolve any sidecar model references — a run
+    # JSON written by write_training_run carries large serialized models in
+    # side files whose sha256 the load verifies; the deployed prediction path
+    # reads the same recorded model the run's sealed predictions came from.
+    # Inline models pass through untouched (the resolution is idempotent).
+    if isinstance(artifact.get("model"), dict):
+        artifact["model"] = _resolve_model_reference(artifact["model"])
+    if isinstance(artifact.get("ensemble"), dict):
+        for record in artifact["ensemble"].get("members") or []:
+            if isinstance(record.get("model"), dict):
+                record["model"] = _resolve_model_reference(record["model"])
     if artifact.get("kind") == "constant":
         value = artifact["value"]
         if isinstance(value, list):
             return [[float(share) for share in value] for _ in rows]
-        return [float(value)] * len(rows)
+        # Wave 11 (fix A, KC15b/KC14c): a declared target transform puts the
+        # DEPLOYED output in the metric's natural raw space — the recorded
+        # constant lives in the model's space, so it inverse-transforms like
+        # every other prediction (the identity when none is declared).
+        transform = TrainingConfig.model_validate(report["config"]).target_transform
+        return [float(_inverse_target_transform(value, transform))] * len(rows)
     config = TrainingConfig.model_validate(report["config"])
     manifest = SplitManifest.model_validate(report["validation_manifest"])
     derived = [Feature.model_validate(feature) for feature in artifact["derived"]]
@@ -4182,6 +4472,10 @@ def predict_with_report(report: dict, rows: list[dict], history: list[dict] = ()
                                  ensemble_info["stacker"])
         if predicted.ndim == 2:
             return [[float(value) for value in row] for row in predicted]
+        # Wave 11 (fix A): the output boundary — the recorded transform's
+        # inverse maps the combination to the metric's natural space before
+        # the recorded alignment applies there.
+        predicted = _inverse_target_transform(predicted, config.target_transform)
         predicted = _apply_metric_alignment(predicted, artifact.get("alignment"))
         return [float(value) for value in predicted]
     predicted = np.asarray(_partition_predictions(list(rows), list(history), manifest, config, derived,
@@ -4192,6 +4486,9 @@ def predict_with_report(report: dict, rows: list[dict], history: list[dict] = ()
     # alignment is part of the deployed model's output contract — the sealed
     # test predictions were aligned, so new rows are too (the artifact
     # records the exact factor/shift; regression-only by construction).
+    # Wave 11 (fix A): the output boundary — the natural-space alignment
+    # applies after the recorded transform's inverse.
+    predicted = _inverse_target_transform(predicted, config.target_transform)
     predicted = _apply_metric_alignment(predicted, artifact.get("alignment"))
     return [float(value) for value in predicted]
 
@@ -4245,6 +4542,11 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
         record_consultation(manifest.manifest_hash, VERIFY_REPLAY, path=holdout_ledger)
     _, labels = _target(training, manifest.target, config.task, report["classes"])
     actual, _ = _target(test, manifest.target, config.task, labels)
+    # Wave 11 (fix A, KC15b/KC14c): the replay scores in the metric's
+    # NATURAL space — with a recorded target transform the observed targets
+    # inverse-transform exactly as the recorded run did (the identity when
+    # none is declared; the recorded config reproduces the boundary).
+    actual = _inverse_target_transform(actual, config.target_transform)
     # Fix wave 3 (KC5 §3.2): the label count decides the scoring path, so a
     # multiclass report replays through the same multiclass scores.
     scoring_task = "multiclass" if len(labels) > 2 else config.task
@@ -4253,6 +4555,18 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
     # same key set the recorded run did.
     metric = _resolve_selection_metric(config, labels)
     artifact = report["artifact"]
+    # Wave 11 (fix C, KC12c): resolve any sidecar model references — a run
+    # JSON written by write_training_run carries large serialized models (the
+    # RF member's 300-tree forest) in side files whose sha256 the load
+    # verifies. Inline models pass through untouched; the resolution is
+    # idempotent, so in-memory reports re-verify unchanged.
+    if isinstance(artifact.get("model"), dict):
+        artifact["model"] = _resolve_model_reference(artifact["model"])
+    ensemble_info = artifact.get("ensemble")
+    if isinstance(ensemble_info, dict):
+        for record in ensemble_info.get("members") or []:
+            if isinstance(record.get("model"), dict):
+                record["model"] = _resolve_model_reference(record["model"])
     # Wave 10 (fix 3, the W4-D Rossmann finding): the encoder-generation
     # gate. Model artifacts carry the fingerprint of the code that fit
     # them; when it differs from the current generation the replay cannot be
@@ -4330,6 +4644,10 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
                 predicted = predicted + weight * np.asarray(member_predictions, dtype=float)
         else:
             predicted = _predict(_stack_design(members, len(labels) > 2), ensemble_info["stacker"])
+        # Wave 11 (fix A): the output boundary — the recorded transform's
+        # inverse maps the replayed combination to the metric's natural
+        # space before the recorded alignment applies there.
+        predicted = _inverse_target_transform(predicted, config.target_transform)
         predicted = _apply_metric_alignment(predicted, artifact.get("alignment"))
         decode_info = artifact.get("decode")
         if decode_info is not None:
@@ -4339,6 +4657,9 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
         replayed_state, predicted = _naive_artifact(expected, labels, len(test))
         if artifact != replayed_state:
             raise ValueError("baseline disagrees with training labels")
+        # Wave 11 (fix A): the degenerate-pool constant honors the same
+        # natural-space output boundary the recorded run scored under.
+        predicted = _inverse_target_transform(predicted, config.target_transform)
     else:
         derived = [Feature.model_validate(feature) for feature in artifact["derived"]]
         selected = report["selected"]
@@ -4391,6 +4712,10 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
         # Fix wave 7 (KC14/KC15): replay the recorded metric alignment
         # exactly — the recorded factor/shift applied to the replayed
         # predictions must reproduce the recorded aligned scores.
+        # Wave 11 (fix A): the output boundary — the recorded transform's
+        # inverse maps the replayed predictions to the metric's natural
+        # space before the recorded alignment applies there.
+        predicted = _inverse_target_transform(predicted, config.target_transform)
         predicted = _apply_metric_alignment(predicted, artifact.get("alignment"))
         # Fix wave 7 (KC13/KC14): replay the recorded decode exactly — the
         # recorded thresholds applied to the replayed probabilities must
@@ -4424,3 +4749,144 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
                     f"scores may differ from the recorded run"
                 )
     return environment_warnings
+
+
+# --- Wave 11 (fix C, KC12c: "RF member artifacts are ~130x bigger — a 4.76GB
+# run JSON vs 20-38MB; the session died mid-download of it") — the
+# artifact-slim contract ---------------------------------------------------
+#
+# Large serialized models (the RF arm's base64 300-tree forest is the
+# measured case) leave the run JSON for a SIDE file next to it (the lake's
+# sidecar convention), with the run JSON carrying the manifest reference
+# (path + sha256 + size). verify/predict load from the side file when
+# present and CHECK the sha256 — the sidecar is part of the artifact
+# contract, so byte-identical replay is preserved (the loaded model is the
+# recorded model, exactly as if it had been inline). Small models keep
+# inlining, byte-identical to today.
+
+#: A serialized artifact model above this size moves to a side file. 50MB:
+#: every historical artifact class (LightGBM booster text, ridge weights,
+#: ts-classic tables) stays orders under it — KC12c's normal run JSONs
+#: measured 20-38MB TOTAL, so the threshold can never fire on them — while
+#: the RF member case (a 4.76GB run JSON, ~130x) always fires.
+_MODEL_SIDECAR_THRESHOLD_BYTES = 50 * 1024 * 1024
+#: The run-JSON slot marker for a model that moved to its side file.
+_SIDECAR_REFERENCE_KIND = "model_sidecar"
+
+
+def _model_serialized_bytes(model):
+    """The model's exact serialized footprint inside the run JSON."""
+    return len(json.dumps(model, ensure_ascii=True, indent=2, allow_nan=False).encode("utf-8"))
+
+
+def _resolve_model_reference(model):
+    """Load a sidecar-referenced model (wave 11 fix C), verifying the
+    manifest reference: the side file's bytes must match the recorded size
+    AND sha256 — the sidecar is part of the artifact contract, so a changed
+    or truncated side file is the same tampering a changed inline model
+    always was. Inline models pass through unchanged."""
+    if not (isinstance(model, dict) and model.get("kind") == _SIDECAR_REFERENCE_KIND):
+        return model
+    data = Path(model["path"]).read_bytes()
+    if len(data) != model["size"]:
+        raise ValueError(
+            f"model sidecar {model['path']!r} has {len(data)} bytes but the artifact records "
+            f"{model['size']} — the side file changed since the run was written"
+        )
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != model["sha256"]:
+        raise ValueError(
+            f"model sidecar {model['path']!r} sha256 {digest} does not match the artifact's "
+            f"recorded {model['sha256']} — the side file changed since the run was written"
+        )
+    return json.loads(data)
+
+
+def _slim_report_models(report, base_path, threshold):
+    """(slim_payload, sidecar_manifest) — the artifact-slim pass (fix C).
+
+    Every model the artifact carries — the single-model view and each
+    ensemble member's record — whose serialized size exceeds ``threshold``
+    moves to a SIDE file next to the run JSON; the slot becomes the manifest
+    reference (path + sha256 + size). The SAME model in two slots (an
+    ensemble's selected-member view and its member record) shares ONE side
+    file. The input report is never mutated; models under the threshold stay
+    inline, so the slim payload serializes byte-identically to today's.
+    """
+    slim = copy.deepcopy(report)
+    original_artifact = report.get("artifact") or {}
+    slim_artifact = slim.get("artifact") or {}
+    references: dict[int, dict | None] = {}
+    manifest: list[dict] = []
+
+    def reference_for(model):
+        key = id(model)
+        if key not in references:
+            if _model_serialized_bytes(model) > threshold:
+                side_path = base_path.with_name(
+                    f"{base_path.name}.sidecar{len(references):02d}.json")
+                payload = json.dumps(model, ensure_ascii=True, indent=2, allow_nan=False) + "\n"
+                data = payload.encode("utf-8")
+                side_path.write_bytes(data)
+                reference = {"kind": _SIDECAR_REFERENCE_KIND, "path": str(side_path),
+                             "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+                references[key] = reference
+                manifest.append(reference)
+            else:
+                references[key] = None
+        return references[key]
+
+    slots = []
+    if isinstance(original_artifact.get("model"), dict):
+        slots.append((original_artifact, slim_artifact, "model"))
+    original_ensemble = original_artifact.get("ensemble") or {}
+    slim_ensemble = slim_artifact.get("ensemble") or {}
+    for original_record, slim_record in zip(original_ensemble.get("members") or [],
+                                            slim_ensemble.get("members") or []):
+        if isinstance(original_record.get("model"), dict):
+            slots.append((original_record, slim_record, "model"))
+    for original_container, slim_container, key in slots:
+        reference = reference_for(original_container[key])
+        if reference is not None:
+            slim_container[key] = reference
+    return slim, manifest
+
+
+def write_training_run(report, path, *, sidecar_threshold_bytes=_MODEL_SIDECAR_THRESHOLD_BYTES):
+    """Write a train_baseline report as the run JSON (wave 11 fix C).
+
+    Byte-identical to the CLI's historical writer when no serialized model
+    exceeds ``sidecar_threshold_bytes`` (``json.dumps(..., ensure_ascii=True,
+    indent=2, allow_nan=False)`` plus a trailing newline, exclusive-create).
+    Oversized models (KC12c: the RF member's 300-tree forest made a 4.76GB
+    run JSON vs 20-38MB normal) move to side files next to the run JSON,
+    each slot carrying the manifest reference (path + sha256 + size) that
+    ``load_training_run`` / ``verify_training_run`` / ``predict_with_report``
+    resolve and verify. Returns the slim payload that was written.
+    """
+    path = Path(path)
+    if path.exists():
+        raise FileExistsError(f"run JSON {path} already exists (the writer is exclusive-create)")
+    slim, _manifest = _slim_report_models(report, path, sidecar_threshold_bytes)
+    serialized = json.dumps(slim, ensure_ascii=True, indent=2, allow_nan=False)
+    with path.open("x", encoding="utf-8") as output:
+        output.write(serialized + "\n")
+    return slim
+
+
+def load_training_run(path):
+    """Load a run JSON written by :func:`write_training_run`, resolving
+    model sidecars (sha256-verified) back into the in-memory report — the
+    round trip ``train_baseline -> write_training_run -> load_training_run``
+    reproduces the in-memory report exactly."""
+    report = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    artifact = report.get("artifact")
+    if isinstance(artifact, dict):
+        if isinstance(artifact.get("model"), dict):
+            artifact["model"] = _resolve_model_reference(artifact["model"])
+        ensemble = artifact.get("ensemble")
+        if isinstance(ensemble, dict):
+            for record in ensemble.get("members") or []:
+                if isinstance(record.get("model"), dict):
+                    record["model"] = _resolve_model_reference(record["model"])
+    return report
