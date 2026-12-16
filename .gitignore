@@ -31,3 +31,4 @@ benchmark/real_data/**/*.txt
 data/
 baseline.xml
 r.xml
+tests/_w11a_sidecar_scratch/
