@@ -1,0 +1,801 @@
+{
+ "A0_floor": {
+  "rung": "A0_floor",
+  "version": 2,
+  "note": "the governed floor: default pool, no arms",
+  "selected": "naive",
+  "selection_metric": "rmspe",
+  "industry": "timeseries",
+  "inner": [
+   {
+    "candidate": "naive",
+    "status": "completed",
+    "scores": {
+     "mae": 2551.4533124688924,
+     "rmse": 23152.266213871215,
+     "rmspe": 348.5213192960762
+    }
+   },
+   {
+    "candidate": "linear",
+    "status": "completed",
+    "scores": {
+     "mae": 2551.266684462342,
+     "rmse": 23152.25025191116,
+     "rmspe": 348.5473650343629
+    }
+   },
+   {
+    "candidate": "linear_cv",
+    "status": "completed",
+    "scores": {
+     "mae": 2546.7393050553,
+     "rmse": 23152.06217077789,
+     "rmspe": 349.71864813861845
+    }
+   }
+  ],
+  "test_scores": {
+   "mae": 2182.8821963126766,
+   "rmse": 16913.904735124775,
+   "rmspe": 346.1467331495524
+  },
+  "test_support": 75980,
+  "sealed_smape_pct": 150.204,
+  "asof_smape_pct": 150.204,
+  "roundclip_probe_smape_pct": 150.2062,
+  "refit": null,
+  "prework_seconds": 30.949947039000108,
+  "seconds": 65.3536397699936,
+  "verified": true,
+  "env_warnings": [],
+  "warnings": [],
+  "consultations": 1,
+  "consultation_reasons": {
+   "train_final_scoring": 1
+  },
+  "config": {
+   "task": "regression",
+   "features": [
+    "page"
+   ],
+   "entity_columns": [
+    "page"
+   ],
+   "selection_metric": "rmspe",
+   "budget_seconds": 3600,
+   "categorical_strategy": "auto",
+   "derived": []
+  },
+  "manifest_hash": "ea6309e954495662919377ae15f12938a6313dca4248d5ddf5ec3a5f50166a05"
+ },
+ "A_boost_base": {
+  "rung": "A_boost_base",
+  "version": 2,
+  "note": "baseline governed: + LightGBM arm + calendar parts",
+  "selected": "lightgbm",
+  "selection_metric": "rmspe",
+  "industry": "timeseries",
+  "inner": [
+   {
+    "candidate": "naive",
+    "status": "completed",
+    "scores": {
+     "mae": 2551.4533124688924,
+     "rmse": 23152.266213871215,
+     "rmspe": 348.5213192960762
+    }
+   },
+   {
+    "candidate": "linear",
+    "status": "completed",
+    "scores": {
+     "mae": 2551.266684462342,
+     "rmse": 23152.25025191116,
+     "rmspe": 348.5473650343629
+    }
+   },
+   {
+    "candidate": "linear_cv",
+    "status": "completed",
+    "scores": {
+     "mae": 2546.7393050553,
+     "rmse": 23152.06217077789,
+     "rmspe": 349.71864813861845
+    }
+   },
+   {
+    "candidate": "derived",
+    "status": "completed",
+    "scores": {
+     "mae": 2555.5312243820313,
+     "rmse": 23152.06210573092,
+     "rmspe": 349.06088630570906
+    }
+   },
+   {
+    "candidate": "lightgbm",
+    "status": "completed",
+    "scores": {
+     "mae": 1130.8028642698728,
+     "rmse": 23118.48885992728,
+     "rmspe": 16.553748182193637
+    }
+   }
+  ],
+  "test_scores": {
+   "mae": 808.1618583721518,
+   "rmse": 16860.197161880125,
+   "rmspe": 12.815406158300277
+  },
+  "test_support": 75980,
+  "sealed_smape_pct": 64.955,
+  "asof_smape_pct": 64.955,
+  "roundclip_probe_smape_pct": 64.78,
+  "refit": null,
+  "prework_seconds": 32.020308200008,
+  "seconds": 137.89364584100258,
+  "verified": true,
+  "env_warnings": [],
+  "warnings": [
+   "the sealed test partition has now been scored 3 times for this manifest (train_final_scoring=2): models were fitted again after earlier test scores were visible \u2014 treat the first run's test estimate as the unbiased one"
+  ],
+  "consultations": 3,
+  "consultation_reasons": {
+   "train_final_scoring": 2,
+   "verify_replay": 1
+  },
+  "config": {
+   "task": "regression",
+   "features": [
+    "page"
+   ],
+   "entity_columns": [
+    "page"
+   ],
+   "selection_metric": "rmspe",
+   "budget_seconds": 3600,
+   "categorical_strategy": "auto",
+   "boosting": true,
+   "derived": [
+    {
+     "name": "dow",
+     "operation": "day_of_week",
+     "columns": [
+      "date"
+     ]
+    },
+    {
+     "name": "month",
+     "operation": "month",
+     "columns": [
+      "date"
+     ]
+    },
+    {
+     "name": "year",
+     "operation": "year",
+     "columns": [
+      "date"
+     ]
+    }
+   ]
+  },
+  "manifest_hash": "ea6309e954495662919377ae15f12938a6313dca4248d5ddf5ec3a5f50166a05"
+ },
+ "B_classics": {
+  "rung": "B_classics",
+  "version": 2,
+  "note": "+ timeseries_classics (per-entity mean/median/seasonal-naive/drift)",
+  "selected": "ts_entity_median",
+  "selection_metric": "rmspe",
+  "industry": "timeseries",
+  "inner": [
+   {
+    "candidate": "naive",
+    "status": "completed",
+    "scores": {
+     "mae": 2551.4533124688924,
+     "rmse": 23152.266213871215,
+     "rmspe": 348.5213192960762
+    }
+   },
+   {
+    "candidate": "linear",
+    "status": "completed",
+    "scores": {
+     "mae": 2551.266684462342,
+     "rmse": 23152.25025191116,
+     "rmspe": 348.5473650343629
+    }
+   },
+   {
+    "candidate": "linear_cv",
+    "status": "completed",
+    "scores": {
+     "mae": 2546.7393050553,
+     "rmse": 23152.06217077789,
+     "rmspe": 349.71864813861845
+    }
+   },
+   {
+    "candidate": "derived",
+    "status": "completed",
+    "scores": {
+     "mae": 2555.5312243820313,
+     "rmse": 23152.06210573092,
+     "rmspe": 349.06088630570906
+    }
+   },
+   {
+    "candidate": "lightgbm",
+    "status": "completed",
+    "scores": {
+     "mae": 1130.8028642698728,
+     "rmse": 23118.48885992728,
+     "rmspe": 16.553748182193637
+    }
+   },
+   {
+    "candidate": "ts_entity_mean",
+    "status": "completed",
+    "scores": {
+     "mae": 894.6001559522977,
+     "rmse": 12324.738333728603,
+     "rmspe": 21.486283106583265
+    }
+   },
+   {
+    "candidate": "ts_entity_median",
+    "status": "completed",
+    "scores": {
+     "mae": 724.0806029851957,
+     "rmse": 11867.994559186722,
+     "rmspe": 2.6048411791687176
+    }
+   },
+   {
+    "candidate": "ts_seasonal_naive",
+    "status": "completed",
+    "scores": {
+     "mae": 340.9795266120259,
+     "rmse": 3173.901310355375,
+     "rmspe": 4.343442421639402
+    }
+   },
+   {
+    "candidate": "ts_drift",
+    "status": "completed",
+    "scores": {
+     "mae": 1023.5643300133493,
+     "rmse": 9973.456345876994,
+     "rmspe": 88.91106516551176
+    }
+   }
+  ],
+  "test_scores": {
+   "mae": 707.386167412477,
+   "rmse": 15250.996880232218,
+   "rmspe": 3.5816825095191493
+  },
+  "test_support": 75980,
+  "sealed_smape_pct": 46.5703,
+  "asof_smape_pct": 46.5703,
+  "roundclip_probe_smape_pct": 46.5684,
+  "refit": null,
+  "prework_seconds": 32.07550786099455,
+  "seconds": 137.46848925799713,
+  "verified": true,
+  "env_warnings": [],
+  "warnings": [
+   "the sealed test partition has now been scored 5 times for this manifest (train_final_scoring=3): models were fitted again after earlier test scores were visible \u2014 treat the first run's test estimate as the unbiased one"
+  ],
+  "consultations": 5,
+  "consultation_reasons": {
+   "train_final_scoring": 3,
+   "verify_replay": 2
+  },
+  "config": {
+   "task": "regression",
+   "features": [
+    "page"
+   ],
+   "entity_columns": [
+    "page"
+   ],
+   "selection_metric": "rmspe",
+   "budget_seconds": 3600,
+   "categorical_strategy": "auto",
+   "boosting": true,
+   "timeseries_classics": true,
+   "derived": [
+    {
+     "name": "dow",
+     "operation": "day_of_week",
+     "columns": [
+      "date"
+     ]
+    },
+    {
+     "name": "month",
+     "operation": "month",
+     "columns": [
+      "date"
+     ]
+    },
+    {
+     "name": "year",
+     "operation": "year",
+     "columns": [
+      "date"
+     ]
+    }
+   ]
+  },
+  "manifest_hash": "ea6309e954495662919377ae15f12938a6313dca4248d5ddf5ec3a5f50166a05"
+ },
+ "C_rolling": {
+  "rung": "C_rolling",
+  "version": 5,
+  "note": "+ grouped rolling stats (page) w7 mean / w28 median+std / (page x dow) w8 mean",
+  "selected": "ts_entity_median",
+  "selection_metric": "rmspe",
+  "industry": "timeseries",
+  "inner": [
+   {
+    "candidate": "naive",
+    "status": "completed",
+    "scores": {
+     "mae": 2551.4533124688924,
+     "rmse": 23152.266213871215,
+     "rmspe": 348.5213192960762
+    }
+   },
+   {
+    "candidate": "linear",
+    "status": "completed",
+    "scores": {
+     "mae": 1011.3192939680362,
+     "rmse": 11379.759958219764,
+     "rmspe": 68.13710000404143
+    }
+   },
+   {
+    "candidate": "linear_cv",
+    "status": "completed",
+    "scores": {
+     "mae": 943.4078012799807,
+     "rmse": 11611.859183020448,
+     "rmspe": 55.12441844726466
+    }
+   },
+   {
+    "candidate": "derived",
+    "status": "completed",
+    "scores": {
+     "mae": 1158.0745356071238,
+     "rmse": 11389.038503093145,
+     "rmspe": 112.64263557409468
+    }
+   },
+   {
+    "candidate": "lightgbm",
+    "status": "completed",
+    "scores": {
+     "mae": 824.1512459282387,
+     "rmse": 19379.718366119487,
+     "rmspe": 4.4594157056460775
+    }
+   },
+   {
+    "candidate": "ts_entity_mean",
+    "status": "completed",
+    "scores": {
+     "mae": 894.6001559522977,
+     "rmse": 12324.738333728603,
+     "rmspe": 21.486283106583265
+    }
+   },
+   {
+    "candidate": "ts_entity_median",
+    "status": "completed",
+    "scores": {
+     "mae": 724.0806029851957,
+     "rmse": 11867.994559186722,
+     "rmspe": 2.6048411791687176
+    }
+   },
+   {
+    "candidate": "ts_seasonal_naive",
+    "status": "completed",
+    "scores": {
+     "mae": 340.9795266120259,
+     "rmse": 3173.901310355375,
+     "rmspe": 4.343442421639402
+    }
+   },
+   {
+    "candidate": "ts_drift",
+    "status": "completed",
+    "scores": {
+     "mae": 1023.5643300133493,
+     "rmse": 9973.456345876994,
+     "rmspe": 88.91106516551176
+    }
+   }
+  ],
+  "test_scores": {
+   "mae": 707.386167412477,
+   "rmse": 15250.996880232218,
+   "rmspe": 3.5816825095191493
+  },
+  "test_support": 75980,
+  "sealed_smape_pct": 46.5703,
+  "asof_smape_pct": 46.5703,
+  "roundclip_probe_smape_pct": 46.5684,
+  "refit": null,
+  "prework_seconds": 58.19439875500393,
+  "seconds": 271.14221589300723,
+  "verified": true,
+  "env_warnings": [],
+  "warnings": [],
+  "consultations": 1,
+  "consultation_reasons": {
+   "train_final_scoring": 1
+  },
+  "config": {
+   "task": "regression",
+   "features": [
+    "page",
+    "gr7_mean",
+    "gr28_median",
+    "gr28_std",
+    "grdow8_mean"
+   ],
+   "entity_columns": [
+    "page"
+   ],
+   "selection_metric": "rmspe",
+   "budget_seconds": 3600,
+   "categorical_strategy": "auto",
+   "boosting": true,
+   "timeseries_classics": true,
+   "derived": [
+    {
+     "name": "dow",
+     "operation": "day_of_week",
+     "columns": [
+      "date"
+     ]
+    },
+    {
+     "name": "month",
+     "operation": "month",
+     "columns": [
+      "date"
+     ]
+    },
+    {
+     "name": "year",
+     "operation": "year",
+     "columns": [
+      "date"
+     ]
+    }
+   ]
+  },
+  "manifest_hash": "71b03bb4853ef1909328d54cdedeacc075ee40843465912862de891d1234ee72"
+ },
+ "D_capacity": {
+  "rung": "D_capacity",
+  "version": 6,
+  "note": "combined-best + capacity probe: + annual window + 400 rounds x 63 leaves",
+  "selected": "ts_entity_median",
+  "selection_metric": "rmspe",
+  "industry": "timeseries",
+  "inner": [
+   {
+    "candidate": "naive",
+    "status": "completed",
+    "scores": {
+     "mae": 2551.4533124688924,
+     "rmse": 23152.266213871215,
+     "rmspe": 348.5213192960762
+    }
+   },
+   {
+    "candidate": "linear",
+    "status": "completed",
+    "scores": {
+     "mae": 1042.8293643894237,
+     "rmse": 11553.565919641958,
+     "rmspe": 75.89514735400593
+    }
+   },
+   {
+    "candidate": "linear_cv",
+    "status": "completed",
+    "scores": {
+     "mae": 1013.457577419308,
+     "rmse": 11699.054553349755,
+     "rmspe": 71.3629958674504
+    }
+   },
+   {
+    "candidate": "derived",
+    "status": "completed",
+    "scores": {
+     "mae": 1131.4346535502343,
+     "rmse": 11564.763882359717,
+     "rmspe": 106.68186220867942
+    }
+   },
+   {
+    "candidate": "lightgbm",
+    "status": "completed",
+    "scores": {
+     "mae": 809.3812948832624,
+     "rmse": 19714.22191082521,
+     "rmspe": 4.899236599815835
+    }
+   },
+   {
+    "candidate": "ts_entity_mean",
+    "status": "completed",
+    "scores": {
+     "mae": 894.6001559522977,
+     "rmse": 12324.738333728603,
+     "rmspe": 21.486283106583265
+    }
+   },
+   {
+    "candidate": "ts_entity_median",
+    "status": "completed",
+    "scores": {
+     "mae": 724.0806029851957,
+     "rmse": 11867.994559186722,
+     "rmspe": 2.6048411791687176
+    }
+   },
+   {
+    "candidate": "ts_seasonal_naive",
+    "status": "completed",
+    "scores": {
+     "mae": 340.9795266120259,
+     "rmse": 3173.901310355375,
+     "rmspe": 4.343442421639402
+    }
+   },
+   {
+    "candidate": "ts_drift",
+    "status": "completed",
+    "scores": {
+     "mae": 1023.5643300133493,
+     "rmse": 9973.456345876994,
+     "rmspe": 88.91106516551176
+    }
+   }
+  ],
+  "test_scores": {
+   "mae": 707.386167412477,
+   "rmse": 15250.996880232218,
+   "rmspe": 3.5816825095191493
+  },
+  "test_support": 75980,
+  "sealed_smape_pct": 46.5703,
+  "asof_smape_pct": 46.5703,
+  "roundclip_probe_smape_pct": 46.5684,
+  "refit": null,
+  "prework_seconds": 74.51903057900199,
+  "seconds": 363.72568787800265,
+  "verified": true,
+  "env_warnings": [],
+  "warnings": [],
+  "consultations": 1,
+  "consultation_reasons": {
+   "train_final_scoring": 1
+  },
+  "config": {
+   "task": "regression",
+   "features": [
+    "page",
+    "gr7_mean",
+    "gr28_median",
+    "gr28_std",
+    "grdow8_mean",
+    "gr365_mean"
+   ],
+   "entity_columns": [
+    "page"
+   ],
+   "selection_metric": "rmspe",
+   "budget_seconds": 3600,
+   "categorical_strategy": "auto",
+   "boosting": true,
+   "timeseries_classics": true,
+   "derived": [
+    {
+     "name": "dow",
+     "operation": "day_of_week",
+     "columns": [
+      "date"
+     ]
+    },
+    {
+     "name": "month",
+     "operation": "month",
+     "columns": [
+      "date"
+     ]
+    },
+    {
+     "name": "year",
+     "operation": "year",
+     "columns": [
+      "date"
+     ]
+    }
+   ],
+   "boosting_rounds": 400,
+   "boosting_leaves": 63
+  },
+  "manifest_hash": "8a280f608c48452e3f38e0abac3a70d02811c9d6ea6d19eab82c772857231a1a"
+ },
+ "E_tweedie_probe": {
+  "rung": "E_tweedie_probe",
+  "version": 5,
+  "note": "objective probe: C config + Tweedie(p=1.25) per the pre-seal SB rec",
+  "selected": "ts_entity_median",
+  "selection_metric": "rmspe",
+  "industry": "timeseries",
+  "inner": [
+   {
+    "candidate": "naive",
+    "status": "completed",
+    "scores": {
+     "mae": 2551.4533124688924,
+     "rmse": 23152.266213871215,
+     "rmspe": 348.5213192960762
+    }
+   },
+   {
+    "candidate": "linear",
+    "status": "completed",
+    "scores": {
+     "mae": 1011.3192939680362,
+     "rmse": 11379.759958219764,
+     "rmspe": 68.13710000404143
+    }
+   },
+   {
+    "candidate": "linear_cv",
+    "status": "completed",
+    "scores": {
+     "mae": 943.4078012799807,
+     "rmse": 11611.859183020448,
+     "rmspe": 55.12441844726466
+    }
+   },
+   {
+    "candidate": "derived",
+    "status": "completed",
+    "scores": {
+     "mae": 1158.0745356071238,
+     "rmse": 11389.038503093145,
+     "rmspe": 112.64263557409468
+    }
+   },
+   {
+    "candidate": "lightgbm",
+    "status": "completed",
+    "scores": {
+     "mae": 760.5447107762043,
+     "rmse": 17976.640077060205,
+     "rmspe": 6.841723720978587
+    }
+   },
+   {
+    "candidate": "ts_entity_mean",
+    "status": "completed",
+    "scores": {
+     "mae": 894.6001559522977,
+     "rmse": 12324.738333728603,
+     "rmspe": 21.486283106583265
+    }
+   },
+   {
+    "candidate": "ts_entity_median",
+    "status": "completed",
+    "scores": {
+     "mae": 724.0806029851957,
+     "rmse": 11867.994559186722,
+     "rmspe": 2.6048411791687176
+    }
+   },
+   {
+    "candidate": "ts_seasonal_naive",
+    "status": "completed",
+    "scores": {
+     "mae": 340.9795266120259,
+     "rmse": 3173.901310355375,
+     "rmspe": 4.343442421639402
+    }
+   },
+   {
+    "candidate": "ts_drift",
+    "status": "completed",
+    "scores": {
+     "mae": 1023.5643300133493,
+     "rmse": 9973.456345876994,
+     "rmspe": 88.91106516551176
+    }
+   }
+  ],
+  "test_scores": {
+   "mae": 707.386167412477,
+   "rmse": 15250.996880232218,
+   "rmspe": 3.5816825095191493
+  },
+  "test_support": 75980,
+  "sealed_smape_pct": 46.5703,
+  "asof_smape_pct": 46.5703,
+  "roundclip_probe_smape_pct": 46.5684,
+  "refit": null,
+  "prework_seconds": 59.53476366499672,
+  "seconds": 277.1966287109972,
+  "verified": true,
+  "env_warnings": [],
+  "warnings": [
+   "the sealed test partition has now been scored 3 times for this manifest (train_final_scoring=2): models were fitted again after earlier test scores were visible \u2014 treat the first run's test estimate as the unbiased one"
+  ],
+  "consultations": 3,
+  "consultation_reasons": {
+   "train_final_scoring": 2,
+   "verify_replay": 1
+  },
+  "config": {
+   "task": "regression",
+   "features": [
+    "page",
+    "gr7_mean",
+    "gr28_median",
+    "gr28_std",
+    "grdow8_mean"
+   ],
+   "entity_columns": [
+    "page"
+   ],
+   "selection_metric": "rmspe",
+   "budget_seconds": 3600,
+   "categorical_strategy": "auto",
+   "boosting": true,
+   "timeseries_classics": true,
+   "derived": [
+    {
+     "name": "dow",
+     "operation": "day_of_week",
+     "columns": [
+      "date"
+     ]
+    },
+    {
+     "name": "month",
+     "operation": "month",
+     "columns": [
+      "date"
+     ]
+    },
+    {
+     "name": "year",
+     "operation": "year",
+     "columns": [
+      "date"
+     ]
+    }
+   ],
+   "boosting_objective": "tweedie",
+   "tweedie_variance_power": 1.25
+  },
+  "manifest_hash": "71b03bb4853ef1909328d54cdedeacc075ee40843465912862de891d1234ee72"
+ }
+}
