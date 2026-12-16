@@ -51,6 +51,7 @@ from studio.trainer import (
     _matrix,
     _resolve_native,
     _xgboost_available,
+    default_budget_seconds,
     train_baseline,
     verify_training_run,
 )
@@ -94,18 +95,26 @@ def _plain_binary_rows(n: int = 160, seed: int = 37) -> list[dict[str, Any]]:
 # ===========================================================================
 
 
-def test_budget_cap_raised_to_14400_default_stays_ten() -> None:
+def test_budget_cap_14400_and_the_row_scaled_default() -> None:
     """KC12b measured the Criteo 5M×79 rung exceeding the old 3600s cap on a
     51GB VM ("the next wall is the BUDGET CAP, not memory") while 2M fit
-    inside its 1393s×1.5 estimate — big-RAM machines want bigger budgets.
-    The cap moves to 14400; the DEFAULT stays 10 (only the cap moved)."""
+    inside its 1393s×1.5 estimate — the cap is 14400. Wave 12 (B2, Panel-3
+    blocker #7) RETIRED the fixed 10s default: unset budgets now resolve to
+    the deterministic row-scaled ladder (small data 600s, up to the cap),
+    disclosed on every defaulted run — KC3 measured the old default 10
+    starving 'linear' so the naive constant won at AUC 0.500 with zero
+    headline warnings, and KC12b measured the silent tier cost at −0.036
+    AUC on top of a budget the operator never chose."""
     config = TrainingConfig(task="classification", features=["x"], budget_seconds=14400)
     assert config.budget_seconds == 14400
     # The old cap's own value stays legal (KC12b's 5M rung asks for MORE than
     # 3600 — 3600 itself was never the problem).
     assert TrainingConfig(task="classification", features=["x"], budget_seconds=3600).budget_seconds == 3600
-    # The default is unchanged: budget-starvation tests elsewhere pin it.
-    assert TrainingConfig(task="classification", features=["x"]).budget_seconds == 10
+    # The default is now UNSET (None) — the row-scaled ladder resolves it
+    # (the old fixed default 10 was the silent trap the panel priced).
+    assert TrainingConfig(task="classification", features=["x"]).budget_seconds is None
+    assert default_budget_seconds(80) == 600.0  # small data: the ladder's floor
+    assert default_budget_seconds(45_840_617) == 14400.0  # Criteo's full size: the cap
     # The bound itself is still enforced at the new max.
     with pytest.raises(ValueError):
         TrainingConfig(task="classification", features=["x"], budget_seconds=14400.5)

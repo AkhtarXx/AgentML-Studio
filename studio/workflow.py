@@ -13,6 +13,7 @@ from services.orchestrator_service.orchestrator import HarnessOrchestrator, Orch
 from studio.datalake import DataLake
 from studio.lineage import canonical_json
 from studio.trainer import TrainingConfig, train_baseline, verify_training_run
+from studio.trainer import resolve_default_budget
 
 
 class Objective(BaseModel):
@@ -124,8 +125,14 @@ def run_workflow(lake: DataLake, dataset, version, workflow: Workflow):
                         output = manifest.model_dump(mode="json")
                     case "train":
                         manifest = SplitManifest.model_validate(deps["split"])
-                        config = objective.training.model_copy(update={
-                            "budget_seconds": min(objective.training.budget_seconds, max(.001, deadline-time.monotonic())),
+                        # Wave 12 (B2): an unset training budget resolves to
+                        # the trainer's row-scaled ladder BEFORE the workflow's
+                        # own wall-clock cap applies (a None budget would crash
+                        # the min(); the ladder is the same default
+                        # train_baseline itself resolves).
+                        training = resolve_default_budget(objective.training, len(rows))
+                        config = training.model_copy(update={
+                            "budget_seconds": min(training.budget_seconds, max(.001, deadline-time.monotonic())),
                         })
                         output = train_baseline(rows, manifest, config)
                     case "verify":

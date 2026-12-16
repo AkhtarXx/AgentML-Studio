@@ -144,14 +144,20 @@ class TrainingConfig(BaseModel):
     # because the hatch was implemented for value screens only).
     confirmed_features: list[str] = Field(default_factory=list)
     sentinels: list[str] = Field(default_factory=list)
-    # Wave 10 (fix 1, KC12b — the Criteo 5M measurement): the training-budget
-    # CAP moves 3600 → 14400. KC12b's Colab campaign measured the 5M×79-col
-    # rung exceeding the old 3600s cap on a 51GB VM ("the 5M rung remains
-    # budget-capped — the next wall is the BUDGET CAP, not memory") while the
-    # 2M rung fit inside its 1393s×1.5 full-capacity estimate, so big-RAM
-    # machines want bigger budgets; 14400s (4h) unblocks the Criteo 5M/10M
-    # rungs. The DEFAULT stays 10 — only the cap moved.
-    budget_seconds: float = Field(default=10, gt=0, le=14400)
+    # Wave 12 (B2, Panel-3 blocker #7 — "budget default honesty"; the KC12b
+    # −0.036 AUC silent-tier lesson): the fixed 10s default is RETIRED.
+    # ``None`` (the new default) means "unset" — train_baseline resolves it
+    # to the deterministic, row-scaled ladder ``default_budget_seconds``
+    # (small data 600s, scaling up to the 14400 cap; disclosed on every
+    # defaulted run). The old fixed 10 was the trap the panel priced: KC3
+    # measured it starving 'linear' on wide data so the naive constant won
+    # at AUC 0.500 with zero headline warnings, and KC12b measured the
+    # tier/capacity cost at −0.036 AUC on top of a budget the operator
+    # never chose. An EXPLICIT budget_seconds is honored exactly as before
+    # — byte-identical runs. The wave-10 CAP stands at 14400 (KC12b: the
+    # Criteo 5M×79 rung exceeded the old 3600s cap on a 51GB VM while 2M
+    # fit inside its 1393s×1.5 estimate; 14400s unblocks the 5M/10M rungs).
+    budget_seconds: float | None = Field(default=None, gt=0, le=14400)
     min_group: int = Field(default=5, ge=5)
     group_report: str | None = None
     intended_use: str = ""
@@ -319,6 +325,56 @@ class TrainingConfig(BaseModel):
     # entity column is missing (the group column or a declared
     # entity_column resolves it).
     timeseries_classics: bool = False
+
+
+# --- Wave 12 (B2, Panel-3 blocker #7): the row-scaled budget default ------------
+
+
+#: The unset-``budget_seconds`` ladder. When the config leaves the budget
+#: unset, ``train_baseline`` resolves it to the first rung whose row bound
+#: covers the manifest row count (else the cap) — a deterministic function
+#: of the row count, disclosed on every defaulted run so the budget the run
+#: actually used is never a silent choice. Rung sizing follows the
+#: campaign's own measurements: 600s covers every small-data pool the
+#: corpus ran and clears the largest measured small-data pre-work (KC7:
+#: 718s of unbudgeted screen pre-work billed by a default-10 run), 1800s
+#: the ~1M-row rungs (KC12b's 1M×79 fit comfortably), 3600s the ≤5M rungs
+#: (the historical cap; KC12's 500k×469 refit completed at 1250.9s), 7200s
+#: the ≤20M rungs, and the 14400 cap above that (KC12b: the Criteo 5M rung
+#: exceeded 3600 on a 51GB VM — big-RAM machines want bigger budgets).
+_BUDGET_LADDER: tuple[tuple[int, float], ...] = (
+    (100_000, 600.0),
+    (1_000_000, 1800.0),
+    (5_000_000, 3600.0),
+    (20_000_000, 7200.0),
+)
+_BUDGET_LADDER_CAP = 14400.0
+
+
+def default_budget_seconds(row_count: int) -> float:
+    """The unset-``budget_seconds`` default for ``row_count`` training rows.
+
+    Wave 12 (B2, Panel-3 blocker #7): the deterministic row-scaled ladder —
+    the first :data:`_BUDGET_LADDER` rung whose row bound covers the count,
+    else :data:`_BUDGET_LADDER_CAP`. Disclosed in the report on every
+    defaulted run (the ladder note + the resolved value in the config dump).
+    """
+    for bound, seconds in _BUDGET_LADDER:
+        if row_count <= bound:
+            return seconds
+    return _BUDGET_LADDER_CAP
+
+
+def resolve_default_budget(config: TrainingConfig, row_count: int) -> TrainingConfig:
+    """Resolve an unset ``budget_seconds`` to the row-scaled ladder (wave-12 B2).
+
+    An explicit budget passes through UNTOUCHED (byte-identical runs); only
+    ``None`` resolves. The resolved value lands in the run's config dump —
+    the budget the run actually used is recorded, never silent.
+    """
+    if config.budget_seconds is not None:
+        return config
+    return config.model_copy(update={"budget_seconds": default_budget_seconds(row_count)})
 
 
 class CalibrationArm(BaseModel):
@@ -1989,6 +2045,64 @@ def _plan_boost_refit(train_rows_count, fit_rows_count, inner_seconds, width, na
     return plan
 
 
+def capacity_notice(config, refit_report, fallback_warning, joint_plan_warning,
+                    joint_archived):
+    """Wave 12 (B2, Panel-3 blocker #7): the TOP-OF-REPORT capacity disclosure.
+
+    ANY refit capacity downgrade — the cell-tier scaling (``decision ==
+    "cell_tier"``), the inner-fit fallback, the joint member plan's
+    archives, or the final-refit timeout that ships the naive constant —
+    becomes the report's FIRST block (``capacity_notice``), in addition to
+    the existing warnings. KC12b's lesson: the Criteo 1M/2M rungs ran the
+    20/15 cell-tier refit with a −0.036 AUC capacity cost that was never
+    headlined; from this wave the downgrade is the first thing a reader
+    sees, with the reason and the remedy in one line. ``None`` on every
+    full-capacity run (including the ``time_headroom`` keep — that is the
+    fix-8 SUCCESS, not a downgrade) — byte-identical reports there.
+    """
+    events: list[str] = []
+    if refit_report is not None and refit_report.get("decision") == "cell_tier":
+        tier = (_REFIT_SCALE_DEEP_CELLS if refit_report["rounds"] == 20
+                else _REFIT_SCALE_CELLS)
+        events.append(
+            f"the final refit ran {refit_report['rounds']}/{refit_report['leaves']} "
+            f"rounds/leaves instead of the configured {config.boosting_rounds}/"
+            f"{config.boosting_leaves} because ~{refit_report['estimated_cells']:,} matrix "
+            f"cells exceed the {tier:,} cell tier and the full-capacity estimate exceeded "
+            f"the remaining budget_seconds={config.budget_seconds:g} (KC12b: this exact "
+            f"silent downgrade cost −0.036 AUC at the Criteo 1M/2M rungs)"
+        )
+    if refit_report is not None and refit_report.get("mode") == "inner_fit_fallback":
+        events.append(
+            f"the final refit was SKIPPED — the scaled {refit_report['rounds']}/"
+            f"{refit_report['leaves']} refit on ~{refit_report['estimated_cells']:,} matrix "
+            f"cells was estimated to exceed the remaining budget_seconds="
+            f"{config.budget_seconds:g}, so the run ships the INNER-FIT model (fitted on "
+            "the inner-train partition, not the full training partition; KC14 CTP measured "
+            "the structurally-unrunnable shape)"
+        )
+    if joint_plan_warning is not None:
+        names = ", ".join(sorted(joint_archived)) or "some"
+        events.append(
+            f"ensemble member refits were planned jointly against the remaining "
+            f"budget_seconds={config.budget_seconds:g} and archived member(s) [{names}] "
+            "without a full-capacity refit (KC12c: under a binding budget the plan archives "
+            "members rather than destroying the selected member's capacity)"
+        )
+    if fallback_warning is not None:
+        events.append(
+            f"the selected model's final refit TIMED OUT against "
+            f"budget_seconds={config.budget_seconds:g} — the shipped model is the naive "
+            "constant (the sealed test scores are for a constant)"
+        )
+    if not events:
+        return None
+    return (
+        "CAPACITY NOTICE: " + "; ".join(events)
+        + " — raise budget_seconds (or reduce features) to restore full capacity"
+    )
+
+
 def harness_payload(dataset: str, rows: list[dict], target: str, *,
                     test_partition_columns: list[str] | None = None):
     """Primary harness payload with the label pinned.
@@ -3338,6 +3452,17 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     anyway and sealed 0.28110 vs KC14's 0.29091 — the wave-7-caused
     regression).
 
+    Wave 12 (B2 — the budget-honest default, Panel-3 blocker #7): an UNSET
+    ``budget_seconds`` resolves to the deterministic row-scaled ladder
+    (:func:`default_budget_seconds` — small data 600s up to the 14400 cap),
+    disclosed as the first warnings item and recorded in the config dump;
+    explicit budgets are honored exactly as before (byte-identical). ANY
+    refit capacity downgrade now also becomes the report's FIRST block —
+    ``capacity_notice`` (``"CAPACITY NOTICE: the final refit ran 40/15 not
+    120/31 because ..."``) — in addition to the existing warnings: KC12b
+    measured the silent 20/15 cell-tier cost at −0.036 AUC on the Criteo
+    1M/2M rungs; the key is absent on every full-capacity run.
+
     Wave 11 (the trainer-fixes batch — every default keeps the current
     behavior, byte-identical): ``target_transform`` records a prep-chain
     log1p target (KC15b/KC14c) — the run's sealed predictions, sealed
@@ -3353,6 +3478,15 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     predict load exactly like inline models).
     """
     verify_split_manifest(manifest, rows)
+    # Wave 12 (B2, Panel-3 blocker #7): resolve an UNSET budget to the
+    # row-scaled ladder before anything reads it (the deadline, the
+    # warnings, the refit plan, the artifact's config dump). Explicit
+    # budgets pass through untouched — byte-identical runs; a defaulted
+    # run discloses the resolved value (the ladder warning below + the
+    # recorded config dump).
+    budget_defaulted = config.budget_seconds is None
+    if budget_defaulted:
+        config = resolve_default_budget(config, len(rows))
     started = time.monotonic()
     deadline = started + config.budget_seconds
     if config.task != "regression" and config.boosting_objective != "regression_l1":
@@ -3715,6 +3849,9 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     # (None on ample-budget runs — the plan bound nothing, artifacts and
     # reports stay byte-identical to the pre-wave-11 path).
     joint_plan_warning = None
+    # Wave 12 (B2, blocker #7): the archived member names riding the joint
+    # plan — data for the top-of-report capacity notice (never only prose).
+    joint_archived: list[str] = []
     # Wave 8 (fix 3, KC13b: "the remaining 0.0042 is ensembling"; KC14:
     # Porto 1st = 6-model blend, Allstate 1st = 81 models stacked): the
     # active ensembling tier. Members are refit on the FULL training
@@ -3929,6 +4066,7 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                         "0.4642→0.5109 logloss — 'under a binding budget the blend tier doesn't just "
                         "fail, it destroys the selected member's capacity')"
                     )
+                    joint_archived = list(plan_archived)
                     ensemble_block["member_budget_plan"] = {
                         "reason": "joint_member_budget_plan",
                         "selection_rule": (
@@ -4238,6 +4376,22 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             "carries both the space and the factor"
         )
     report_warnings = [
+        # Wave 12 (B2, Panel-3 blocker #7): the row-scaled default's
+        # disclosure — the operator must know the budget was chosen for
+        # them (the old fixed 10 was silent; KC3 measured it starving the
+        # pool so the naive constant won). Absent on every explicit-budget
+        # run — byte-identical warnings there.
+        *(
+            [
+                f"budget_seconds defaulted to {config.budget_seconds:g} by the row-scaled default "
+                f"ladder ({len(rows)} training rows; ladder: <=100k -> 600s, <=1M -> 1800s, "
+                f"<=5M -> 3600s, <=20M -> 7200s, above -> the 14400s cap) — set budget_seconds "
+                "explicitly to pin it (KC3: the old fixed default 10 starved 'linear' so the naive "
+                "constant won at AUC 0.500)"
+            ]
+            if budget_defaulted
+            else []
+        ),
         *split_warn,
         *([fallback_warning] if fallback_warning else []),
         *([starvation_warning] if starvation_warning else []),
@@ -4361,7 +4515,12 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             + "; ".join(f"{column}: {reason}" for column, reason in sorted(policy_overrides.items()))
             + " — `check`'s exit-2 policy list is unchanged; this is the trainer's intake, not the gate"
         )
-    return {
+    # Wave 12 (B2, Panel-3 blocker #7): the capacity notice is the report's
+    # FIRST block — before the dataset, the scores, everything — so a
+    # refit downgrade can never hide below the fold again (KC12b: the
+    # −0.036 AUC tier cost was carried by a warnings-channel string only).
+    # None on every full-capacity run: the key is absent, byte-identical.
+    report = {
         "dataset": manifest.dataset, "version": manifest.version, "industry": industry, "numpy": np.__version__,
         "dependencies": _dependency_versions(),
         "manifest_hash": manifest.manifest_hash, "train_hash": manifest.train_hash, "test_hash": manifest.test_hash,
@@ -4397,6 +4556,11 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         "warnings": report_warnings,
         "seconds": time.monotonic()-started,
     }
+    notice = capacity_notice(config, refit_report, fallback_warning,
+                             joint_plan_warning, joint_archived)
+    if notice is not None:
+        report = {"capacity_notice": notice, **report}
+    return report
 
 
 
