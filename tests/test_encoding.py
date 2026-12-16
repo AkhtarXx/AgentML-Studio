@@ -37,6 +37,37 @@ def test_out_of_fold_encoding_does_not_invent_signal_from_noise() -> None:
     assert abs(roc_auc_score(train.y, oof) - 0.5) < 0.05  # out-of-fold stays at chance
 
 
+def test_count_encoding_of_noise_carries_no_target_signal() -> None:
+    """Wave 12 C (R2 §7 build #1's planted-noise extension): the count map is
+    target-free by construction — random-column counts must not move AUC, the
+    same law the OOF-TE column obeys."""
+    from sklearn.metrics import roc_auc_score
+
+    rng = np.random.default_rng(1)
+    n = 4000
+    train = pd.DataFrame({"noise_id": rng.integers(0, 1500, n).astype(str),
+                          "y": (rng.random(n) < 0.3).astype(int)})
+    enc = Encoder(target="y")
+    out = enc.fit_transform(train)
+    assert abs(roc_auc_score(train.y, out["noise_id_count"]) - 0.5) < 0.05
+
+
+def test_shared_oof_core_is_pandas_free_and_replay_exact() -> None:
+    """Wave 12 C: the shared OOF core (the Encoder, the target_encode action
+    and the trainer's TE arm all import it) needs no pandas and reproduces
+    the same values for the same seed — the replay contract."""
+    from studio.encoding import out_of_fold_target_encode
+
+    rng = np.random.default_rng(2)
+    keys = [str(value) for value in rng.integers(0, 40, 300)]
+    y = rng.random(300)
+    first = out_of_fold_target_encode(keys, y, folds=5, seed=3)
+    second = out_of_fold_target_encode(keys, y, folds=5, seed=3)
+    assert list(first) == list(second)
+    other = out_of_fold_target_encode(keys, y, folds=5, seed=4)
+    assert not np.allclose(first, other)
+
+
 def test_counts_rare_missing_group_relative_unseen_and_persistence(tmp_path) -> None:
     train = pd.DataFrame({"city": ["a"] * 60 + ["b"] * 39 + ["z"],
                           "merchant": ["m1", "m2"] * 50,

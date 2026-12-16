@@ -34,6 +34,7 @@ from studio.actions import (  # noqa: F401  (imported for registration side effe
     clean,
     derive,
     domain,
+    encode,
     missing,
     reshape,
     schema,
@@ -59,4 +60,5 @@ __all__ = [
     "derive",
     "domain",
     "split",
+    "encode",
 ]

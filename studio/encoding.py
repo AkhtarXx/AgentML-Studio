@@ -168,39 +168,82 @@ class Encoder:
         return cls(**json.loads(Path(path).read_text(encoding="utf-8")))
 
 
-def _target_map(levels: Any, y: Any) -> dict[str, Any]:
-    """Smoothed mean per level: lambda = n/(m+n), m = var_level/var_all (scikit-learn smooth='auto')."""
+def _target_map(levels: Any, y: Any, smooth: float | None = None) -> dict[str, Any]:
+    """Smoothed mean per level: lambda = n/(m+n), m = var_level/var_all (scikit-learn smooth='auto').
+
+    Wave 12 C: pandas-free (the shared math for the Encoder, the ``target_encode``
+    prep action and the trainer's TE arm — one vocabulary, one implementation).
+    ``smooth=None`` keeps the empirical-Bayes m (scikit-learn ``smooth='auto'``);
+    a fixed number pins m — the Micci-Barreca k/f convention (category_encoders'
+    ``min_samples_leaf``/``smoothing`` pair).
+    """
+    y = np.asarray(y, dtype=float)
+    keys = [str(value) for value in levels]
     keep = ~np.isnan(y)
-    levels, y = levels[keep], y[keep]
+    y, keys = y[keep], [key for key, keep_key in zip(keys, keep) if keep_key]
     prior = float(np.mean(y)) if len(y) else 0.0
     tau2 = float(np.var(y)) if len(y) > 1 else 0.0
+    buckets: dict[str, list[float]] = {}
+    for key, value in zip(keys, y):
+        buckets.setdefault(key, []).append(float(value))
     mapping = {}
-    if len(y):
-        frame = _pandas().DataFrame({"level": levels.to_numpy(), "y": y})
-        for level, block in frame.groupby("level")["y"]:
-            n = len(block)
-            sigma2 = float(np.var(block))
+    for key, block in buckets.items():
+        numbers = np.asarray(block)
+        n = len(block)
+        if smooth is None:
+            sigma2 = float(np.var(numbers)) if n > 1 else 0.0
             m = sigma2 / tau2 if tau2 > 0 else 0.0
-            lam = n / (m + n)
-            mapping[str(level)] = lam * float(block.mean()) + (1 - lam) * prior
+        else:
+            m = float(smooth)
+        lam = n / (m + n)
+        mapping[key] = lam * float(np.mean(numbers)) + (1 - lam) * prior
     return {"prior": prior, "levels": mapping}
+
+
+def out_of_fold_target_encode(keys: Any, y: Any, *, group_keys: Any = None, folds: int = 5,
+                              seed: int = 0, smooth: float | None = None) -> np.ndarray:
+    """The shared OOF-TE core: each row is encoded by a map fitted on the OTHER folds.
+
+    Wave 12 C (R2 §2.4 contract, one implementation for every consumer — the
+    Encoder, the ``target_encode`` action, the trainer's TE arm):
+
+    * entity-grouped folds when ``group_keys`` is given — a group/entity is
+      never split across folds (else row i's own label leaks through its own
+      group mean);
+    * the SAME seeded permutation the Encoder always used (row mode:
+      ``default_rng(seed).permutation(n) % folds``; group mode: the
+      permutation of first-seen unique group keys);
+    * empirical-Bayes smoothing via :func:`_target_map` (or a fixed ``smooth``);
+    * prior fallback for levels unseen in a fold's fitting rows.
+
+    Pure numpy/stdlib — no pandas (the trainer's minimal environment and the
+    action layer import this exact math; the sklearn-equivalence regression
+    pins the smoothing semantics).
+    """
+    keys = [str(value) for value in keys]
+    y = np.asarray(y, dtype=float)
+    rng = np.random.default_rng(seed)
+    if group_keys is not None:
+        grouped = [str(value) for value in group_keys]
+        unique = list(dict.fromkeys(grouped))  # first-seen order (the .unique() convention)
+        fold_of = dict(zip(unique, (rng.permutation(len(unique)) % folds).tolist()))
+        fold = np.asarray([fold_of[key] for key in grouped])
+    else:
+        fold = rng.permutation(len(keys)) % folds
+    out = np.empty(len(keys))
+    keys_array = np.asarray(keys, dtype=object)
+    for held_fold in range(folds):
+        held = fold == held_fold
+        mapping = _target_map(keys_array[~held], y[~held], smooth)
+        levels = mapping["levels"]
+        out[held] = [levels.get(key, mapping["prior"]) for key in keys_array[held]]
+    return out
 
 
 def _out_of_fold(frame: Any, column: str, y: Any, group: str | None, folds: int, seed: int) -> Any:
     """Each train row is encoded by a map fitted on the other folds (whole entities per fold)."""
     pd = _pandas()
-    levels = frame[column].astype("string").fillna("__missing__").reset_index(drop=True)
-    rng = np.random.default_rng(seed)
-    if group is not None:
-        keys = frame[group].astype("string").fillna("__missing__").reset_index(drop=True)
-        unique = keys.unique()
-        fold_of = dict(zip(unique, rng.permutation(len(unique)) % folds))
-        fold = keys.map(fold_of).to_numpy()
-    else:
-        fold = rng.permutation(len(frame)) % folds
-    out = np.empty(len(frame))
-    for k in range(folds):
-        held = fold == k
-        mapping = _target_map(levels[~held], y[~held])
-        out[held] = levels[held].map(mapping["levels"]).astype(float).fillna(mapping["prior"]).to_numpy()
-    return pd.Series(out, index=frame.index)
+    levels = frame[column].astype("string").fillna("__missing__")
+    group_keys = (frame[group].astype("string").fillna("__missing__") if group is not None else None)
+    encoded = out_of_fold_target_encode(levels, y, group_keys=group_keys, folds=folds, seed=seed)
+    return pd.Series(encoded, index=frame.index)

@@ -27,6 +27,11 @@ from libs.harness_core.training_split import SplitManifest, build_split_manifest
 from services.orchestrator_service.orchestrator import HarnessOrchestrator, OrchestrationRequest
 from studio.actions import parse_datetime
 from studio.actions.derive import grouped_rolling_values, haversine_km
+# Wave 12 C (fixes 1-3): the shared encoding math — the SAME OOF-TE core the
+# Encoder and the target_encode action speak (R2 §2.3: "the gap is wiring,
+# not math" — one implementation, three consumers, no drift possible).
+from studio.actions.encode import interaction_level as _interaction_level
+from studio.encoding import _target_map, out_of_fold_target_encode
 from studio.holdout_ledger import (
     TRAIN_FINAL_SCORING,
     VERIFY_REPLAY,
@@ -78,6 +83,18 @@ class Feature(BaseModel):
         # (entity, *groups) and the causal order is the manifest's time
         # column, exactly like ``lag``.
         "rolling_stat",
+        # Wave 12 C (fix 3, R2 §7 build #3 — the Allstate winner's move):
+        # the interaction ops. ``concat_values`` joins 2-3 categorical columns
+        # into one lexical level column (the winner's 2/3-way interactions;
+        # missing members render as "__missing__") — the concat output is an
+        # ordinary categorical column downstream and inherits the trainer's
+        # categorical arbitration by construction. ``multiply``/``divide``
+        # are OpenFE's numeric binary operators [V, ICML 2023] over 2-column
+        # pairs (None-poisoned; divide by zero -> None). Pure per-row
+        # functions — no fitting, so per-partition derivation is correct —
+        # and one vocabulary with the ``interaction_features`` prep action's
+        # naming (``{a}__cat__{b}`` / ``{a}__x__{b}`` / ``{a}__div__{b}``).
+        "concat_values", "multiply", "divide",
     ]
     columns: list[str] = Field(min_length=1, max_length=4)
     # Fix wave 7 (KC15): the rolling window (past observations per cell) and
@@ -115,7 +132,13 @@ class TrainingConfig(BaseModel):
     # metric anywhere — selection_metric offers brier/auc/mae/rmse/logloss
     # only" while Prudential's metric IS QWK) and "rmspe" for regression
     # (KC12: "binary logloss not selectable" on Criteo; Rossmann's metric).
-    selection_metric: Literal["auto", "brier", "auc", "mae", "rmse", "logloss", "qwk", "rmspe"] = "auto"
+    # Wave 12 C (fix 5, KC17) adds "smape" for regression — Web Traffic's
+    # metric, priced at ~2.4 sealed SMAPE points on that comp (the rmspe
+    # proxy shipped the per-entity median over the seasonal-naive the tool
+    # itself carried; the zero-denominator convention: rows where target
+    # and prediction are both 0 contribute 0).
+    selection_metric: Literal["auto", "brier", "auc", "mae", "rmse", "logloss", "qwk", "rmspe",
+                              "smape"] = "auto"
     # Fix wave 3 (KC4 HHP §3.4): the regression boosted candidate's objective.
     # "regression_l1" (default, unchanged) | "regression" (L2) | "tweedie".
     # The fixed-L1 LightGBM predicted ~0 for everyone on the 84.5%-zero
@@ -325,6 +348,61 @@ class TrainingConfig(BaseModel):
     # entity column is missing (the group column or a declared
     # entity_column resolves it).
     timeseries_classics: bool = False
+    # Wave 12 C (fix 1 — R2 §7 build #1, KC14 §CTP: "+0.01236 AUC from count
+    # features alone"): frequency/count encoding joins the trainer's matrix
+    # path. Each named column gains an ``{col}_count`` numeric view — the
+    # train-partition count of the row's level (missing cells are their own
+    # "__missing__" level), unseen levels -> 0 at validation/test time, the
+    # count map frozen in the encoder state for byte-identical replay.
+    # Target-free by construction (no TE-fingerprint surface); the columns
+    # must be training features. Default [] keeps every matrix byte-identical.
+    frequency_encode: list[str] = Field(default_factory=list)
+    # Wave 12 C (fix 2 — R2 §7 build #2): the OOF-TE arbitration arm. When
+    # True and the categorical arbitration runs, a THIRD matrix path
+    # competes: every categorical column as its smoothed target-mean
+    # numeric column (out-of-fold on the fit rows, the full-fit map at
+    # validation/test) INSTEAD of one-hot dummies or native codes —
+    # sklearn's TargetEncoder regime ("useful with high cardinality, where
+    # one-hot encoding would inflate the feature space" [V]). The inner
+    # split decides native vs one-hot vs TE (never a default); the §2.4
+    # contract is enforced in code: entity-grouped OOF folds (the manifest's
+    # group/entity columns never split), empirical-Bayes smoothing
+    # (smooth='auto' semantics — studio.encoding._target_map, the exact math
+    # the Encoder and the target_encode action speak), prior fallback for
+    # unseen levels, fold seed = manifest.seed frozen and recorded in the
+    # encoder state + the arbitration record. A GLOBAL (non-OOF) fit is a
+    # refusal, not a config (te_folds >= 2; in-loop target encoding
+    # inflated ROC-AUC by +2.42 points on average, 95% CI 0.62-4.89 —
+    # Sharma 2026, arXiv:2611.18598 [V]; sklearn's cross-fitting demo:
+    # train 0.858 vs test 0.634 [V]). Binary/regression only — k>2 targets
+    # fail loudly (multiclass TE needs per-class statistics).
+    target_encode: bool = False
+    te_folds: int = Field(default=5, ge=2, le=10)
+    # Wave 12 C (fix 3 — R2 §7 build #3, the Allstate residual: tool
+    # 1185.68 vs winner 1109.71 is interactions vocabulary): the budgeted
+    # interaction search. K = the number of interaction features that may
+    # SURVIVE the pruning (0 = off, byte-identical). Candidates are
+    # generated from the declared features (categorical 2-way concat pairs
+    # + numeric x,/ pairs, generation capped and disclosed), evaluated by a
+    # deterministic univariate association on the INNER-VALIDATION rows
+    # only (variance share for concat levels, |Pearson r| for arithmetic
+    # pairs — OpenFE-style coarse pruning, never the sealed test), and the
+    # survivors ride the pool arms as derived features (recorded in the
+    # report and the artifact; decision-free replay).
+    interaction_search: int = Field(default=0, ge=0, le=12)
+    # Wave 12 C (fix 4 — R2 §7 build #4, Jahrer [V]: "Input normalization
+    # for gradient-based models such as neural nets is critical. For
+    # lightgbm/xgb it does not matter"; global scaling measured ~0 — Sharma
+    # 2026 [V]): arm-scoped matrix scaling for the LINEAR arms only
+    # (linear, linear_cv). "standardize" = per-column mean/std;
+    # "rankgauss" = the Porto winner's rank -> Gaussian transform
+    # (rank -> uniform -> inverse normal CDF) on a bounded quantile grid.
+    # Fitted on the arm's own TRAINING matrix, frozen in the model artifact
+    # (verify_training_run replays it byte-identically), applied at predict;
+    # the leading intercept column is never scaled; the GBM/RF arms never
+    # see a scaled matrix (byte-identical with or without the option).
+    # NEVER a global/default setting ("never global" — R2).
+    scale_features: Literal["none", "standardize", "rankgauss"] = "none"
 
 
 # --- Wave 12 (B2, Panel-3 blocker #7): the row-scaled budget default ------------
@@ -585,9 +663,28 @@ def _derive(rows, manifest, specs):
             elif spec.operation == "haversine":
                 coordinates = [parse_dirty_numeric(source.get(name)) for name in spec.columns]
                 value = haversine_km(*coordinates) if None not in coordinates else None
+            elif spec.operation == "concat_values":
+                # Wave 12 C (fix 3): the Allstate winner's concat interaction —
+                # one lexical level per member combination, missing members as
+                # their own "__missing__" level (the Encoder's convention; one
+                # vocabulary with the interaction_features action).
+                value = "__".join(_interaction_level(source.get(name)) for name in spec.columns)
+            elif spec.operation == "multiply":
+                # Wave 12 C (fix 3): OpenFE's numeric binary operators [V] —
+                # pure per-row arithmetic, None-poisoned like every other op.
+                second = parse_dirty_numeric(source.get(spec.columns[1]))
+                value = first * second if first is not None and second is not None else None
+            elif spec.operation == "divide":
+                second = parse_dirty_numeric(source.get(spec.columns[1]))
+                value = None if (first is None or second is None or second == 0.0) else first / second
             else:
                 value = math.log1p(abs(first)) if first is not None else None
-            row[spec.name] = value if value is not None and math.isfinite(value) else None
+            # Wave 12 C (fix 3): concat_values produces STRING levels (lexical
+            # interaction columns — categoricals downstream); every other op
+            # produces floats, whose finiteness is still enforced.
+            if value is not None and not isinstance(value, str) and not math.isfinite(value):
+                value = None
+            row[spec.name] = value
     return output
 
 
@@ -680,8 +777,25 @@ def _string_nominal_codes(observed):
             "missing_code": len(kept)}
 
 
-def _fit_encoder(rows, columns, sentinels, entities=frozenset()):
+def _fit_encoder(rows, columns, sentinels, entities=frozenset(), *, counts=(), te=False,
+                 y=None, group_columns=(), folds=5, seed=0):
+    """Fit the design-matrix encoder on one partition's rows.
+
+    Wave 12 C extends the state (opt-in keys only — default runs produce the
+    byte-identical historical state):
+
+    * ``counts`` — the named columns gain ``info["count_map"]`` (the
+      train-partition level counts, missing-as-level; R2 §7 build #1).
+    * ``te=True`` — every categorical column gains ``info["te"]``: the
+      full-fit smoothed map (the transform side), the per-row OOF values
+      aligned to THIS partition (the fit side), and the recorded contract
+      (folds, seed, group columns, smoothing) for replay (R2 §7 build #2).
+      ``y`` must be the parsed target aligned to ``rows``.
+    """
     encoded = {}
+    # Wave 12 C: capture the opt-in param names up front — the typing loop
+    # below rebinds ``counts`` as a per-column Counter.
+    count_columns = list(counts)
     for column in columns:
         observed = [row[column] for row in rows if cell_status(row.get(column), numeric=False, sentinels=sentinels) == "observed"]
         numbers = [val for value in observed if (val := parse_dirty_numeric(value)) is not None]
@@ -716,95 +830,174 @@ def _fit_encoder(rows, columns, sentinels, entities=frozenset()):
             encoded[column] = {"kind": "categorical", "categories": categories,
                                "fill": categories[0],
                                **(string_codes if (string_codes := _string_nominal_codes(observed)) is not None else {})}
+    # Wave 12 C (fix 1, R2 §7 build #1): the frequency/count maps — the
+    # train-partition count of each level (missing cells as their own
+    # "__missing__" level), frozen in the state so validation/test rows read
+    # the TRAIN counts (unseen -> 0) and the replay reproduces them exactly.
+    for column in count_columns:
+        if column not in encoded:
+            raise ValueError(f"frequency_encode: column {column!r} is not part of the matrix")
+        encoded[column]["count_map"] = dict(
+            Counter(_interaction_level(row.get(column)) for row in rows))
+    if te:
+        # Wave 12 C (fix 2, R2 §7 build #2): the OOF-TE maps for every
+        # categorical column — the §2.4 contract in code: entity-grouped
+        # folds (whole entities per fold via the joint group key), the
+        # shared empirical-Bayes smoothing, prior fallback for unseen
+        # levels, and the fold structure (folds + seed + group columns)
+        # recorded in the state so verify_training_run replays the exact
+        # OOF values. A global fit is not expressible here — the maps are
+        # out-of-fold by construction.
+        if y is None:
+            raise ValueError("target_encode: the TE maps need the parsed target (y) aligned to the rows")
+        group_keys = None
+        if group_columns:
+            group_columns = list(group_columns)
+            group_keys = ["__".join(_interaction_level(row.get(name)) for name in group_columns)
+                          for row in rows]
+        y = np.asarray(y, dtype=float)
+        for column, info in encoded.items():
+            if info["kind"] != "categorical":
+                continue
+            keys = [_interaction_level(row.get(column)) for row in rows]
+            mapping = _target_map(keys, y)
+            oof = out_of_fold_target_encode(keys, y, group_keys=group_keys,
+                                            folds=folds, seed=seed)
+            info["te"] = {"prior": mapping["prior"], "levels": mapping["levels"],
+                          "oof": [float(value) for value in oof], "folds": int(folds),
+                          "seed": int(seed), "group": list(group_columns) or None,
+                          "smooth": "auto"}
     return encoded
 
 
-def _categorical_plan(encoder, native):
-    """Per-column emission plan shared by the matrix width and column-index walks."""
+def _categorical_plan(encoder, native, te=False):
+    """Per-column emission plan shared by the matrix width and column-index walks.
+
+    Wave 12 C: entries are ``(column, info, mode, count_extra)`` where mode is
+    ``numeric``/``native``/``onehot``/``te``/``unresolved`` and ``count_extra``
+    marks a column with a frequency-encode count map (an extra numeric view
+    appended inside the column's block, before its missing flag). ``te=True``
+    (the wave-12-C TE arbitration arm) emits every categorical column as its
+    OOF-TE numeric value instead of dummies or codes.
+    """
     plan = []
     for column, info in encoder.items():
+        count_extra = bool(info.get("count_map"))
         kind = info["kind"]
         if kind == "numeric":
-            plan.append((column, info, False))
+            plan.append((column, info, "numeric", count_extra))
         elif kind == "categorical":
-            plan.append((column, info, native and "codes" in info))
+            if te:
+                plan.append((column, info, "te", count_extra))
+            elif native and "codes" in info:
+                plan.append((column, info, "native", count_extra))
+            else:
+                plan.append((column, info, "onehot", count_extra))
         else:
-            plan.append((column, info, None))
+            plan.append((column, info, "unresolved", count_extra))
     return plan
 
 
-def _categorical_feature(encoder, native=False):
+#: Per-mode main-block width (the count extra and the missing flag ride on
+#: top of this; see :func:`_block_width`).
+def _block_width(mode, info, count_extra):
+    width = {"numeric": 2, "native": 2, "te": 2}.get(mode)
+    if width is None:
+        width = 1 + len(info["categories"]) if mode == "onehot" else 1
+    return width + (1 if count_extra else 0)
+
+
+def _categorical_feature(encoder, native=False, te=False):
     """Matrix column indices (0-based, past the leading intercept) of native code columns."""
     indices, offset = [], 1
-    for _, info, code_mode in _categorical_plan(encoder, native):
-        if info["kind"] == "numeric":
-            offset += 2
-        elif info["kind"] == "categorical":
-            if code_mode:
-                indices.append(offset)
-                offset += 2
-            else:
-                offset += 1 + len(info["categories"])
-        else:
-            offset += 1
+    for _, info, mode, count_extra in _categorical_plan(encoder, native, te):
+        if mode == "native":
+            indices.append(offset)
+        offset += _block_width(mode, info, count_extra)
     return indices
 
 
-def _matrix_width(encoder, native):
+def _matrix_width(encoder, native, te=False):
     """Design-matrix width under the emission plan (fix wave 7, KC12/KC14:
     the refit budget scales on the exact cell count the matrix will cost)."""
-    return 1 + sum(2 if info["kind"] == "numeric" else
-                   (2 if code_mode else 1 + len(info["categories"])) if info["kind"] == "categorical"
-                   else 1
-                   for _, info, code_mode in _categorical_plan(encoder, native))
+    return 1 + sum(_block_width(mode, info, count_extra)
+                   for _, info, mode, count_extra in _categorical_plan(encoder, native, te))
 
 
-def _matrix(rows, encoder, sentinels, *, native=False):
+def _matrix(rows, encoder, sentinels, *, native=False, te=False, oof=False):
     if not rows:
         raise ValueError("a training or evaluation partition is empty")
-    plan = _categorical_plan(encoder, native)
-    matrix = np.empty((len(rows), _matrix_width(encoder, native)), dtype=float)
+    plan = _categorical_plan(encoder, native, te)
+    if te and oof:
+        # The TE train matrix reads each row's OOF value; a mismatch means
+        # the matrix is being built from rows the encoder was never fitted
+        # on — refuse loudly, never encode silently wrong.
+        for _, info, mode, _ in plan:
+            if mode == "te" and len(info["te"]["oof"]) != len(rows):
+                raise ValueError(
+                    "target_encode: the OOF value list does not match the rows being encoded — "
+                    "train matrices must be built from the partition the encoder was fitted on"
+                )
+    matrix = np.empty((len(rows), _matrix_width(encoder, native, te)), dtype=float)
     for index, row in enumerate(rows):
         vector = [1.]
-        for column, info, code_mode in plan:
+        for column, info, mode, count_extra in plan:
             value = row.get(column)
-            kind = info["kind"]
             missing = cell_status(value, numeric=False, sentinels=sentinels) != "observed"
             flag = missing
-            if kind == "numeric":
+            if mode == "numeric":
                 parsed = None if missing else parse_dirty_numeric(value)
                 if parsed is None:
                     flag = True
                 x = info["fill"] if parsed is None else parsed / info["scale"]
                 vector.append(min(max((x - info["center"]) / info["spread"], -20.), 20.))
-            elif kind == "categorical":
-                if code_mode:
-                    # Native code column (KC5 §3.7): raw non-negative code,
-                    # never scaled/centred/clipped — LightGBM's categorical
-                    # split needs the integer codes intact. Blank, sentinel,
-                    # unparseable and unseen values all fall to missing_code
-                    # (the one-hot path's all-zero dummies analogue); only
-                    # the genuinely missing/unparseable ones raise the flag.
-                    # Wave 8 (fix 6, KC12): the raw STRING key is looked up
-                    # first, so a hex level ("a1b2") resolves without a
-                    # numeric parse; canonical integers hit the same key
-                    # either way (str(int(7.0)) == "7"), which keeps every
-                    # integer-code column's matrix byte-identical.
-                    code = info["missing_code"]
-                    if missing:
-                        flag = True
-                    elif (raw := str(value)) in info["codes"]:
-                        code = info["codes"][raw]
-                    else:
-                        parsed = parse_dirty_numeric(value)
-                        if parsed is None:
-                            flag = True
-                        elif parsed == int(parsed):
-                            code = info["codes"].get(str(int(parsed)), info["missing_code"])
-                    vector.append(float(code))
+            elif mode == "te":
+                # Wave 12 C (fix 2, R2 §7 build #2): the categorical column's
+                # smoothed target-mean view — the TRAIN rows read their
+                # out-of-fold value (each row encoded by the other folds' map;
+                # the +2.42 AUC in-loop inflation refusal is the fit-side
+                # contract), validation/test rows read the full-fit map with
+                # the prior fallback for unseen levels (sklearn's
+                # fit_transform/transform asymmetry — the legal serving shape).
+                te_info = info["te"]
+                if oof:
+                    vector.append(float(te_info["oof"][index]))
                 else:
-                    x = info["fill"] if missing else str(value)
-                    vector.extend(float(x == category) for category in info["categories"])
+                    level = _interaction_level(value)
+                    vector.append(float(te_info["levels"].get(level, te_info["prior"])))
+            elif mode == "native":
+                # Native code column (KC5 §3.7): raw non-negative code,
+                # never scaled/centred/clipped — LightGBM's categorical
+                # split needs the integer codes intact. Blank, sentinel,
+                # unparseable and unseen values all fall to missing_code
+                # (the one-hot path's all-zero dummies analogue); only
+                # the genuinely missing/unparseable ones raise the flag.
+                # Wave 8 (fix 6, KC12): the raw STRING key is looked up
+                # first, so a hex level ("a1b2") resolves without a
+                # numeric parse; canonical integers hit the same key
+                # either way (str(int(7.0)) == "7"), which keeps every
+                # integer-code column's matrix byte-identical.
+                code = info["missing_code"]
+                if missing:
+                    flag = True
+                elif (raw := str(value)) in info["codes"]:
+                    code = info["codes"][raw]
+                else:
+                    parsed = parse_dirty_numeric(value)
+                    if parsed is None:
+                        flag = True
+                    elif parsed == int(parsed):
+                        code = info["codes"].get(str(int(parsed)), info["missing_code"])
+                vector.append(float(code))
+            elif mode == "onehot":
+                x = info["fill"] if missing else str(value)
+                vector.extend(float(x == category) for category in info["categories"])
+            if count_extra:
+                # Wave 12 C (fix 1): the frequency-encode count view — the
+                # train-partition count of the row's level (the map is frozen
+                # in the state; unseen levels count 0, missing cells count
+                # their own "__missing__" level — encoding.py:122's contract).
+                vector.append(float(info["count_map"].get(_interaction_level(value), 0)))
             vector.append(float(flag))
         matrix[index] = vector
     return matrix
@@ -833,7 +1026,124 @@ def _target(rows, target, task, labels=None):
     return np.array([index[value] for value in encoded], dtype=np.int64), labels
 
 
+# --- Wave 12 C (fix 4, R2 §7 build #4): the arm-scoped matrix scaler ------------
+#
+# Jahrer (Porto 2017 1st place [V]): "Input normalization for gradient-based
+# models such as neural nets is critical. For lightgbm/xgb it does not
+# matter." Global scaling measured ~0 in the 2026 controlled benchmark
+# (Sharma 2026 [V] — repo doc 11 F18). So the scaling is ARM-SCOPED: only
+# the linear arms (linear, linear_cv) ever see a scaled matrix, the scaler
+# is fitted on the arm's own TRAINING partition (never validation/test —
+# the textbook preprocessing leak), and the frozen parameters travel in the
+# model artifact so verify_training_run replays them byte-identically.
+#
+# RankGauss (the Porto winner's NN-side transform [V]): rank -> uniform ->
+# inverse normal CDF. The exact per-value rank table is unbounded state, so
+# the recorded transform is a fixed K-point empirical-quantile grid per
+# column: a new value maps to u = (count of grid points <= x + 0.5) / K and
+# then to the normal quantile — the SAME function for the fit matrix and
+# every prediction matrix (self-consistent by construction), deterministic,
+# bounded in the artifact.
+
+#: The RankGauss quantile-grid resolution (the bounded replay state —
+#: sklearn's QuantileTransformer default is 1000; 1001 midpoints).
+_RANKGAUSS_GRID = 1001
+
+# Acklam's rational approximation to the inverse normal CDF (the standard
+# reference implementation — fixed coefficients, ~1.15e-9 relative error;
+# deterministic, dependency-free). https://www.wikipython.com — the method is
+# folklore-standard; the coefficients below are the canonical set.
+_ACKLAM_A = (-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02,
+             1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00)
+_ACKLAM_B = (-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02,
+             6.680131188771972e+01, -1.328068155288572e+01)
+_ACKLAM_C = (-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00,
+             -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00)
+_ACKLAM_D = (7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00,
+             3.754408661907416e+00)
+
+
+def _normal_ppf(u):
+    """The standard-normal inverse CDF at ``u`` in (0, 1) — Acklam's rational
+    approximation (deterministic, pure numpy/stdlib; no scipy in the
+    minimal trainer environment)."""
+    u = np.asarray(u, dtype=float)
+    lower, upper = 0.02425, 1 - 0.02425
+    x = np.empty_like(u)
+    small = u < lower
+    if small.any():
+        q = np.sqrt(-2 * np.log(u[small]))
+        x[small] = ((((((_ACKLAM_C[0] * q + _ACKLAM_C[1]) * q + _ACKLAM_C[2]) * q + _ACKLAM_C[3]) * q
+                     + _ACKLAM_C[4]) * q + _ACKLAM_C[5]) / ((((_ACKLAM_D[0] * q + _ACKLAM_D[1]) * q
+                                                              + _ACKLAM_D[2]) * q + _ACKLAM_D[3]) * q + 1))
+    centre = (u >= lower) & (u <= upper)
+    if centre.any():
+        q = u[centre] - 0.5
+        r = q * q
+        x[centre] = ((((((_ACKLAM_A[0] * r + _ACKLAM_A[1]) * r + _ACKLAM_A[2]) * r + _ACKLAM_A[3]) * r
+                      + _ACKLAM_A[4]) * r + _ACKLAM_A[5]) * q / (((((_ACKLAM_B[0] * r + _ACKLAM_B[1]) * r
+                                                                  + _ACKLAM_B[2]) * r + _ACKLAM_B[3]) * r
+                                                                 + _ACKLAM_B[4]) * r + 1))
+    big = u > upper
+    if big.any():
+        q = np.sqrt(-2 * np.log(1 - u[big]))
+        x[big] = -((((((_ACKLAM_C[0] * q + _ACKLAM_C[1]) * q + _ACKLAM_C[2]) * q + _ACKLAM_C[3]) * q
+                    + _ACKLAM_C[4]) * q + _ACKLAM_C[5]) / ((((_ACKLAM_D[0] * q + _ACKLAM_D[1]) * q
+                                                             + _ACKLAM_D[2]) * q + _ACKLAM_D[3]) * q + 1))
+    return x
+
+
+def _fit_scaler(matrix, kind):
+    """Fit the arm-scoped scaler on a TRAINING matrix (wave 12 C, fix 4).
+
+    The leading intercept column (index 0) is never scaled — the linear
+    solvers fold the constant into weights[0]. Returns the frozen, JSON-safe
+    record carried in the model artifact.
+    """
+    data = np.asarray(matrix, dtype=float)[:, 1:]
+    if kind == "standardize":
+        mean = data.mean(axis=0)
+        spread = data.std(axis=0)
+        return {"kind": "standardize",
+                "mean": [float(value) for value in mean],
+                "std": [float(value) if value > 0 else 1.0 for value in spread]}
+    if kind == "rankgauss":
+        grid = np.quantile(data, (np.arange(_RANKGAUSS_GRID) + 0.5) / _RANKGAUSS_GRID, axis=0)
+        return {"kind": "rankgauss",
+                "grid": [[float(value) for value in column] for column in grid.T]}
+    raise ValueError(f"scale_features: unknown scaling kind {kind!r}")
+
+
+def _apply_scaler(matrix, scaler):
+    """Replay the recorded scaler exactly: (x - mean)/std, or rank -> ppf(grid)."""
+    matrix = np.asarray(matrix, dtype=float)
+    data = matrix[:, 1:]
+    if scaler["kind"] == "standardize":
+        scaled = (data - np.asarray(scaler["mean"])) / np.asarray(scaler["std"])
+    else:
+        grid = np.asarray(scaler["grid"], dtype=float)  # (columns, grid points)
+        k = grid.shape[1]
+        # u = (count of grid points <= x + 0.5) / (k + 1) — the bounded
+        # empirical-CDF midpoint, always inside (0, 1) even for values beyond
+        # the grid's ends; the SAME mapping for fit and predict.
+        ranks = np.empty_like(data)
+        for column in range(data.shape[1]):
+            ordered = grid[column]
+            position = np.searchsorted(ordered, data[:, column], side="right")
+            ranks[:, column] = (position + 0.5) / (k + 1)
+        scaled = _normal_ppf(ranks)
+    out = matrix.copy()
+    out[:, 1:] = scaled
+    return out
+
+
 def _predict(matrix, model):
+    # Wave 12 C (fix 4): arm-scoped scaling — a model carrying a scaler was
+    # fitted on the SCALED matrix, so every prediction path must scale first.
+    # Models without the stamp (every arm on the default config) never touch
+    # it — byte-identical predictions.
+    if model.get("scaler") is not None:
+        matrix = _apply_scaler(np.asarray(matrix, dtype=float), model["scaler"])
     if model["kind"] == "lightgbm":
         import lightgbm as lgb
 
@@ -1735,9 +2045,13 @@ def _resolve_selection_metric(config, labels):
     QWK/ordinal metric anywhere" while Prudential's metric IS QWK) and
     "rmspe" the regression choices (KC12: Rossmann/Criteo-style relative
     metrics were unselectable).
+
+    Wave 12 C (fix 5, KC17): "smape" joins the regression choices — Web
+    Traffic's metric, priced at ~2.4 sealed SMAPE points the rmspe proxy
+    cost on that comp.
     """
     if config.task == "regression":
-        default, allowed = "mae", ("mae", "rmse", "rmspe")
+        default, allowed = "mae", ("mae", "rmse", "rmspe", "smape")
     elif labels is not None and len(labels) > 2:
         default, allowed = "logloss", ("logloss", "qwk")
     else:
@@ -1787,8 +2101,19 @@ def scores(values, predictions, task, *, decoded=None, include_logloss=False):
         nonzero = values != 0
         rmspe = (float(np.sqrt(np.mean(((values[nonzero] - predictions[nonzero]) / values[nonzero]) ** 2)))
                 if nonzero.any() else None)
+        # Wave 12 C (fix 5, KC17): smape joins the regression score set —
+        # Web Traffic's metric, the ~2.4 sealed-points selection gap the
+        # rmspe proxy priced on that comp (the proxy shipped the per-entity
+        # median over the seasonal-naive the tool itself carried). Percent
+        # scale (KC17's scoreboard), with the zero-denominator convention
+        # the TS gates already use: a row where target and prediction are
+        # both exactly 0 is a perfect zero (contributes 0, never 0/0).
+        # Additive key: recorded metrics still replay.
+        denominators = np.abs(values) + np.abs(predictions)
+        safe = np.where(denominators > 0, denominators, 1.0)
+        smape = float(np.mean(np.where(denominators > 0, 200.0 * errors / safe, 0.0)))
         return {"mae": float(np.mean(errors)), "rmse": float(np.sqrt(np.mean(errors ** 2))),
-                "rmspe": rmspe}
+                "rmspe": rmspe, "smape": smape}
     probabilities = np.clip(predictions, 1e-12, 1 - 1e-12)
     bins = np.minimum((probabilities*10).astype(int), 9)
     ece = sum(
@@ -1894,7 +2219,9 @@ def _fit_metric_alignment(valid_predictions, y_valid, metric):
     no scalar alignment (auc/qwk/logloss/brier — rank- or
     likelihood-based, invariant to nothing useful here) or the correction
     is undefined (a degenerate denominator). Deterministic: medians,
-    closed forms, no search.
+    closed forms — and for smape (wave 12 C, fix 5) a bounded deterministic
+    two-stage grid (no closed form exists; the bracket and resolution are
+    fixed constants, so the factor replays exactly).
     """
     predictions = np.asarray(valid_predictions, dtype=float).ravel()
     values = np.asarray(y_valid, dtype=float)
@@ -1916,6 +2243,29 @@ def _fit_metric_alignment(valid_predictions, y_valid, metric):
             return None
         # KC15's RMSPE-optimal shrinkage, measured 0.9351 on Rossmann.
         return {"kind": "rmspe_shrinkage", "factor": float(np.sum(ratios) / denominator)}
+    if metric == "smape":
+        # Wave 12 C (fix 5, KC17): SMAPE has no closed-form minimizer over a
+        # scalar factor, so the alignment is a bounded deterministic grid
+        # search (coarse 101 points over [0.5, 1.5], then a 21-point refine
+        # around the winner) — the same shrinkage family as rmspe, searched
+        # instead of solved; the factor is recorded and replayed exactly
+        # like the others. Degenerate constant predictions report None.
+        if float(np.std(predictions)) <= 0.0:
+            return None
+
+        def _smape_of(factor: float) -> float:
+            scaled = predictions * factor
+            denominators = np.abs(values) + np.abs(scaled)
+            terms = np.where(denominators > 0,
+                             200.0 * np.abs(values - scaled) / np.where(denominators > 0, denominators, 1.0),
+                             0.0)
+            return float(np.mean(terms))
+
+        grid = np.linspace(0.5, 1.5, 101)
+        best = float(grid[int(np.argmin([_smape_of(float(f)) for f in grid]))])
+        fine = np.linspace(max(0.5, best - 0.01), min(1.5, best + 0.01), 21)
+        best = float(fine[int(np.argmin([_smape_of(float(f)) for f in fine]))])
+        return {"kind": "smape_shrinkage", "factor": best}
     return None
 
 
@@ -2791,7 +3141,11 @@ def _label_maturity_audit(rows, manifest, config, hint):
 
 #: Fix wave 4 (R11 §4.3): input-column arity per derived operation; every
 #: operation not listed consumes exactly one column.
-_DERIVED_COLUMN_COUNTS = {"difference": 2, "abs_datetime_difference": 2, "haversine": 4}
+#: Fix wave 4/7: the derived operations that read more than one column (the
+#: single-column default covers the rest). Wave 12 C: ``concat_values`` takes
+#: a 2-3 column (lo, hi) range (the 2/3-way concat interaction).
+_DERIVED_COLUMN_COUNTS = {"difference": 2, "abs_datetime_difference": 2, "haversine": 4,
+                          "concat_values": (2, 3)}
 
 #: Datetime-sourced operations (the calendar parts and the datetime
 #: difference) may read the manifest's protected time column — the same
@@ -2851,7 +3205,9 @@ def _validate_features(manifest, config, prohibited):
                      and not set(spec.columns).intersection(prohibited | {manifest.target}))
         else:
             count = _DERIVED_COLUMN_COUNTS.get(spec.operation, 1)
-            valid = (spec.name not in names and len(spec.columns) == count
+            length_ok = (count[0] <= len(spec.columns) <= count[1]
+                         if isinstance(count, tuple) else len(spec.columns) == count)
+            valid = (spec.name not in names and length_ok
                      and set(spec.columns).issubset(
                          set(config.features)
                          | ({manifest.time_column} if spec.operation in _DATETIME_SOURCE_OPERATIONS else set())
@@ -2860,6 +3216,15 @@ def _validate_features(manifest, config, prohibited):
         if not valid:
             raise ValueError(f"invalid or unavailable inputs for derived feature {spec.name!r}")
         names.add(spec.name)
+    # Wave 12 C (fix 1): the frequency-encode columns must be training
+    # features — the count map is an extra numeric VIEW of a matrix column,
+    # never a silent new feature.
+    if unknown_counts := set(config.frequency_encode) - set(config.features):
+        raise ValueError(
+            f"frequency_encode columns must be training features: {sorted(unknown_counts)} "
+            "(KC14 §CTP: +0.01236 AUC from count features — they are views of features, "
+            "not new sources)"
+        )
 
 
 def _latlon_feature_pairs(features: list[str]) -> list[tuple[str, str]]:
@@ -2902,6 +3267,116 @@ def _spanning_datetime_samples(rows, time_column):
         return []
     positions = sorted({0, len(rows) // 4, len(rows) // 2, 3 * len(rows) // 4, len(rows) - 1})
     return [parse_datetime(rows[position].get(time_column)) for position in positions]
+
+
+def _variance_share(keys, y):
+    """Correlation ratio (eta-squared) of y across the given level keys —
+    the between-level variance share, 0.0 when y has no variance. The
+    deterministic univariate association for categorical candidates (works
+    for binary 0/1 targets, continuous targets and multiclass codes alike)."""
+    y = np.asarray(y, dtype=float)
+    if len(y) < 2 or float(np.var(y)) <= 0.0:
+        return 0.0
+    buckets: dict[str, list[float]] = {}
+    for key, value in zip(keys, y):
+        buckets.setdefault(str(key), []).append(float(value))
+    grand = float(np.mean(y))
+    between = sum(len(block) * (sum(block) / len(block) - grand) ** 2 for block in buckets.values())
+    return float(between / (len(y) * float(np.var(y))))
+
+
+def _absolute_correlation(x, y):
+    """|Pearson r| over the pairwise-complete rows; 0.0 when undefined."""
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    keep = ~(np.isnan(x) | np.isnan(y))
+    if keep.sum() < 2:
+        return 0.0
+    xv, yv = x[keep], y[keep]
+    if float(np.std(xv)) <= 0.0 or float(np.std(yv)) <= 0.0:
+        return 0.0
+    return float(abs(np.corrcoef(xv, yv)[0, 1]))
+
+
+#: The candidate-generation cap (OpenFE's discipline: bounded, disclosed
+#: generation — the pruning then reduces to the config's budget).
+_INTERACTION_CANDIDATE_CAP = 200
+
+
+def _search_interactions(fit, validation, y_valid, manifest, config):
+    """The budgeted interaction search (wave 12 C, fix 3 — R2 §7 build #3).
+
+    OpenFE-style coarse pruning, ALL inside the inner split (the sealed test
+    is never touched): candidates are generated from the declared features
+    with the encoder's own typing rule (categorical 2-way concat pairs,
+    numeric x,/ pairs; generation capped at
+    :data:`_INTERACTION_CANDIDATE_CAP`), each is built on the
+    INNER-VALIDATION rows with the same pure row functions the derived path
+    uses, scored by a deterministic univariate association (variance share
+    for concat levels, |Pearson r| for arithmetic pairs — the coarse filter
+    OpenFE prunes with model fits; ours is cheaper and disclosed as such),
+    and the top ``config.interaction_search`` survivors become derived
+    features riding the pool arms. Recorded in the report; decision-free
+    replay (the survivors ride the artifact's derived list).
+
+    Returns ``(block, survivors)`` — the disclosure block (generated /
+    evaluated / kept / budget / basis / survivors with their scores) and
+    the survivor Feature specs.
+    """
+    categorical: list[str] = []
+    numeric: list[str] = []
+    for column in config.features:
+        observed = [row.get(column) for row in fit if row.get(column) is not None]
+        if not observed:
+            continue
+        parsed = [value for value in observed if parse_dirty_numeric(value) is not None]
+        # The encoder's own routing threshold (>= 85% numeric-parse).
+        (numeric if len(parsed) >= 0.85 * len(observed) else categorical).append(column)
+    candidates: list[tuple[str, tuple[str, str], str]] = []
+    for index, first in enumerate(categorical):
+        for second in categorical[index + 1:]:
+            candidates.append((f"{first}__cat__{second}", (first, second), "concat_values"))
+    for index, first in enumerate(numeric):
+        for second in numeric[index + 1:]:
+            candidates.append((f"{first}__x__{second}", (first, second), "multiply"))
+            candidates.append((f"{first}__div__{second}", (first, second), "divide"))
+    truncated = len(candidates) > _INTERACTION_CANDIDATE_CAP
+    candidates = candidates[:_INTERACTION_CANDIDATE_CAP]
+    scored: list[tuple[float, str, tuple[str, str], str]] = []
+    for name, columns, operation in candidates:
+        spec = Feature(name=name, operation=operation, columns=list(columns))
+        built = _derive(validation, manifest, [spec])
+        values = [row[spec.name] for row in built]
+        if operation == "concat_values":
+            score = _variance_share(values, y_valid)
+        else:
+            score = _absolute_correlation(values, y_valid)
+        scored.append((float(score), name, columns, operation))
+    # Rank: score desc, then candidate order (stable). The budget is the
+    # SURVIVOR count (OpenFE's pruning output, not its input).
+    scored.sort(key=lambda entry: (-entry[0], entry[1]))
+    budget = min(config.interaction_search, 12 - len(config.derived))
+    survivors: list[Feature] = []
+    for score, name, columns, operation in scored[:max(0, budget)]:
+        if name in manifest.columns or score <= 0.0:
+            continue  # never shadow a real column; never keep a zero-signal candidate
+        survivors.append(Feature(name=name, operation=operation, columns=list(columns)))
+    block = {
+        "generated_candidates": len(candidates),
+        "evaluated": len(scored),
+        "kept": len(survivors),
+        "budget": config.interaction_search,
+        "candidate_cap": _INTERACTION_CANDIDATE_CAP,
+        "candidates_truncated": truncated,
+        "basis": ("univariate association on the inner-validation rows only (variance share "
+                  "for concat levels, |Pearson r| for arithmetic pairs) — OpenFE-style coarse "
+                  "pruning inside the inner split; the sealed test is never consulted"),
+        "survivors": [{"name": spec.name, "operation": spec.operation,
+                       "columns": list(spec.columns),
+                       "score": next(entry[0] for entry in scored if entry[1] == spec.name)}
+                      for spec in survivors],
+    }
+    return block, survivors
 
 
 def _propose_features(rows, manifest, config):
@@ -3036,18 +3511,19 @@ def _resolve_native(candidate, config, state):
 
 def _fit_arbitrated_categorical(fit, validation, y_valid, manifest, config, features, labels,
                                 deadline, metric, scoring_task, candidate="lightgbm"):
-    """Fit BOTH categorical paths on the inner split; the better inner metric
+    """Fit the categorical paths on the inner split; the better inner metric
     wins (fix wave 7, KC14 — "arbitration logic, not a fixed default").
 
     KC14 measured ``native_categorical=True`` as a per-dataset trap: Porto
     −0.0243 Gini vs one-hot on identical folds, Amazon +0.016 AUC. The
-    arbitration resolves it per dataset, validation-only: both paths fit on
+    arbitration resolves it per dataset, validation-only: the paths fit on
     the inner-train rows over ONE shared encoder pass, scored on the
     inner-validation rows, the better inner metric wins (ties and
     single-path timeouts go one-hot — the simpler, historically default
     matrix). Returns ``(arbitration, model, state, predictions, metrics)``
     for the winning arm; ``arbitration`` is None when there is nothing to
-    arbitrate (no code maps — both paths are the same one-hot matrix).
+    arbitrate (no code maps and no TE arm — every path is the same one-hot
+    matrix).
 
     Wave 10 (fix 2, w5-criteo): the arbitration IS the run's encoder
     decision. With lightgbm in the pool the lightgbm candidate arbitrates
@@ -3057,11 +3533,29 @@ def _fit_arbitrated_categorical(fit, validation, y_valid, manifest, config, feat
     encoder choice per run). A path that cannot fit at all (the XGB native
     path without pandas) loses like a timeout would, with its reason
     disclosed in the arbitration record.
+
+    Wave 12 C (fix 2, R2 §7 build #2): ``config.target_encode`` adds the
+    THIRD arm — every categorical column as its OOF-TE numeric view
+    (sklearn's TargetEncoder regime) — so the inner split decides TE-column
+    vs native vs one-hot, never a default. The TE arm exists whenever
+    categorical columns exist (TE does not need code maps), so a run with
+    ``target_encode=True`` and no code maps still arbitrates (te vs
+    one-hot). Ties prefer one-hot, then native, then te (the simpler,
+    historically default matrices first); the record carries each arm's
+    inner score and the §2.4 contract block (folds, seed, group columns,
+    smoothing) so the arbitration is auditable and replayable.
     """
     train_set = _derive(fit, manifest, features)
+    y_fit, _ = _target(fit, manifest.target, config.task, labels)
     state = _fit_encoder(train_set, config.features + [item.name for item in features],
-                        config.sentinels, entities=_entity_columns(config, manifest))
-    if not any(info["kind"] == "categorical" and "codes" in info for info in state.values()):
+                        config.sentinels, entities=_entity_columns(config, manifest),
+                        counts=config.frequency_encode, te=config.target_encode, y=y_fit,
+                        group_columns=_entity_columns(config, manifest),
+                        folds=config.te_folds, seed=manifest.seed)
+    any_categorical = any(info["kind"] == "categorical" for info in state.values())
+    has_code_maps = any(info["kind"] == "categorical" and "codes" in info for info in state.values())
+    te_arm = config.target_encode and any_categorical
+    if not has_code_maps and not te_arm:
         model, state = _fit_model(fit, manifest, config, features, labels, deadline,
                                   candidate, native=False, encoder_state=state)
         predictions = _partition_predictions(validation, fit, manifest, config, features, model, state)
@@ -3069,10 +3563,14 @@ def _fit_arbitrated_categorical(fit, validation, y_valid, manifest, config, feat
             y_valid, predictions, scoring_task, include_logloss=(metric == "logloss"))
     arms: dict[str, tuple | None] = {}
     arm_failures: dict[str, str] = {}
-    for verdict in ("native", "onehot"):
+    # Deterministic arm order (fit order); the winner walk below prefers
+    # onehot > native > te on ties.
+    verdicts = ([("native")] if has_code_maps else []) + ["onehot"] + (["te"] if te_arm else [])
+    for verdict in verdicts:
         try:
             model, arm_state = _fit_model(fit, manifest, config, features, labels, deadline,
                                            candidate, native=(verdict == "native"),
+                                           te=(verdict == "te"),
                                            encoder_state=state)
             predictions = _partition_predictions(validation, fit, manifest, config, features,
                                                   model, arm_state)
@@ -3085,42 +3583,61 @@ def _fit_arbitrated_categorical(fit, validation, y_valid, manifest, config, feat
         except _XGBoostNativeUnavailable as exc:
             arms[verdict] = None
             arm_failures[verdict] = exc.reason
-    if arms["native"] is None and arms["onehot"] is None:
+    if not any(arms.get(verdict) is not None for verdict in verdicts):
+        completed = "; ".join(f"{verdict} path {arm_failures.get(verdict, 'did not complete')}"
+                              for verdict in verdicts)
         if arm_failures and all(reason.startswith("timed out")
                                 for reason in arm_failures.values()):
-            raise TimeoutError("both categorical paths exceeded the training budget")
-        raise TimeoutError(
-            "both categorical paths failed to fit: native path "
-            f"{arm_failures.get('native', 'did not complete')}; one-hot path "
-            f"{arm_failures.get('onehot', 'did not complete')}"
-        )
+            raise TimeoutError(f"all categorical paths exceeded the training budget ({completed})")
+        raise TimeoutError(f"all categorical paths failed to fit: {completed}")
     evidence = ("KC14: native_categorical=True is a per-dataset trap — Porto measured "
                 "-0.0243 Gini vs one-hot on identical folds, Amazon +0.016 AUC — so "
                 "auto arbitrates on the inner split, validation-only")
-    if arms["native"] is None:
-        winner = "onehot"
-        reason = f"the native path {arm_failures.get('native', 'did not complete')}; the one-hot path completed"
-    elif arms["onehot"] is None:
-        winner = "native"
-        reason = f"the one-hot path {arm_failures.get('onehot', 'did not complete')}; the native path completed"
+    # The winner walk (wave 12 C generalizes the two-way tie rule): preference
+    # order onehot > native > te on TIES (the simpler, historically default
+    # matrices first); a later arm wins only by STRICTLY improving the inner
+    # metric — for the two code-map arms this is byte-identical to the
+    # historical "native if improves else one-hot".
+    winner = None
+    for verdict in ("onehot", "native", "te"):
+        if arms.get(verdict) is None:
+            continue
+        if winner is None or _selection_improves(arms[verdict][3].get(metric),
+                                                 arms[winner][3].get(metric), metric):
+            winner = verdict
+    losers = [f"the {verdict} path {arm_failures.get(verdict, 'did not complete')}"
+              for verdict in verdicts if arms.get(verdict) is None]
+    if losers:
+        reason = "; ".join(losers) + f"; the {winner} path completed"
     else:
-        native_score = arms["native"][3].get(metric)
-        onehot_score = arms["onehot"][3].get(metric)
-        # Ties go to one-hot: the simpler, historically default matrix.
-        winner = ("native" if _selection_improves(native_score, onehot_score, metric)
-                  else "onehot")
-        reason = (f"inner {metric}: native {native_score!r} vs one-hot {onehot_score!r} "
+        played = ", ".join(f"{verdict} {arms[verdict][3].get(metric)!r}"
+                           for verdict in verdicts if verdict in arms)
+        reason = (f"inner {metric}: {played} "
                   f"({metric} {'higher' if metric in _SELECTION_HIGHER_IS_BETTER else 'lower'} wins)")
     arbitration = {"winner": winner, "selection_metric": metric, "reason": reason,
                    "evidence": evidence,
-                   "native_inner": (arms["native"][3].get(metric) if arms["native"] else None),
-                   "onehot_inner": (arms["onehot"][3].get(metric) if arms["onehot"] else None)}
+                   "native_inner": (arms["native"][3].get(metric) if arms.get("native") else None),
+                   "onehot_inner": (arms["onehot"][3].get(metric) if arms.get("onehot") else None),
+                   # Wave 12 C (fix 2): the TE arm's evidence + the §2.4
+                   # contract record — smoothing, folds, fold seed and group
+                   # columns — so the arbitration is auditable and the OOF
+                   # values replay byte-identically from the encoder state.
+                   "te_inner": (arms["te"][3].get(metric) if arms.get("te") else None),
+                   "te_contract": ({"oof": True, "folds": config.te_folds, "seed": manifest.seed,
+                                    "group": sorted(_entity_columns(config, manifest)) or None,
+                                    "smooth": "auto",
+                                    "evidence": ("entity-grouped OOF folds, empirical-Bayes smoothing, "
+                                                 "prior fallback (R2 2.4); a global fit is refused — "
+                                                 "in-loop target encoding inflated ROC-AUC by +2.42 "
+                                                 "points on average (95% CI 0.62-4.89; Sharma 2026, "
+                                                 "arXiv:2611.18598)")}
+                                if "te" in verdicts else None)}
     model, arm_state, predictions, metrics = arms[winner]
     return arbitration, model, arm_state, predictions, metrics
 
 
 def _fit_model(train, manifest, config, derived, labels, deadline, candidate="linear", *,
-               native=None, encoder_state=None, rounds=None, leaves=None, seed=None):
+               native=None, encoder_state=None, rounds=None, leaves=None, seed=None, te=False):
     """Fit one candidate over the encoded matrix.
 
     Fix wave 7 knobs (all default to the historical behavior):
@@ -3133,7 +3650,7 @@ def _fit_model(train, manifest, config, derived, labels, deadline, candidate="li
       an explicit onehot strategy); True/False are the arbitration verdict
       and the verify-replay verdict, read from the recorded model stamp.
     * ``encoder_state`` — reuse a pre-fit encoder (the arbitration fits
-      both paths over ONE encoder pass; the state is path-independent).
+      the paths over ONE encoder pass; the state is path-independent).
     * ``rounds``/``leaves`` — budget-scaled LightGBM refit parameters
       (KC14 CTP/KC12); None keeps the pinned 120/31.
 
@@ -3149,6 +3666,18 @@ def _fit_model(train, manifest, config, derived, labels, deadline, candidate="li
     * the candidates ``xgboost`` (fix 1) and ``random_forest`` (fix 2)
       join the dispatch, and the ``ts_*`` classics (fix 4) skip the matrix
       entirely — they are pure per-entity statistics arms.
+
+    Wave 12 C:
+
+    * ``te`` — the TE arbitration verdict (fix 2): build the matrix in TE
+      mode (categorical columns as their OOF-TE numeric views) and stamp the
+      model with ``te_encoded`` so every predict path rebuilds it. Exclusive
+      with the native path (the modes are onehot/native/te).
+    * the encoder pass carries the frequency maps (``config.frequency_encode``)
+      and, for the TE arm, the OOF maps (``config.target_encode``); the
+      linear arms fit on the arm-scoped scaled matrix when
+      ``config.scale_features`` is set (fix 4) and carry the frozen scaler
+      in the model artifact.
     """
     y_train, _ = _target(train, manifest.target, config.task, labels)
     if candidate in _TS_CLASSIC_CANDIDATES:
@@ -3157,9 +3686,18 @@ def _fit_model(train, manifest, config, derived, labels, deadline, candidate="li
     seed = manifest.seed if seed is None else seed
     train_set = _derive(train, manifest, derived)
     columns = config.features + [item.name for item in derived]
+    # Wave 12 C (fix 2): the TE maps are computed only for the arms that can
+    # read them (the boosting candidates — the te matrix is their arbitration
+    # arm); the linear/RF arms keep their historical states untouched and
+    # never pay the OOF cost.
+    te_wanted = bool(config.target_encode) and candidate in ("lightgbm", "xgboost")
     state = (encoder_state if encoder_state is not None
               else _fit_encoder(train_set, columns, config.sentinels,
-                                entities=_entity_columns(config, manifest)))
+                                entities=_entity_columns(config, manifest),
+                                counts=config.frequency_encode,
+                                te=te_wanted, y=y_train,
+                                group_columns=_entity_columns(config, manifest),
+                                folds=config.te_folds, seed=manifest.seed))
     kind = "logistic" if config.task == "classification" else "linear"
     # Fix wave 3 (KC5 §3.7): the boosted candidates read integer-coded and
     # string-coded (wave 8, KC12) categorical columns natively (code columns
@@ -3168,12 +3706,27 @@ def _fit_model(train, manifest, config, derived, labels, deadline, candidate="li
     # from the same encoder state. Wave 10 (fix 2, w5-criteo): BOTH boosting
     # arms resolve the flag — the XGB arm no longer rides the one-hot
     # matrix while lightgbm gets the code-mapped one.
-    if candidate in ("lightgbm", "xgboost"):
+    # Wave 12 C (fix 2): the TE verdict pre-empts the native path — the
+    # modes are exclusive (onehot / native / te).
+    te_flag = bool(te) and any(info.get("te") is not None for info in state.values())
+    if te_flag:
+        native_flag = False
+    elif candidate in ("lightgbm", "xgboost"):
         native_flag = (bool(native) if native is not None
                        else _resolve_native(candidate, config, state))
     else:
         native_flag = False
-    matrix = _matrix(train_set, state, config.sentinels, native=native_flag)
+    matrix = _matrix(train_set, state, config.sentinels, native=native_flag,
+                     te=te_flag, oof=True)
+    scaler = None
+    if candidate in ("linear", "linear_cv") and config.scale_features != "none":
+        # Wave 12 C (fix 4): the arm-scoped scaling — fitted on THIS training
+        # matrix only (never validation/test), frozen in the model artifact,
+        # replayed by every predict path via _predict's scaler hook. The
+        # GBM/RF arms never reach this branch (Jahrer [V]: "for lightgbm/xgb
+        # it does not matter").
+        scaler = _fit_scaler(matrix, config.scale_features)
+        matrix = _apply_scaler(matrix, scaler)
     if candidate == "lightgbm":
         model = _fit_boosting(matrix, y_train, config.task, seed, deadline,
                               **_boosting_params(config, labels),
@@ -3196,8 +3749,8 @@ def _fit_model(train, manifest, config, derived, labels, deadline, candidate="li
                              categorical_feature=_categorical_feature(state, native_flag),
                              categorical_levels=(
                                  [int(info["missing_code"]) + 1
-                                  for _, info, code_mode in _categorical_plan(state, native_flag)
-                                  if code_mode] if native_flag else None))
+                                  for _, info, mode, _ in _categorical_plan(state, native_flag)
+                                  if mode == "native"] if native_flag else None))
     elif candidate == "random_forest":
         # Fix 2 (wave 8): the bagging-family arm — same matrix, same
         # inner-selection competition, fixed disclosed constants.
@@ -3206,6 +3759,13 @@ def _fit_model(train, manifest, config, derived, labels, deadline, candidate="li
         model = _fit_ridge_cv(matrix, y_train, deadline)
     else:
         model = _fit(matrix, y_train, kind, deadline)
+    if scaler is not None:
+        model["scaler"] = scaler
+    if te_flag:
+        # The TE-mode stamp: every predict path rebuilds the OOF-TE-valued
+        # matrix from this marker exactly like the native stamp rebuilds the
+        # code-column one (verify_training_run's artifact equality binds it).
+        model["te_encoded"] = True
     return model, state
 
 
@@ -3217,9 +3777,14 @@ def _partition_predictions(rows, history, manifest, config, derived, model, stat
     transformed = _subset(rows, range(len(rows)), history, manifest, derived)
     # Native-categorical lightgbm models (KC5 §3.7) carry their code-column
     # stamp, so every caller — replay, monitor, predict — rebuilds the exact
-    # matrix the model was fitted on without extra plumbing.
+    # matrix the model was fitted on without extra plumbing. Wave 12 C (fix
+    # 2): the TE-mode stamp rebuilds the OOF-TE-valued matrix the same way
+    # (validation/test rows read the full-fit map — the legal serving
+    # asymmetry; a scaler-stamped model scales inside _predict).
+    te_stamp = bool(model.get("te_encoded"))
     return _predict(_matrix(transformed, state, config.sentinels,
-                            native=bool(model.get("categorical"))), model)
+                            native=bool(model.get("categorical")) and not te_stamp,
+                            te=te_stamp), model)
 
 
 def _naive_artifact(values, labels, test_count):
@@ -3300,6 +3865,19 @@ def _plan_member_refits(member_specs, weights, selected, train_rows, inner_rows,
     return order, admissions, remaining
 
 
+def _verdict_flags(run_verdict, name, config, encoder_state):
+    """(native, te) booleans for the run's encoder verdict (wave 12 C).
+
+    ``run_verdict`` is the arbitration winner verbatim ("native" | "onehot"
+    | "te") or None (no arbitration ran — the wave-3 resolution applies).
+    """
+    if name not in ("lightgbm", "xgboost"):
+        return None, False
+    if run_verdict is None:
+        return _resolve_native(name, config, encoder_state), False
+    return run_verdict == "native", run_verdict == "te"
+
+
 def _archived_ensemble_member(name, manifest, config, archives, variants, run_verdict, plan):
     """The joint budget plan's archived member record (wave 11 fix B).
 
@@ -3311,11 +3889,7 @@ def _archived_ensemble_member(name, manifest, config, archives, variants, run_ve
     the manifest seed the inner fit ran with) so verify_training_run's
     inner-partition replay handles it unchanged.
     """
-    native = None
-    if name in ("lightgbm", "xgboost"):
-        native = run_verdict
-        if native is None:
-            native = _resolve_native(name, config, archives[name][1])
+    native, _te = _verdict_flags(run_verdict, name, config, archives[name][1])
     return {"candidate": name, "derived": [item.model_dump() for item in variants[name]],
             "mode": "archived", "seed": manifest.seed, "rounds": None, "leaves": None,
             "native": (bool(native) if native is not None else None), "plan": plan,
@@ -3343,19 +3917,18 @@ def _ensemble_member_refit(name, member_seed, train, fit, manifest, config, labe
     Wave 10 (fix 2, w5-criteo): ``run_verdict`` is the run's encoder
     decision — BOTH boosting arms' member refits ride it (one consistent
     encoder choice per run); without an arbitration the wave-3 resolution
-    rules apply identically to both arms.
+    rules apply identically to both arms. Wave 12 C (fix 2): the verdict
+    is the arbitration winner string ("native" | "onehot" | "te") — the
+    "te" member refits rebuild the OOF-TE matrix.
     """
     derived = variants[name]
     record = {"candidate": name, "derived": [item.model_dump() for item in derived]}
-    plan = native = None
-    if name in ("lightgbm", "xgboost"):
-        native = run_verdict
-        if native is None:
-            native = _resolve_native(name, config, archives[name][1])
+    plan = None
+    native, te_flag = _verdict_flags(run_verdict, name, config, archives[name][1])
     if name == "lightgbm":
         plan = _plan_boost_refit(
             len(train), len(fit), fit_seconds.get(name, 0.0),
-            _matrix_width(archives[name][1], native), native, deadline,
+            _matrix_width(archives[name][1], bool(native), te_flag), bool(native), deadline,
             config.boosting_rounds, config.boosting_leaves)
         if plan["mode"] == "inner_fit_fallback":
             # The wave-7 budget fallback, per member: ship the archived
@@ -3373,7 +3946,8 @@ def _ensemble_member_refit(name, member_seed, train, fit, manifest, config, labe
         rounds = leaves = None
     try:
         model, state = _fit_model(train, manifest, config, derived, labels, deadline, name,
-                                   native=native, rounds=rounds, leaves=leaves, seed=member_seed)
+                                   native=native, te=te_flag, rounds=rounds, leaves=leaves,
+                                   seed=member_seed)
         record.update(mode="full", seed=member_seed, rounds=rounds, leaves=leaves,
                       native=(bool(native) if native is not None else None), plan=plan,
                       model=model, encoder=state)
@@ -3544,6 +4118,18 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
             "and ensemble_stack each define a different final-model contract (KC13b: the "
             "remaining 0.0042 is ensembling — pick one tier per run)"
         )
+    # Wave 12 C (fix 2, R2 §2.4): the OOF-TE contract is enforced, not
+    # advised. te_folds' pydantic bound (>= 2) already refuses the request;
+    # this check carries the citation for anyone reaching the trainer with a
+    # bypassed model (model_construct) and documents the contract in code.
+    if config.target_encode and config.te_folds < 2:
+        raise ValueError(
+            "target_encode: a global (non-OOF) target encoding is REFUSED — in-loop target "
+            "encoding inflated ROC-AUC by +2.42 points on average (95% CI 0.62-4.89; Sharma "
+            "2026, arXiv:2611.18598) and scikit-learn's own demo measures train 0.858 vs test "
+            "0.634 without cross-fitting; every train row must be encoded by a map fitted on "
+            "the other folds (te_folds >= 2)"
+        )
     train_positions = list(manifest.train_indices)
     test_positions = list(manifest.test_indices)
     train = [rows[index] for index in train_positions]
@@ -3645,6 +4231,17 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     multiclass = config.task == "classification" and len(labels) > 2
     scoring_task = "multiclass" if multiclass else config.task
     metric = _resolve_selection_metric(config, labels)
+    if config.target_encode and multiclass:
+        # Wave 12 C (fix 2): the TE arm is the sklearn TargetEncoder regime —
+        # binary/continuous targets. k>2 labels need per-class statistics
+        # (CatBoost's ordered TS), which this vocabulary does not create;
+        # an ordinal mean-of-class-codes encoding would be a silent lie.
+        raise ValueError(
+            "target_encode is a binary/regression option: a k>2 target needs per-class "
+            "target statistics (the sklearn TargetEncoder regime is binary/continuous; "
+            "R2 §7 build #2) — use the native/one-hot arbitration or per-class encodings "
+            "built explicitly"
+        )
     if multiclass:
         prior = np.bincount(y_fit, minlength=len(labels)) / len(y_fit)
         # Wave 8 (fix 3): the naive baseline's inner predictions are stashed
@@ -3708,6 +4305,24 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     if config.timeseries_classics:
         for ts_name in _TS_CLASSIC_CANDIDATES:
             variants[ts_name] = []
+    # Wave 12 C (fix 3, R2 §7 build #3): the budgeted interaction search —
+    # OpenFE-style coarse pruning inside the inner split (see
+    # _search_interactions). The survivors ride every arm that can carry
+    # derived features (the boosted candidates always when the search ran —
+    # the Allstate winner's interactions WERE the GBM's features; the
+    # xgb/rf arms and the gradient-descent "derived" arm join them), the
+    # block is recorded in the report, and the artifact's derived list
+    # carries the decision for replay. interaction_search=0 (the default)
+    # skips all of it — byte-identical.
+    interaction_block = None
+    if config.interaction_search > 0:
+        interaction_block, interaction_survivors = _search_interactions(
+            fit, validation, y_valid, manifest, config)
+        if interaction_survivors:
+            variants["derived"] = [*config.derived, *interaction_survivors]
+            for arm in ("lightgbm", "xgboost", "random_forest"):
+                if arm in variants:
+                    variants[arm] = [*variants[arm], *interaction_survivors]
     # Fix wave 3 (KC7 §2): surface the embedded screen pre-work (harness
     # payload + profiler + adversarial validation) that ran before the first
     # candidate fit. The candidate deadline has covered this wall time all
@@ -3722,6 +4337,8 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
     # the inner-split arbitration (whichever boosting arm carries it), read
     # by every later boosting arm's fit and by the final refit: one
     # consistent encoder choice per run, never a per-arm matrix.
+    # Wave 12 C (fix 2): the verdict is the arbitration winner VERBATIM —
+    # "native" | "onehot" | "te" (the TE arm joins, R2 §7 build #2).
     run_verdict = None
     arbitration_attempted = False
     for name, features in variants.items():
@@ -3767,14 +4384,16 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                     fit, validation, y_valid, manifest, config, features, labels,
                     deadline, metric, scoring_task, candidate=name)
                 if arbitration is not None:
-                    run_verdict = arbitration["winner"] == "native"
+                    run_verdict = arbitration["winner"]
             elif name in ("lightgbm", "xgboost") and run_verdict is not None:
                 # Wave 10 (fix 2): the second boosting arm rides the run's
                 # arbitration verdict — one consistent encoder choice per
-                # run, never a per-arm matrix.
+                # run, never a per-arm matrix. Wave 12 C (fix 2): a "te"
+                # verdict rides as the TE-mode matrix.
                 arbitration = None
                 model, state = _fit_model(fit, manifest, config, features, labels, deadline,
-                                          name, native=run_verdict)
+                                          name, native=run_verdict == "native",
+                                          te=run_verdict == "te")
                 predictions = _partition_predictions(validation, fit, manifest, config, features, model, state)
                 metrics = scores(y_valid, predictions, scoring_task,
                                  include_logloss=(metric == "logloss"))
@@ -3889,21 +4508,23 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         # estimate runs BEFORE any cell-tier downscaling (the W4-B Porto
         # regression: cells over the tier with 1896s of budget unused
         # still downscaled to 40/15 and cost ~1 Gini point of depth).
-        refit_native = None
+        refit_mode = None
         refit_plan = None
         if selected in ("lightgbm", "xgboost"):
             # Wave 10 (fix 2, w5-criteo): BOTH boosting arms' final refits
             # ride the run's encoder verdict — the arbitration's decision
             # binds the whole run (one consistent encoder choice); without
             # an arbitration the wave-3 resolution rules apply identically
-            # to both arms.
-            refit_native = run_verdict
-            if refit_native is None:
-                refit_native = _resolve_native(selected, config, archives[selected][1])
+            # to both arms. Wave 12 C (fix 2): the verdict is the mode
+            # string ("native" | "onehot" | "te").
+            refit_mode = run_verdict
+            if refit_mode is None:
+                refit_mode = "native" if _resolve_native(selected, config, archives[selected][1]) else "onehot"
         if selected == "lightgbm":
             refit_plan = _plan_boost_refit(
                 len(train), len(fit), fit_seconds.get(selected, 0.0),
-                _matrix_width(archives[selected][1], refit_native), refit_native, deadline,
+                _matrix_width(archives[selected][1], refit_mode == "native", refit_mode == "te"),
+                refit_mode == "native", deadline,
                 config.boosting_rounds, config.boosting_leaves)
         try:
             if ensemble_tier is None:
@@ -3916,7 +4537,8 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
                     model, state = archives[selected][0], archives[selected][1]
                 else:
                     model, state = _fit_model(train, manifest, config, derived, labels, deadline,
-                                               selected, native=refit_native,
+                                               selected, native=refit_mode == "native",
+                                               te=refit_mode == "te",
                                                rounds=(refit_plan or {}).get("rounds"),
                                                leaves=(refit_plan or {}).get("leaves"))
                 predicted = _partition_predictions(test, train, manifest, config, derived, model, state)
@@ -4546,6 +5168,11 @@ def train_baseline(rows: list[dict], manifest: SplitManifest, config: TrainingCo
         # Fix wave 5 (KC11 §3.5): the declared rare-class policy's disclosed
         # block (None on the default "fail" action — byte-identical reports).
         "rare_class_policy": rare_class_report,
+        # Wave 12 C (fix 3): the interaction search's disclosure (None when
+        # interaction_search=0 — byte-identical reports): candidates
+        # generated/evaluated, the budget, the pruning basis and the
+        # survivors with their scores.
+        "interaction_search": interaction_block,
         # Fix wave 7 disclosures (None on every default path — byte-identical
         # reports): the ordinal decode (thresholds recorded in the artifact),
         # the metric alignment (KC14/KC15 — the two cheapest large wins) and
@@ -4770,19 +5397,23 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
                 members.append(member_predicted)
                 continue
             member_derived = [Feature.model_validate(feature) for feature in record["derived"]]
+            # Wave 12 C (fix 2): the TE-mode stamp rides the member replay
+            # exactly like the native stamp (the te matrix rebuilds from it).
+            member_te = bool(record["model"].get("te_encoded"))
             if record["mode"] == "archived":
-                # Wave 10 (fix 2, w5-criteo): the XGB member's stamp carries
+                # Wave 10 (fix 2): the XGB member's stamp carries
                 # the same contract lightgbm's always has.
-                member_native = (bool(record["model"].get("categorical"))
+                member_native = (bool(record["model"].get("categorical")) and not member_te
                                  if member_name in ("lightgbm", "xgboost") else None)
                 expected, fitted = _fit_model(
                     [training[index] for index in inner.train_indices],
                     manifest, config, member_derived, labels, math.inf, member_name,
-                    native=member_native)
+                    native=member_native, te=member_te)
             else:
                 expected, fitted = _fit_model(
                     training, manifest, config, member_derived, labels, math.inf, member_name,
                     native=(record.get("native") if member_name in ("lightgbm", "xgboost") else None),
+                    te=member_te,
                     rounds=record.get("rounds"), leaves=record.get("leaves"),
                     seed=record.get("seed"))
             if record["model"] != expected or record["encoder"] != fitted:
@@ -4843,8 +5474,11 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
         # recorded model), and pre-wave-7 reports replay through the same
         # rule they were fitted under. Wave 10 (fix 2, w5-criteo): the XGB
         # arm's stamp carries the same contract — its matrix and
-        # category-dtype frame rebuild from it.
-        native = bool(artifact["model"].get("categorical")) if selected in ("lightgbm", "xgboost") else None
+        # category-dtype frame rebuild from it. Wave 12 C (fix 2): the
+        # te_encoded stamp replays the OOF-TE matrix the same way.
+        te_stamp = bool(artifact["model"].get("te_encoded"))
+        native = (bool(artifact["model"].get("categorical")) and not te_stamp
+                  if selected in ("lightgbm", "xgboost") else None)
         refit_info = artifact.get("refit") or {}
         if refit_info.get("mode") == "inner_fit_fallback":
             # Fix wave 7 (KC14 CTP/KC12): the budget fallback replay — the
@@ -4855,10 +5489,10 @@ def verify_training_run(rows, manifest: SplitManifest, report: dict,
             # plan is not recomputed, only its recorded outcome.
             fit_rows = [training[index] for index in inner.train_indices]
             expected, fitted = _fit_model(fit_rows, manifest, config, derived, labels,
-                                          math.inf, selected, native=native)
+                                          math.inf, selected, native=native, te=te_stamp)
         else:
             expected, fitted = _fit_model(training, manifest, config, derived, labels, math.inf,
-                                          selected, native=native,
+                                          selected, native=native, te=te_stamp,
                                           rounds=refit_info.get("rounds"),
                                           leaves=refit_info.get("leaves"))
         if artifact["encoder"] != fitted or artifact["model"] != expected:
