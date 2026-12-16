@@ -595,6 +595,66 @@ _RATE_BY_MAX_LEVELS = 15
 #: Statistical-disclosure convention (charts.py MIN_CELL_DEFAULT): cells under
 #: this many rows show no rate — never a percentage out of a handful of rows.
 _RATE_BY_MIN_CELL = 5
+#: rate_by --time period -> agg_time_series freq (the chart layer's freq set is
+#: daily/weekly/monthly — a quarterly ask renders at monthly granularity, the
+#: closest supported period, and the record says so).
+_RATE_BY_FREQ = {"month": "monthly", "week": "weekly", "quarter": "monthly"}
+
+
+def _rate_by_chart_sidecar(lake: Any, name: str, version: int, by: str,
+                           target: str | None, time_period: str | None) -> dict[str, Any] | None:
+    """The ask's auto-registered chart sidecar (wave 12 C, fix 6 — R1 §6.4:
+    "one auto-registered chart sidecar (feature_vs_target, or agg_time_series
+    with --time)"; the W12-B2 cli.py wiring note closes here: the loop is
+    question -> table -> picture, all recorded).
+
+    ``feature_vs_target`` on the ask's ``--by`` column (the supervised
+    workhorse — the rate curve the table just tabulated), or
+    ``agg_time_series`` when ``--time`` was asked (the rate-drift view over
+    the dataset's datetime column). Written next to the dataset as a
+    deterministic per-ask HTML file (the same ask regenerates the same
+    bytes), recorded on the questions-log entry with its sha256. None (and
+    never an error for the loop) when there is no target to chart or the
+    emission fails — the table already answered the question.
+    """
+    if target is None:
+        return None
+    try:
+        import hashlib
+        import json as _json
+        from pathlib import Path as _Path
+
+        from studio.charts import make_chart, render_html
+
+        freq = None
+        columns = [by, target]
+        if time_period is not None:
+            time_column = next((column.name for column in lake.get_profile(name).columns
+                                if str(column.dtype) == "datetime"), None)
+            if time_column is None:
+                return None
+            freq = _RATE_BY_FREQ.get(time_period, "monthly")
+            columns = [time_column, target]
+        spec = (make_chart(lake, name, "agg_time_series", columns=columns,
+                           version=version, freq=freq)
+                if time_period is not None else
+                make_chart(lake, name, "feature_vs_target", columns=columns, version=version))
+        digest = hashlib.sha256(
+            f"{by}|{target}|{time_period}|{version}".encode("utf-8")).hexdigest()[:16]
+        out_path = _Path(lake._dataset_dir(name)) / f"rate_by_chart_{digest}.html"
+        render_html([spec], f"{name} v{version} — rate by {by}", out_path)
+        record = {"kind": ("agg_time_series" if time_period is not None else "feature_vs_target"),
+                  "file": out_path.name,
+                  "sha256": hashlib.sha256(out_path.read_bytes()).hexdigest(),
+                  "columns": columns}
+        if time_period is not None:
+            record["requested_period"] = time_period
+            if time_period == "quarter":
+                record["note"] = ("quarterly drift rendered at monthly granularity (the chart "
+                                  "layer's freq set is daily/weekly/monthly)")
+        return record
+    except Exception:  # noqa: BLE001 — the chart is a sidecar, never the answer
+        return None
 
 
 def _rate_by_result(lake: Any, name: str, version: int, by: str, target: str | None,
@@ -805,22 +865,23 @@ def _cmd_rate_by(args: argparse.Namespace) -> int:
     target = args.target or lake._stored_target(args.name)
     result = _rate_by_result(lake, args.name, version, args.by, target, args.bins, args.time)
 
+    # Wave 12 C (fix 6, R1 §6.4): the ask ALSO auto-registers its chart
+    # sidecar — the loop closes: question -> table -> picture, all recorded.
+    # A chart failure never breaks the loop (the questions-log precedent).
+    chart_record = _rate_by_chart_sidecar(lake, args.name, version, args.by, target, args.time)
+
     # The loop's memory (audit step 3: "per-dataset questions log"). A log
     # failure never breaks the loop — the table already answered the question.
     try:
         lake.append_question(args.name, {
             "kind": "rate_by", "by": args.by, "target": target, "bins": args.bins,
-            "time": args.time, "version": version,
+            "time": args.time, "version": version, "chart": chart_record,
         })
     except Exception as exc:  # noqa: BLE001 — advisory log, never the answer
         print(f"warning: questions log not updated ({type(exc).__name__}: {exc})", file=sys.stderr)
 
-    # W12-B2 wiring note: per R1 §6.4 the rate_by answer ALSO auto-registers a
-    # chart sidecar (feature_vs_target, or agg_time_series with --time) next
-    # to this table. That is batch B2's chart-kind territory (charts.py +
-    # trainer.py/run_card.py owners); this batch ships the TABLE/JSON layer.
-
     if args.json:
+        result["chart"] = chart_record
         _dump_json(result)
         return 0
     sampled = (f" of {result['rows']:,} rows (even sample)" if result["sampled"] else "")
@@ -853,6 +914,11 @@ def _cmd_rate_by(args: argparse.Namespace) -> int:
             rate = (f"{entry['target_rate']:.1%}" if entry.get("target_rate") is not None
                     else "- (suppressed)" if entry.get("suppressed") else "-")
             print(f"  {entry['period']:<10} n {entry['n']:>7,}  rate {rate}")
+    if chart_record is not None:
+        # Wave 12 C (fix 6): the picture is part of the answer — the sidecar
+        # the ask auto-registered, linked here and on the questions-log entry.
+        print(f"chart sidecar: {chart_record['file']} "
+              f"({chart_record['kind']}/{' vs '.join(chart_record['columns'])})")
     return 0
 
 

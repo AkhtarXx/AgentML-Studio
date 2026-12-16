@@ -53,12 +53,13 @@ actions/registry.py: REGISTER decorator -> ACTIONS dict; list_actions() -> list[
 get_action(action_id) -> (ActionSpec, apply_fn, code_fn).
 apply_fn(rows: list[dict], params: dict) -> list[dict]   # pure, no harness coupling
 code_fn(params: dict, ctx: dict) -> str                   # pandas-readable snippet; ctx={"dataset": name, "columns": [...]}
-Categorize in modules schema.py, missing.py, clean.py, filter.py, transform.py, reshape.py, domain.py, split.py:
+Categorize in modules schema.py, missing.py, clean.py, filter.py, transform.py, reshape.py, domain.py, split.py, encode.py:
 - schema: rename_column, drop_columns, cast_type (int/float/str/bool/datetime), reorder_columns
 - missing: sentinel_to_null(sentinals list, columns), fill_nulls(value or per-column map), drop_null_rows(subset), impute_statistic(statistic, columns)
 - clean: trim_strings(columns|all), normalize_case(columns, case), parse_dirty_numeric(columns), parse_dates(columns), dedupe_rows(subset, keep)
 - filter: filter_rows(column, op, value) ops: eq ne gt lt ge le in not_in contains between not_null is_null
 - transform: standardize_units(column, factor, name), clip_values(column, lo, hi), log_transform(column, base), label_encode(column), one_hot_encode(columns, max_categories), bin_values(column, bins, strategy: width|quantile)
+- encode (wave 12 C, R2 §7 — the FE vocabulary): frequency_encode(columns, min_count)  # {col}_count + {col}_grouped rare pooling; target_encode(columns, target, folds>=2, group, smooth, seed)  # OOF-TE, the §2.4 contract, global-fit REFUSED; interaction_features(pairs, ops, group_aggs, max_outputs)  # concat/arith/groupby-agg, budget-capped
 - reshape: groupby_aggregate(group_by, aggs: {col: [sum|mean|count|min|max]}), sort_rows(column, ascending), sample_rows(n, method: strided|head|random_seed), pivot_long(columns, into)  (keep simple)
 - domain (harness-suggested): drop_leakage_columns(columns), quarantine_pii(columns, method: mask|hmac_hash)  # mask = visible masking; hmac_hash = HMAC-SHA256 keyed by an operator-held secret (env AGENTML_PII_KEY, lake .pii_key file, or executor pii_secret kwarg — never an MCP/model param); pseudonymisation, NOT anonymisation
 - split: split_train_test(test_fraction, method: random|stratified_strided, group_column|time_column)  # returns two stored versions via executor? NO — split returns rows only; executor stores. Define apply_fn to RETURN the TRAIN rows and add param "keep": "train"|"test".
