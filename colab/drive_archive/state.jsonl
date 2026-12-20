@@ -1,0 +1,287 @@
+{"event": "orchestrator_start", "t": 0.0, "py": "3.13.18"}
+{"event": "machine", "t": 0.0, "disk_free_gb": 242.4}
+{"event": "dl_begin", "t": 0.0, "ds": "rossmann", "file": "train.csv"}
+{"event": "VERIFY_OK", "t": 1.1, "ds": "rossmann", "file": "train.csv", "bytes": 38057952, "md5": "d47aedd9e2d580e06a6ef7ce1732e8b6", "src": "https://raw.githubusercontent.com/SuyashLakhotia/RossmannStoreSales/master/data/train.csv", "kc": "KC15", "lines": 1017210, "cols": 9, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 1.1, "ds": "rossmann", "file": "store.csv"}
+{"event": "VERIFY_OK", "t": 1.3, "ds": "rossmann", "file": "store.csv", "bytes": 45010, "md5": "30c9ccb5af66c21f65e7d1da967e6251", "src": "https://raw.githubusercontent.com/SuyashLakhotia/RossmannStoreSales/master/data/store.csv", "kc": "KC15", "lines": 1116, "cols": 10, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 1.3, "ds": "allstate-claims-severity", "file": "train.csv"}
+{"event": "VERIFY_OK", "t": 3.2, "ds": "allstate-claims-severity", "file": "train.csv", "bytes": 70025339, "md5": "b44bbd013d84b8aafaf9d0bee279c90c", "src": "https://raw.githubusercontent.com/Architectshwet/Allstate-Claims-Severity-Data/master/Datasets/train.csv", "kc": "KC14/KC14c/KC14e", "lines": 188319, "cols": 132, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 3.2, "ds": "prudential-life-insurance", "file": "train.csv"}
+{"event": "VERIFY_OK", "t": 3.9, "ds": "prudential-life-insurance", "file": "train.csv", "bytes": 20007326, "md5": "30398cecaec871406dcfd7181353df4c", "src": "https://raw.githubusercontent.com/ningningliu/Prudential-Life-Insurance-Assessment/master/data/train.csv", "kc": "KC13/KC13b/KC14", "lines": 59382, "cols": 128, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 3.9, "ds": "house-prices-ames", "file": "train.csv"}
+{"event": "VERIFY_OK", "t": 4.2, "ds": "house-prices-ames", "file": "train.csv", "bytes": 460676, "md5": "80ccab65fb115cbad143dbbd2bcd5577", "src": "https://raw.githubusercontent.com/data-doctors/kaggle-house-prices-advanced-regression-techniques/master/data/train.csv", "kc": "KC1", "lines": 1461, "cols": 81, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 4.2, "ds": "house-prices-ames", "file": "test.csv"}
+{"event": "VERIFY_OK", "t": 4.4, "ds": "house-prices-ames", "file": "test.csv", "bytes": 451405, "md5": "dcec4b79bf9c7317bd9e17789bf888f0", "src": "https://raw.githubusercontent.com/data-doctors/kaggle-house-prices-advanced-regression-techniques/master/data/test.csv", "kc": "KC1", "lines": 1460, "cols": 80, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 4.4, "ds": "give-me-some-credit", "file": "cs-training.csv"}
+{"event": "VERIFY_OK", "t": 4.9, "ds": "give-me-some-credit", "file": "cs-training.csv", "bytes": 7565049, "md5": "8d428c9e357d6a1c5247657b596bbdae", "src": "https://raw.githubusercontent.com/jxchen/Kaggle/master/Give%20Me%20Some%20Credit/cs-training.csv", "kc": "KC2", "lines": 150043, "cols": 12, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 4.9, "ds": "give-me-some-credit", "file": "cs-test.csv"}
+{"event": "VERIFY_OK", "t": 5.3, "ds": "give-me-some-credit", "file": "cs-test.csv", "bytes": 4983329, "md5": "62a1c4fe5ae82e6d0665dc97f6cb113a", "src": "https://raw.githubusercontent.com/jxchen/Kaggle/master/Give%20Me%20Some%20Credit/cs-test.csv", "kc": "KC2", "lines": 101504, "cols": 12, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 5.3, "ds": "titanic", "file": "titanic.csv"}
+{"event": "VERIFY_OK", "t": 5.4, "ds": "titanic", "file": "titanic.csv", "bytes": 60302, "md5": "61fdd54abdbf6a85b778e937122e1194", "src": "https://raw.githubusercontent.com/datasciencedojo/datasets/master/titanic.csv", "kc": "KC6", "lines": 892, "cols": 12, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 5.4, "ds": "bike-sharing-demand", "file": "Bike-Sharing-Dataset.zip"}
+{"event": "VERIFY_OK", "t": 5.5, "ds": "bike-sharing-demand", "file": "Bike-Sharing-Dataset.zip", "bytes": 279992, "md5": "2e92088f4617dfee0ec48a6452a6375a", "src": "https://archive.ics.uci.edu/ml/machine-learning-databases/00275/Bike-Sharing-Dataset.zip", "kc": "KC9"}
+{"event": "dl_begin", "t": 5.5, "ds": "bike-sharing-demand", "file": "train.csv"}
+{"event": "VERIFY_OK", "t": 5.8, "ds": "bike-sharing-demand", "file": "train.csv", "bytes": 648353, "md5": "2219249bc86a065cdadae737a7e3033d", "src": "https://raw.githubusercontent.com/logicalguess/kaggle-bike-sharing-demand/master/data/train.csv", "kc": "KC9", "lines": 10887, "cols": 12, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 5.8, "ds": "bike-sharing-demand", "file": "test.csv"}
+{"event": "VERIFY_OK", "t": 6.0, "ds": "bike-sharing-demand", "file": "test.csv", "bytes": 323856, "md5": "fbe47450373e0da349d78ef5446cdc8a", "src": "https://raw.githubusercontent.com/logicalguess/kaggle-bike-sharing-demand/master/data/test.csv", "kc": "KC9", "lines": 6494, "cols": 9, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 6.0, "ds": "heritage-health-prize", "file": "data.zip"}
+{"event": "VERIFY_OK", "t": 7.6, "ds": "heritage-health-prize", "file": "data.zip", "bytes": 63922975, "md5": "98ccd7ba9dc6d453ee52239a20b48314", "src": "https://raw.githubusercontent.com/truongkhanhduy95/Heritage-Health-Prize/master/data.zip", "kc": "KC4"}
+{"event": "zip_listing", "t": 7.6, "ds": "heritage-health-prize", "inner": [{"name": "data/", "bytes": 0}, {"name": "data/Claims.csv", "bytes": 233600090}, {"name": "data/Claims_Y1.csv", "bytes": 56102264}, {"name": "data/DayInHospital_Y2.csv", "bytes": 997691}, {"name": "data/DaysInHospital_Y2.csv", "bytes": 1056756}, {"name": "data/DaysInHospital_Y3.csv", "bytes": 992656}, {"name": "data/DrugCount.csv", "bytes": 22017922}, {"name": "data/LabCount.csv", "bytes": 9692292}, {"name": "data/lab_drug.csv", "bytes": 2155834}, {"name": "data/Lookup PrimaryConditionGroup.csv", "bytes": 1332}, {"name": "data/Lookup ProcedureGroup.csv", "bytes": 509}, {"name": "data/Members.csv", "bytes": 1938177}, {"name": "data/Members_Y1.csv", "bytes": 1431434}, {"name": "data/Target.csv", "bytes": 914288}]}
+{"event": "dl_begin", "t": 7.6, "ds": "pump-it-up", "file": "training_values.csv"}
+{"event": "VERIFY_OK", "t": 8.2, "ds": "pump-it-up", "file": "training_values.csv", "bytes": 20069199, "md5": "7f81583401fcd17fd588208179f22441", "src": "https://raw.githubusercontent.com/drivendataorg/pump-it-up/master/data/training_values.csv", "kc": "KC16", "lines": 59401, "cols": 40, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 8.2, "ds": "pump-it-up", "file": "training_labels.csv"}
+{"event": "VERIFY_OK", "t": 8.6, "ds": "pump-it-up", "file": "training_labels.csv", "bytes": 1148327, "md5": "743edfcd5364347eae58377a8788d54d", "src": "https://raw.githubusercontent.com/drivendataorg/pump-it-up/master/data/training_labels.csv", "kc": "KC16", "lines": 59401, "cols": 2, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 8.6, "ds": "pump-it-up", "file": "test_values.csv"}
+{"event": "VERIFY_OK", "t": 8.9, "ds": "pump-it-up", "file": "test_values.csv", "bytes": 5016337, "md5": "76b3f3b6ae95a0fc283c8f7afab09017", "src": "https://raw.githubusercontent.com/drivendataorg/pump-it-up/master/data/test_values.csv", "kc": "KC16", "lines": 14851, "cols": 40, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 8.9, "ds": "pump-it-up", "file": "submission_format.csv"}
+{"event": "VERIFY_OK", "t": 9.2, "ds": "pump-it-up", "file": "submission_format.csv", "bytes": 324512, "md5": "65a2b61efb55d701c64a36f75448d1ec", "src": "https://raw.githubusercontent.com/drivendataorg/pump-it-up/master/data/submission_format.csv", "kc": "KC16", "lines": 14851, "cols": 2, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 9.2, "ds": "box-plots-for-education", "file": "DataSet.zip"}
+{"event": "VERIFY_OK", "t": 9.9, "ds": "box-plots-for-education", "file": "DataSet.zip", "bytes": 20103236, "md5": "1d2d0e62c5e2f28c60ed2c7dcf0f6987", "src": "https://raw.githubusercontent.com/guptajianshul/reboot/master/DataSet.zip", "kc": "KC17"}
+{"event": "VERIFY_OK", "t": 10.5, "ds": "box-plots-for-education", "file": "TrainingData.csv", "bytes": 125429589, "md5": "0ddc27d9ed0b5999767931d9b3bd68b5", "src": "DataSet.zip", "kc": "KC17", "lines": 400278, "cols": 26, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 10.6, "ds": "box-plots-for-education", "file": "TestData.csv", "bytes": 8141126, "md5": "b1cb450b1b4208edcfe9464ca63e0c27", "src": "DataSet.zip", "kc": "KC17", "lines": 50065, "cols": 17, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 10.7, "ds": "box-plots-for-education", "file": "SubmissionFormat.csv", "bytes": 75186775, "md5": "950f059cc25086dbf70959db8d3dccdf", "src": "DataSet.zip", "kc": "KC17", "lines": 50065, "cols": 108, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 10.7, "ds": "web-traffic-forecasting", "file": "kaggle_web_traffic_dataset_with_missing_values.zip"}
+{"event": "VERIFY_OK", "t": 55.9, "ds": "web-traffic-forecasting", "file": "kaggle_web_traffic_dataset_with_missing_values.zip", "bytes": 145485324, "md5": "144bd663c10656115b2bab14c017c6a4", "src": "https://zenodo.org/record/4656080/files/kaggle_web_traffic_dataset_with_missing_values.zip?download=1", "kc": "KC17/KC17b"}
+{"event": "zip_listing", "t": 55.9, "ds": "web-traffic-forecasting", "inner": ["kaggle_web_traffic_dataset_with_missing_values.tsf"]}
+{"event": "VERIFY_OK", "t": 58.7, "ds": "web-traffic-forecasting", "file": "kaggle_web_traffic_dataset_with_missing_values.tsf", "bytes": 409136715, "md5": "94c1e239522a94578840a4234e12cd6a", "src": "zenodo:4656080", "kc": "KC17", "pinned": false, "lines": 145071, "cols": 1, "first_field_count_includes_header_line": true}
+{"event": "dl_begin", "t": 58.7, "ds": "higgs-boson-challenge", "file": "atlas-higgs-challenge-2014-v2.csv.gz"}
+{"event": "VERIFY_OK", "t": 222.8, "ds": "higgs-boson-challenge", "file": "atlas-higgs-challenge-2014-v2.csv.gz", "bytes": 65630848, "md5": "ae01726fcb46bddc5212cbda5806a180", "src": "https://opendata.cern.ch/api/files/1dd5c95f-9224-4f0b-9d98-8ba96601aa4a/atlas-higgs-challenge-2014-v2.csv.gz", "kc": "KC6 (original 195,543,089B CSV mirror-dead; v2 is CERN's live canonical)"}
+{"event": "VERIFY_OK", "t": 224.5, "ds": "higgs-boson-challenge", "file": "atlas-higgs-challenge-2014-v2.csv", "bytes": 195543089, "md5": "685f94c3d2510bc04c10e25fcd40e817", "src": "cern:opendata/record/328 (gunzipped)", "kc": "KC6", "lines": 818239, "cols": 35, "first_field_count_includes_header_line": true}
+{"event": "kag_begin", "t": 225.2, "ds": "amazon-employee-access", "handle": "lucamassaron/amazon-employee-access-challenge"}
+{"event": "kag_path", "t": 226.0, "ds": "amazon-employee-access", "path": "/root/.cache/kagglehub/datasets/lucamassaron/amazon-employee-access-challenge/versions/1"}
+{"event": "VERIFY_OK", "t": 226.0, "ds": "amazon-employee-access", "file": "train.csv", "bytes": 2037893, "md5": "cea99877291b3ec40b55dac15f5b3e3b", "src": "kagglehub:lucamassaron/amazon-employee-access-challenge", "kc": "KC5", "pinned": false, "lines": 32770, "cols": 10, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 226.0, "ds": "amazon-employee-access", "file": "test.csv", "bytes": 3888184, "md5": "20fd446665965fd93ee666ff2986147a", "src": "kagglehub:lucamassaron/amazon-employee-access-challenge", "kc": "KC5", "pinned": false, "lines": 58922, "cols": 10, "first_field_count_includes_header_line": true}
+{"event": "kag_done", "t": 226.0, "ds": "amazon-employee-access", "files": 2}
+{"event": "kag_begin", "t": 226.0, "ds": "otto-group", "handle": "msandipan98/otto-group-product-classification"}
+{"event": "kag_path", "t": 226.9, "ds": "otto-group", "path": "/root/.cache/kagglehub/datasets/msandipan98/otto-group-product-classification/versions/1"}
+{"event": "VERIFY_OK", "t": 227.0, "ds": "otto-group", "file": "train.csv", "bytes": 12495064, "md5": "e11b2fe0719c7dc72f032ef934f55140", "src": "kagglehub:msandipan98/otto-group-product-classification", "kc": "KC5/KC10", "pinned": false, "lines": 61878, "cols": 95, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 227.1, "ds": "otto-group", "file": "test.csv", "bytes": 28056884, "md5": "5e2d218e91d21b8c8df79d850739be43", "src": "kagglehub:msandipan98/otto-group-product-classification", "kc": "KC5/KC10", "pinned": false, "lines": 144368, "cols": 94, "first_field_count_includes_header_line": true}
+{"event": "kag_done", "t": 227.1, "ds": "otto-group", "files": 2}
+{"event": "kag_begin", "t": 227.1, "ds": "dont-overfit-ii", "handle": "buckeye17/dont-overfit-ii"}
+{"event": "KAG_DEAD", "t": 227.4, "ds": "dont-overfit-ii", "handle": "buckeye17/dont-overfit-ii", "kc": "KC10", "err": "403 Client Error.\n\nYou don't have permission to access resource at URL: https://api.kaggle.com/v1/datasets.DatasetApiService/GetDataset. Please make sure you are authenticated if you are trying to access a private resource or a resource requiring consent.", "note": "mirror dead \u2014 reconstructible via KC10"}
+{"event": "kag_begin", "t": 227.5, "ds": "sf-crime-classification", "handle": "kaggle/san-francisco-crime-classification"}
+{"event": "kag_path", "t": 229.3, "ds": "sf-crime-classification", "path": "/root/.cache/kagglehub/datasets/kaggle/san-francisco-crime-classification/versions/2"}
+{"event": "VERIFY_OK", "t": 229.7, "ds": "sf-crime-classification", "file": "train.csv", "bytes": 127433651, "md5": "93ff59e25c44832c29dabdbab4ea7e46", "src": "kagglehub:kaggle/san-francisco-crime-classification", "kc": "KC11/KC11b", "pinned": true, "lines": 878050, "cols": 9, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 230.0, "ds": "sf-crime-classification", "file": "test.csv", "bytes": 90996610, "md5": "c533d3b2e2c3e3ff54d1530fa20744b1", "src": "kagglehub:kaggle/san-francisco-crime-classification", "kc": "KC11/KC11b", "pinned": true, "lines": 884263, "cols": 7, "first_field_count_includes_header_line": true}
+{"event": "kag_done", "t": 230.0, "ds": "sf-crime-classification", "files": 2}
+{"event": "kag_begin", "t": 230.0, "ds": "sf-crime-classification", "handle": "steven23/san-francisco-crime-data"}
+{"event": "kag_path", "t": 232.0, "ds": "sf-crime-classification", "path": "/root/.cache/kagglehub/datasets/steven23/san-francisco-crime-data/versions/2"}
+{"event": "VERIFY_OK", "t": 232.3, "ds": "sf-crime-classification", "file": "train.csv", "bytes": 127433651, "md5": "93ff59e25c44832c29dabdbab4ea7e46", "src": "kagglehub:steven23/san-francisco-crime-data", "kc": "KC11b", "pinned": false, "lines": 878050, "cols": 9, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 232.6, "ds": "sf-crime-classification", "file": "test.csv", "bytes": 90996610, "md5": "c533d3b2e2c3e3ff54d1530fa20744b1", "src": "kagglehub:steven23/san-francisco-crime-data", "kc": "KC11b", "pinned": false, "lines": 884263, "cols": 7, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 232.8, "ds": "sf-crime-classification", "file": "sampleSubmission.csv", "bytes": 75051678, "md5": "65260c188ba3884bb574b19d91c7d098", "src": "kagglehub:steven23/san-francisco-crime-data", "kc": "KC11b", "pinned": true, "lines": 884263, "cols": 40, "first_field_count_includes_header_line": true}
+{"event": "kag_done", "t": 232.8, "ds": "sf-crime-classification", "files": 3}
+{"event": "kag_begin", "t": 232.8, "ds": "nyc-taxi-trip-duration", "handle": "yasserh/nyc-taxi-trip-duration"}
+{"event": "kag_path", "t": 235.2, "ds": "nyc-taxi-trip-duration", "path": "/root/.cache/kagglehub/datasets/yasserh/nyc-taxi-trip-duration/versions/1"}
+{"event": "VERIFY_OK", "t": 235.8, "ds": "nyc-taxi-trip-duration", "file": "NYC.csv", "bytes": 200589097, "md5": "e59c291a4b1c640f1dab33b89daa22e1", "src": "kagglehub:yasserh/nyc-taxi-trip-duration", "kc": "KC7", "pinned": false, "lines": 1458645, "cols": 11, "first_field_count_includes_header_line": true}
+{"event": "kag_done", "t": 235.8, "ds": "nyc-taxi-trip-duration", "files": 1}
+{"event": "kag_begin", "t": 235.8, "ds": "santander-customer-transaction", "handle": "lakshmi25npathi/santander-customer-transaction-prediction-dataset"}
+{"event": "kag_path", "t": 240.9, "ds": "santander-customer-transaction", "path": "/root/.cache/kagglehub/datasets/lakshmi25npathi/santander-customer-transaction-prediction-dataset/versions/1"}
+{"event": "VERIFY_OK", "t": 241.6, "ds": "santander-customer-transaction", "file": "train.csv", "bytes": 302133017, "md5": "0c3586fb72c37fab20860f4fdc85390b", "src": "kagglehub:lakshmi25npathi/santander-customer-transaction-prediction-dataset", "kc": "KC3/KC14/KC14d/KC14f", "pinned": true, "lines": 200001, "cols": 202, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 242.4, "ds": "santander-customer-transaction", "file": "test.csv", "bytes": 301526706, "md5": "04a6fbaf127dc72ad9b8ba8f19aa5b5a", "src": "kagglehub:lakshmi25npathi/santander-customer-transaction-prediction-dataset", "kc": "KC3/KC14/KC14d/KC14f", "pinned": true, "lines": 200001, "cols": 201, "first_field_count_includes_header_line": true}
+{"event": "kag_done", "t": 242.4, "ds": "santander-customer-transaction", "files": 2}
+{"event": "kag_begin", "t": 242.4, "ds": "porto-seguro-safe-driver", "handle": "pipergragg/porto-seguros-safe-driver-prediction-dataset"}
+{"event": "kag_path", "t": 245.0, "ds": "porto-seguro-safe-driver", "path": "/root/.cache/kagglehub/datasets/pipergragg/porto-seguros-safe-driver-prediction-dataset/versions/1"}
+{"event": "VERIFY_OK", "t": 245.3, "ds": "porto-seguro-safe-driver", "file": "train.csv", "bytes": 115852544, "md5": "62e2cfb4163c656baa2da56791f37c43", "src": "kagglehub:pipergragg/porto-seguros-safe-driver-prediction-dataset", "kc": "KC14/KC14b", "pinned": true, "lines": 595213, "cols": 59, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 245.4, "ds": "porto-seguro-safe-driver", "file": "sample_submission.csv", "bytes": 12725557, "md5": "b3962d8093162f8f18838989fd07de8b", "src": "kagglehub:pipergragg/porto-seguros-safe-driver-prediction-dataset", "kc": "KC14/KC14b", "pinned": false, "lines": 892817, "cols": 2, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 245.9, "ds": "porto-seguro-safe-driver", "file": "test.csv", "bytes": 172006681, "md5": "fd348bd0bee4397ec16e5ede968f9399", "src": "kagglehub:pipergragg/porto-seguros-safe-driver-prediction-dataset", "kc": "KC14/KC14b", "pinned": false, "lines": 892817, "cols": 58, "first_field_count_includes_header_line": true}
+{"event": "kag_done", "t": 245.9, "ds": "porto-seguro-safe-driver", "files": 3}
+{"event": "kag_begin", "t": 245.9, "ds": "home-credit-default-risk", "handle": "megancrenshaw/home-credit-default-risk"}
+{"event": "kag_path", "t": 262.1, "ds": "home-credit-default-risk", "path": "/root/.cache/kagglehub/datasets/megancrenshaw/home-credit-default-risk/versions/2"}
+{"event": "VERIFY_OK", "t": 263.7, "ds": "home-credit-default-risk", "file": "credit_card_balance.csv", "bytes": 424582605, "md5": "ff83bfc2285d218802c6dff749bc5efc", "src": "kagglehub:megancrenshaw/home-credit-default-risk", "kc": "KC8/KC2w5", "pinned": true, "lines": 3840313, "cols": 23, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 266.7, "ds": "home-credit-default-risk", "file": "bureau_balance.csv", "bytes": 375592889, "md5": "5e815ea6eb338752724bcf46da13c602", "src": "kagglehub:megancrenshaw/home-credit-default-risk", "kc": "KC8/KC2w5", "pinned": true, "lines": 27299926, "cols": 3, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 267.9, "ds": "home-credit-default-risk", "file": "previous_application.csv", "bytes": 404973293, "md5": "bd1eb5f08a4700414db1742e5cc0f9fa", "src": "kagglehub:megancrenshaw/home-credit-default-risk", "kc": "KC8/KC2w5", "pinned": true, "lines": 1670215, "cols": 37, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 271.0, "ds": "home-credit-default-risk", "file": "installments_payments.csv", "bytes": 723118349, "md5": "4e9751972d02c376f0e75edbf6c9d07d", "src": "kagglehub:megancrenshaw/home-credit-default-risk", "kc": "KC8/KC2w5", "pinned": true, "lines": 13605402, "cols": 8, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 271.5, "ds": "home-credit-default-risk", "file": "bureau.csv", "bytes": 170016717, "md5": "ec0f59a16e7071de66b83217b23bb390", "src": "kagglehub:megancrenshaw/home-credit-default-risk", "kc": "KC8/KC2w5", "pinned": true, "lines": 1716429, "cols": 17, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 273.2, "ds": "home-credit-default-risk", "file": "POS_CASH_balance.csv", "bytes": 392703158, "md5": "cb8e5cc3885d1e53753955ffde317b44", "src": "kagglehub:megancrenshaw/home-credit-default-risk", "kc": "KC8/KC2w5", "pinned": true, "lines": 10001359, "cols": 8, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 273.2, "ds": "home-credit-default-risk", "file": "HomeCredit_columns_description.csv", "bytes": 37383, "md5": "1710cac7b2f63dcf9a225cbdf0e25b58", "src": "kagglehub:megancrenshaw/home-credit-default-risk", "kc": "KC8/KC2w5", "pinned": true, "lines": 220, "cols": 5, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 273.3, "ds": "home-credit-default-risk", "file": "application_test.csv", "bytes": 26567651, "md5": "42c2c6b7683003bae1b99c469f79497f", "src": "kagglehub:megancrenshaw/home-credit-default-risk", "kc": "KC8/KC2w5", "pinned": true, "lines": 48745, "cols": 121, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 273.3, "ds": "home-credit-default-risk", "file": "sample_submission.csv", "bytes": 536202, "md5": "4f23e27d0cb110fe0aeb41fbdfa1f8c1", "src": "kagglehub:megancrenshaw/home-credit-default-risk", "kc": "KC8/KC2w5", "pinned": true, "lines": 48745, "cols": 2, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 273.7, "ds": "home-credit-default-risk", "file": "application_train.csv", "bytes": 166133370, "md5": "793a017f41fbac1dc28176b26dbab30e", "src": "kagglehub:megancrenshaw/home-credit-default-risk", "kc": "KC8/KC2w5", "pinned": true, "lines": 307512, "cols": 122, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 273.7, "ds": "home-credit-default-risk", "file": "HomeCredit_columns_description.csv", "bytes": 37383, "md5": "1710cac7b2f63dcf9a225cbdf0e25b58", "src": "kagglehub:megancrenshaw/home-credit-default-risk", "kc": "KC8/KC2w5", "pinned": true, "lines": 220, "cols": 5, "first_field_count_includes_header_line": true}
+{"event": "kag_done", "t": 273.7, "ds": "home-credit-default-risk", "files": 11}
+{"event": "dl_begin", "t": 273.7, "ds": "criteo-45M", "file": "dac.tar.gz"}
+{"event": "VERIFY_OK", "t": 324.0, "ds": "criteo-45M", "file": "dac.tar.gz", "bytes": 4576820670, "md5": "df9b1b3766d9ff91d5ca3eb3d23bed27", "src": "https://ndownloader.figshare.com/files/10082655", "kc": "KC12/KC12b/KC12c", "shape_note": "45,840,617 rows x 40 cols per KC12b (tar kept as-is, not extracted)"}
+{"event": "kag_begin", "t": 324.0, "ds": "west-nile-virus-probe", "handle": "chicago/chicago-west-nile-virus-mosquito-test-results"}
+{"event": "kag_path", "t": 325.0, "ds": "west-nile-virus-probe", "path": "/root/.cache/kagglehub/datasets/chicago/chicago-west-nile-virus-mosquito-test-results/versions/44"}
+{"event": "VERIFY_OK", "t": 325.0, "ds": "west-nile-virus-probe", "file": "west-nile-virus-wnv-mosquito-test-results.csv", "bytes": 8095288, "md5": "c5ee6fd168949ea75c66c97621060744", "src": "kagglehub:chicago/chicago-west-nile-virus-mosquito-test-results", "kc": "KC4 (probe \u2014 comp-file mirror not pinned in KC4; Chicago open-data dataset)", "pinned": false, "lines": 29490, "cols": 18, "first_field_count_includes_header_line": true}
+{"event": "VERIFY_OK", "t": 325.0, "ds": "west-nile-virus-probe", "file": "socrata_metadata.json", "bytes": 17228, "md5": "3af89938712772445ce927c08eff3ae5", "src": "kagglehub:chicago/chicago-west-nile-virus-mosquito-test-results", "kc": "KC4 (probe \u2014 comp-file mirror not pinned in KC4; Chicago open-data dataset)", "pinned": false}
+{"event": "kag_done", "t": 325.0, "ds": "west-nile-virus-probe", "files": 2}
+{"event": "ALL_DOWNLOADS_DONE", "t": 325.0, "total_bytes": 9992035010, "total_gb": 9.99, "disk_free_gb": 228.0}
+{"event": "copy_phase_start", "t": 0.0, "root": "/content/drive/MyDrive/AgentML-Studio-Archive"}
+{"event": "copy_begin", "t": 0.0, "ds": "allstate-claims-severity", "file": "train.csv", "bytes": 70025339}
+{"event": "DRIVE_COPY_OK", "t": 0.4, "ds": "allstate-claims-severity", "file": "train.csv", "bytes": 70025339, "md5": "b44bbd013d84b8aafaf9d0bee279c90c", "drive_path": "AgentML-Studio-Archive/allstate-claims-severity/train.csv"}
+{"event": "ds_copied", "t": 0.4, "ds": "allstate-claims-severity"}
+{"event": "copy_begin", "t": 0.5, "ds": "amazon-employee-access", "file": "test.csv", "bytes": 3888184}
+{"event": "DRIVE_COPY_OK", "t": 0.5, "ds": "amazon-employee-access", "file": "test.csv", "bytes": 3888184, "md5": "20fd446665965fd93ee666ff2986147a", "drive_path": "AgentML-Studio-Archive/amazon-employee-access/test.csv"}
+{"event": "copy_begin", "t": 0.5, "ds": "amazon-employee-access", "file": "train.csv", "bytes": 2037893}
+{"event": "DRIVE_COPY_OK", "t": 0.5, "ds": "amazon-employee-access", "file": "train.csv", "bytes": 2037893, "md5": "cea99877291b3ec40b55dac15f5b3e3b", "drive_path": "AgentML-Studio-Archive/amazon-employee-access/train.csv"}
+{"event": "ds_copied", "t": 0.5, "ds": "amazon-employee-access"}
+{"event": "copy_begin", "t": 0.5, "ds": "bike-sharing-demand", "file": "Bike-Sharing-Dataset.zip", "bytes": 279992}
+{"event": "DRIVE_COPY_OK", "t": 0.5, "ds": "bike-sharing-demand", "file": "Bike-Sharing-Dataset.zip", "bytes": 279992, "md5": "2e92088f4617dfee0ec48a6452a6375a", "drive_path": "AgentML-Studio-Archive/bike-sharing-demand/Bike-Sharing-Dataset.zip"}
+{"event": "copy_begin", "t": 0.5, "ds": "bike-sharing-demand", "file": "test.csv", "bytes": 323856}
+{"event": "DRIVE_COPY_OK", "t": 0.6, "ds": "bike-sharing-demand", "file": "test.csv", "bytes": 323856, "md5": "fbe47450373e0da349d78ef5446cdc8a", "drive_path": "AgentML-Studio-Archive/bike-sharing-demand/test.csv"}
+{"event": "copy_begin", "t": 0.6, "ds": "bike-sharing-demand", "file": "train.csv", "bytes": 648353}
+{"event": "DRIVE_COPY_OK", "t": 0.6, "ds": "bike-sharing-demand", "file": "train.csv", "bytes": 648353, "md5": "2219249bc86a065cdadae737a7e3033d", "drive_path": "AgentML-Studio-Archive/bike-sharing-demand/train.csv"}
+{"event": "ds_copied", "t": 0.6, "ds": "bike-sharing-demand"}
+{"event": "copy_begin", "t": 0.6, "ds": "box-plots-for-education", "file": "DataSet.zip", "bytes": 20103236}
+{"event": "DRIVE_COPY_OK", "t": 0.7, "ds": "box-plots-for-education", "file": "DataSet.zip", "bytes": 20103236, "md5": "1d2d0e62c5e2f28c60ed2c7dcf0f6987", "drive_path": "AgentML-Studio-Archive/box-plots-for-education/DataSet.zip"}
+{"event": "copy_begin", "t": 0.7, "ds": "box-plots-for-education", "file": "SubmissionFormat.csv", "bytes": 75186775}
+{"event": "DRIVE_COPY_OK", "t": 1.2, "ds": "box-plots-for-education", "file": "SubmissionFormat.csv", "bytes": 75186775, "md5": "950f059cc25086dbf70959db8d3dccdf", "drive_path": "AgentML-Studio-Archive/box-plots-for-education/SubmissionFormat.csv"}
+{"event": "copy_begin", "t": 1.2, "ds": "box-plots-for-education", "file": "TestData.csv", "bytes": 8141126}
+{"event": "DRIVE_COPY_OK", "t": 1.2, "ds": "box-plots-for-education", "file": "TestData.csv", "bytes": 8141126, "md5": "b1cb450b1b4208edcfe9464ca63e0c27", "drive_path": "AgentML-Studio-Archive/box-plots-for-education/TestData.csv"}
+{"event": "copy_begin", "t": 1.2, "ds": "box-plots-for-education", "file": "TrainingData.csv", "bytes": 125429589}
+{"event": "DRIVE_COPY_OK", "t": 1.9, "ds": "box-plots-for-education", "file": "TrainingData.csv", "bytes": 125429589, "md5": "0ddc27d9ed0b5999767931d9b3bd68b5", "drive_path": "AgentML-Studio-Archive/box-plots-for-education/TrainingData.csv"}
+{"event": "ds_copied", "t": 1.9, "ds": "box-plots-for-education"}
+{"event": "copy_begin", "t": 1.9, "ds": "criteo-45M", "file": "dac.tar.gz", "bytes": 4576820670}
+{"event": "DRIVE_COPY_OK", "t": 32.8, "ds": "criteo-45M", "file": "dac.tar.gz", "bytes": 4576820670, "md5": "df9b1b3766d9ff91d5ca3eb3d23bed27", "drive_path": "AgentML-Studio-Archive/criteo-45M/dac.tar.gz"}
+{"event": "ds_copied", "t": 32.8, "ds": "criteo-45M"}
+{"event": "copy_begin", "t": 32.8, "ds": "give-me-some-credit", "file": "cs-test.csv", "bytes": 4983329}
+{"event": "DRIVE_COPY_OK", "t": 32.9, "ds": "give-me-some-credit", "file": "cs-test.csv", "bytes": 4983329, "md5": "62a1c4fe5ae82e6d0665dc97f6cb113a", "drive_path": "AgentML-Studio-Archive/give-me-some-credit/cs-test.csv"}
+{"event": "copy_begin", "t": 32.9, "ds": "give-me-some-credit", "file": "cs-training.csv", "bytes": 7565049}
+{"event": "DRIVE_COPY_OK", "t": 32.9, "ds": "give-me-some-credit", "file": "cs-training.csv", "bytes": 7565049, "md5": "8d428c9e357d6a1c5247657b596bbdae", "drive_path": "AgentML-Studio-Archive/give-me-some-credit/cs-training.csv"}
+{"event": "ds_copied", "t": 32.9, "ds": "give-me-some-credit"}
+{"event": "copy_begin", "t": 32.9, "ds": "heritage-health-prize", "file": "data.zip", "bytes": 63922975}
+{"event": "DRIVE_COPY_OK", "t": 33.4, "ds": "heritage-health-prize", "file": "data.zip", "bytes": 63922975, "md5": "98ccd7ba9dc6d453ee52239a20b48314", "drive_path": "AgentML-Studio-Archive/heritage-health-prize/data.zip"}
+{"event": "ds_copied", "t": 33.4, "ds": "heritage-health-prize"}
+{"event": "copy_begin", "t": 33.4, "ds": "higgs-boson-challenge", "file": "atlas-higgs-challenge-2014-v2.csv", "bytes": 195543089}
+{"event": "DRIVE_COPY_OK", "t": 34.6, "ds": "higgs-boson-challenge", "file": "atlas-higgs-challenge-2014-v2.csv", "bytes": 195543089, "md5": "685f94c3d2510bc04c10e25fcd40e817", "drive_path": "AgentML-Studio-Archive/higgs-boson-challenge/atlas-higgs-challenge-2014-v2.csv"}
+{"event": "copy_begin", "t": 34.6, "ds": "higgs-boson-challenge", "file": "atlas-higgs-challenge-2014-v2.csv.gz", "bytes": 65630848}
+{"event": "DRIVE_COPY_OK", "t": 35.0, "ds": "higgs-boson-challenge", "file": "atlas-higgs-challenge-2014-v2.csv.gz", "bytes": 65630848, "md5": "ae01726fcb46bddc5212cbda5806a180", "drive_path": "AgentML-Studio-Archive/higgs-boson-challenge/atlas-higgs-challenge-2014-v2.csv.gz"}
+{"event": "ds_copied", "t": 35.0, "ds": "higgs-boson-challenge"}
+{"event": "copy_begin", "t": 35.0, "ds": "home-credit-default-risk", "file": "HomeCredit_columns_description.csv", "bytes": 37383}
+{"event": "DRIVE_COPY_OK", "t": 35.0, "ds": "home-credit-default-risk", "file": "HomeCredit_columns_description.csv", "bytes": 37383, "md5": "1710cac7b2f63dcf9a225cbdf0e25b58", "drive_path": "AgentML-Studio-Archive/home-credit-default-risk/HomeCredit_columns_description.csv"}
+{"event": "copy_begin", "t": 35.0, "ds": "home-credit-default-risk", "file": "POS_CASH_balance.csv", "bytes": 392703158}
+{"event": "DRIVE_COPY_OK", "t": 37.5, "ds": "home-credit-default-risk", "file": "POS_CASH_balance.csv", "bytes": 392703158, "md5": "cb8e5cc3885d1e53753955ffde317b44", "drive_path": "AgentML-Studio-Archive/home-credit-default-risk/POS_CASH_balance.csv"}
+{"event": "copy_begin", "t": 37.5, "ds": "home-credit-default-risk", "file": "application_test.csv", "bytes": 26567651}
+{"event": "DRIVE_COPY_OK", "t": 38.0, "ds": "home-credit-default-risk", "file": "application_test.csv", "bytes": 26567651, "md5": "42c2c6b7683003bae1b99c469f79497f", "drive_path": "AgentML-Studio-Archive/home-credit-default-risk/application_test.csv"}
+{"event": "copy_begin", "t": 38.0, "ds": "home-credit-default-risk", "file": "application_train.csv", "bytes": 166133370}
+{"event": "DRIVE_COPY_OK", "t": 39.0, "ds": "home-credit-default-risk", "file": "application_train.csv", "bytes": 166133370, "md5": "793a017f41fbac1dc28176b26dbab30e", "drive_path": "AgentML-Studio-Archive/home-credit-default-risk/application_train.csv"}
+{"event": "copy_begin", "t": 39.0, "ds": "home-credit-default-risk", "file": "bureau.csv", "bytes": 170016717}
+{"event": "DRIVE_COPY_OK", "t": 40.1, "ds": "home-credit-default-risk", "file": "bureau.csv", "bytes": 170016717, "md5": "ec0f59a16e7071de66b83217b23bb390", "drive_path": "AgentML-Studio-Archive/home-credit-default-risk/bureau.csv"}
+{"event": "copy_begin", "t": 40.1, "ds": "home-credit-default-risk", "file": "bureau_balance.csv", "bytes": 375592889}
+{"event": "DRIVE_COPY_OK", "t": 43.6, "ds": "home-credit-default-risk", "file": "bureau_balance.csv", "bytes": 375592889, "md5": "5e815ea6eb338752724bcf46da13c602", "drive_path": "AgentML-Studio-Archive/home-credit-default-risk/bureau_balance.csv"}
+{"event": "copy_begin", "t": 43.6, "ds": "home-credit-default-risk", "file": "credit_card_balance.csv", "bytes": 424582605}
+{"event": "DRIVE_COPY_OK", "t": 49.6, "ds": "home-credit-default-risk", "file": "credit_card_balance.csv", "bytes": 424582605, "md5": "ff83bfc2285d218802c6dff749bc5efc", "drive_path": "AgentML-Studio-Archive/home-credit-default-risk/credit_card_balance.csv"}
+{"event": "copy_begin", "t": 49.6, "ds": "home-credit-default-risk", "file": "installments_payments.csv", "bytes": 723118349}
+{"event": "DRIVE_COPY_OK", "t": 58.9, "ds": "home-credit-default-risk", "file": "installments_payments.csv", "bytes": 723118349, "md5": "4e9751972d02c376f0e75edbf6c9d07d", "drive_path": "AgentML-Studio-Archive/home-credit-default-risk/installments_payments.csv"}
+{"event": "copy_begin", "t": 58.9, "ds": "home-credit-default-risk", "file": "previous_application.csv", "bytes": 404973293}
+{"event": "DRIVE_COPY_OK", "t": 64.0, "ds": "home-credit-default-risk", "file": "previous_application.csv", "bytes": 404973293, "md5": "bd1eb5f08a4700414db1742e5cc0f9fa", "drive_path": "AgentML-Studio-Archive/home-credit-default-risk/previous_application.csv"}
+{"event": "copy_begin", "t": 64.0, "ds": "home-credit-default-risk", "file": "sample_submission.csv", "bytes": 536202}
+{"event": "DRIVE_COPY_OK", "t": 65.4, "ds": "home-credit-default-risk", "file": "sample_submission.csv", "bytes": 536202, "md5": "4f23e27d0cb110fe0aeb41fbdfa1f8c1", "drive_path": "AgentML-Studio-Archive/home-credit-default-risk/sample_submission.csv"}
+{"event": "ds_copied", "t": 65.4, "ds": "home-credit-default-risk"}
+{"event": "copy_begin", "t": 65.4, "ds": "house-prices-ames", "file": "test.csv", "bytes": 451405}
+{"event": "DRIVE_COPY_OK", "t": 65.4, "ds": "house-prices-ames", "file": "test.csv", "bytes": 451405, "md5": "dcec4b79bf9c7317bd9e17789bf888f0", "drive_path": "AgentML-Studio-Archive/house-prices-ames/test.csv"}
+{"event": "copy_begin", "t": 65.4, "ds": "house-prices-ames", "file": "train.csv", "bytes": 460676}
+{"event": "DRIVE_COPY_OK", "t": 65.5, "ds": "house-prices-ames", "file": "train.csv", "bytes": 460676, "md5": "80ccab65fb115cbad143dbbd2bcd5577", "drive_path": "AgentML-Studio-Archive/house-prices-ames/train.csv"}
+{"event": "ds_copied", "t": 65.5, "ds": "house-prices-ames"}
+{"event": "copy_begin", "t": 65.5, "ds": "nyc-taxi-trip-duration", "file": "NYC.csv", "bytes": 200589097}
+{"event": "DRIVE_COPY_OK", "t": 67.8, "ds": "nyc-taxi-trip-duration", "file": "NYC.csv", "bytes": 200589097, "md5": "e59c291a4b1c640f1dab33b89daa22e1", "drive_path": "AgentML-Studio-Archive/nyc-taxi-trip-duration/NYC.csv"}
+{"event": "ds_copied", "t": 67.8, "ds": "nyc-taxi-trip-duration"}
+{"event": "copy_begin", "t": 68.1, "ds": "otto-group", "file": "test.csv", "bytes": 28056884}
+{"event": "DRIVE_COPY_OK", "t": 68.3, "ds": "otto-group", "file": "test.csv", "bytes": 28056884, "md5": "5e2d218e91d21b8c8df79d850739be43", "drive_path": "AgentML-Studio-Archive/otto-group/test.csv"}
+{"event": "copy_begin", "t": 68.3, "ds": "otto-group", "file": "train.csv", "bytes": 12495064}
+{"event": "DRIVE_COPY_OK", "t": 68.4, "ds": "otto-group", "file": "train.csv", "bytes": 12495064, "md5": "e11b2fe0719c7dc72f032ef934f55140", "drive_path": "AgentML-Studio-Archive/otto-group/train.csv"}
+{"event": "ds_copied", "t": 68.4, "ds": "otto-group"}
+{"event": "copy_begin", "t": 68.4, "ds": "porto-seguro-safe-driver", "file": "sample_submission.csv", "bytes": 12725557}
+{"event": "DRIVE_COPY_OK", "t": 68.5, "ds": "porto-seguro-safe-driver", "file": "sample_submission.csv", "bytes": 12725557, "md5": "b3962d8093162f8f18838989fd07de8b", "drive_path": "AgentML-Studio-Archive/porto-seguro-safe-driver/sample_submission.csv"}
+{"event": "copy_begin", "t": 68.5, "ds": "porto-seguro-safe-driver", "file": "test.csv", "bytes": 172006681}
+{"event": "DRIVE_COPY_OK", "t": 70.1, "ds": "porto-seguro-safe-driver", "file": "test.csv", "bytes": 172006681, "md5": "fd348bd0bee4397ec16e5ede968f9399", "drive_path": "AgentML-Studio-Archive/porto-seguro-safe-driver/test.csv"}
+{"event": "copy_begin", "t": 70.1, "ds": "porto-seguro-safe-driver", "file": "train.csv", "bytes": 115852544}
+{"event": "DRIVE_COPY_OK", "t": 71.3, "ds": "porto-seguro-safe-driver", "file": "train.csv", "bytes": 115852544, "md5": "62e2cfb4163c656baa2da56791f37c43", "drive_path": "AgentML-Studio-Archive/porto-seguro-safe-driver/train.csv"}
+{"event": "ds_copied", "t": 71.3, "ds": "porto-seguro-safe-driver"}
+{"event": "copy_begin", "t": 71.3, "ds": "prudential-life-insurance", "file": "train.csv", "bytes": 20007326}
+{"event": "DRIVE_COPY_OK", "t": 71.5, "ds": "prudential-life-insurance", "file": "train.csv", "bytes": 20007326, "md5": "30398cecaec871406dcfd7181353df4c", "drive_path": "AgentML-Studio-Archive/prudential-life-insurance/train.csv"}
+{"event": "ds_copied", "t": 71.5, "ds": "prudential-life-insurance"}
+{"event": "copy_begin", "t": 71.5, "ds": "pump-it-up", "file": "submission_format.csv", "bytes": 324512}
+{"event": "DRIVE_COPY_OK", "t": 71.5, "ds": "pump-it-up", "file": "submission_format.csv", "bytes": 324512, "md5": "65a2b61efb55d701c64a36f75448d1ec", "drive_path": "AgentML-Studio-Archive/pump-it-up/submission_format.csv"}
+{"event": "copy_begin", "t": 71.5, "ds": "pump-it-up", "file": "test_values.csv", "bytes": 5016337}
+{"event": "DRIVE_COPY_OK", "t": 71.6, "ds": "pump-it-up", "file": "test_values.csv", "bytes": 5016337, "md5": "76b3f3b6ae95a0fc283c8f7afab09017", "drive_path": "AgentML-Studio-Archive/pump-it-up/test_values.csv"}
+{"event": "copy_begin", "t": 71.6, "ds": "pump-it-up", "file": "training_labels.csv", "bytes": 1148327}
+{"event": "DRIVE_COPY_OK", "t": 71.6, "ds": "pump-it-up", "file": "training_labels.csv", "bytes": 1148327, "md5": "743edfcd5364347eae58377a8788d54d", "drive_path": "AgentML-Studio-Archive/pump-it-up/training_labels.csv"}
+{"event": "copy_begin", "t": 71.6, "ds": "pump-it-up", "file": "training_values.csv", "bytes": 20069199}
+{"event": "DRIVE_COPY_OK", "t": 71.9, "ds": "pump-it-up", "file": "training_values.csv", "bytes": 20069199, "md5": "7f81583401fcd17fd588208179f22441", "drive_path": "AgentML-Studio-Archive/pump-it-up/training_values.csv"}
+{"event": "ds_copied", "t": 71.9, "ds": "pump-it-up"}
+{"event": "copy_begin", "t": 71.9, "ds": "rossmann", "file": "store.csv", "bytes": 45010}
+{"event": "DRIVE_COPY_OK", "t": 71.9, "ds": "rossmann", "file": "store.csv", "bytes": 45010, "md5": "30c9ccb5af66c21f65e7d1da967e6251", "drive_path": "AgentML-Studio-Archive/rossmann/store.csv"}
+{"event": "copy_begin", "t": 71.9, "ds": "rossmann", "file": "train.csv", "bytes": 38057952}
+{"event": "DRIVE_COPY_OK", "t": 73.1, "ds": "rossmann", "file": "train.csv", "bytes": 38057952, "md5": "d47aedd9e2d580e06a6ef7ce1732e8b6", "drive_path": "AgentML-Studio-Archive/rossmann/train.csv"}
+{"event": "ds_copied", "t": 73.1, "ds": "rossmann"}
+{"event": "copy_begin", "t": 74.4, "ds": "santander-customer-transaction", "file": "test.csv", "bytes": 301526706}
+{"event": "DRIVE_COPY_OK", "t": 77.7, "ds": "santander-customer-transaction", "file": "test.csv", "bytes": 301526706, "md5": "04a6fbaf127dc72ad9b8ba8f19aa5b5a", "drive_path": "AgentML-Studio-Archive/santander-customer-transaction/test.csv"}
+{"event": "copy_begin", "t": 77.7, "ds": "santander-customer-transaction", "file": "train.csv", "bytes": 302133017}
+{"event": "DRIVE_COPY_OK", "t": 81.4, "ds": "santander-customer-transaction", "file": "train.csv", "bytes": 302133017, "md5": "0c3586fb72c37fab20860f4fdc85390b", "drive_path": "AgentML-Studio-Archive/santander-customer-transaction/train.csv"}
+{"event": "ds_copied", "t": 81.4, "ds": "santander-customer-transaction"}
+{"event": "copy_begin", "t": 81.8, "ds": "sf-crime-classification", "file": "sampleSubmission.csv", "bytes": 75051678}
+{"event": "DRIVE_COPY_OK", "t": 82.6, "ds": "sf-crime-classification", "file": "sampleSubmission.csv", "bytes": 75051678, "md5": "65260c188ba3884bb574b19d91c7d098", "drive_path": "AgentML-Studio-Archive/sf-crime-classification/sampleSubmission.csv"}
+{"event": "copy_begin", "t": 82.6, "ds": "sf-crime-classification", "file": "test.csv", "bytes": 90996610}
+{"event": "DRIVE_COPY_OK", "t": 83.5, "ds": "sf-crime-classification", "file": "test.csv", "bytes": 90996610, "md5": "c533d3b2e2c3e3ff54d1530fa20744b1", "drive_path": "AgentML-Studio-Archive/sf-crime-classification/test.csv"}
+{"event": "copy_begin", "t": 83.5, "ds": "sf-crime-classification", "file": "train.csv", "bytes": 127433651}
+{"event": "DRIVE_COPY_OK", "t": 84.8, "ds": "sf-crime-classification", "file": "train.csv", "bytes": 127433651, "md5": "93ff59e25c44832c29dabdbab4ea7e46", "drive_path": "AgentML-Studio-Archive/sf-crime-classification/train.csv"}
+{"event": "ds_copied", "t": 84.8, "ds": "sf-crime-classification"}
+{"event": "copy_begin", "t": 84.8, "ds": "titanic", "file": "titanic.csv", "bytes": 60302}
+{"event": "DRIVE_COPY_OK", "t": 84.8, "ds": "titanic", "file": "titanic.csv", "bytes": 60302, "md5": "61fdd54abdbf6a85b778e937122e1194", "drive_path": "AgentML-Studio-Archive/titanic/titanic.csv"}
+{"event": "ds_copied", "t": 84.8, "ds": "titanic"}
+{"event": "copy_begin", "t": 84.8, "ds": "web-traffic-forecasting", "file": "kaggle_web_traffic_dataset_with_missing_values.tsf", "bytes": 409136715}
+{"event": "DRIVE_COPY_OK", "t": 89.1, "ds": "web-traffic-forecasting", "file": "kaggle_web_traffic_dataset_with_missing_values.tsf", "bytes": 409136715, "md5": "94c1e239522a94578840a4234e12cd6a", "drive_path": "AgentML-Studio-Archive/web-traffic-forecasting/kaggle_web_traffic_dataset_with_missing_values.tsf"}
+{"event": "copy_begin", "t": 89.1, "ds": "web-traffic-forecasting", "file": "kaggle_web_traffic_dataset_with_missing_values.zip", "bytes": 145485324}
+{"event": "DRIVE_COPY_OK", "t": 92.9, "ds": "web-traffic-forecasting", "file": "kaggle_web_traffic_dataset_with_missing_values.zip", "bytes": 145485324, "md5": "144bd663c10656115b2bab14c017c6a4", "drive_path": "AgentML-Studio-Archive/web-traffic-forecasting/kaggle_web_traffic_dataset_with_missing_values.zip"}
+{"event": "ds_copied", "t": 92.9, "ds": "web-traffic-forecasting"}
+{"event": "copy_begin", "t": 92.9, "ds": "west-nile-virus-probe", "file": "socrata_metadata.json", "bytes": 17228}
+{"event": "DRIVE_COPY_OK", "t": 92.9, "ds": "west-nile-virus-probe", "file": "socrata_metadata.json", "bytes": 17228, "md5": "3af89938712772445ce927c08eff3ae5", "drive_path": "AgentML-Studio-Archive/west-nile-virus-probe/socrata_metadata.json"}
+{"event": "copy_begin", "t": 92.9, "ds": "west-nile-virus-probe", "file": "west-nile-virus-wnv-mosquito-test-results.csv", "bytes": 8095288}
+{"event": "DRIVE_COPY_OK", "t": 93.0, "ds": "west-nile-virus-probe", "file": "west-nile-virus-wnv-mosquito-test-results.csv", "bytes": 8095288, "md5": "c5ee6fd168949ea75c66c97621060744", "drive_path": "AgentML-Studio-Archive/west-nile-virus-probe/west-nile-virus-wnv-mosquito-test-results.csv"}
+{"event": "ds_copied", "t": 93.0, "ds": "west-nile-virus-probe"}
+{"event": "COPY_PHASE_DONE", "t": 93.0, "files_ok": 51, "files_fail": 0, "total_bytes": 9992035010, "total_gb": 9.99}
+{"event": "verify_cold_start", "t": 0.0, "files_expected": 51}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 0.2, "ds": "allstate-claims-severity", "file": "train.csv", "bytes": 70025339, "md5": "b44bbd013d84b8aafaf9d0bee279c90c"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 0.2, "ds": "amazon-employee-access", "file": "test.csv", "bytes": 3888184, "md5": "20fd446665965fd93ee666ff2986147a"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 0.2, "ds": "amazon-employee-access", "file": "train.csv", "bytes": 2037893, "md5": "cea99877291b3ec40b55dac15f5b3e3b"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 0.2, "ds": "bike-sharing-demand", "file": "Bike-Sharing-Dataset.zip", "bytes": 279992, "md5": "2e92088f4617dfee0ec48a6452a6375a"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 0.2, "ds": "bike-sharing-demand", "file": "test.csv", "bytes": 323856, "md5": "fbe47450373e0da349d78ef5446cdc8a"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 0.3, "ds": "bike-sharing-demand", "file": "train.csv", "bytes": 648353, "md5": "2219249bc86a065cdadae737a7e3033d"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 0.3, "ds": "box-plots-for-education", "file": "DataSet.zip", "bytes": 20103236, "md5": "1d2d0e62c5e2f28c60ed2c7dcf0f6987"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 0.6, "ds": "box-plots-for-education", "file": "SubmissionFormat.csv", "bytes": 75186775, "md5": "950f059cc25086dbf70959db8d3dccdf"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 0.6, "ds": "box-plots-for-education", "file": "TestData.csv", "bytes": 8141126, "md5": "b1cb450b1b4208edcfe9464ca63e0c27"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 0.9, "ds": "box-plots-for-education", "file": "TrainingData.csv", "bytes": 125429589, "md5": "0ddc27d9ed0b5999767931d9b3bd68b5"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 13.2, "ds": "criteo-45M", "file": "dac.tar.gz", "bytes": 4576820670, "md5": "df9b1b3766d9ff91d5ca3eb3d23bed27"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 13.2, "ds": "give-me-some-credit", "file": "cs-test.csv", "bytes": 4983329, "md5": "62a1c4fe5ae82e6d0665dc97f6cb113a"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 13.2, "ds": "give-me-some-credit", "file": "cs-training.csv", "bytes": 7565049, "md5": "8d428c9e357d6a1c5247657b596bbdae"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 13.4, "ds": "heritage-health-prize", "file": "data.zip", "bytes": 63922975, "md5": "98ccd7ba9dc6d453ee52239a20b48314"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 13.9, "ds": "higgs-boson-challenge", "file": "atlas-higgs-challenge-2014-v2.csv", "bytes": 195543089, "md5": "685f94c3d2510bc04c10e25fcd40e817"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 14.0, "ds": "higgs-boson-challenge", "file": "atlas-higgs-challenge-2014-v2.csv.gz", "bytes": 65630848, "md5": "ae01726fcb46bddc5212cbda5806a180"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 14.0, "ds": "home-credit-default-risk", "file": "HomeCredit_columns_description.csv", "bytes": 37383, "md5": "1710cac7b2f63dcf9a225cbdf0e25b58"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 15.0, "ds": "home-credit-default-risk", "file": "POS_CASH_balance.csv", "bytes": 392703158, "md5": "cb8e5cc3885d1e53753955ffde317b44"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 15.0, "ds": "home-credit-default-risk", "file": "application_test.csv", "bytes": 26567651, "md5": "42c2c6b7683003bae1b99c469f79497f"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 15.4, "ds": "home-credit-default-risk", "file": "application_train.csv", "bytes": 166133370, "md5": "793a017f41fbac1dc28176b26dbab30e"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 15.8, "ds": "home-credit-default-risk", "file": "bureau.csv", "bytes": 170016717, "md5": "ec0f59a16e7071de66b83217b23bb390"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 16.7, "ds": "home-credit-default-risk", "file": "bureau_balance.csv", "bytes": 375592889, "md5": "5e815ea6eb338752724bcf46da13c602"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 17.9, "ds": "home-credit-default-risk", "file": "credit_card_balance.csv", "bytes": 424582605, "md5": "ff83bfc2285d218802c6dff749bc5efc"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 19.9, "ds": "home-credit-default-risk", "file": "installments_payments.csv", "bytes": 723118349, "md5": "4e9751972d02c376f0e75edbf6c9d07d"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 20.8, "ds": "home-credit-default-risk", "file": "previous_application.csv", "bytes": 404973293, "md5": "bd1eb5f08a4700414db1742e5cc0f9fa"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 20.8, "ds": "home-credit-default-risk", "file": "sample_submission.csv", "bytes": 536202, "md5": "4f23e27d0cb110fe0aeb41fbdfa1f8c1"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 20.8, "ds": "house-prices-ames", "file": "test.csv", "bytes": 451405, "md5": "dcec4b79bf9c7317bd9e17789bf888f0"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 20.8, "ds": "house-prices-ames", "file": "train.csv", "bytes": 460676, "md5": "80ccab65fb115cbad143dbbd2bcd5577"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 21.3, "ds": "nyc-taxi-trip-duration", "file": "NYC.csv", "bytes": 200589097, "md5": "e59c291a4b1c640f1dab33b89daa22e1"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 21.4, "ds": "otto-group", "file": "test.csv", "bytes": 28056884, "md5": "5e2d218e91d21b8c8df79d850739be43"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 21.4, "ds": "otto-group", "file": "train.csv", "bytes": 12495064, "md5": "e11b2fe0719c7dc72f032ef934f55140"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 21.4, "ds": "porto-seguro-safe-driver", "file": "sample_submission.csv", "bytes": 12725557, "md5": "b3962d8093162f8f18838989fd07de8b"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 21.8, "ds": "porto-seguro-safe-driver", "file": "test.csv", "bytes": 172006681, "md5": "fd348bd0bee4397ec16e5ede968f9399"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 22.1, "ds": "porto-seguro-safe-driver", "file": "train.csv", "bytes": 115852544, "md5": "62e2cfb4163c656baa2da56791f37c43"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 22.2, "ds": "prudential-life-insurance", "file": "train.csv", "bytes": 20007326, "md5": "30398cecaec871406dcfd7181353df4c"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 22.2, "ds": "pump-it-up", "file": "submission_format.csv", "bytes": 324512, "md5": "65a2b61efb55d701c64a36f75448d1ec"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 22.2, "ds": "pump-it-up", "file": "test_values.csv", "bytes": 5016337, "md5": "76b3f3b6ae95a0fc283c8f7afab09017"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 22.2, "ds": "pump-it-up", "file": "training_labels.csv", "bytes": 1148327, "md5": "743edfcd5364347eae58377a8788d54d"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 22.2, "ds": "pump-it-up", "file": "training_values.csv", "bytes": 20069199, "md5": "7f81583401fcd17fd588208179f22441"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 22.2, "ds": "rossmann", "file": "store.csv", "bytes": 45010, "md5": "30c9ccb5af66c21f65e7d1da967e6251"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 22.3, "ds": "rossmann", "file": "train.csv", "bytes": 38057952, "md5": "d47aedd9e2d580e06a6ef7ce1732e8b6"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 23.0, "ds": "santander-customer-transaction", "file": "test.csv", "bytes": 301526706, "md5": "04a6fbaf127dc72ad9b8ba8f19aa5b5a"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 23.8, "ds": "santander-customer-transaction", "file": "train.csv", "bytes": 302133017, "md5": "0c3586fb72c37fab20860f4fdc85390b"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 24.0, "ds": "sf-crime-classification", "file": "sampleSubmission.csv", "bytes": 75051678, "md5": "65260c188ba3884bb574b19d91c7d098"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 24.3, "ds": "sf-crime-classification", "file": "test.csv", "bytes": 90996610, "md5": "c533d3b2e2c3e3ff54d1530fa20744b1"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 24.7, "ds": "sf-crime-classification", "file": "train.csv", "bytes": 127433651, "md5": "93ff59e25c44832c29dabdbab4ea7e46"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 24.7, "ds": "titanic", "file": "titanic.csv", "bytes": 60302, "md5": "61fdd54abdbf6a85b778e937122e1194"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 25.8, "ds": "web-traffic-forecasting", "file": "kaggle_web_traffic_dataset_with_missing_values.tsf", "bytes": 409136715, "md5": "94c1e239522a94578840a4234e12cd6a"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 26.1, "ds": "web-traffic-forecasting", "file": "kaggle_web_traffic_dataset_with_missing_values.zip", "bytes": 145485324, "md5": "144bd663c10656115b2bab14c017c6a4"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 26.1, "ds": "west-nile-virus-probe", "file": "socrata_metadata.json", "bytes": 17228, "md5": "3af89938712772445ce927c08eff3ae5"}
+{"event": "DRIVE_VERIFY_COLD_OK", "t": 26.2, "ds": "west-nile-virus-probe", "file": "west-nile-virus-wnv-mosquito-test-results.csv", "bytes": 8095288, "md5": "c5ee6fd168949ea75c66c97621060744"}
+{"event": "VERIFY_COLD_DONE", "t": 26.2, "ok": 51, "fail": 0, "total_bytes": 9992035010, "total_gb": 9.99}
